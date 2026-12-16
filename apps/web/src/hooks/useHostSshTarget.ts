@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchFileContent } from "@/hooks/useFileContent";
 import { useHosts } from "@/hooks/useHosts";
-import { inferHostSshTarget, parseArcaTypeLabel } from "@/lib/editorLinks";
+import { inferHostSshTarget, parseDevboxTypeLabel } from "@/lib/editorLinks";
 import { isTempConvId } from "@/lib/tempConversationId";
 
 async function readMetadataText(conversationId: string, path: string): Promise<string | null> {
@@ -32,7 +32,7 @@ export function useHostSshTarget(
     retry: false,
     queryFn: async () => {
       const labels = await readMetadataText(conversationId!, "/etc/metric_proxy/labels/default");
-      const type = labels === null ? null : parseArcaTypeLabel(labels);
+      const type = labels === null ? null : parseDevboxTypeLabel(labels);
       if (type === "arca") return "arca.ssh";
       if (type !== "arclet") return null;
       const name = await readMetadataText(conversationId!, "/opt/arclet/arclet-name");

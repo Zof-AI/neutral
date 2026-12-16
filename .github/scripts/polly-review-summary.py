@@ -983,7 +983,7 @@ def review_comments(review: str, *, head_sha: str, run_id: str, run_url: str) ->
             else f"<!-- polly-review-part:{run_id}:{part}/{count} -->"
         )
         title = (
-            '## <img src="https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/'
+            '## <img src="https://raw.githubusercontent.com/Zof-AI/neutral/main/'
             'docs/images/zof-neutral-logo.svg" alt="" height="20" valign="middle" /> Polly AI '
             "Review"
         )

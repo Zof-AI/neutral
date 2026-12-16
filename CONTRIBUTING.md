@@ -120,8 +120,8 @@ Install local prerequisites first:
 - A Rust toolchain for the recommended `zof-neutral-dev` local development supervisor.
 
 ```bash
-git clone https://github.com/Zof-AI/zof-neutral.git
-cd zof-neutral
+git clone https://github.com/Zof-AI/neutral.git
+cd neutral
 
 uv python install
 uv venv --python "$(cat .python-version)"

@@ -276,7 +276,7 @@ def test_detect_adoptable_credentials_reports_databricks_profile(
     ]
 
 
-def test_detect_adoptable_credentials_reports_isaac_cli(
+def test_detect_adoptable_credentials_reports_wrapper_cli(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The isaac CLI is a non-secret detection fallback without a profile."""

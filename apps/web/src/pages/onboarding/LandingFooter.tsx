@@ -11,7 +11,7 @@ const LINKS: { key: string; label: string; icon: ReactNode; href: string }[] = [
     key: "github",
     label: "GitHub",
     icon: <GithubMono size={16} />,
-    href: "https://github.com/Zof-AI/zof-neutral",
+    href: "https://github.com/Zof-AI/neutral",
   },
 ];
 

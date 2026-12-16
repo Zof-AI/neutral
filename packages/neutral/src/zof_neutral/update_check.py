@@ -154,7 +154,7 @@ class _InstalledWheelInfo:
         ``/pipx/venvs/`` pattern to detect it.
     :param vcs_url: The git URL recorded in ``direct_url.json``
         (PEP 610) when the install came from a VCS source, e.g.
-        ``"git+https://github.com/Zof-AI/zof-neutral.git"``.
+        ``"git+https://github.com/Zof-AI/neutral.git"``.
         ``None`` for registry installs (no ``direct_url.json``) or
         URL installs without ``vcs_info``.
     :param commit_sha: The pinned commit SHA recorded by uv or pip
@@ -1026,9 +1026,9 @@ def _unredact_ssh_userinfo(vcs_url: str) -> str:
     non-SSH URLs (HTTPS, ``file://``) pass through untouched.
 
     :param vcs_url: The normalized ``<vcs>+<scheme>://…`` reinstall URL,
-        e.g. ``"git+ssh://****@github.com/Zof-AI/zof-neutral.git"``.
+        e.g. ``"git+ssh://****@github.com/Zof-AI/neutral.git"``.
     :returns: The same URL with a redacted SSH user restored to ``git``,
-        e.g. ``"git+ssh://git@github.com/Zof-AI/zof-neutral.git"``;
+        e.g. ``"git+ssh://git@github.com/Zof-AI/neutral.git"``;
         the input unchanged when no redacted SSH user is present.
     """
     from urllib.parse import urlsplit, urlunsplit
@@ -1626,7 +1626,7 @@ def _build_upgrade_suggestion(
 # Canonical public repo for nightly builds. Nightlies are git tags consumed
 # straight from GitHub (they never reach an index), so the channel lives
 # upstream by definition: fork installs also upgrade onto upstream nightlies.
-_NIGHTLY_REPO_URL = "https://github.com/Zof-AI/zof-neutral"
+_NIGHTLY_REPO_URL = "https://github.com/Zof-AI/neutral"
 
 
 def _newest_nightly_version(ls_remote_output: str) -> str | None:
@@ -1851,7 +1851,7 @@ def _upgrade_failure_message(code: int, extras: Collection[str] = ()) -> str:
         "installed: the installer replaced the old environment before the new "
         "build failed. Your agents, history and credentials are untouched; "
         "reinstall Neutral from source to get back:\n\n"
-        "    git clone https://github.com/Zof-AI/zof-neutral.git && cd zof-neutral\n"
+        "    git clone https://github.com/Zof-AI/neutral.git && cd neutral\n"
         "    uv sync --extra all --group dev\n"
         "    uv run zof-neutral login <SERVER-URL>\n\n"
         "If the web UI build was what failed, install Node 22 LTS and pnpm "
@@ -1893,7 +1893,7 @@ def _remote_git_head(vcs_url: str) -> str | None:
     determine" rather than crashing.
 
     :param vcs_url: A normalized VCS URL, e.g.
-        ``"git+https://github.com/Zof-AI/zof-neutral.git"`` or
+        ``"git+https://github.com/Zof-AI/neutral.git"`` or
         ``"git+https://…/zof_neutral.git@main"``.
     :returns: The 40-char commit SHA the ref resolves to, or ``None``.
     """

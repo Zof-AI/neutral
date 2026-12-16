@@ -114,7 +114,7 @@ describe("shipped hosts", () => {
   it("the filter drops comments and test hosts", () => {
     const hosts = hostsIn(
       [
-        "// see https://github.com/Zof-AI/zof-neutral#readme",
+        "// see https://github.com/Zof-AI/neutral#readme",
         " * https://evil.example",
         'fetch("https://a.test/x")',
         'const u = "https://updates.zof.ai/desktop/";',

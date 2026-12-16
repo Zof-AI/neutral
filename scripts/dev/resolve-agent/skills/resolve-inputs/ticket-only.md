@@ -26,7 +26,7 @@ materialize. Instead:
    surface a user would see; for CI-wrapper fixes emit `recordings: []` with a
    one-line `recording_unavailable_reason`.
 4. Step 1's existing-PR search runs against `target_repo`. When `target_repo`
-   is not `Zof-AI/zof-neutral`, tickets have no mirrored GitHub issue: there
+   is not `Zof-AI/neutral`, tickets have no mirrored GitHub issue: there
    is no `closing_issue_number`, so reference the Linear ticket in prose
    ("Resolves ZOF_NEUTRAL-1234 (Linear)") and let the workflow-owned publisher link it.
 5. In the handoff, `mode` is `authored_fix` (or `reviewed_existing_pr` if Step 1

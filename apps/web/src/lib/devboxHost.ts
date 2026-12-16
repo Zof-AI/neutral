@@ -2,44 +2,44 @@
 
 import type { Host } from "@/hooks/useHosts";
 
-export const ARCA_HOST_ID_STORAGE_KEY = "zof-neutral:arca-host-id";
+export const DEVBOX_HOST_ID_STORAGE_KEY = "zof-neutral:arca-host-id";
 
-export function isArcaHost(
+export function isDevboxHost(
   host: Pick<Host, "host_id" | "name">,
-  storedArcaHostId: string | null,
+  storedDevboxHostId: string | null,
 ): boolean {
   return (
     host.name.endsWith("'s arca") ||
-    (storedArcaHostId !== null && host.host_id === storedArcaHostId)
+    (storedDevboxHostId !== null && host.host_id === storedDevboxHostId)
   );
 }
 
 /** Prefer the remembered cloud workspace, then one with the default name and a live connection. */
-export function findConnectedArcaHost(
+export function findConnectedDevboxHost(
   hosts: readonly Host[],
-  storedArcaHostId: string | null,
+  storedDevboxHostId: string | null,
 ): Host | undefined {
   const connectedHosts = hosts.filter((host) => host.status === "online" && !host.sandbox_provider);
   return (
-    connectedHosts.find((host) => host.host_id === storedArcaHostId) ??
-    connectedHosts.find((host) => isArcaHost(host, storedArcaHostId))
+    connectedHosts.find((host) => host.host_id === storedDevboxHostId) ??
+    connectedHosts.find((host) => isDevboxHost(host, storedDevboxHostId))
   );
 }
 
 /** The host id last connected via the cloud workspace option, or null. */
-export function readArcaHostId(): string | null {
+export function readDevboxHostId(): string | null {
   try {
-    return localStorage.getItem(ARCA_HOST_ID_STORAGE_KEY);
+    return localStorage.getItem(DEVBOX_HOST_ID_STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
 /** Remember (or with null, forget) the cloud workspace host id. */
-export function writeArcaHostId(hostId: string | null): void {
+export function writeDevboxHostId(hostId: string | null): void {
   try {
-    if (hostId === null) localStorage.removeItem(ARCA_HOST_ID_STORAGE_KEY);
-    else localStorage.setItem(ARCA_HOST_ID_STORAGE_KEY, hostId);
+    if (hostId === null) localStorage.removeItem(DEVBOX_HOST_ID_STORAGE_KEY);
+    else localStorage.setItem(DEVBOX_HOST_ID_STORAGE_KEY, hostId);
   } catch {
     // Storage unavailable (private mode) — the cloud workspace option simply stays
     // offered; reconnecting an already-connected host is harmless.

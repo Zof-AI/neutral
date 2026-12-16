@@ -1,7 +1,7 @@
 # Security Policy
 
 To report a security vulnerability, use
-[GitHub private security advisories](https://github.com/Zof-AI/zof-neutral/security/advisories/new).
+[GitHub private security advisories](https://github.com/Zof-AI/neutral/security/advisories/new).
 
 Please do not open a public issue for security problems, and do not include live
 credentials, tokens, or customer data in any report.
@@ -48,7 +48,7 @@ Trivy excludes root-level `dev/` directories from its filesystem traversal.
 The initial rollout is **report-only**: vulnerabilities do not fail the Trivy
 jobs, but scanner, report-generation, or upload errors do. A green check does
 not mean there are no CVEs. SARIF results are published to
-[Security > Code scanning](https://github.com/Zof-AI/zof-neutral/security/code-scanning)
+[Security > Code scanning](https://github.com/Zof-AI/neutral/security/code-scanning)
 with stable categories `trivy-repository` and `trivy-dev-tools`. Source paths
 resolve against the scanned directory so development-tool alerts link to files
 under `dev/`. Uploading alerts does not itself configure a merge-blocking rule;

@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-CANONICAL_REPO = "Zof-AI/zof-neutral"
+CANONICAL_REPO = "Zof-AI/neutral"
 
 # Priority labels from most to least urgent; the earliest match wins.
 PRIORITY_ORDER = ("P0-critical", "P1-high", "P2-medium", "P3-low")

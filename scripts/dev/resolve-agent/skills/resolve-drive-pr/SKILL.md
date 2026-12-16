@@ -54,7 +54,7 @@ head automatically.
 fix commits freely. On the **review path** the PR is someone else's; whether you
 can land a fix depends on where its branch lives:
 
-- **In-repo PR branch** (the head branch is on `Zof-AI/zof-neutral`, not a fork)
+- **In-repo PR branch** (the head branch is on `Zof-AI/neutral`, not a fork)
   → you have write access. Push fixes the same as the author path, then re-check.
   Say in your review comments that you pushed, so the author isn't surprised.
 - **Fork PR** (the head branch is on a contributor's fork, `head.repo.fork ==

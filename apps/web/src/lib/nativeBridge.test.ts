@@ -36,7 +36,7 @@ import {
   setThemeSource,
   setWidenWindowForRightSidebar,
   supportsNativeServerPicker,
-  supportsArcaConnect,
+  supportsDevboxConnect,
   supportsBrowser,
   supportsWidenWindowForRightSidebar,
   trustedRemoteHostsBridge,
@@ -218,17 +218,17 @@ describe("dbcert preflight bridge", () => {
   });
 });
 
-describe("supportsArcaConnect", () => {
+describe("supportsDevboxConnect", () => {
   it("is true only when the desktop shell offers the Arca connect", () => {
     setElectron(false);
-    expect(supportsArcaConnect()).toBe(false);
+    expect(supportsDevboxConnect()).toBe(false);
     // An older desktop shell without the method.
     setElectron(true);
-    expect(supportsArcaConnect()).toBe(false);
+    expect(supportsDevboxConnect()).toBe(false);
     (
       window as unknown as { zofNeutralDesktop: Record<string, unknown> }
     ).zofNeutralDesktop.connectArcaHost = () => Promise.resolve({ ok: true });
-    expect(supportsArcaConnect()).toBe(true);
+    expect(supportsDevboxConnect()).toBe(true);
   });
 });
 

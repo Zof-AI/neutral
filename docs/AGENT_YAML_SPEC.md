@@ -926,7 +926,7 @@ providers:
 ```
 
 Before a release includes gateway broker support, the minimum runner build is
-[8ee1f8558f](https://github.com/Zof-AI/zof-neutral/commit/8ee1f8558fc8f5e86244e8ac9bbcb1189eb6e375)
+[8ee1f8558f](https://github.com/Zof-AI/neutral/commit/8ee1f8558fc8f5e86244e8ac9bbcb1189eb6e375)
 or a later build containing that implementation. Upgrade every runner that can
 launch the profile before enabling it. Older runners
 ignore `broker_gateway` and retain legacy authentication behavior. Keep the

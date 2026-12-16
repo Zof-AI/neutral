@@ -33,9 +33,9 @@ def test_mdx_escape_preserves_blockquote_gt() -> None:
 
 
 def test_linkify_pr_refs() -> None:
-    out = mod.linkify_pr_refs("fixed in #1304 and #20", "Zof-AI/zof-neutral")
-    assert "[#1304](https://github.com/Zof-AI/zof-neutral/pull/1304)" in out
-    assert "[#20](https://github.com/Zof-AI/zof-neutral/pull/20)" in out
+    out = mod.linkify_pr_refs("fixed in #1304 and #20", "Zof-AI/neutral")
+    assert "[#1304](https://github.com/Zof-AI/neutral/pull/1304)" in out
+    assert "[#20](https://github.com/Zof-AI/neutral/pull/20)" in out
 
 
 def test_linkify_leaves_headings_alone() -> None:
@@ -50,7 +50,7 @@ def test_linkify_preserves_linked_prs_and_author_credits() -> None:
 
 def test_release_body_to_mdx_structure() -> None:
     body = "### Major new features\n\n* Seven harnesses (#1132, #330)\n"
-    page = mod.release_body_to_mdx("v0.3.0", "2026-06-27", body, "Zof-AI/zof-neutral")
+    page = mod.release_body_to_mdx("v0.3.0", "2026-06-27", body, "Zof-AI/neutral")
     assert page.startswith("{/* Auto-generated")
     assert "# v0.3.0" in page
     # The site index regex reads the exact `_Released <date>_` token; the byline
@@ -63,7 +63,7 @@ def test_release_body_to_mdx_structure() -> None:
     # The MLflow-style "What's Next" footer is appended after the body.
     assert "## What's Next" in page
     # The site advertises only the installer, which checks for Node.js and tmux.
-    install = "https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/scripts/install_oss.sh"
+    install = "https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh"
     assert f"curl -fsSL {install} | sh" in page
     assert "pip install" not in page
 

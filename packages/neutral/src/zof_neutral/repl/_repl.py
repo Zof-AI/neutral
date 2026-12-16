@@ -6600,7 +6600,7 @@ def _build_github_issue_url(
     ]
 
     body = "\n".join(body_parts)
-    base = "https://github.com/Zof-AI/zof-neutral/issues/new"
+    base = "https://github.com/Zof-AI/neutral/issues/new"
     return (
         f"{base}"
         f"?title={quote('[Bug] TUI issue')}"

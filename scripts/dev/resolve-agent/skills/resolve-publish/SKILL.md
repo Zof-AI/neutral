@@ -90,7 +90,7 @@ publication helper and has explicitly authorized direct publication.
 Any write to GitHub — `git push`, `gh pr create`, `gh pr edit --add-reviewer`,
 `gh pr comment`, `gh pr close` — needs the resolve-agent App installation token
 (Contents and Pull requests: write;
-Actions: read and write on `Zof-AI/zof-neutral`). Actions access is needed to
+Actions: read and write on `Zof-AI/neutral`). Actions access is needed to
 read review runs and completion artifacts and dispatch both review workflows.
 
 **Your shell does not inherit it in a usable env var**:
@@ -119,11 +119,11 @@ gh auth setup-git   # route git pushes through gh's credential helper with this 
 - Do this **once** at the start of Step 3 (and again in Step 4 if a later
   `gh`/`git push` call reports it lost auth). Then push, open the PR, request the
   reviewer, and comment normally — all of them use this token. Confirm it works
-  and is write-scoped with `gh auth status` / a cheap `gh api /repos/Zof-AI/zof-neutral`
+  and is write-scoped with `gh auth status` / a cheap `gh api /repos/Zof-AI/neutral`
   before relying on it.
 - **Do not go hunting elsewhere first.** The token is **not** reachable via
   `/proc/*/environ` (that is denied in the session sandbox), and the ambient
-  `github-actions[bot]` credential is read-only on `Zof-AI/zof-neutral` (it's
+  `github-actions[bot]` credential is read-only on `Zof-AI/neutral` (it's
   scoped to `zof-neutral-internal`) — both are dead ends that waste the turn. The
   extraheader above is the one that works.
 - If the extraheader is genuinely absent (rare — e.g. a `skip_push` run, or the

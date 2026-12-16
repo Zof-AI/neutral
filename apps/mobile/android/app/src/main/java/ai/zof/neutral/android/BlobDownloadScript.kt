@@ -3,7 +3,7 @@ package ai.zof.neutral.android
 /**
  * Android `WebView` hands `http(s)` downloads to `DownloadManager`, but
  * `blob:` / `data:` URLs — how the agent's generated files come down — are
- * dropped by default (the same gap that leaves Zof-AI/zof-neutral#969
+ * dropped by default (the same gap that leaves Zof-AI/neutral#969
  * unfixed on iOS). A blob URL is origin-scoped and only readable from page
  * context, so we fetch it there, base64-encode it, and post it over the same
  * origin-allowlisted bridge ([ZofNeutralBridgeListener]) for [BlobSaver] to write.

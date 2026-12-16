@@ -484,10 +484,10 @@ def test_list_worktrees_returns_main_first(git_repo: Path) -> None:
 @pytest.mark.parametrize(
     "remote_url",
     [
-        "https://github.com/Zof-AI/zof-neutral.git",
+        "https://github.com/Zof-AI/neutral.git",
         "https://gitlab.com/acme/repo.git",
-        "git@github-personal:Zof-AI/zof-neutral.git",
-        "ssh://git@github.enterprise.example/Zof-AI/zof-neutral.git",
+        "git@github-personal:Zof-AI/neutral.git",
+        "ssh://git@github.enterprise.example/Zof-AI/neutral.git",
         "https://[invalid/repo",
     ],
 )

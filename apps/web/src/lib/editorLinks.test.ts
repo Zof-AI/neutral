@@ -4,7 +4,7 @@ import {
   inferHostSshTarget,
   launchEditorLink,
   normalizeSshTarget,
-  parseArcaTypeLabel,
+  parseDevboxTypeLabel,
 } from "./editorLinks";
 
 afterEach(() => {
@@ -98,7 +98,7 @@ it.each([
   ["arca_type arca\narca_type arclet\n", null],
   ["arca_type arca\narca_type\n", null],
 ] as const)("reads only a unique supported Arca type from %j", (labels, expected) => {
-  expect(parseArcaTypeLabel(labels)).toBe(expected);
+  expect(parseDevboxTypeLabel(labels)).toBe(expected);
 });
 
 it.each(["relative/file", "/file\0", "/file\n", ""])("rejects invalid path %j", (path) => {

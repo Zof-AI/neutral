@@ -63,7 +63,7 @@ class _CrashConfig(TypedDict):
 
 _CONFIG: _CrashConfig = {
     "app_name": "zof-neutral",
-    "repo": "Zof-AI/zof-neutral",
+    "repo": "Zof-AI/neutral",
     "version": "unknown",
     "crashes_dir": None,
     "keep_reports": 10,

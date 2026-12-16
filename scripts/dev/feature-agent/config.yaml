@@ -5,7 +5,7 @@
 spec_version: 1
 name: feature_agent
 description: >-
-  Builds one feature from a Linear feature ticket on Zof-AI/zof-neutral. It
+  Builds one feature from a Linear feature ticket on Zof-AI/neutral. It
   writes down the requirements and target CUJs, chooses a design and records the
   alternatives it rejected, implements it with tests at the lowest reliable
   layer, and records at least one captioned demo per covered CUJ. It then opens

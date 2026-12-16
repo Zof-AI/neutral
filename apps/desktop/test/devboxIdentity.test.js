@@ -3,17 +3,17 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  arcaTarget,
-  readArcaIdentity,
-  createArcaIdentityStore,
-  isArcaAgentContext,
+  devboxTarget,
+  readDevboxIdentity,
+  createDevboxIdentityStore,
+  isDevboxAgentContext,
   IDENTITY_START,
   IDENTITY_END,
-} = require("../src/arcaIdentity");
+} = require("../src/devboxIdentity");
 
 const SERVER = "https://account.databricks.com/omnigent?o=123";
 const HOST = "a".repeat(32);
-const identity = { serverUrl: arcaTarget(SERVER), hostId: HOST };
+const identity = { serverUrl: devboxTarget(SERVER), hostId: HOST };
 const daemon = {
   target: "https://account.databricks.com/api/2.0/omnigent",
   server_url: "https://account.databricks.com/api/2.0/omnigent",
@@ -28,11 +28,11 @@ const output = (rows) =>
 
 describe("Cloud workspace daemon identity", () => {
   it("captures the live remote daemon and binds the selected workspace", () => {
-    assert.deepEqual(readArcaIdentity(output([daemon]), SERVER), identity);
-    assert.notEqual(arcaTarget(SERVER), arcaTarget(SERVER.replace("123", "456")));
+    assert.deepEqual(readDevboxIdentity(output([daemon]), SERVER), identity);
+    assert.notEqual(devboxTarget(SERVER), devboxTarget(SERVER.replace("123", "456")));
     assert.equal(
-      arcaTarget("https://account.databricks.com/api/2.0/omnigent/?o=123"),
-      arcaTarget(SERVER),
+      devboxTarget("https://account.databricks.com/api/2.0/omnigent/?o=123"),
+      devboxTarget(SERVER),
     );
   });
 
@@ -44,18 +44,18 @@ describe("Cloud workspace daemon identity", () => {
       server_url: workspaceHost,
       same_workspace_as: daemon.target,
     };
-    assert.deepEqual(readArcaIdentity(output([sameWorkspace]), SERVER), identity);
+    assert.deepEqual(readDevboxIdentity(output([sameWorkspace]), SERVER), identity);
   });
 
   it("accepts a daemon target with the requested or a sign-in-resolved ?o=, never another one", () => {
     const withOrg = (org) => ({ ...daemon, target: `${daemon.target}?o=${org}` });
-    assert.deepEqual(readArcaIdentity(output([withOrg("123")]), SERVER), identity);
+    assert.deepEqual(readDevboxIdentity(output([withOrg("123")]), SERVER), identity);
     const unscoped = "https://account.databricks.com/omnigent";
-    assert.deepEqual(readArcaIdentity(output([withOrg("999")]), unscoped), {
-      serverUrl: arcaTarget(unscoped),
+    assert.deepEqual(readDevboxIdentity(output([withOrg("999")]), unscoped), {
+      serverUrl: devboxTarget(unscoped),
       hostId: HOST,
     });
-    assert.equal(readArcaIdentity(output([withOrg("456")]), SERVER), null);
+    assert.equal(readDevboxIdentity(output([withOrg("456")]), SERVER), null);
   });
 
   it("rejects unknown, ambiguous, mismatched, offline and failed status", () => {
@@ -77,14 +77,14 @@ describe("Cloud workspace daemon identity", () => {
       [{ ...daemon, mode: "local" }],
       [{ ...daemon, host_id: "arca-looking-hostname" }],
     ]) {
-      assert.equal(readArcaIdentity(output(rows), SERVER), null);
+      assert.equal(readDevboxIdentity(output(rows), SERVER), null);
     }
     for (const text of [
       "Host daemon already running",
       JSON.stringify({ daemons: [daemon] }),
       `${IDENTITY_START}bad JSON${IDENTITY_END}`,
     ]) {
-      assert.equal(readArcaIdentity(text, SERVER), null);
+      assert.equal(readDevboxIdentity(text, SERVER), null);
     }
   });
 
@@ -98,7 +98,7 @@ describe("Cloud workspace daemon identity", () => {
     ]) {
       const reasons = [];
       assert.equal(
-        readArcaIdentity(text, SERVER, (r) => reasons.push(r)),
+        readDevboxIdentity(text, SERVER, (r) => reasons.push(r)),
         null,
       );
       assert.deepEqual(reasons, [reason]);
@@ -106,28 +106,28 @@ describe("Cloud workspace daemon identity", () => {
     }
     const reasons = [];
     assert.deepEqual(
-      readArcaIdentity(output([daemon]), SERVER, (r) => reasons.push(r)),
+      readDevboxIdentity(output([daemon]), SERVER, (r) => reasons.push(r)),
       identity,
     );
     assert.deepEqual(reasons, []);
   });
 
   it("requires recapture after relaunch and keeps a failed reconnect denied", () => {
-    const context = { serverTarget: arcaTarget(SERVER), sourceHostId: HOST };
+    const context = { serverTarget: devboxTarget(SERVER), sourceHostId: HOST };
     const gates = { enabled: true, managed: true, serverTarget: SERVER };
-    const first = createArcaIdentityStore();
+    const first = createDevboxIdentityStore();
     first.begin(SERVER)({ ok: true, alreadyRunning: true, identity });
-    assert.equal(isArcaAgentContext(first.get(SERVER), context, gates), true);
-    const relaunched = createArcaIdentityStore();
-    assert.equal(isArcaAgentContext(relaunched.get(SERVER), context, gates), false);
+    assert.equal(isDevboxAgentContext(first.get(SERVER), context, gates), true);
+    const relaunched = createDevboxIdentityStore();
+    assert.equal(isDevboxAgentContext(relaunched.get(SERVER), context, gates), false);
     relaunched.begin(SERVER)({ ok: false });
-    assert.equal(isArcaAgentContext(relaunched.get(SERVER), context, gates), false);
+    assert.equal(isDevboxAgentContext(relaunched.get(SERVER), context, gates), false);
     relaunched.begin(SERVER)({ ok: true, alreadyRunning: true, identity });
-    assert.equal(isArcaAgentContext(relaunched.get(SERVER), context, gates), true);
+    assert.equal(isDevboxAgentContext(relaunched.get(SERVER), context, gates), true);
   });
 
   it("does not let a stale connect restore identity after a newer unknown or failed run", () => {
-    const store = createArcaIdentityStore();
+    const store = createDevboxIdentityStore();
     const old = store.begin(SERVER);
     const current = store.begin(SERVER);
     old({ ok: true, identity });
@@ -143,7 +143,7 @@ describe("Cloud workspace daemon identity", () => {
   });
 
   it("isolates workspace targets and refuses a result belonging to another target", () => {
-    const store = createArcaIdentityStore();
+    const store = createDevboxIdentityStore();
     store.begin(SERVER)({ ok: true, identity });
     const other = SERVER.replace("123", "456");
     store.begin(other)({ ok: true, identity });
@@ -152,20 +152,20 @@ describe("Cloud workspace daemon identity", () => {
   });
 
   it("requires main-owned identity, actual source host, and live feature/server gates", () => {
-    const context = { serverTarget: arcaTarget(SERVER), sourceHostId: HOST };
+    const context = { serverTarget: devboxTarget(SERVER), sourceHostId: HOST };
     const gates = { enabled: true, managed: true, serverTarget: SERVER };
-    assert.equal(isArcaAgentContext(identity, context, gates), true);
+    assert.equal(isDevboxAgentContext(identity, context, gates), true);
     for (const [id, ctx, gate] of [
       [null, context, gates],
       [identity, null, gates],
       [identity, { ...context, sourceHostId: null }, gates],
       [identity, { ...context, sourceHostId: "b".repeat(32) }, gates],
-      [identity, { ...context, serverTarget: arcaTarget(SERVER.replace("123", "456")) }, gates],
+      [identity, { ...context, serverTarget: devboxTarget(SERVER.replace("123", "456")) }, gates],
       [identity, context, { ...gates, enabled: false }],
       [identity, context, { ...gates, managed: false }],
       [identity, context, { ...gates, serverTarget: SERVER.replace("123", "456") }],
     ]) {
-      assert.equal(isArcaAgentContext(id, ctx, gate), false);
+      assert.equal(isDevboxAgentContext(id, ctx, gate), false);
     }
   });
 });

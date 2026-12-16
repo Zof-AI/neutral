@@ -36,7 +36,7 @@ export function inferHostSshTarget(host: EditorHost | null | undefined): string 
 }
 
 /** Read the unique canonical machine type; the image marker is shared by other hosts. */
-export function parseArcaTypeLabel(content: string): "arca" | "arclet" | null {
+export function parseDevboxTypeLabel(content: string): "arca" | "arclet" | null {
   const labels = content
     .split(/\r?\n/)
     .map((line) => line.trim().split(/\s+/))

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const vm = require("node:vm");
 const {
-  createArcaConnectFlow,
+  createDevboxConnectFlow,
   CONTENT_WIDTH,
   CONFIRM_CHANNEL,
   RESIZE_CHANNEL,
@@ -15,7 +15,7 @@ const {
   MIN_CONTENT_HEIGHT,
   RUNNING_CONTENT_HEIGHT,
   MAX_CONTENT_HEIGHT,
-} = require("../src/arca_connect_window");
+} = require("../src/devbox_connect_window");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
@@ -23,7 +23,7 @@ const { JSDOM } = require("jsdom");
 /** Load the console page with a fake bridge; jsdom has no layout, so scrollHeight is stubbed. */
 function renderConsole(t, { scrollHeight }) {
   const dom = new JSDOM(
-    fs.readFileSync(path.join(__dirname, "../arca-connect/index.html"), "utf8"),
+    fs.readFileSync(path.join(__dirname, "../devbox-connect/index.html"), "utf8"),
     {
       runScripts: "outside-only",
     },
@@ -37,7 +37,7 @@ function renderConsole(t, { scrollHeight }) {
     cancellations: 0,
   };
   // Electron supplies this bridge; no remote process is launched by a renderer test.
-  dom.window.arcaConnect = {
+  dom.window.devboxConnect = {
     confirm() {
       page.confirmations += 1;
     },
@@ -57,7 +57,7 @@ function renderConsole(t, { scrollHeight }) {
     },
   };
   for (const event of ["Init", "Started", "Output", "Done"]) {
-    dom.window.arcaConnect[`on${event}`] = (listener) => {
+    dom.window.devboxConnect[`on${event}`] = (listener) => {
       page.events[event] = listener;
     };
   }
@@ -67,7 +67,7 @@ function renderConsole(t, { scrollHeight }) {
   };
   dom.window.cancelAnimationFrame = () => {};
   Object.defineProperty(page.document.documentElement, "scrollHeight", { value: scrollHeight });
-  dom.window.eval(fs.readFileSync(path.join(__dirname, "../arca-connect/console.js"), "utf8"));
+  dom.window.eval(fs.readFileSync(path.join(__dirname, "../devbox-connect/console.js"), "utf8"));
   return page;
 }
 
@@ -368,7 +368,7 @@ function flowHarness({ workArea } = {}) {
       this.emit("closed");
     }
   }
-  const flow = createArcaConnectFlow({
+  const flow = createDevboxConnectFlow({
     BrowserWindow: FakeWindow,
     screen: workArea
       ? {
@@ -379,8 +379,8 @@ function flowHarness({ workArea } = {}) {
     ipcMain: {
       on: (channel, fn) => world.ipc.on(channel, fn),
     },
-    pagePath: "/bundle/arca-connect/index.html",
-    preloadPath: "/bundle/src/arca_connect_preload.js",
+    pagePath: "/bundle/devbox-connect/index.html",
+    preloadPath: "/bundle/src/devbox_connect_preload.js",
     commandLine: (url) => `arca ssh isaac omni host --server ${url} …`,
     loginCommandLine: (url) => `arca ssh isaac omni login ${url}`,
     startLogin: (serverUrl) => {
@@ -453,7 +453,7 @@ describe("arca connect console flow", () => {
     const server = "https://account.databricks.com/omnigent?o=123";
     const first = flow.run(null, server);
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     const second = await flow.run(null, server.replace("123", "456"));
     assert.equal(second.ok, false);
     assert.equal(second.identity, undefined);
@@ -469,23 +469,25 @@ describe("arca connect console flow", () => {
     const url = "https://account.databricks.com/omnigent?o=123";
     const result = flow.run(null, url);
     const win = world.windows[0];
-    world.ipc.emit("arca-connect:confirm", { sender: { id: 9999 } });
+    world.ipc.emit("devbox-connect:confirm", { sender: { id: 9999 } });
     assert.equal(world.connects.length, 0);
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     world.connects[0].finish({ ok: false, authError: true });
     await Promise.resolve();
     assert.equal(world.logins.length, 1);
     assert.equal(world.logins[0].serverUrl, url);
-    const started = win.webContents.sent.filter(([channel]) => channel === "arca-connect:started");
+    const started = win.webContents.sent.filter(
+      ([channel]) => channel === "devbox-connect:started",
+    );
     assert.deepEqual(started.at(-1)[1], {
       login: true,
       command: `arca ssh isaac omni login ${url}`,
     });
     assert.equal(
-      win.webContents.sent.some(([channel]) => channel === "arca-connect:done"),
+      win.webContents.sent.some(([channel]) => channel === "devbox-connect:done"),
       false,
     );
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     assert.equal(world.logins.length, 1);
     world.logins[0].finish({ ok: true });
     await Promise.resolve();
@@ -501,7 +503,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const result = flow.run(null, "https://account.databricks.com/omnigent?o=123");
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     world.connects[0].finish({ ok: false, authError: true });
     await Promise.resolve();
     world.logins[0].finish({ ok: false, authError: true, error: "sign-in timed out" });
@@ -509,7 +511,7 @@ describe("arca connect console flow", () => {
     win.close();
     assert.equal((await result).error, "sign-in timed out");
     assert.equal(world.connects.length, 1);
-    const done = win.webContents.sent.filter(([channel]) => channel === "arca-connect:done");
+    const done = win.webContents.sent.filter(([channel]) => channel === "devbox-connect:done");
     assert.deepEqual(done.at(-1)[1], { ok: false, error: "sign-in timed out" });
   });
 
@@ -517,7 +519,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const result = flow.run(null, "https://account.databricks.com/omnigent?o=123");
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     world.connects[0].finish({ ok: false, authError: true });
     await Promise.resolve();
     win.close();
@@ -531,26 +533,26 @@ describe("arca connect console flow", () => {
     const resultPromise = flow.run(null, "https://srv.example.com");
     const win = world.windows[0];
 
-    const init = win.webContents.sent.find(([c]) => c === "arca-connect:init");
+    const init = win.webContents.sent.find(([c]) => c === "devbox-connect:init");
     assert.equal(init[1].command, "arca ssh isaac omni host --server https://srv.example.com …");
     assert.equal(init[1].reason, null);
     assert.equal(world.connects.length, 0); // nothing ran yet — consent first
 
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     assert.equal(world.connects.length, 1);
-    world.sendFrom(win, "arca-connect:resize", { height: 420, phase: "running" });
+    world.sendFrom(win, "devbox-connect:resize", { height: 420, phase: "running" });
     assert.deepEqual(win.contentSize, [
       POPUP_WIDTH + POPUP_SHADOW_INSET * 2,
       420 + POPUP_SHADOW_INSET * 2,
     ]);
     world.connects[0].onOutput("booting…\n");
     assert.ok(
-      win.webContents.sent.some(([c, p]) => c === "arca-connect:output" && p === "booting…\n"),
+      win.webContents.sent.some(([c, p]) => c === "devbox-connect:output" && p === "booting…\n"),
     );
 
     world.connects[0].finish({ ok: true });
     assert.deepEqual(await resultPromise, { ok: true, shownInConsole: true });
-    const done = win.webContents.sent.find(([c]) => c === "arca-connect:done");
+    const done = win.webContents.sent.find(([c]) => c === "devbox-connect:done");
     assert.deepEqual(done[1], { ok: true, error: null });
     world.sendFrom(win, RESIZE_CHANNEL, { height: SUCCESS_CONTENT_HEIGHT });
     assert.deepEqual(win.contentSize, [
@@ -564,7 +566,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     void flow.run(null, "https://srv.example.com", { reason: "preview-reconnect" });
     const win = world.windows[0];
-    const init = win.webContents.sent.find(([channel]) => channel === "arca-connect:init");
+    const init = win.webContents.sent.find(([channel]) => channel === "devbox-connect:init");
     assert.equal(win.options.title, "Reconnect cloud workspace");
     assert.equal(init[1].reason, "preview-reconnect");
     assert.equal(world.connects.length, 0);
@@ -575,7 +577,9 @@ describe("arca connect console flow", () => {
     void flow.run(null, "https://srv.example.com");
     const win = world.windows[0];
     void flow.run(null, "https://srv.example.com", { reason: "preview-reconnect" });
-    const init = win.webContents.sent.filter(([channel]) => channel === "arca-connect:init").at(-1);
+    const init = win.webContents.sent
+      .filter(([channel]) => channel === "devbox-connect:init")
+      .at(-1);
     assert.equal(win.title, "Reconnect cloud workspace");
     assert.equal(init[1].reason, "preview-reconnect");
     assert.equal(world.windows.length, 1);
@@ -591,17 +595,17 @@ describe("arca connect console flow", () => {
     assert.equal(win.options.height, MIN_CONTENT_HEIGHT);
     assert.equal(win.options.resizable, false);
 
-    world.sendFrom(win, "arca-connect:resize", { height: 100, phase: "running" });
+    world.sendFrom(win, "devbox-connect:resize", { height: 100, phase: "running" });
     assert.deepEqual(win.contentSize, [CONTENT_WIDTH, MIN_CONTENT_HEIGHT]);
     world.sendFrom(win, RESIZE_CHANNEL, { height: 5000 });
     assert.deepEqual(win.contentSize, [CONTENT_WIDTH, MAX_CONTENT_HEIGHT]);
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     world.sendFrom(win, RESIZE_CHANNEL, { height: 100 });
     assert.deepEqual(win.contentSize, [
       POPUP_WIDTH + POPUP_SHADOW_INSET * 2,
       RUNNING_CONTENT_HEIGHT + POPUP_SHADOW_INSET * 2,
     ]);
-    world.sendFrom(win, "arca-connect:resize", { height: 412, phase: "asking" });
+    world.sendFrom(win, "devbox-connect:resize", { height: 412, phase: "asking" });
     assert.deepEqual(win.contentSize, [
       POPUP_WIDTH + POPUP_SHADOW_INSET * 2,
       412 + POPUP_SHADOW_INSET * 2,
@@ -613,7 +617,7 @@ describe("arca connect console flow", () => {
     ]);
     assert.equal(win.resizeAnimated, false);
     assert.equal(win.bounds.y + win.bounds.height - POPUP_SHADOW_INSET, 984);
-    world.ipc.emit("arca-connect:resize", { sender: { id: 9999 } }, { height: 333 });
+    world.ipc.emit("devbox-connect:resize", { sender: { id: 9999 } }, { height: 333 });
     assert.deepEqual(win.contentSize, [
       POPUP_WIDTH + POPUP_SHADOW_INSET * 2,
       800 + POPUP_SHADOW_INSET * 2,
@@ -624,25 +628,25 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const resultPromise = flow.run(null, "https://srv.example.com");
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     world.connects[0].finish({ ok: true });
     await resultPromise; // the run settled — the console is now just a report
 
-    world.sendFrom(win, "arca-connect:cancel"); // the "Close" button
+    world.sendFrom(win, "devbox-connect:cancel"); // the "Close" button
     assert.equal(win.destroyed, true);
   });
 
   it("ignores confirm from a foreign webContents (a server page can't consent)", () => {
     const { world, flow } = flowHarness();
     void flow.run(null, "https://srv.example.com");
-    world.ipc.emit("arca-connect:confirm", { sender: { id: 9999 } });
+    world.ipc.emit("devbox-connect:confirm", { sender: { id: 9999 } });
     assert.equal(world.connects.length, 0);
   });
 
   it("resolves a silent cancel when closed before confirming", async () => {
     const { world, flow } = flowHarness();
     const resultPromise = flow.run(null, "https://srv.example.com");
-    world.sendFrom(world.windows[0], "arca-connect:cancel");
+    world.sendFrom(world.windows[0], "devbox-connect:cancel");
     const result = await resultPromise;
     assert.equal(result.ok, false);
     // Declining is a deliberate choice, not a failure — flagged so the
@@ -654,7 +658,7 @@ describe("arca connect console flow", () => {
   it("flags a failed run as already shown in the console", async () => {
     const { world, flow } = flowHarness();
     const resultPromise = flow.run(null, "https://srv.example.com");
-    world.sendFrom(world.windows[0], "arca-connect:confirm");
+    world.sendFrom(world.windows[0], "devbox-connect:confirm");
     world.connects[0].finish({ ok: false, error: "Couldn't reach the cloud workspace." });
     await Promise.resolve();
     world.windows[0].close();
@@ -694,7 +698,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const resultPromise = flow.run(null, "https://srv.example.com");
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
     win.close();
     assert.equal(world.connects[0].canceled, true);
     const result = await resultPromise;
@@ -705,7 +709,7 @@ describe("arca connect console flow", () => {
     const { world, flow } = flowHarness();
     const first = flow.run(null, "https://srv.example.com");
     const win = world.windows[0];
-    world.sendFrom(win, "arca-connect:confirm");
+    world.sendFrom(win, "devbox-connect:confirm");
 
     // A refreshed SPA clicks again: same console focused, same outcome shared.
     const second = flow.run(null, "https://srv.example.com");

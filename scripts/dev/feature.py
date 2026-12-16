@@ -4,7 +4,7 @@
 Maintainer-only convenience wrapper. It creates a fresh ``feat/<ticket-key>``
 worktree off latest ``main``, confirms (the agent pushes and opens a PR), then
 runs the agent there with the ticket as its only input. The agent always builds
-on Zof-AI/zof-neutral.
+on Zof-AI/neutral.
 
 Usage (from the repo root):
   python scripts/dev/feature.py https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug

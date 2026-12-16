@@ -24,26 +24,26 @@ const OUTPUT_TAIL_CHARS = 8000;
  *   command: string | null,
  *   alreadyRunning?: boolean,
  *   identity?: { serverUrl: string, hostId: string },
- *   errorKind?: import("./arca").ArcaErrorKind,
+ *   errorKind?: import("./devbox").DevboxErrorKind,
  *   error?: string,
  *   startedAt?: number,
  *   finishedAt?: number,
  *   output?: string,
- * }} ArcaStatus
+ * }} DevboxStatus
  */
 
 /**
  * @param {{
  *   isEligible: (serverUrl: string) => boolean,
  *   startConnect: (serverUrl: string, onOutput: (text: string) => void) =>
- *     ReturnType<typeof import("./arca").startArcaConnect>,
+ *     ReturnType<typeof import("./devbox").startDevboxConnect>,
  *   commandLine: (serverUrl: string) => string | null,
- *   onStatus?: (target: string, status: ArcaStatus) => void,
+ *   onStatus?: (target: string, status: DevboxStatus) => void,
  *   now?: () => number,
  *   log?: (message: string) => void,
  * }} deps
  */
-function createArcaAutoConnect({
+function createDevboxAutoConnect({
   isEligible,
   startConnect,
   commandLine,
@@ -51,7 +51,7 @@ function createArcaAutoConnect({
   now = () => Date.now(),
   log = () => {},
 }) {
-  /** @type {Map<string, { status: ArcaStatus, run: Promise<ArcaStatus> | null }>} */
+  /** @type {Map<string, { status: DevboxStatus, run: Promise<DevboxStatus> | null }>} */
   const byTarget = new Map();
 
   function targetOf(serverUrl) {
@@ -81,7 +81,7 @@ function createArcaAutoConnect({
    * removing arca hides the status without a restart.
    *
    * @param {string | null | undefined} serverUrl
-   * @returns {ArcaStatus}
+   * @returns {DevboxStatus}
    */
   function getStatus(serverUrl) {
     const target = serverUrl ? targetOf(serverUrl) : null;
@@ -146,7 +146,7 @@ function createArcaAutoConnect({
    * @param {string | null | undefined} serverUrl
    * @param {(text: string) => void} [onOutput] Streams a new run's output;
    *   joining a run already in flight gets only its outcome.
-   * @returns {Promise<ArcaStatus>}
+   * @returns {Promise<DevboxStatus>}
    */
   function ensure(serverUrl, onOutput) {
     const current = getStatus(serverUrl);
@@ -163,7 +163,7 @@ function createArcaAutoConnect({
    *
    * @param {string | null | undefined} serverUrl
    * @param {(text: string) => void} [onOutput] As for ensure.
-   * @returns {Promise<ArcaStatus>}
+   * @returns {Promise<DevboxStatus>}
    */
   function retry(serverUrl, onOutput) {
     const running = inFlight(serverUrl);
@@ -178,7 +178,7 @@ function createArcaAutoConnect({
    * it instead of racing a second `arca ssh`.
    *
    * @param {string | null | undefined} serverUrl
-   * @returns {Promise<ArcaStatus> | null}
+   * @returns {Promise<DevboxStatus> | null}
    */
   function inFlight(serverUrl) {
     const target = serverUrl ? targetOf(serverUrl) : null;
@@ -188,4 +188,4 @@ function createArcaAutoConnect({
   return { ensure, retry, getStatus, inFlight };
 }
 
-module.exports = { OUTPUT_TAIL_CHARS, createArcaAutoConnect };
+module.exports = { OUTPUT_TAIL_CHARS, createDevboxAutoConnect };

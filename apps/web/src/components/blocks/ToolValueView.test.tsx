@@ -80,12 +80,12 @@ describe("ToolValueView", () => {
   it("renders a long description as markdown in the interface font", async () => {
     // Link syntax in a description renders as a link, not raw `[text](url)`.
     const description =
-      "Follow-up to [#11607](<https://github.com/Zof-AI/zof-neutral/pull/11607>).\n\n1. Show counts";
+      "Follow-up to [#11607](<https://github.com/Zof-AI/neutral/pull/11607>).\n\n1. Show counts";
     const container = renderValue({ identifier: "ZOF_NEUTRAL-13632", description });
     const prose = screen.getByTestId("tool-prose-value");
     const link = await screen.findByRole("link", { name: "#11607" });
     expect(prose.contains(link)).toBe(true);
-    expect(link).toHaveAttribute("href", "https://github.com/Zof-AI/zof-neutral/pull/11607");
+    expect(link).toHaveAttribute("href", "https://github.com/Zof-AI/neutral/pull/11607");
     expect(prose.textContent).not.toContain("](");
     expect(prose.querySelector(".font-mono, pre, code")).toBeNull();
     expect(container.querySelector("pre")).toBeNull();

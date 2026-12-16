@@ -17,9 +17,9 @@
  */
 
 /** Channels between this window's preload and main. */
-const CONFIRM_CHANNEL = "arca-connect:confirm";
-const CANCEL_CHANNEL = "arca-connect:cancel";
-const RESIZE_CHANNEL = "arca-connect:resize";
+const CONFIRM_CHANNEL = "devbox-connect:confirm";
+const CANCEL_CHANNEL = "devbox-connect:cancel";
+const RESIZE_CHANNEL = "devbox-connect:resize";
 const CONTENT_WIDTH = 560;
 const POPUP_WIDTH = 360;
 const POPUP_SHADOW_INSET = 16;
@@ -27,7 +27,7 @@ const MIN_CONTENT_HEIGHT = 300;
 const RUNNING_CONTENT_HEIGHT = 320;
 const SUCCESS_CONTENT_HEIGHT = 200;
 const MAX_CONTENT_HEIGHT = 1200;
-const { arcaTarget } = require("./arcaIdentity");
+const { devboxTarget } = require("./devboxIdentity");
 
 /**
  * @param {{
@@ -38,15 +38,15 @@ const { arcaTarget } = require("./arcaIdentity");
  *   preloadPath: string,
  *   readAppearance?: (parent: unknown) => Promise<object | null> | undefined,
  *   startConnect: (serverUrl: string, onOutput: (text: string) => void) =>
- *     ReturnType<typeof import("./arca").startArcaConnect>,
+ *     ReturnType<typeof import("./devbox").startDevboxConnect>,
  *   commandLine: (serverUrl: string) => string,
- *   startLogin: (serverUrl: string) => ReturnType<typeof import("./arca").startArcaLogin>,
+ *   startLogin: (serverUrl: string) => ReturnType<typeof import("./devbox").startDevboxLogin>,
  *   loginCommandLine: (serverUrl: string) => string,
  *   log?: (message: string) => void,
  * }} deps
  * @returns {{ run: (parentWin: unknown, serverUrl: string, options?: { reason?: "preview-reconnect" }) => Promise<object> }}
  */
-function createArcaConnectFlow({
+function createDevboxConnectFlow({
   BrowserWindow,
   ipcMain,
   screen,
@@ -135,7 +135,7 @@ function createArcaConnectFlow({
     // window), so a repeat click surfaces it and awaits the same outcome
     // rather than erroring with "already in progress".
     if (activeRun) {
-      if (activeRun.target !== arcaTarget(serverUrl)) {
+      if (activeRun.target !== devboxTarget(serverUrl)) {
         return Promise.resolve({
           ok: false,
           error:
@@ -273,7 +273,7 @@ function createArcaConnectFlow({
               ? "Reconnect cloud workspace"
               : "Connect cloud workspace",
           );
-          win.webContents.send("arca-connect:init", {
+          win.webContents.send("devbox-connect:init", {
             serverUrl,
             command: commandLine(serverUrl),
             reason: reason ?? null,
@@ -303,8 +303,8 @@ function createArcaConnectFlow({
         phase = "running";
         connect = login
           ? startLogin(serverUrl)
-          : startConnect(serverUrl, (text) => send("arca-connect:output", text));
-        send("arca-connect:started", {
+          : startConnect(serverUrl, (text) => send("devbox-connect:output", text));
+        send("devbox-connect:started", {
           login,
           command: login ? loginCommandLine(serverUrl) : commandLine(serverUrl),
         });
@@ -323,7 +323,7 @@ function createArcaConnectFlow({
             return;
           }
           phase = result.ok === true ? "done" : "failed";
-          send("arca-connect:done", {
+          send("devbox-connect:done", {
             ok: result.ok === true,
             error:
               result.ok === true
@@ -416,7 +416,7 @@ function createArcaConnectFlow({
       activeRun = {
         win,
         promise: null,
-        target: arcaTarget(serverUrl),
+        target: devboxTarget(serverUrl),
         updateReason: (reason) => {
           if (phase === "asking") sendInit(reason);
         },
@@ -440,5 +440,5 @@ module.exports = {
   RUNNING_CONTENT_HEIGHT,
   SUCCESS_CONTENT_HEIGHT,
   MAX_CONTENT_HEIGHT,
-  createArcaConnectFlow,
+  createDevboxConnectFlow,
 };

@@ -47,7 +47,7 @@ _ROWS = [
         updated_at=100,
         git_branch="fix/payment-retries",
         workspace="/tmp/sidebar-view-options",
-        labels={"zof_neutral.sandbox.repo.0": "https://github.com/Zof-AI/zof-neutral#main"},
+        labels={"zof_neutral.sandbox.repo.0": "https://github.com/Zof-AI/neutral#main"},
     ),
 ]
 
@@ -280,7 +280,7 @@ def test_tooltip_fetches_repo_and_pr_only_when_opened(
                 "object": "session.github.info",
                 "available": True,
                 "branch": "fix/payment-retries",
-                "repo": {"name_with_owner": "Zof-AI/zof-neutral"},
+                "repo": {"name_with_owner": "Zof-AI/neutral"},
                 "pr": {"number": 419, "state": "OPEN", "is_draft": True},
             }
         )

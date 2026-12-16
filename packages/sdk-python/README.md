@@ -1,6 +1,6 @@
 # zof-neutral-client
 
-Python client SDK for the [zof-neutral](https://github.com/Zof-AI/zof-neutral)
+Python client SDK for the [zof-neutral](https://github.com/Zof-AI/neutral)
 server API.
 
 `zof-neutral-client` is a typed client for driving zof-neutral sessions over the
@@ -16,5 +16,5 @@ version:
 pip install zof-neutral-client
 ```
 
-See the [zof-neutral repository](https://github.com/Zof-AI/zof-neutral) for full
+See the [zof-neutral repository](https://github.com/Zof-AI/neutral) for full
 documentation.

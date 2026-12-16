@@ -24,20 +24,20 @@ fn spec_default_has_databricks_extra_and_main() {
     let c = InstallConfig::default();
     assert_eq!(
         c.spec(),
-        "zof-neutral[databricks] @ git+https://github.com/Zof-AI/zof-neutral.git@main"
+        "zof-neutral[databricks] @ git+https://github.com/Zof-AI/neutral.git@main"
     );
 }
 
 #[test]
 fn spec_no_extras_is_bare_git_url() {
     let c = InstallConfig {
-        repo: "https://github.com/Zof-AI/zof-neutral.git".into(),
+        repo: "https://github.com/Zof-AI/neutral.git".into(),
         git_ref: "main".into(),
         extras: vec![],
     };
     assert_eq!(
         c.spec(),
-        "git+https://github.com/Zof-AI/zof-neutral.git@main"
+        "git+https://github.com/Zof-AI/neutral.git@main"
     );
 }
 
@@ -61,7 +61,7 @@ fn config_round_trips_through_disk() {
     std::env::set_var("XDG_CONFIG_HOME", &tmp);
 
     let c = InstallConfig {
-        repo: "https://github.com/Zof-AI/zof-neutral.git".into(),
+        repo: "https://github.com/Zof-AI/neutral.git".into(),
         git_ref: "main".into(),
         extras: vec!["databricks".into()],
     };

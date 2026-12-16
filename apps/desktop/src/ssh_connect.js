@@ -24,9 +24,9 @@ const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
-const { lastLine, SAFE_URL_RE } = require("./arca");
+const { lastLine, SAFE_URL_RE } = require("./devbox");
 const { isDatabricksOAuthServerUrl } = require("./url");
-const { readArcaIdentity, IDENTITY_START, IDENTITY_END } = require("./arcaIdentity");
+const { readDevboxIdentity, IDENTITY_START, IDENTITY_END } = require("./devboxIdentity");
 const { SOURCE_INSTALL_COMMAND, INSTALL_DOCS_URL } = require("./cli_install");
 const { createAskpass } = require("./ssh_askpass");
 
@@ -130,7 +130,7 @@ function loginScript(serverUrl) {
 }
 
 /**
- * Start the host, then print its status between markers for {@link readArcaIdentity}.
+ * Start the host, then print its status between markers for {@link readDevboxIdentity}.
  *
  * @param {string} serverUrl Already checked by {@link safeServerUrl}.
  * @returns {string}
@@ -777,7 +777,7 @@ async function runSshConnect(ctx) {
           : `Starting the Zof Neutral host on ${destination} failed: ${detail || `exit code ${host.code}`}`,
       };
     }
-    const identity = readArcaIdentity(host.stdout, serverUrl, full.onIdentityUnavailable);
+    const identity = readDevboxIdentity(host.stdout, serverUrl, full.onIdentityUnavailable);
     return {
       ok: true,
       alreadyRunning: /already running/i.test(host.stdout + host.stderr),

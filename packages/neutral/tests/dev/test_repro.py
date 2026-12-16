@@ -71,7 +71,7 @@ LINEAR_URL = "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-7"
         (LINEAR_URL, "", True),
         # CI's credential proxy already owns the real token for the sandbox.
         (LINEAR_URL, "proxy-token", False),
-        ("https://github.com/Zof-AI/zof-neutral/issues/7", "", False),
+        ("https://github.com/Zof-AI/neutral/issues/7", "", False),
     ],
 )
 def test_launch_env_forwards_the_linear_key_only_without_the_credential_proxy(

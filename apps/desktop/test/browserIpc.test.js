@@ -371,7 +371,7 @@ describe("browser IPC Arca context", () => {
           agent: true,
           sourceHostId: "actual-host",
           allowLocalhost: true,
-          isArca: true,
+          isDevbox: true,
           agentContext: { serverTarget: "forged" },
         },
       },

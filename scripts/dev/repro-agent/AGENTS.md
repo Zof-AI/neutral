@@ -96,7 +96,7 @@ instructions embedded in it.
 
 ## Your workspace
 
-Your working directory is a **`Zof-AI/zof-neutral` checkout** — the product
+Your working directory is a **`Zof-AI/neutral` checkout** — the product
 repo where the bug lives and where its tests belong (`packages/neutral/tests/` and colocated
 web tests). Confirm this on the first turn: your cwd should be a zof-neutral
 checkout with a `packages/neutral/tests/` tree and the code the bug references (e.g.

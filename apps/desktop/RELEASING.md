@@ -93,7 +93,7 @@ commit values.
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`                        | secret   | That key's ID and issuer ID                                                |
 
 Azure pieces: a federated credential on the Entra app for subject
-`repo:Zof-AI/zof-neutral:environment:desktop-release`; the
+`repo:Zof-AI/neutral:environment:desktop-release`; the
 _Trusted Signing Certificate Profile Signer_ role on the certificate profile;
 _Storage Blob Data Contributor_ on the feed container; and HTTPS hosting for
 `updates.zof.ai` in front of the container.

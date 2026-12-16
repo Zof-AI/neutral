@@ -24,7 +24,7 @@ const {
   startSshConnect,
   validateDestination,
 } = require("../src/ssh_connect");
-const { IDENTITY_START, IDENTITY_END } = require("../src/arcaIdentity");
+const { IDENTITY_START, IDENTITY_END } = require("../src/devboxIdentity");
 
 const SERVER = "https://example.cloud.databricks.com/omnigent";
 const sleep = (ms) =>
@@ -463,7 +463,7 @@ describe("runSshConnect", () => {
     assert.deepEqual(await runSshConnect(ctx), { ok: false, error: missingCliMessage("my-ec2") });
     assert.match(
       missingCliMessage("my-ec2"),
-      /git clone https:\/\/github\.com\/Zof-AI\/zof-neutral\.git/,
+      /git clone https:\/\/github\.com\/Zof-AI\/neutral\.git/,
     );
     assert.doesNotMatch(missingCliMessage("my-ec2"), /install_oss|uv tool install/);
     assert.deepEqual(

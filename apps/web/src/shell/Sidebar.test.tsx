@@ -5994,7 +5994,7 @@ describe("Sidebar view options", () => {
     mockConversations([
       conv("conv_sandbox", "Codex", {
         status: "idle",
-        labels: { "zof_neutral.sandbox.repo.0": "https://github.com/Zof-AI/zof-neutral#main" },
+        labels: { "zof_neutral.sandbox.repo.0": "https://github.com/Zof-AI/neutral#main" },
       }),
       conv("conv_local", "Codex", { status: "idle" }),
     ]);
@@ -6016,7 +6016,7 @@ describe("Sidebar view options", () => {
         object: "session.github.info",
         available: true,
         branch: "onboarding-flow",
-        repo: { name_with_owner: "Zof-AI/zof-neutral" },
+        repo: { name_with_owner: "Zof-AI/neutral" },
         pr: { number: 419, state: "OPEN", is_draft: true },
       },
     });
@@ -6074,7 +6074,7 @@ describe("Sidebar view options", () => {
   ])(
     "keeps live PR status when a newer stored summary has the same lifecycle: $label",
     async ({ label, icon, ...status }) => {
-      const url = "https://github.com/Zof-AI/zof-neutral/pull/419";
+      const url = "https://github.com/Zof-AI/neutral/pull/419";
       const checkedAt = Date.now() / 1000 - 600;
       usePullRequestInfoMock.mockReturnValue({
         dataUpdatedAt: (checkedAt - 60) * 1000,
@@ -6090,7 +6090,7 @@ describe("Sidebar view options", () => {
           pull_request: {
             url,
             provider: "github",
-            repository: "Zof-AI/zof-neutral",
+            repository: "Zof-AI/neutral",
             number: 419,
             state: "open",
             state_checked_at: checkedAt,
@@ -6169,7 +6169,7 @@ describe("Sidebar view options", () => {
           object: "session.github.info",
           available: true,
           pr: {
-            url: "https://github.com/Zof-AI/zof-neutral/pull/419",
+            url: "https://github.com/Zof-AI/neutral/pull/419",
             number: 419,
             state: liveState,
             is_draft: false,
@@ -6181,9 +6181,9 @@ describe("Sidebar view options", () => {
         conv("conv_gh", "Codex", {
           workspace: "/Users/me/zof-neutral",
           pull_request: {
-            url: `https://github.com/Zof-AI/zof-neutral/pull/${storedNumber}`,
+            url: `https://github.com/Zof-AI/neutral/pull/${storedNumber}`,
             provider: "github",
-            repository: "Zof-AI/zof-neutral",
+            repository: "Zof-AI/neutral",
             number: storedNumber,
             state: storedState,
             is_draft: storedDraft,
@@ -6209,14 +6209,14 @@ describe("Sidebar view options", () => {
         object: "session.github.info",
         available: true,
         authenticated: false,
-        repo: { name_with_owner: "Zof-AI/zof-neutral" },
+        repo: { name_with_owner: "Zof-AI/neutral" },
         pr: null,
-        selected_pr_url: "https://github.com/Zof-AI/zof-neutral/pull/7918",
+        selected_pr_url: "https://github.com/Zof-AI/neutral/pull/7918",
         prs: [
           {
-            url: "https://github.com/Zof-AI/zof-neutral/pull/7918",
+            url: "https://github.com/Zof-AI/neutral/pull/7918",
             host: "github.com",
-            repository: "Zof-AI/zof-neutral",
+            repository: "Zof-AI/neutral",
             number: 7918,
             relationship: "created",
           },
@@ -6241,9 +6241,9 @@ describe("Sidebar view options", () => {
       conv("conv_offline", "Codex", {
         workspace: "/Users/me/zof-neutral",
         pull_request: {
-          url: "https://github.com/Zof-AI/zof-neutral/pull/7918",
+          url: "https://github.com/Zof-AI/neutral/pull/7918",
           provider: "github",
-          repository: "Zof-AI/zof-neutral",
+          repository: "Zof-AI/neutral",
           number: 7918,
           title: "Ship it",
           state: "MERGED",
@@ -6268,9 +6268,9 @@ describe("Sidebar view options", () => {
       conv("conv_stale", "Codex", {
         workspace: "/Users/me/zof-neutral",
         pull_request: {
-          url: "https://github.com/Zof-AI/zof-neutral/pull/7918",
+          url: "https://github.com/Zof-AI/neutral/pull/7918",
           provider: "github",
-          repository: "Zof-AI/zof-neutral",
+          repository: "Zof-AI/neutral",
           number: 7918,
           state: "OPEN",
           is_draft: false,

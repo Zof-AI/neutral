@@ -182,7 +182,7 @@ describe("matchField with words", () => {
 describe("matchCandidate", () => {
   const fields = prepareFields([
     { key: "label", text: "Fix login redirect", weight: 30 },
-    { key: "description", text: "Zof-AI/zof-neutral", weight: 20 },
+    { key: "description", text: "Zof-AI/neutral", weight: 20 },
     { text: "12101", weight: 10 },
   ]);
 

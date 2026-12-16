@@ -378,7 +378,7 @@ def main() -> None:
     if not (agent_dir / "config.yaml").is_file():
         _die(
             f"{_AGENT_REL}/config.yaml not found under {_REPO_ROOT}. "
-            "Run this from a Zof-AI/zof-neutral source checkout."
+            "Run this from a Zof-AI/neutral source checkout."
         )
 
     target_root = Path(args.target_root).resolve() if args.target_root else _REPO_ROOT

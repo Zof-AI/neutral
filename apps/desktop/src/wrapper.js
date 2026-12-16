@@ -33,7 +33,7 @@ function isExecutableFile(value) {
 }
 
 /** @returns {string | null} */
-function whichIsaac() {
+function whichWrapper() {
   try {
     const out = execFileSync("/bin/sh", ["-c", "command -v isaac"], { encoding: "utf8" });
     return out.trim() || null;
@@ -45,14 +45,14 @@ function whichIsaac() {
 /**
  * @param {{
  *   isExecutableFile?: (value: string) => boolean,
- *   whichIsaac?: () => string | null,
+ *   whichWrapper?: () => string | null,
  *   candidatePaths?: () => string[],
  * }} [deps]
  * @returns {string | null}
  */
-function resolveIsaacPath(deps = {}) {
+function resolveWrapperPath(deps = {}) {
   const isExec = deps.isExecutableFile || isExecutableFile;
-  const onPath = (deps.whichIsaac || whichIsaac)();
+  const onPath = (deps.whichWrapper || whichWrapper)();
   if (onPath && isExec(onPath)) return onPath;
   for (const candidate of (deps.candidatePaths || candidatePaths)()) {
     if (isExec(candidate)) return candidate;
@@ -60,4 +60,4 @@ function resolveIsaacPath(deps = {}) {
   return null;
 }
 
-module.exports = { candidatePaths, resolveIsaacPath };
+module.exports = { candidatePaths, resolveWrapperPath };

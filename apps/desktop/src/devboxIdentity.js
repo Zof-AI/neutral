@@ -2,21 +2,21 @@
 
 const { normalizedServerTarget, daemonServesTarget } = require("./hostStatusIdentity");
 
-const IDENTITY_START = "__ZOF_NEUTRAL_ARCA_IDENTITY_START__";
-const IDENTITY_END = "__ZOF_NEUTRAL_ARCA_IDENTITY_END__";
+const IDENTITY_START = "__ZOF_NEUTRAL_DEVBOX_IDENTITY_START__";
+const IDENTITY_END = "__ZOF_NEUTRAL_DEVBOX_IDENTITY_END__";
 
 /** Canonical selected target, preserving mount and workspace selector. */
-function arcaTarget(raw) {
+function devboxTarget(raw) {
   return normalizedServerTarget(raw);
 }
 
 /** Read only the bounded, machine-readable status from the cloud workspace connect run. */
-function readArcaIdentity(output, serverUrl, onUnavailable = () => {}) {
+function readDevboxIdentity(output, serverUrl, onUnavailable = () => {}) {
   const unavailable = (reason) => {
     onUnavailable(reason);
     return null;
   };
-  const target = arcaTarget(serverUrl);
+  const target = devboxTarget(serverUrl);
   const start = output.lastIndexOf(IDENTITY_START);
   const end = output.indexOf(IDENTITY_END, start);
   if (!target) return unavailable("invalid selected target");
@@ -45,11 +45,11 @@ function readArcaIdentity(output, serverUrl, onUnavailable = () => {}) {
 }
 
 /** Main-owned identity cache; new/failed/unrecognized runs revoke older identity. */
-function createArcaIdentityStore() {
+function createDevboxIdentityStore() {
   const runs = new Map();
   return {
     begin(serverUrl) {
-      const target = arcaTarget(serverUrl);
+      const target = devboxTarget(serverUrl);
       const run = { identity: null };
       if (target) runs.set(target, run);
       return (result) => {
@@ -61,18 +61,18 @@ function createArcaIdentityStore() {
       };
     },
     get(serverUrl) {
-      return runs.get(arcaTarget(serverUrl))?.identity ?? null;
+      return runs.get(devboxTarget(serverUrl))?.identity ?? null;
     },
   };
 }
 
-function isArcaAgentContext(identity, context, { enabled, managed, serverTarget }) {
+function isDevboxAgentContext(identity, context, { enabled, managed, serverTarget }) {
   return (
     enabled === true &&
     managed === true &&
     identity != null &&
     context != null &&
-    identity.serverUrl === arcaTarget(serverTarget) &&
+    identity.serverUrl === devboxTarget(serverTarget) &&
     context.serverTarget === identity.serverUrl &&
     typeof context.sourceHostId === "string" &&
     context.sourceHostId === identity.hostId
@@ -80,10 +80,10 @@ function isArcaAgentContext(identity, context, { enabled, managed, serverTarget 
 }
 
 module.exports = {
-  arcaTarget,
-  readArcaIdentity,
-  createArcaIdentityStore,
-  isArcaAgentContext,
+  devboxTarget,
+  readDevboxIdentity,
+  createDevboxIdentityStore,
+  isDevboxAgentContext,
   IDENTITY_START,
   IDENTITY_END,
 };

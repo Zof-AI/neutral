@@ -222,7 +222,7 @@ def test_detect_sign_in_prompt_requires_an_address(screen: str | None) -> None:
         "│ Logfood ingests eng data. Look them up at https://go/eng-data-access.\n"
         "└ SessionStart says: Open this session in Zof Neutral: http://127.0.0.1:8931/c/abc\n",
         # Ordinary tool output.
-        "Opened https://github.com/Zof-AI/zof-neutral/pull/3792) for review.\n",
+        "Opened https://github.com/Zof-AI/neutral/pull/3792) for review.\n",
         "Tracked in https://linear.app/zof_neutral/issues/ZOF_NEUTRAL-1006\n",
     ],
 )

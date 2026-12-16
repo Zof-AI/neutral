@@ -6756,7 +6756,7 @@ async def test_run_managed_wake_recreates_a_definitively_gone_sandbox(
     tunnel_registry = SimpleNamespace()
     conv = SimpleNamespace(
         inference_snapshot=None,
-        labels={MANAGED_REPO_LABEL_KEY: "https://github.com/Zof-AI/zof-neutral#main"},
+        labels={MANAGED_REPO_LABEL_KEY: "https://github.com/Zof-AI/neutral#main"},
         host_id=host.host_id,
         agent_id=builtin.id,
     )
@@ -6788,7 +6788,7 @@ async def test_run_managed_wake_recreates_a_definitively_gone_sandbox(
     assert isinstance(repos, list)
     assert len(repos) == 1
     assert isinstance(repos[0], RepoWorkspace)
-    assert repos[0].url == "https://github.com/Zof-AI/zof-neutral"
+    assert repos[0].url == "https://github.com/Zof-AI/neutral"
     assert repos[0].branch == "main"
     assert repos[0].repo_name == "zof-neutral"
 

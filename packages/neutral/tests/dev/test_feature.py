@@ -36,7 +36,7 @@ def test_ticket_key_from_linear_issue_url(url: str, key: str) -> None:
     [
         "",
         "ZOF_NEUTRAL-1234",
-        "https://github.com/Zof-AI/zof-neutral/issues/1234",
+        "https://github.com/Zof-AI/neutral/issues/1234",
         "https://linear.app/zof_neutral/project/ZOF_NEUTRAL-1234",
         "http://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234",
         "https://evil.example.com/linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234",
@@ -57,7 +57,7 @@ def test_payload_carries_the_ticket_and_only_enabled_flags() -> None:
         "public": True,
     }
     with pytest.raises(ValueError):
-        build_payload("https://github.com/Zof-AI/zof-neutral/issues/1")
+        build_payload("https://github.com/Zof-AI/neutral/issues/1")
 
 
 URL = "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug"

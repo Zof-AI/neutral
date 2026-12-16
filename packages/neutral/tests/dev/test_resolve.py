@@ -72,8 +72,8 @@ def test_parse_ci_run_url(url: str, expected: dict[str, str]) -> None:
 @pytest.mark.parametrize(
     "url",
     [
-        "https://github.com/Zof-AI/zof-neutral/pull/4099",
-        "https://github.com/Zof-AI/zof-neutral/actions",
+        "https://github.com/Zof-AI/neutral/pull/4099",
+        "https://github.com/Zof-AI/neutral/actions",
         "not a url",
         "",
         # A different host that merely contains the run path — the old
@@ -176,7 +176,7 @@ def test_branch_slug_ticket_only() -> None:
         ticket_slug("https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/slug")
         == "zof-neutral-6145"
     )
-    assert ticket_slug("https://github.com/Zof-AI/zof-neutral/issues/1234") == "issue-1234"
+    assert ticket_slug("https://github.com/Zof-AI/neutral/issues/1234") == "issue-1234"
     assert ticket_slug("https://example.com/") == "bug"
     assert (
         branch_slug(

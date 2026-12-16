@@ -189,15 +189,13 @@ def test_render_section_flat_list_with_tags_sorted_by_pr() -> None:
     assert section.startswith("## [v0.3.0] — 2026-06-27")
     # Flat list, sorted by PR number, each with its bracket tag.
     assert section.index(
-        "another thing ([#5](https://github.com/Zof-AI/zof-neutral/pull/5))"
-    ) < section.index("watch flag ([#10](https://github.com/Zof-AI/zof-neutral/pull/10))")
+        "another thing ([#5](https://github.com/Zof-AI/neutral/pull/5))"
+    ) < section.index("watch flag ([#10](https://github.com/Zof-AI/neutral/pull/10))")
     assert section.index(
-        "watch flag ([#10](https://github.com/Zof-AI/zof-neutral/pull/10))"
-    ) < section.index("a crash fix ([#20](https://github.com/Zof-AI/zof-neutral/pull/20))")
-    assert "- [UI] watch flag ([#10](https://github.com/Zof-AI/zof-neutral/pull/10))" in section
-    assert (
-        "- [Bug fix] a crash fix ([#20](https://github.com/Zof-AI/zof-neutral/pull/20))" in section
-    )
+        "watch flag ([#10](https://github.com/Zof-AI/neutral/pull/10))"
+    ) < section.index("a crash fix ([#20](https://github.com/Zof-AI/neutral/pull/20))")
+    assert "- [UI] watch flag ([#10](https://github.com/Zof-AI/neutral/pull/10))" in section
+    assert "- [Bug fix] a crash fix ([#20](https://github.com/Zof-AI/neutral/pull/20))" in section
     # No category sub-headings.
     assert "### " not in section
 
@@ -210,22 +208,21 @@ def test_render_section_multiple_tags_join() -> None:
         _REPO,
     )
     assert (
-        "- [UI / Bug fix] did a thing ([#7](https://github.com/Zof-AI/zof-neutral/pull/7))"
-        in section
+        "- [UI / Bug fix] did a thing ([#7](https://github.com/Zof-AI/neutral/pull/7))" in section
     )
 
 
 def test_render_section_untagged_entry_has_no_bracket() -> None:
     section = gen.render_section("v0.3.0", "2026-06-27", [_result(7, "did a thing", [])], _REPO)
-    assert "- did a thing ([#7](https://github.com/Zof-AI/zof-neutral/pull/7))" in section
+    assert "- did a thing ([#7](https://github.com/Zof-AI/neutral/pull/7))" in section
 
 
 def test_render_section_includes_undocumented_prs() -> None:
     results = [_result(10, "documented", ["Bug fix"]), _result(20, "", [])]
     section = gen.render_section("v0.3.0", "2026-06-27", results, _REPO)
     assert (
-        "([#10](https://github.com/Zof-AI/zof-neutral/pull/10))" in section
-        and "([#20](https://github.com/Zof-AI/zof-neutral/pull/20))" in section
+        "([#10](https://github.com/Zof-AI/neutral/pull/10))" in section
+        and "([#20](https://github.com/Zof-AI/neutral/pull/20))" in section
     )
 
 
@@ -294,13 +291,13 @@ def test_insert_dev_tag_idempotent() -> None:
 
 # --- render_draft_notes ------------------------------------------------------
 
-_REPO = "Zof-AI/zof-neutral"
+_REPO = "Zof-AI/neutral"
 
 
 def test_draft_notes_has_full_changelog_footer() -> None:
     notes = gen.render_draft_notes([_result(1, "x", ["Feature"])], _REPO)
     assert notes.rstrip().endswith(
-        "Full Changelog: https://github.com/Zof-AI/zof-neutral/blob/main/CHANGELOG.md"
+        "Full Changelog: https://github.com/Zof-AI/neutral/blob/main/CHANGELOG.md"
     )
 
 
@@ -424,7 +421,7 @@ def test_collect_reads_author_and_preserves_deleted_accounts(monkeypatch) -> Non
     assert results[0].author == "alice"
     assert results[1].author == ""
     assert "[@alice](https://github.com/alice)" in section
-    assert "fix: old ([#2](https://github.com/Zof-AI/zof-neutral/pull/2))" in section
+    assert "fix: old ([#2](https://github.com/Zof-AI/neutral/pull/2))" in section
     assert "[@dependabot[bot]](https://github.com/apps/dependabot)" in section
 
 

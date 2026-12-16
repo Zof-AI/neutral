@@ -18,7 +18,7 @@
 
 **Status:** superseded (was: proposed)
 **Baseline:** `origin/main`
-**Tracking issue:** Zof-AI/zof-neutral#1032 (cursor-native tool-call elicitations not surfaced in web UI)
+**Tracking issue:** Zof-AI/neutral#1032 (cursor-native tool-call elicitations not surfaced in web UI)
 
 ## Goal / behavior
 

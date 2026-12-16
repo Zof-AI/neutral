@@ -25,7 +25,7 @@ const HOST_OWNER_DESCRIPTION =
 const HOST_OWNER_THIS_MACHINE_DESCRIPTION =
   "This session's host is this machine. Reconnect it below, or run the command from a terminal.";
 
-const HOST_OWNER_ARCA_DESCRIPTION =
+const HOST_OWNER_DEVBOX_DESCRIPTION =
   "This session's cloud workspace host is offline. Reconnect it below, or run the command from a terminal.";
 
 const HOST_VIEWER_DESCRIPTION =
@@ -218,7 +218,7 @@ export function ReconnectSessionDialog({
   const description = isHostReconnect
     ? isOwner
       ? canReconnectRemoteHost
-        ? HOST_OWNER_ARCA_DESCRIPTION
+        ? HOST_OWNER_DEVBOX_DESCRIPTION
         : canReconnectThisMachine
           ? HOST_OWNER_THIS_MACHINE_DESCRIPTION
           : HOST_OWNER_DESCRIPTION
@@ -296,7 +296,7 @@ export function ReconnectSessionDialog({
                 <div className="flex flex-col gap-2">
                   <Button
                     className="self-start"
-                    data-testid="reconnect-session-arca"
+                    data-testid="reconnect-session-devbox"
                     disabled={remoteHostReconnect.reconnecting}
                     aria-busy={remoteHostReconnect.reconnecting}
                     onClick={remoteHostReconnect.onReconnect}
@@ -309,7 +309,7 @@ export function ReconnectSessionDialog({
                     <p
                       className="text-sm text-destructive select-text"
                       role="alert"
-                      data-testid="reconnect-session-arca-error"
+                      data-testid="reconnect-session-devbox-error"
                     >
                       {remoteHostReconnect.error}
                     </p>

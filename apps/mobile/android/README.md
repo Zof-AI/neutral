@@ -38,7 +38,7 @@ routing back into the SPA, a best-effort app badge, edge-to-edge inset plumbing
 (measured insets injected as `--zof-neutral-android-safe-area-*`, consumed by the
 web inset system), correct system-back / predictive-back handling, file
 downloads — including `blob:` / `data:` exports via a fetch→base64→MediaStore
-bridge, which closes Zof-AI/zof-neutral#969 (the iOS shell drops these) —
+bridge, which closes Zof-AI/neutral#969 (the iOS shell drops these) —
 file **uploads** (`<input type=file>` via `WebChromeClient.onShowFileChooser`),
 and **microphone** capture for voice input (`onPermissionRequest`, granted to
 the pinned origin only, with a runtime `RECORD_AUDIO` request).
@@ -372,5 +372,5 @@ builds are unaffected. Change the target track via `track.set(...)` in
 
 > Status: builds clean — `gradlew :app:assembleDebug :app:lintDebug` produces a
 > debug APK with 0 lint errors (JDK 17, Gradle 9.3 wrapper, `compileSdk 36`).
-> Implementation for Zof-AI/zof-neutral#1604; not yet exercised on a device
+> Implementation for Zof-AI/neutral#1604; not yet exercised on a device
 > (no runtime/instrumented testing here), so treat device behavior as unverified.

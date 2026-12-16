@@ -41,12 +41,12 @@ WHATS_NEXT = """## What's Next
 Install or upgrade Zof Neutral:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/scripts/install_oss.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh
 ```
 
-- Star the project and file issues on [GitHub](https://github.com/Zof-AI/zof-neutral).
+- Star the project and file issues on [GitHub](https://github.com/Zof-AI/neutral).
 - Join the conversation on our [Discord](https://discord.gg/zof-neutral).
-- Browse the [docs](https://github.com/Zof-AI/zof-neutral#readme) to go deeper."""
+- Browse the [docs](https://github.com/Zof-AI/neutral#readme) to go deeper."""
 
 
 def mdx_escape(text: str) -> str:

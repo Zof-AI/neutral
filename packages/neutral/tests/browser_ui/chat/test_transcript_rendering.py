@@ -884,7 +884,7 @@ _ISSUE_TITLE = "Claude mod replaces tmux paste for native turns"
 _PR_ERROR = "Error: 422 Validation Failed: A pull request already exists"
 _ISSUE_DESCRIPTION = (
     "## Context\n\n"
-    "Follow-up to [#11607](<https://github.com/Zof-AI/zof-neutral/pull/11607>).\n\n"
+    "Follow-up to [#11607](<https://github.com/Zof-AI/neutral/pull/11607>).\n\n"
     "1. Show added and removed line counts.\n2. Show display names for MCP servers."
 )
 

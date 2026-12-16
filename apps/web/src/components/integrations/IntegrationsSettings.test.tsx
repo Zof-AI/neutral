@@ -146,7 +146,7 @@ describe("Settings > Integrations tabs", () => {
     expect(screen.getByText("Connectors are off on this server.")).toBeVisible();
     expect(screen.getByRole("link", { name: "How to turn on connectors" })).toHaveAttribute(
       "href",
-      "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine",
+      "https://github.com/Zof-AI/neutral#connectors-on-your-machine",
     );
     unmount();
     renderPage("/settings/integrations", { mcpOn: false, isAdmin: false, providers: ["github"] });
@@ -748,7 +748,7 @@ describe("Settings > Integrations > apps an admin must set up", () => {
     expect(warning.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(
       within(dialog).getByRole("link", { name: "How to use an https address" }),
-    ).toHaveAttribute("href", "https://github.com/Zof-AI/zof-neutral#set-up-slack");
+    ).toHaveAttribute("href", "https://github.com/Zof-AI/neutral#set-up-slack");
   });
 
   it("tells a member to wait for their admin instead of failing after a click", async () => {

@@ -150,7 +150,7 @@ def test_feature_handoff_passes_the_shared_review_gate() -> None:
             "AGENTS.md",
             [
                 "You do **not** merge or approve.",
-                "The target is always `Zof-AI/zof-neutral`",
+                "The target is always `Zof-AI/neutral`",
                 "re-record that CUJ's demo",
             ],
         ),

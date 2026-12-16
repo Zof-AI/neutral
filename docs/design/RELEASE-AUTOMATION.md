@@ -66,10 +66,10 @@ and re-dispatchable after a failure with the same inputs.
 Deliberately **not** one run: the secure-repo dispatch stays separate because it
 crosses the org/account boundary that repo exists to enforce. Auto-dispatching
 it from the public repo would require storing a Databricks-account PAT in
-`Zof-AI/zof-neutral` — weakening the isolation for the sake of one saved
+`Zof-AI/neutral` — weakening the isolation for the sake of one saved
 click. Rejected.
 
-## Workflow 1 — `release.yml` (new, Zof-AI/zof-neutral)
+## Workflow 1 — `release.yml` (new, Zof-AI/neutral)
 
 `workflow_dispatch` inputs:
 
@@ -207,7 +207,7 @@ why the tap froze at 0.2.0 (2026-06-23) while PyPI moved to 0.5.1. The
 `zof-neutral-desktop` cask needs nothing: it is `version :latest` /
 `sha256 :no_check` against `neutral.zof.ai/download/mac`, i.e. evergreen.
 
-New workflow in Zof-AI/zof-neutral, shaped exactly like
+New workflow in Zof-AI/neutral, shaped exactly like
 `publish-changelog.yml` (event + dispatch fallback, App token, idempotent
 PR-opening):
 

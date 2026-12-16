@@ -1749,7 +1749,7 @@ class MainActivity : AppCompatActivity() {
 
         // Agent-generated files arrive as blob:/data: URLs, which DownloadManager
         // can't handle — fetch them in page context and save via the blob bridge
-        // (fixes Zof-AI/zof-neutral#969, which the iOS shell leaves broken).
+        // (fixes Zof-AI/neutral#969, which the iOS shell leaves broken).
         if (url.startsWith("blob:") || url.startsWith("data:")) {
             webView.evaluateJavascript(BlobDownloadScript.fetchAsBase64(url, name), null)
             return

@@ -117,7 +117,7 @@ it("shows manual instructions without an installer and detects the CLI after ins
   fireEvent.click(screen.getByRole("button", { name: "Install Zof Neutral" }));
   expect(screen.getByRole("link", { name: "Installation instructions" })).toHaveAttribute(
     "href",
-    "https://github.com/Zof-AI/zof-neutral#quick-start",
+    "https://github.com/Zof-AI/neutral#quick-start",
   );
   expect(screen.queryByRole("button", { name: "Continue anyway" })).not.toBeInTheDocument();
   expect(installCli).not.toHaveBeenCalled();

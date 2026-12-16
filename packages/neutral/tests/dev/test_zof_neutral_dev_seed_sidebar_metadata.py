@@ -103,7 +103,7 @@ def test_leaves_every_other_session_untouched(tmp_path: Path) -> None:
         assert after[session_id] == before[session_id]
     assert all(after[f][0] != before[f][0] for f in fixtures)
     # LAYOUT gives the first and third sessions a repo.
-    assert after[fixtures[0]][1] == [(_REPO_0, "https://github.com/Zof-AI/zof-neutral#main")]
+    assert after[fixtures[0]][1] == [(_REPO_0, "https://github.com/Zof-AI/neutral#main")]
     assert after[fixtures[1]][1] == []
     assert after[fixtures[2]][1] == [(_REPO_0, "https://github.com/Zof-AI/web-ui#fix/sidebar")]
 

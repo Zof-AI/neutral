@@ -22,7 +22,7 @@ vi.mock("@/lib/sessionsApi", () => ({
   getSessionSlim: (...args: unknown[]) => getSessionSlim(...args),
 }));
 import { setSessionHost, setSessionParent } from "@/lib/sessionHost";
-import { readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
+import { readDevboxHostId, writeDevboxHostId } from "@/lib/devboxHost";
 
 import { emitBrowserActionRequest, onBrowserActionSettled } from "@/lib/browserActionBus";
 import type { BrowserActionRequestEvent } from "@/lib/events";
@@ -111,7 +111,7 @@ function postedResult(): Record<string, unknown> {
 }
 
 beforeEach(() => {
-  writeArcaHostId(null);
+  writeDevboxHostId(null);
   authenticatedFetch.mockReset();
   getSessionSlim.mockReset().mockImplementation(async (id: string) => ({
     id,
@@ -380,7 +380,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
   });
   it("derives inherited provenance from the source session, never model args or visible host", async () => {
     const bridge = installBridge();
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     setSessionHost(CONV, "local-host");
     setSessionHost("parent", "arca-host");
     setSessionParent("conv_background_A", "parent");
@@ -394,7 +394,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
         url: "http://localhost:5173",
         sourceHostId: "forged",
         sessionHostProtocol: 1,
-        isArca: true,
+        isDevbox: true,
       }),
       { source: "conv_background_A" },
     );
@@ -437,7 +437,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
         },
       ],
     );
-    writeArcaHostId("remembered-host-a");
+    writeDevboxHostId("remembered-host-a");
     setSessionHost("conv_background_A", "actual-arca-host-b");
     getSessionSlim.mockResolvedValue({
       id: "conv_background_A",
@@ -468,7 +468,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
       expect({ ...localStorage }).toEqual(storageBefore);
       return;
     }
-    expect(readArcaHostId()).toBe("actual-arca-host-b");
+    expect(readDevboxHostId()).toBe("actual-arca-host-b");
   });
 
   it("loads a child's own host before granting eligibility from a parent-list hint", async () => {
@@ -627,7 +627,7 @@ describe("useBrowserAgentRelay — action dispatch", () => {
   it("fetches missing source metadata and leaves failed/unknown resolution unprivileged", async () => {
     const bridge = installBridge();
     getSessionSlim.mockRejectedValue(new Error("unknown session"));
-    await runAction(actionEvent("navigate", { url: "http://localhost:5173", isArca: true }));
+    await runAction(actionEvent("navigate", { url: "http://localhost:5173", isDevbox: true }));
     expect(getSessionSlim).toHaveBeenCalledWith(CONV);
     expect(bridge.browserOpenOrNavigate).toHaveBeenCalledWith(
       CONV,

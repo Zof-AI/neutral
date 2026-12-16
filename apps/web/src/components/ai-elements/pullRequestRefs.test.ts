@@ -65,7 +65,7 @@ describe("splitPullRequestRefs", () => {
       [`${PULL_REQUEST_REF_HREF_PREFIX}1234`, `${PULL_REQUEST_REF_HREF_PREFIX}5678`],
     ],
     ["PR #1234: done", [`${PULL_REQUEST_REF_HREF_PREFIX}1234`]],
-    ["Zof-AI/zof-neutral#9882", [`${PULL_REQUEST_REF_HREF_PREFIX}Zof-AI/zof-neutral/9882`]],
+    ["Zof-AI/neutral#9882", [`${PULL_REQUEST_REF_HREF_PREFIX}Zof-AI/neutral/9882`]],
     ["octocat/hello-world#5", [`${PULL_REQUEST_REF_HREF_PREFIX}octocat/hello-world/5`]],
     ["octo-org/.github#12", [`${PULL_REQUEST_REF_HREF_PREFIX}octo-org/.github/12`]],
     // A managed user's login is the user's name, `_`, and the enterprise's short code.

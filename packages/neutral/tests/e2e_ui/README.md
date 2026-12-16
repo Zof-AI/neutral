@@ -30,7 +30,7 @@ the tests that worker ran, so combine all worker files for one shard.
 Download all shard files for a specific run and attempt into a fresh directory:
 
 ```sh
-gh run download RUN_ID --repo Zof-AI/zof-neutral \
+gh run download RUN_ID --repo Zof-AI/neutral \
   --pattern 'e2e-ui-timings-RUN_ID-ATTEMPT-shard*' --dir /tmp/ui-timings
 ```
 

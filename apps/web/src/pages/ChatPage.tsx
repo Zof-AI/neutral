@@ -1023,7 +1023,7 @@ export function ChatPage() {
   const reconnectHostOnline = useSessionHostOnline(effectiveConvId ?? undefined);
   const {
     reconnect,
-    reconnectsArca,
+    reconnectsDevbox,
     sandboxStarting,
     dialogOpen,
     setDialogOpen,
@@ -1039,7 +1039,8 @@ export function ChatPage() {
   });
   // A message to an offline cloud workspace host reconnects it from the desktop and waits
   // in the queue until the host is back.
-  const sendReconnectsArca = isUnreachable && liveness.kind === "host_offline" && reconnectsArca;
+  const sendReconnectsDevbox =
+    isUnreachable && liveness.kind === "host_offline" && reconnectsDevbox;
 
   const forwardSend = useCallback(
     (
@@ -1070,7 +1071,7 @@ export function ChatPage() {
       if (effectiveConvId && isUnreachable) {
         void reconnect();
         // Posting now could record a failed turn, so the message waits for the host.
-        if (sendReconnectsArca) {
+        if (sendReconnectsDevbox) {
           useChatStore
             .getState()
             .enqueueMessage(text, files, replyDraft, effectiveConvId, { waitingForHost: true });
@@ -1120,7 +1121,7 @@ export function ChatPage() {
       runnerOnline,
       routesToResumePicker,
       isUnreachable,
-      sendReconnectsArca,
+      sendReconnectsDevbox,
       reconnect,
       navigate,
     ],
@@ -1314,7 +1315,7 @@ export function ChatPage() {
       onSendSlashCommand={onSendSlashCommand}
       onStop={onStop}
       onShowReconnectHelp={onShowReconnectHelp}
-      sendReconnectsArca={sendReconnectsArca}
+      sendReconnectsDevbox={sendReconnectsDevbox}
       sandboxStarting={sandboxStarting}
       agents={visibleAgents}
       selectedAgentId={agentId}
@@ -1491,7 +1492,7 @@ interface MainAgentSurfaceProps {
   onStop: () => void;
   onShowReconnectHelp: () => void;
   /** Sending reconnects the offline cloud workspace host, so the composer stays enabled. */
-  sendReconnectsArca: boolean;
+  sendReconnectsDevbox: boolean;
   /** Reconnect host is waking this session's sandbox; the composer host dot spins. */
   sandboxStarting: boolean;
   agents: Agent[] | undefined;
@@ -1671,7 +1672,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   onNewSession,
   onStop,
   onShowReconnectHelp,
-  sendReconnectsArca,
+  sendReconnectsDevbox,
   sandboxStarting,
   agents,
   selectedAgentId,
@@ -2093,7 +2094,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
               !sandboxLaunching &&
               (liveness.kind === "host_offline" || liveness.kind === "local_stranded")
             }
-            sendReconnectsArca={sendReconnectsArca}
+            sendReconnectsDevbox={sendReconnectsDevbox}
             sandboxStarting={sandboxStarting}
             onShowReconnectHelp={onShowReconnectHelp}
             costRoutingEligible={costRoutingEligible}
@@ -2331,7 +2332,7 @@ interface ComposerProps {
    * Sending reconnects the session's offline cloud workspace host: the textarea stays
    * enabled while `unreachable`, and the placeholder says so.
    */
-  sendReconnectsArca?: boolean;
+  sendReconnectsDevbox?: boolean;
   /** Reconnect host is waking this session's sandbox; the host badge's dot spins. */
   sandboxStarting?: boolean;
   /**
@@ -2667,7 +2668,7 @@ function ComposerImpl(
     showPollyCodexGoalControl = false,
     isNativeWrapper = false,
     unreachable = false,
-    sendReconnectsArca = false,
+    sendReconnectsDevbox = false,
     sandboxStarting = false,
     onShowReconnectHelp,
     costRoutingEligible = false,
@@ -2839,7 +2840,7 @@ function ComposerImpl(
   const hasPendingElicitation = useChatStore((s) =>
     hasPendingOwnElicitation(s.blocks, s.conversationId),
   );
-  const readyPlaceholder = sendReconnectsArca
+  const readyPlaceholder = sendReconnectsDevbox
     ? "Send a message to reconnect the cloud workspace…"
     : "Send a message…";
 
@@ -3301,7 +3302,7 @@ function ComposerImpl(
   // Locked for typing or for sending. An unreachable session only blocks sending, so
   // its draft stays editable; a host that reconnects on send takes both.
   const composerLocked =
-    ((disabled || (unreachable && !sendReconnectsArca)) && sendDisabledReason === null) ||
+    ((disabled || (unreachable && !sendReconnectsDevbox)) && sendDisabledReason === null) ||
     isReadOnly ||
     composerLockedByBtw;
   const inputDisabled =
@@ -4177,7 +4178,7 @@ function ComposerImpl(
   };
 
   // Commands can't wait in the queue for the host, so they stay here while the cloud workspace reconnects.
-  const holdCommandForArca = () => {
+  const holdCommandForDevbox = () => {
     onShowReconnectHelp?.();
     setCommandError("Send this command again once the cloud workspace is back online.");
   };
@@ -4191,9 +4192,9 @@ function ComposerImpl(
     }
     if (slashCompletion.inline || slashCommandsWithArgs.has(cmd)) {
       completeMenuSelection(cmd);
-    } else if (sendReconnectsArca) {
+    } else if (sendReconnectsDevbox) {
       completeMenuSelection(cmd);
-      holdCommandForArca();
+      holdCommandForDevbox();
     } else if (sendBlockedOffline) {
       completeMenuSelection(cmd);
       toast.error(offlineSendReason);
@@ -4713,7 +4714,7 @@ function ComposerImpl(
       // Commands that run here or as a `slash_command` event can't wait in the queue for
       // the host; plain slash text below still goes through `onSend`, which queues it.
       const runCommand = (run: () => void) => {
-        if (sendReconnectsArca) holdCommandForArca();
+        if (sendReconnectsDevbox) holdCommandForDevbox();
         else run();
       };
       // A multi-word catalog skill outranks a built-in that matches only its

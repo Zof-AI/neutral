@@ -130,7 +130,7 @@ function assignLocation(url: string) {
   window.location.assign(url);
 }
 
-const CONNECTORS_LOCAL_DOCS = "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine";
+const CONNECTORS_LOCAL_DOCS = "https://github.com/Zof-AI/neutral#connectors-on-your-machine";
 
 /** Connectors need the credential store's key; say how to get one instead of hiding the page. */
 function ConnectorsOffNotice({ isAdmin }: { isAdmin: boolean }) {

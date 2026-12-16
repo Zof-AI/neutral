@@ -33,7 +33,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/Zof-AI/zof-neutral.git
+    repoURL: https://github.com/Zof-AI/neutral.git
     targetRevision: HEAD
     path: deploy/kubernetes/overlays/argocd
   destination:

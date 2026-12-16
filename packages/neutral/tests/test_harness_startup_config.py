@@ -325,14 +325,14 @@ def test_args_no_config_layer() -> None:
 # resolvers above; these pin the exact `isaac -- <args>` / `isaac codex --
 # <args>` shape a downstream integration configures. The config `args` base
 # prepends before Zof Neutral's already-augmented args, so the `--` stays first.
-def test_isaac_wrap_shape_claude_native() -> None:
+def test_wrapper_shape_claude_native() -> None:
     cfg = {"harness": {"claude-native": {"command": "isaac", "args": ["--"]}}}
     assert resolve_harness_command("claude-native", default="claude", cfg=cfg) == "isaac"
     built = ("--model", "x", "--mcp-config", "{}")
     assert resolve_harness_args("claude-native", built, cfg=cfg) == ["--", *built]
 
 
-def test_isaac_wrap_shape_codex_native() -> None:
+def test_wrapper_shape_codex_native() -> None:
     cfg = {"harness": {"codex-native": {"command": "isaac", "args": ["codex", "--"]}}}
     assert resolve_harness_command("codex-native", default="codex", cfg=cfg) == "isaac"
     built = ("--remote", "ws://127.0.0.1:9876")

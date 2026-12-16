@@ -18,7 +18,9 @@ export function CliInstallStep({
     setError(undefined);
     try {
       if (!(await onRecheck?.())) {
-        setError("Zof Neutral CLI not found. Make sure zof-neutral is on your PATH, then check again.");
+        setError(
+          "Zof Neutral CLI not found. Make sure zof-neutral is on your PATH, then check again.",
+        );
       }
     } catch {
       setError("Could not check for the Zof Neutral CLI. Please try again.");
@@ -35,11 +37,7 @@ export function CliInstallStep({
         for your operating system, then return here and check again.
       </p>
       <Button asChild variant="outline">
-        <a
-          href="https://github.com/Zof-AI/zof-neutral#quick-start"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a href="https://github.com/Zof-AI/neutral#quick-start" target="_blank" rel="noreferrer">
           Installation instructions
         </a>
       </Button>

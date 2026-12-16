@@ -416,11 +416,11 @@ def test_claude_terminal_request_launcher_plugin_wraps(tmp_path, monkeypatch) ->
     from zof_neutral.claude_launcher import ClaudeLauncher
     from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 
-    class _IsaacLauncher(ClaudeLauncher):
+    class _WrapperCommand(ClaudeLauncher):
         def launch(self, command, args):
             return "isaac", ["--", *args]
 
-    entry_point = SimpleNamespace(name="isaac", load=lambda: _IsaacLauncher)
+    entry_point = SimpleNamespace(name="isaac", load=lambda: _WrapperCommand)
     monkeypatch.setattr(importlib.metadata, "entry_points", lambda *, group: [entry_point])
     monkeypatch.setenv("ZOF_NEUTRAL_CLAUDE_LAUNCHER", "isaac")
     monkeypatch.chdir(tmp_path)

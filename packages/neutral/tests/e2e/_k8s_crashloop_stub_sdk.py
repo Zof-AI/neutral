@@ -22,7 +22,7 @@ import textwrap
 # The init container's own output, served by ``read_namespaced_pod_log`` for
 # ``workspace-prep``: the diagnosis the launch error is expected to carry.
 CLONE_ERROR_LINE = (
-    "fatal: unable to access 'https://github.com/Zof-AI/zof-neutral/': "
+    "fatal: unable to access 'https://github.com/Zof-AI/neutral/': "
     "Could not resolve host: github.com"
 )
 

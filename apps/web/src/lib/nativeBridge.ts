@@ -274,13 +274,13 @@ interface ElectronDesktopApi extends NativeShellApi, CodeHostDesktopApi {
     hostId: string,
   ) => Promise<TrustedRemoteHostsResult>;
   /** Connect the user's cloud workspace to the window's server as a host. */
-  connectArcaHost?: () => Promise<ArcaConnectResult>;
+  connectArcaHost?: () => Promise<DevboxConnectResult>;
   /** Connect a machine the user reaches over SSH; absent on Windows and older shells. */
-  connectSshHost?: (destination: string) => Promise<ArcaConnectResult>;
+  connectSshHost?: (destination: string) => Promise<DevboxConnectResult>;
   /** A workspace API call on a session host's local socket; absent on Windows and older shells. */
   workspaceSocketRequest?: (request: WorkspaceSocketRequest) => Promise<WorkspaceSocketResponse>;
   /** Extend this machine's running cloud workspace with an approved mode. */
-  extendArca?: (mode: ArcaExtendMode) => Promise<ArcaExtendResult>;
+  extendArca?: (mode: DevboxExtendMode) => Promise<DevboxExtendResult>;
   /** Renew this machine's dbcert. */
   refreshDbcert?: (options?: DbcertRefreshOptions) => Promise<DbcertRefreshResult>;
   /** Check local credentials before a cloud sandbox launch without starting sign-in. */
@@ -572,8 +572,8 @@ export interface ChromeCookieImportResult {
 /** A lifecycle action for the host daemon. */
 export type HostControlAction = "start" | "stop" | "restart";
 
-export type ArcaExtendMode = "overnight" | "workweek";
-export type ArcaExtendResult =
+export type DevboxExtendMode = "overnight" | "workweek";
+export type DevboxExtendResult =
   { ok: true; shutdownAt: number | null } | { ok: false; error: string };
 export type DbcertRefreshResult = { ok: true } | { ok: false; error: string };
 export interface DbcertRefreshOptions {
@@ -582,7 +582,7 @@ export interface DbcertRefreshOptions {
 export type DbcertStatusResult = { ok: true; valid: boolean } | { ok: false; error: string };
 
 /** Result of connecting the cloud workspace as a host, from the desktop shell. */
-export interface ArcaConnectResult extends HostActionResult {
+export interface DevboxConnectResult extends HostActionResult {
   /** Actual daemon identity captured on the cloud workspace for this selected server target. */
   identity?: { serverUrl: string; hostId: string };
   /**
@@ -1800,7 +1800,7 @@ export function trustedRemoteHostsBridge(): {
 }
 
 /** Whether this desktop shell can connect the user's cloud workspace as a host. */
-export function supportsArcaConnect(): boolean {
+export function supportsDevboxConnect(): boolean {
   return typeof electronApi()?.connectArcaHost === "function";
 }
 
@@ -1809,7 +1809,7 @@ export function supportsArcaConnect(): boolean {
  * desktop shell. The shell asks for native consent first and resolves once the
  * remote host daemon starts or fails. A no-op `{ ok: false }` outside the shell.
  */
-export async function connectArcaHost(): Promise<ArcaConnectResult> {
+export async function connectArcaHost(): Promise<DevboxConnectResult> {
   const electron = electronApi();
   if (!electron?.connectArcaHost) {
     return { ok: false, error: "not running under the desktop shell" };
@@ -1832,7 +1832,7 @@ export function supportsSshConnect(): boolean {
  * server as a host. The shell asks consent and handles ssh prompts and the
  * browser sign-in in its own window. A no-op `{ ok: false }` outside the shell.
  */
-export async function connectSshHost(destination: string): Promise<ArcaConnectResult> {
+export async function connectSshHost(destination: string): Promise<DevboxConnectResult> {
   const electron = electronApi();
   if (!electron?.connectSshHost) {
     return { ok: false, error: "not running under the desktop shell" };
@@ -1846,11 +1846,11 @@ export async function connectSshHost(destination: string): Promise<ArcaConnectRe
 }
 
 /** Present only in desktop shells that can extend a running cloud workspace. */
-export function hasArcaExtendBridge(): boolean {
+export function hasDevboxExtendBridge(): boolean {
   return typeof electronApi()?.extendArca === "function";
 }
 
-export async function extendArca(mode: ArcaExtendMode): Promise<ArcaExtendResult> {
+export async function extendArca(mode: DevboxExtendMode): Promise<DevboxExtendResult> {
   const bridge = electronApi()?.extendArca;
   if (!bridge) return { ok: false, error: "Cloud workspace extend is unavailable in this app." };
   try {

@@ -3789,7 +3789,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
   it("offers the Arca option only when the desktop shell reports the flag", async () => {
     renderLanding();
     await openHostMenu();
-    expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toBeTruthy();
+    expect(await screen.findByTestId("new-chat-landing-run-on-devbox")).toBeTruthy();
   });
 
   it("hides the Arca option when the flag is off or unknown (old shell)", async () => {
@@ -3798,7 +3798,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     await openHostMenu();
     // The menu is open (the escape hatch renders), but no cloud workspace entry.
     await screen.findByTestId("new-chat-landing-connect-host");
-    expect(screen.queryByTestId("new-chat-landing-run-on-arca")).toBeNull();
+    expect(screen.queryByTestId("new-chat-landing-run-on-devbox")).toBeNull();
   });
 
   it("lists the remembered online host under My machines and hides Run on a cloud workspace", async () => {
@@ -3821,7 +3821,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     expect(screen.queryByText("Cloud")).toBeNull();
     expect(row.querySelector(".bg-success")).not.toBeNull();
     expect(row.querySelector("svg")).toBeNull();
-    expect(screen.queryByTestId("new-chat-landing-run-on-arca")).toBeNull();
+    expect(screen.queryByTestId("new-chat-landing-run-on-devbox")).toBeNull();
     fireEvent.click(row);
     await waitFor(() =>
       expect(localStorage.getItem("zof-neutral:last-host-choice")).toBe("arca-1"),
@@ -3835,7 +3835,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     renderLanding();
     await openHostMenu();
 
-    expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toHaveTextContent(
+    expect(await screen.findByTestId("new-chat-landing-run-on-devbox")).toHaveTextContent(
       /^Run on a cloud workspace$/,
     );
     // The host row itself still lists under My machines.
@@ -3895,7 +3895,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
       renderLanding();
       await openHostMenu();
 
-      expect(await screen.findByTestId("new-chat-landing-run-on-arca")).toHaveTextContent(
+      expect(await screen.findByTestId("new-chat-landing-run-on-devbox")).toHaveTextContent(
         /^Run on a cloud workspace$/,
       );
       // A stopped instance is reached through the cloud workspace option, not a dead Cloud row.
@@ -3907,24 +3907,24 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     renderLanding();
     await openHostMenu();
 
-    const item = await screen.findByTestId("new-chat-landing-run-on-arca");
+    const item = await screen.findByTestId("new-chat-landing-run-on-devbox");
     expect(item).toHaveTextContent(/^Run on a cloud workspace$/);
-    expect(screen.queryByTestId("new-chat-landing-arca-subtitle")).toBeNull();
+    expect(screen.queryByTestId("new-chat-landing-devbox-subtitle")).toBeNull();
   });
 
   // Silent-outcome cases: a deliberate dismissal, and a failure the connect
   // console already displayed — neither may echo into the composer strip.
-  async function expectNoArcaError(result: Awaited<ReturnType<typeof connectArcaHost>>) {
+  async function expectNoDevboxError(result: Awaited<ReturnType<typeof connectArcaHost>>) {
     vi.mocked(connectArcaHost).mockResolvedValue(result);
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
+    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-devbox"));
     await waitFor(() => expect(vi.mocked(connectArcaHost)).toHaveBeenCalled());
-    expect(screen.queryByTestId("new-chat-landing-arca-error")).toBeNull();
+    expect(screen.queryByTestId("new-chat-landing-devbox-error")).toBeNull();
   }
 
   it("stays silent when the user dismissed the console", async () => {
-    await expectNoArcaError({
+    await expectNoDevboxError({
       ok: false,
       canceled: true,
       error: "Connecting the cloud workspace wasn't approved.",
@@ -3932,7 +3932,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
   });
 
   it("stays silent for a failure the console already displayed", async () => {
-    await expectNoArcaError({
+    await expectNoDevboxError({
       ok: false,
       shownInConsole: true,
       error: "Couldn't reach the cloud workspace.",
@@ -3946,15 +3946,15 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     });
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
+    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-devbox"));
 
-    const err = await screen.findByTestId("new-chat-landing-arca-error");
+    const err = await screen.findByTestId("new-chat-landing-devbox-error");
     expect(err.textContent).toContain("Couldn't reach the cloud workspace.");
     expect(vi.mocked(connectArcaHost)).toHaveBeenCalledTimes(1);
 
     // Retry re-invokes the connect.
     vi.mocked(connectArcaHost).mockClear();
-    fireEvent.click(screen.getByTestId("new-chat-landing-arca-error-retry"));
+    fireEvent.click(screen.getByTestId("new-chat-landing-devbox-error-retry"));
     await waitFor(() => expect(vi.mocked(connectArcaHost)).toHaveBeenCalledTimes(1));
   });
 
@@ -3962,7 +3962,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     vi.mocked(connectArcaHost).mockResolvedValue({ ok: true, alreadyRunning: true });
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
+    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-devbox"));
 
     // No 30s poll, no error — an explanatory toast instead.
     await waitFor(() =>
@@ -3971,7 +3971,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
       ),
     );
     expect(vi.mocked(fetchHosts)).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("new-chat-landing-arca-error")).toBeNull();
+    expect(screen.queryByTestId("new-chat-landing-devbox-error")).toBeNull();
   });
 
   it("selects the exact captured Arca host rather than racing newly online hosts", async () => {
@@ -3985,7 +3985,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     ]);
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
+    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-devbox"));
     await waitFor(() =>
       expect(localStorage.getItem("zof-neutral:last-host-choice")).toBe("actual-arca"),
     );
@@ -4000,7 +4000,7 @@ describe("Run on a cloud workspace (flag-gated)", () => {
     ]);
     renderLanding();
     await openHostMenu();
-    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-arca"));
+    fireEvent.click(await screen.findByTestId("new-chat-landing-run-on-devbox"));
 
     // selectHost persists the pick — the observable effect of auto-selection.
     await waitFor(() =>
@@ -5869,7 +5869,7 @@ describe("NewChatLandingScreen", () => {
     // Paste a URL and add it — the chip's accessible name reflects the single
     // pick using the server's clone-dir naming.
     fireEvent.change(screen.getByTestId("new-chat-landing-repo-input"), {
-      target: { value: "https://github.com/Zof-AI/zof-neutral.git" },
+      target: { value: "https://github.com/Zof-AI/neutral.git" },
     });
     fireEvent.click(screen.getByTestId("new-chat-landing-repo-add"));
     await screen.findByTestId("new-chat-landing-repo-row");

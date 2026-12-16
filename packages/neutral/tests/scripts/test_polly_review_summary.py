@@ -3132,7 +3132,7 @@ def test_fence_continuations_preserve_literal_content_and_footer_context(
         expected = (
             "<!-- polly-review-bot -->\n<!-- polly-reviewed-sha: " + "a" * 40 + " -->\n"
             "<!-- polly-review-run:10-1 -->\n"
-            '## <img src="https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/'
+            '## <img src="https://raw.githubusercontent.com/Zof-AI/neutral/main/'
             'docs/images/zof-neutral-logo.svg" alt="" height="20" valign="middle" /> '
             "Polly AI Review\n\n"
             + review
@@ -4180,7 +4180,7 @@ def test_workflow_inserts_computed_summary_before_secret_scan_and_publication(
     assert (tmp_path / "comment.md").read_text() == (
         "<!-- polly-review-bot -->\n<!-- polly-reviewed-sha: abc -->\n"
         "<!-- polly-review-run:10-1 -->\n"
-        '## <img src="https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/'
+        '## <img src="https://raw.githubusercontent.com/Zof-AI/neutral/main/'
         'docs/images/zof-neutral-logo.svg" alt="" height="20" valign="middle" /> Polly AI '
         "Review\n\n"
         + expected

@@ -189,8 +189,8 @@ a complete Databricks Asset Bundle for deploying the zof-neutral server
 to Apps backed by Lakebase. Use it as-is for a first deploy:
 
 ```bash
-git clone https://github.com/Zof-AI/zof-neutral
-cd zof-neutral
+git clone https://github.com/Zof-AI/neutral
+cd neutral
 uv sync --extra databricks
 
 # Set targets.prod.workspace.host in deploy/databricks/databricks.yml, then run
@@ -636,7 +636,7 @@ separate PR:
   detection on agent trace tables.
 
 Track these on the [zof-neutral issues
-list](https://github.com/Zof-AI/zof-neutral/issues) under the
+list](https://github.com/Zof-AI/neutral/issues) under the
 `databricks` label.
 
 ---

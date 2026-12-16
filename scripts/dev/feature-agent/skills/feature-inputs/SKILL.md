@@ -29,7 +29,7 @@ Optional fields:
    `user_id: "__public__"`, `level: "read"`. If it returns `access_denied`, note
    that and continue.
 2. Confirm the workspace: `git remote get-url origin` is
-   `Zof-AI/zof-neutral`, the worktree is on a fresh branch off current
+   `Zof-AI/neutral`, the worktree is on a fresh branch off current
    `main` (in `review_pr` mode, the PR's current head branch instead), and
    `git`, `gh` (`gh auth status`), and the test runner work.
 3. Read the ticket with the Linear GraphQL API, using

@@ -105,7 +105,11 @@ const {
 } = require("./trustedRemoteHosts");
 const { createTrustedRemoteHostRequests } = require("./trustedRemoteHostRequests");
 const { normalizedServerTarget } = require("./hostStatusIdentity");
-const { arcaTarget, createArcaIdentityStore, isArcaAgentContext } = require("./arcaIdentity");
+const {
+  devboxTarget,
+  createDevboxIdentityStore,
+  isDevboxAgentContext,
+} = require("./devboxIdentity");
 const {
   createHostThisMachineChecker,
   isHostThisMachine: isHostThisMachineNow,
@@ -122,12 +126,12 @@ const {
   getManagedServerNames,
   getManagedServerUrls,
 } = require("./managed_preferences");
-const arca = require("./arca");
-const arcaOnboarding = require("./arca_onboarding");
+const devbox = require("./devbox");
+const devboxOnboarding = require("./devbox_onboarding");
 const cliInstall = require("./cli_install");
-const isaac = require("./isaac");
-const { createArcaConnectFlow } = require("./arca_connect_window");
-const { createArcaAutoConnect } = require("./arca_autoconnect");
+const wrapper = require("./wrapper");
+const { createDevboxConnectFlow } = require("./devbox_connect_window");
+const { createDevboxAutoConnect } = require("./devbox_autoconnect");
 const sshConnect = require("./ssh_connect");
 const { createSshConnectFlow } = require("./ssh_connect_window");
 const { registerSessionExpiryReload } = require("./session-expiry");
@@ -424,7 +428,7 @@ function databricksInternalFeaturesEnabled() {
  * showing the exact command, then streams its live output. A repeat connect
  * while one is in flight re-focuses the console and shares its outcome.
  */
-const arcaIdentities = createArcaIdentityStore();
+const devboxIdentities = createDevboxIdentityStore();
 // Hosts this desktop connected over SSH, and the connections that reach their workspace sockets.
 const onSshDestinationChanged = (serverUrl, hostId) =>
   sshPreviewHosts.destinationChanged(serverUrl, hostId);
@@ -530,9 +534,9 @@ async function approveSshTarget(win, serverUrl, alias) {
   return response === 1;
 }
 
-function startArcaHostConnect(serverUrl, deps) {
-  const finish = arcaIdentities.begin(serverUrl);
-  const run = arca.startArcaConnect(serverUrl, {
+function startDevboxHostConnect(serverUrl, deps) {
+  const finish = devboxIdentities.begin(serverUrl);
+  const run = devbox.startDevboxConnect(serverUrl, {
     ...deps,
     onIdentityUnavailable: (reason) =>
       console.log(`[zof-neutral] Cloud workspace daemon identity unavailable: ${reason}`),
@@ -540,12 +544,12 @@ function startArcaHostConnect(serverUrl, deps) {
   return { ...run, promise: run.promise.then(finish) };
 }
 
-const arcaConnectFlow = createArcaConnectFlow({
+const devboxConnectFlow = createDevboxConnectFlow({
   BrowserWindow,
   ipcMain,
   screen,
-  pagePath: path.join(__dirname, "..", "arca-connect", "index.html"),
-  preloadPath: path.join(__dirname, "arca_connect_preload.js"),
+  pagePath: path.join(__dirname, "..", "devbox-connect", "index.html"),
+  preloadPath: path.join(__dirname, "devbox_connect_preload.js"),
   readAppearance: (parent) =>
     parent?.webContents.executeJavaScript(`(() => {
     const scope = document.querySelector(".zof-neutral-app");
@@ -565,18 +569,18 @@ const arcaConnectFlow = createArcaConnectFlow({
     tokens["--danger"] = styles.getPropertyValue("--destructive").trim();
     return { tokens, colorScheme: dark ? "dark" : "light" };
   })()`),
-  startConnect: (serverUrl, onOutput) => startArcaHostConnect(serverUrl, { onOutput }),
-  startLogin: (serverUrl) => arca.startArcaLogin(serverUrl),
+  startConnect: (serverUrl, onOutput) => startDevboxHostConnect(serverUrl, { onOutput }),
+  startLogin: (serverUrl) => devbox.startDevboxLogin(serverUrl),
   loginCommandLine: (serverUrl) => {
     try {
-      return `arca ${arca.buildLoginArgs(serverUrl).join(" ")}`;
+      return `arca ${devbox.buildLoginArgs(serverUrl).join(" ")}`;
     } catch {
       return "arca ssh isaac omni login …";
     }
   },
   commandLine: (serverUrl) => {
     try {
-      return `arca ${arca.buildConnectArgs(serverUrl).join(" ")}`;
+      return `arca ${devbox.buildConnectArgs(serverUrl).join(" ")}`;
     } catch {
       return "arca ssh isaac omni host …"; // the run itself re-validates and fails loud
     }
@@ -601,9 +605,9 @@ const sshConnectFlow = createSshConnectFlow({
 });
 
 /** How long a negative arca-binary probe is trusted before re-checking PATH. */
-const ARCA_PATH_RETRY_MS = 60 * 1000;
-let cachedArcaPath = { path: null, checkedAt: 0 };
-let arcaProbe = null;
+const DEVBOX_PATH_RETRY_MS = 60 * 1000;
+let cachedDevboxPath = { path: null, checkedAt: 0 };
+let devboxProbe = null;
 
 /**
  * Refresh the cached arca binary in the background. A hit is kept for the
@@ -612,20 +616,20 @@ let arcaProbe = null;
  *
  * @returns {Promise<string | null>}
  */
-function refreshArcaBinary({ previewRecoveryRequested = false } = {}) {
+function refreshDevboxBinary({ previewRecoveryRequested = false } = {}) {
   // With auto-connect off, wait to probe until a preview explicitly requests
   // recovery; that request is the demand signal, not consent to run anything.
-  if (!previewRecoveryRequested && !arcaAutoConnectFeatureEnabled()) return Promise.resolve(null);
-  if (cachedArcaPath.path && arca.isExecutableFile(cachedArcaPath.path)) {
-    return Promise.resolve(cachedArcaPath.path);
+  if (!previewRecoveryRequested && !devboxAutoConnectFeatureEnabled()) return Promise.resolve(null);
+  if (cachedDevboxPath.path && devbox.isExecutableFile(cachedDevboxPath.path)) {
+    return Promise.resolve(cachedDevboxPath.path);
   }
-  if (Date.now() - cachedArcaPath.checkedAt < ARCA_PATH_RETRY_MS) return Promise.resolve(null);
-  arcaProbe ??= arca.resolveArcaPathAsync().then((found) => {
-    cachedArcaPath = { path: found, checkedAt: Date.now() };
-    arcaProbe = null;
+  if (Date.now() - cachedDevboxPath.checkedAt < DEVBOX_PATH_RETRY_MS) return Promise.resolve(null);
+  devboxProbe ??= devbox.resolveDevboxPathAsync().then((found) => {
+    cachedDevboxPath = { path: found, checkedAt: Date.now() };
+    devboxProbe = null;
     return found;
   });
-  return arcaProbe;
+  return devboxProbe;
 }
 
 /**
@@ -634,9 +638,10 @@ function refreshArcaBinary({ previewRecoveryRequested = false } = {}) {
  *
  * @returns {string | null}
  */
-function cachedArcaBinary() {
-  if (cachedArcaPath.path && arca.isExecutableFile(cachedArcaPath.path)) return cachedArcaPath.path;
-  void refreshArcaBinary();
+function cachedDevboxBinary() {
+  if (cachedDevboxPath.path && devbox.isExecutableFile(cachedDevboxPath.path))
+    return cachedDevboxPath.path;
+  void refreshDevboxBinary();
   return null;
 }
 
@@ -648,25 +653,25 @@ function cachedArcaBinary() {
  *
  * @returns {boolean}
  */
-function arcaAutoConnectFeatureEnabled() {
+function devboxAutoConnectFeatureEnabled() {
   return (
     process.env.ZOF_NEUTRAL_ARCA_AUTO_CONNECT === "1" || loadSettings().arca_auto_connect === true
   );
 }
 
 /** Launch-time cloud workspace auto-connect, behind the feature flag above. */
-const arcaAutoConnect = createArcaAutoConnect({
+const devboxAutoConnect = createDevboxAutoConnect({
   // Auto-connect needs arca itself: the managed flag alone keeps the manual
   // item (which explains what's missing) but shouldn't fail on every launch.
   isEligible: (serverUrl) =>
-    arcaAutoConnectFeatureEnabled() &&
+    devboxAutoConnectFeatureEnabled() &&
     isDatabricksManagedServerUrl(serverUrl) &&
-    cachedArcaBinary() !== null,
+    cachedDevboxBinary() !== null,
   startConnect: (serverUrl, onOutput) =>
-    startArcaHostConnect(serverUrl, { onOutput, resolveArcaPath: cachedArcaBinary }),
+    startDevboxHostConnect(serverUrl, { onOutput, resolveDevboxPath: cachedDevboxBinary }),
   commandLine: (serverUrl) => {
     try {
-      return `arca ${arca.buildConnectArgs(serverUrl).join(" ")}`;
+      return `arca ${devbox.buildConnectArgs(serverUrl).join(" ")}`;
     } catch {
       return null;
     }
@@ -674,17 +679,17 @@ const arcaAutoConnect = createArcaAutoConnect({
   log: (message) => console.log(`[zof-neutral] ${message}`),
 });
 /** Agent retry bursts after a deliberate decline should not reopen the prompt immediately. */
-const ARCA_PREVIEW_DECLINE_COOLDOWN_MS = 10 * 1000;
+const DEVBOX_PREVIEW_DECLINE_COOLDOWN_MS = 10 * 1000;
 const pendingPreviewReconnects = new Set();
-const arcaPreviewDeclinedUntil = new Map();
+const devboxPreviewDeclinedUntil = new Map();
 
 /**
  * The auto-connect opt-in shared by overlapping onboarding connects: how many
  * are running, the preference from before the first of them, and whether any
  * succeeded.
  */
-const onboardingArcaOptIn = { pending: 0, baseline: undefined, succeeded: false };
-const onboardingArcaSetups = new Map();
+const onboardingDevboxOptIn = { pending: 0, baseline: undefined, succeeded: false };
+const onboardingDevboxSetups = new Map();
 
 /**
  * Onboarding's cloud workspace connect, run through the auto-connect state machine so
@@ -705,12 +710,12 @@ const onboardingArcaSetups = new Map();
  *   errorMessage?: string,
  *   errorAction?: string,
  *   authError?: boolean,
- *   errorKind?: import("./arca").ArcaErrorKind,
+ *   errorKind?: import("./devbox").DevboxErrorKind,
  * }>}
  */
-async function connectOnboardingArca(serverUrl, log, sender) {
+async function connectOnboardingDevbox(serverUrl, log, sender) {
   const isClosed = () => sender.isDestroyed();
-  const optIn = onboardingArcaOptIn;
+  const optIn = onboardingDevboxOptIn;
   const settings = loadSettings();
   if (optIn.pending === 0) {
     optIn.baseline = settings.arca_auto_connect;
@@ -721,20 +726,20 @@ async function connectOnboardingArca(serverUrl, log, sender) {
   saveSettings(settings);
   let result;
   try {
-    await refreshArcaBinary();
+    await refreshDevboxBinary();
     if (isClosed()) {
       result = { ok: false, canceled: true };
     } else {
       // The setup page's Install click authorizes browser sign-in before host startup.
-      log(`$ arca ${arcaOnboarding.buildSetupArgs(serverUrl).join(" ")}`);
+      log(`$ arca ${devboxOnboarding.buildSetupArgs(serverUrl).join(" ")}`);
       log("If sign-in is needed, a browser opens on your laptop. Finish signing in to continue.");
       const target = zofNeutralCli.normalizeServerUrl(new URL(serverUrl).href);
-      let setup = onboardingArcaSetups.get(target);
+      let setup = onboardingDevboxSetups.get(target);
       if (!setup) {
-        setup = { ...arcaOnboarding.startArcaSetup(serverUrl), waiters: 0 };
-        onboardingArcaSetups.set(target, setup);
+        setup = { ...devboxOnboarding.startDevboxSetup(serverUrl), waiters: 0 };
+        onboardingDevboxSetups.set(target, setup);
         setup.promise = setup.promise.finally(() => {
-          if (onboardingArcaSetups.get(target) === setup) onboardingArcaSetups.delete(target);
+          if (onboardingDevboxSetups.get(target) === setup) onboardingDevboxSetups.delete(target);
         });
       }
       setup.waiters += 1;
@@ -750,8 +755,8 @@ async function connectOnboardingArca(serverUrl, log, sender) {
         sender.removeListener("destroyed", onClosed);
         setup.waiters -= 1;
         // A closed setup window must not cancel another window's sign-in.
-        if (setup.waiters === 0 && onboardingArcaSetups.get(target) === setup) {
-          onboardingArcaSetups.delete(target);
+        if (setup.waiters === 0 && onboardingDevboxSetups.get(target) === setup) {
+          onboardingDevboxSetups.delete(target);
           setup.cancel();
         }
       }
@@ -761,15 +766,15 @@ async function connectOnboardingArca(serverUrl, log, sender) {
         result = prepared;
       } else {
         log("Sign-in ready. Connecting the cloud workspace…");
-        const current = arcaAutoConnect.getStatus(serverUrl);
+        const current = devboxAutoConnect.getStatus(serverUrl);
         // Joining a run already in flight streams nothing, so only a new run shows its command.
         if (current.command && (current.state === "idle" || current.state === "failed")) {
           log(`$ ${current.command}`);
         }
         const status =
           current.state === "failed"
-            ? await arcaAutoConnect.retry(serverUrl, log)
-            : await arcaAutoConnect.ensure(serverUrl, log);
+            ? await devboxAutoConnect.retry(serverUrl, log)
+            : await devboxAutoConnect.ensure(serverUrl, log);
         result =
           status.state === "online"
             ? { ok: true, alreadyRunning: status.alreadyRunning === true }
@@ -1775,7 +1780,7 @@ function pinWindow(win, origin, attemptToKeep) {
 function setWindowServerUrl(win, serverUrl) {
   const state = windows.get(win);
   if (state) {
-    if (state.serverUrl && arcaTarget(state.serverUrl) !== arcaTarget(serverUrl)) {
+    if (state.serverUrl && devboxTarget(state.serverUrl) !== devboxTarget(serverUrl)) {
       // Same-origin workspace/mount switches bypass pinWindow's origin teardown.
       state.browserRegistry?.closeAll("server-changed");
     }
@@ -1790,9 +1795,9 @@ function setWindowServerUrl(win, serverUrl) {
  * @param {Electron.BrowserWindow | null} win
  * @returns {string | null}
  */
-function windowArcaServerUrl(win) {
+function windowDevboxServerUrl(win) {
   const state = win ? windows.get(win) : undefined;
-  return state?.arcaServerUrl ?? state?.serverUrl ?? null;
+  return state?.devboxServerUrl ?? state?.serverUrl ?? null;
 }
 
 /**
@@ -2433,11 +2438,11 @@ const ONBOARDING_RUNNER_TTL_MS = 10 * 60 * 1000;
  * } | null}
  */
 function hostCliCommand(serverUrl) {
-  const useIsaac = databricksInternalFeaturesEnabled() && isDatabricksManagedServerUrl(serverUrl);
-  if (!useIsaac) return resolvedCliPath();
-  const isaacPath = isaac.resolveIsaacPath();
-  if (!isaacPath) return null;
-  return { executable: isaacPath, prefixArgs: ["omni"], displayName: "isaac omni" };
+  const useWrapper = databricksInternalFeaturesEnabled() && isDatabricksManagedServerUrl(serverUrl);
+  if (!useWrapper) return resolvedCliPath();
+  const wrapperPath = wrapper.resolveWrapperPath();
+  if (!wrapperPath) return null;
+  return { executable: wrapperPath, prefixArgs: ["omni"], displayName: "isaac omni" };
 }
 
 /**
@@ -2799,7 +2804,7 @@ async function loadServerUrl(
       windowState.authKind = null;
       // An explicit connect targets what was typed; a restore or switch lands on
       // the workspace host and maps back to the URL picked for it.
-      windowState.arcaServerUrl =
+      windowState.devboxServerUrl =
         (!interactive &&
           serverLabel(parseServerLabels(loadSettings().server_labels), requestedServerUrl)) ||
         requestedServerUrl;
@@ -2940,8 +2945,8 @@ async function loadServerUrl(
     if (manifest?.manifestVersion >= 1 && !windowState?.ephemeral) {
       rememberServerName(serverUrl, manifest.serverName);
     }
-    const arcaServerUrl = windowArcaServerUrl(win);
-    void refreshArcaBinary().then(() => arcaAutoConnect.ensure(arcaServerUrl));
+    const devboxServerUrl = windowDevboxServerUrl(win);
+    void refreshDevboxBinary().then(() => devboxAutoConnect.ensure(devboxServerUrl));
     return serverUrl;
   } catch (error) {
     diagnostics.record("connection_result", {
@@ -4831,11 +4836,11 @@ function previewRecoveryTargetForEvent(event, url) {
   ) {
     return null;
   }
-  const target = arcaTarget(windowArcaServerUrl(win));
+  const target = devboxTarget(windowDevboxServerUrl(win));
   if (
     !isDatabricksManagedServerUrl(windows.get(win)?.serverUrl) ||
     !isDatabricksManagedServerUrl(target) ||
-    arcaIdentities.get(target)
+    devboxIdentities.get(target)
   ) {
     return null;
   }
@@ -4843,7 +4848,7 @@ function previewRecoveryTargetForEvent(event, url) {
 }
 
 /** A mismatched remembered host additionally requires renderer identification as the cloud workspace. */
-function arcaPreviewRecoveryContextForEvent(
+function devboxPreviewRecoveryContextForEvent(
   event,
   url,
   sourceHostId,
@@ -4867,16 +4872,16 @@ function arcaPreviewRecoveryContextForEvent(
 }
 
 /** Open one shared consent flow and let the requesting agent retry afterward. */
-function startArcaPreviewConsentRecovery({ win, target, sourceHostId }) {
+function startDevboxPreviewConsentRecovery({ win, target, sourceHostId }) {
   if (pendingPreviewReconnects.has(target)) return;
   pendingPreviewReconnects.add(target);
-  void arcaConnectFlow
+  void devboxConnectFlow
     .run(win, target, { reason: "preview-reconnect" })
     .then((result) => {
       if (result?.canceled) {
-        arcaPreviewDeclinedUntil.set(target, Date.now() + ARCA_PREVIEW_DECLINE_COOLDOWN_MS);
+        devboxPreviewDeclinedUntil.set(target, Date.now() + DEVBOX_PREVIEW_DECLINE_COOLDOWN_MS);
       }
-      const captured = arcaIdentities.get(target);
+      const captured = devboxIdentities.get(target);
       if (result?.ok && captured?.hostId !== sourceHostId) {
         console.warn(
           "[zof-neutral] Cloud workspace preview recovery captured a different host identity",
@@ -4945,9 +4950,9 @@ function createBrowserRegistryForWindow(win) {
     },
     allowsLocalhost: (context) => {
       if (context?.revoked || win.isDestroyed() || !pinnedOrigin(win)) return false;
-      const target = windowArcaServerUrl(win);
+      const target = windowDevboxServerUrl(win);
       return (
-        isArcaAgentContext(arcaIdentities.get(target), context, {
+        isDevboxAgentContext(devboxIdentities.get(target), context, {
           enabled: databricksInternalFeaturesEnabled(),
           managed:
             isDatabricksManagedServerUrl(windows.get(win)?.serverUrl) &&
@@ -5355,7 +5360,7 @@ function registerIpc() {
       typeof url === "string" &&
       databricksInternalFeaturesEnabled() &&
       isDatabricksManagedServerUrl(url);
-    return { remote: internal && arca.resolveArcaPath() !== null, bundledCli: internal };
+    return { remote: internal && devbox.resolveDevboxPath() !== null, bundledCli: internal };
   });
 
   // In-flight onboarding runner connects, per setup window, so Cancel can stop one.
@@ -5415,7 +5420,7 @@ function registerIpc() {
       if (!databricksInternalFeaturesEnabled() || !isDatabricksManagedServerUrl(target)) {
         return { ok: false, error: "A remote environment isn't available for this server." };
       }
-      const result = await connectOnboardingArca(target, log, event.sender);
+      const result = await connectOnboardingDevbox(target, log, event.sender);
       if (signal.aborted) return canceled;
       if (result.ok) rememberOnboardingRunner(target, runner);
       return result;
@@ -6479,12 +6484,12 @@ function registerIpc() {
   // by running `isaac omni host --background` on the instance over `arca ssh`.
   // Gated three ways: pinned-origin sender, the managed features flag re-checked
   // HERE (the renderer is not trusted to have checked it), and user consent in
-  // the connect console (arca_connect_window.js), which shows the exact command.
+  // the connect console (devbox_connect_window.js), which shows the exact command.
   // A connect already in flight is re-surfaced, never refused. The runner
   // enforces CONNECT_TIMEOUT_MS so a wedged command always settles.
-  ipcMain.handle("zof-neutral:arca-connect", async (event) => {
+  ipcMain.handle("zof-neutral:devbox-connect", async (event) => {
     if (!isPinnedOriginSender(event)) {
-      throw new Error("arca-connect is only available to a connected server page");
+      throw new Error("devbox-connect is only available to a connected server page");
     }
     if (!databricksInternalFeaturesEnabled()) {
       return { ok: false, error: "Cloud workspace support is not enabled on this machine." };
@@ -6500,9 +6505,9 @@ function registerIpc() {
       };
     }
     const win = BrowserWindow.fromWebContents(event.sender);
-    const arcaServerUrl = windowArcaServerUrl(win);
+    const devboxServerUrl = windowDevboxServerUrl(win);
     // It can come from a settings label, so it passes the same gate.
-    if (!isDatabricksManagedServerUrl(arcaServerUrl)) {
+    if (!isDatabricksManagedServerUrl(devboxServerUrl)) {
       return {
         ok: false,
         error: "Cloud workspace hosts can only connect to Databricks-managed servers.",
@@ -6510,7 +6515,7 @@ function registerIpc() {
     }
     // An auto-connect already running shares its outcome instead of racing a
     // second `arca ssh`.
-    const autoRun = arcaAutoConnect.inFlight(arcaServerUrl);
+    const autoRun = devboxAutoConnect.inFlight(devboxServerUrl);
     if (autoRun) {
       const status = await autoRun;
       if (
@@ -6519,7 +6524,7 @@ function registerIpc() {
         isPinnedOriginSender(event) &&
         !win.isDestroyed()
       ) {
-        return arcaConnectFlow.run(win, arcaServerUrl);
+        return devboxConnectFlow.run(win, devboxServerUrl);
       }
       return status.state === "online"
         ? { ok: true, alreadyRunning: status.alreadyRunning === true, identity: status.identity }
@@ -6530,31 +6535,31 @@ function registerIpc() {
             authError: status.errorKind === "zof-neutral-auth",
           };
     }
-    return arcaConnectFlow.run(win, arcaServerUrl);
+    return devboxConnectFlow.run(win, devboxServerUrl);
   });
 
-  let arcaExtendInFlight = false;
-  ipcMain.handle("zof-neutral:arca-extend", async (event, mode) => {
+  let devboxExtendInFlight = false;
+  ipcMain.handle("zof-neutral:devbox-extend", async (event, mode) => {
     if (!isPinnedOriginSender(event)) {
-      throw new Error("arca-extend is only available to a connected server page");
+      throw new Error("devbox-extend is only available to a connected server page");
     }
     if (!canExtendArca(event)) {
       return { ok: false, error: "Cloud workspace support is not enabled for this server." };
     }
-    if (!arca.ARCA_EXTEND_MODES.includes(mode)) {
+    if (!devbox.DEVBOX_EXTEND_MODES.includes(mode)) {
       return { ok: false, error: "Unsupported cloud workspace extend mode." };
     }
-    if (arcaExtendInFlight) return { ok: false, error: "Arca extension is already in progress." };
-    arcaExtendInFlight = true;
+    if (devboxExtendInFlight) return { ok: false, error: "Arca extension is already in progress." };
+    devboxExtendInFlight = true;
     try {
-      return await arca.runArcaExtend(mode);
+      return await devbox.runDevboxExtend(mode);
     } finally {
-      arcaExtendInFlight = false;
+      devboxExtendInFlight = false;
     }
   });
 
   // SPA → renew this machine's dbcert from the expired-dbcert banner. Same
-  // gates as arca-extend. Clicks from several windows share one sign-in.
+  // gates as devbox-extend. Clicks from several windows share one sign-in.
   let dbcertPreflight = null;
   let dbcertGeneration = 0;
   let dbcertRefresh = null;
@@ -6567,7 +6572,7 @@ function registerIpc() {
     }
     if (!dbcertRefresh) {
       const refresh = {
-        renewal: arca.runDbcertRefresh({ skipArcaSync: true }).then((result) => {
+        renewal: devbox.runDbcertRefresh({ skipArcaSync: true }).then((result) => {
           if (result.ok) {
             dbcertGeneration += 1;
             dbcertPreflight = null;
@@ -6584,7 +6589,7 @@ function registerIpc() {
     const refresh = dbcertRefresh;
     if (options?.skipArcaSync === true) return refresh.renewal;
     refresh.sync ??= refresh.renewal
-      .then((result) => (result.ok ? arca.runDbcertArcaSync() : result))
+      .then((result) => (result.ok ? devbox.runDbcertDevboxSync() : result))
       .finally(() => {
         if (dbcertRefresh === refresh) dbcertRefresh = null;
       });
@@ -6594,7 +6599,7 @@ function registerIpc() {
   const checkCurrentDbcert = () => {
     if (!dbcertPreflight) {
       const generation = dbcertGeneration;
-      const pending = arca
+      const pending = devbox
         .checkDbcert()
         .then((result) => (generation === dbcertGeneration ? result : checkCurrentDbcert()))
         .finally(() => {
@@ -6659,7 +6664,7 @@ function registerIpc() {
       const serverTarget = normalizedServerTarget(senderServerUrl(event));
       // Page supplies the session host ID; main verifies this machine's identity and live enrollment.
       return {
-        serverTarget: arcaTarget(windowArcaServerUrl(win)),
+        serverTarget: devboxTarget(windowDevboxServerUrl(win)),
         sourceHostId,
         ...(opts?.sessionHostProtocol === SESSION_HOST_PROTOCOL &&
         opts?.trustedRemotePreviewProtocol === TRUSTED_REMOTE_PREVIEW_PROTOCOL &&
@@ -6691,7 +6696,7 @@ function registerIpc() {
       sourceIsArcaHost,
       onRecoveryRequested,
     ) => {
-      const context = arcaPreviewRecoveryContextForEvent(
+      const context = devboxPreviewRecoveryContextForEvent(
         event,
         url,
         sourceHostId,
@@ -6702,22 +6707,22 @@ function registerIpc() {
       onRecoveryRequested?.();
       const { target } = context;
       if (pendingPreviewReconnects.has(target)) return false;
-      const declinedUntil = arcaPreviewDeclinedUntil.get(target) ?? 0;
+      const declinedUntil = devboxPreviewDeclinedUntil.get(target) ?? 0;
       if (declinedUntil > Date.now()) return false;
-      arcaPreviewDeclinedUntil.delete(target);
+      devboxPreviewDeclinedUntil.delete(target);
       try {
-        if ((await refreshArcaBinary({ previewRecoveryRequested: true })) === null) return false;
+        if ((await refreshDevboxBinary({ previewRecoveryRequested: true })) === null) return false;
         if (context.win.isDestroyed()) return false;
-        if (!arcaAutoConnectFeatureEnabled() || !context.rememberedMatchesSource) {
-          startArcaPreviewConsentRecovery(context);
+        if (!devboxAutoConnectFeatureEnabled() || !context.rememberedMatchesSource) {
+          startDevboxPreviewConsentRecovery(context);
           return false;
         }
-        const current = arcaAutoConnect.getStatus(target);
+        const current = devboxAutoConnect.getStatus(target);
         const status =
           current.state === "failed"
-            ? await arcaAutoConnect.retry(target)
-            : await arcaAutoConnect.ensure(target);
-        return status.state === "online" && arcaIdentities.get(target)?.hostId === sourceHostId;
+            ? await devboxAutoConnect.retry(target)
+            : await devboxAutoConnect.ensure(target);
+        return status.state === "online" && devboxIdentities.get(target)?.hostId === sourceHostId;
       } catch (error) {
         console.warn(`[zof-neutral] Cloud workspace preview recovery failed: ${String(error)}`);
         return false;
@@ -6796,7 +6801,7 @@ function registerIpc() {
       if (typeof rememberedArcaHostId !== "string") {
         return "Open New session > Host > Run on a cloud workspace to restore its connection details, then retry the preview.";
       }
-      const context = arcaPreviewRecoveryContextForEvent(
+      const context = devboxPreviewRecoveryContextForEvent(
         event,
         url,
         sourceHostId,
@@ -6807,7 +6812,7 @@ function registerIpc() {
         return "This session's host can't be verified as a cloud workspace, so its localhost preview remains unavailable.";
       }
       const { target } = context;
-      if ((arcaPreviewDeclinedUntil.get(target) ?? 0) > Date.now()) {
+      if ((devboxPreviewDeclinedUntil.get(target) ?? 0) > Date.now()) {
         return "Reconnect was declined. Wait a moment, then retry the preview to show the prompt again.";
       }
       if (pendingPreviewReconnects.has(target)) {

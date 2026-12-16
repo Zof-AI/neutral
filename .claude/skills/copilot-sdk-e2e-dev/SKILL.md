@@ -129,7 +129,7 @@ on GitHub's backend can't serve. From the agent-framework clone:
 .venv/bin/python .claude/skills/polly-e2e-dev/polly_driver.py \
   --local --code-dir <this-worktree> \
   --cuj smoke --brain-harness copilot --brain-model auto      # brain only
-# --cuj fanout  …  and  --cuj review-pr --repo Zof-AI/zof-neutral --pr <n>  …
+# --cuj fanout  …  and  --cuj review-pr --repo Zof-AI/neutral --pr <n>  …
 #   exercise real sub-agent dispatch (claude_code + codex) under a copilot brain.
 ```
 

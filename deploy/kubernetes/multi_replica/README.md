@@ -110,8 +110,8 @@ networking, so it requires Linux or Docker Desktop with host networking
 enabled. Clone the main branch of the Zof Neutral repository, then run:
 
 ```bash
-git clone --branch main https://github.com/Zof-AI/zof-neutral.git
-cd zof-neutral
+git clone --branch main https://github.com/Zof-AI/neutral.git
+cd neutral
 uv sync --frozen
 deploy/kubernetes/multi_replica/run.sh up
 deploy/kubernetes/multi_replica/run.sh verify

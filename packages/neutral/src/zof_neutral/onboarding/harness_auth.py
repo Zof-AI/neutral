@@ -283,11 +283,11 @@ def detect_adoptable_credentials() -> list[DetectedCredential]:
         result.append(DetectedCredential("databricks", databricks_source, None))
     else:
         try:
-            isaac_available = shutil.which("isaac") is not None
+            wrapper_available = shutil.which("isaac") is not None
         except Exception:
-            isaac_available = False
+            wrapper_available = False
             _logger.debug("detect_adoptable_credentials: isaac detection failed", exc_info=True)
-        if isaac_available:
+        if wrapper_available:
             result.append(DetectedCredential("databricks", "isaac CLI", None))
 
     try:

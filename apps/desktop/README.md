@@ -1252,7 +1252,7 @@ You can see and change which binary is used in two places:
   free-text or a native file picker. When nothing is found the gear gets an
   accent dot and the modal shows the install one-liner
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/Zof-AI/zof-neutral/main/scripts/install_oss.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh
   ```
 - **In-app** — **Settings → Local CLI** (desktop only): shows the resolved path
   and version, a **Change…** button (native file picker) and **Reset to

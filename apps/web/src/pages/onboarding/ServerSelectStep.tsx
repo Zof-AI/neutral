@@ -45,7 +45,7 @@ import { ownServerName } from "@/lib/serverNames";
 import "../../../../desktop/src/url.js";
 
 const DEFAULT_LOCAL = "http://localhost:6767";
-const CREATE_SERVER_URL = "https://github.com/Zof-AI/zof-neutral#readme";
+const CREATE_SERVER_URL = "https://github.com/Zof-AI/neutral#readme";
 // A URL pointing at the loopback interface is a local install.
 const LOCAL_HOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
 

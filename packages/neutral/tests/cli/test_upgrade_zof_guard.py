@@ -28,8 +28,8 @@ def _info(vcs_url: str | None) -> _InstalledWheelInfo:
     [
         (None, False, True),
         ("git+https://github.com/example/other.git", False, True),
-        ("git+https://github.com/Zof-AI/zof-neutral.git@dev", True, True),
-        ("git+https://github.com/Zof-AI/zof-neutral.git@dev", False, False),
+        ("git+https://github.com/Zof-AI/neutral.git@dev", True, True),
+        ("git+https://github.com/Zof-AI/neutral.git@dev", False, False),
     ],
 )
 def test_only_a_zof_neutral_git_install_may_upgrade(
@@ -55,7 +55,7 @@ def test_registry_install_refuses_with_source_install_steps(
     result = CliRunner().invoke(cli, ["upgrade"])
 
     assert result.exit_code != 0
-    assert "git clone https://github.com/Zof-AI/zof-neutral.git" in result.output
+    assert "git clone https://github.com/Zof-AI/neutral.git" in result.output
     assert "can't update it" in result.output
 
 

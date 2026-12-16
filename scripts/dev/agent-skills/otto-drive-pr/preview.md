@@ -19,7 +19,7 @@ PR's code to a Databricks workspace, so applying it vouches that *this* code is
 safe to run there. That trust boundary is about **fork code**, not about CI being
 green — so the two paths label at different times:
 
-  - **A PR you authored (author path)** is a branch on `Zof-AI/zof-neutral`
+  - **A PR you authored (author path)** is a branch on `Zof-AI/neutral`
     itself — a same-repo PR no outside contributor can push to, carrying code that
     already came through your reproduction and focused validation. There is no untrusted
     code to gate, so **label it immediately, the moment `gh pr create` returns** —

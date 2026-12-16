@@ -3,13 +3,13 @@ import { toast } from "sonner";
 
 import { fetchHosts } from "@/hooks/useHosts";
 import { onRunnerHealthPolled, refreshRunnerHealth } from "@/hooks/useRunnerHealth";
-import { isArcaHost, readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
+import { isDevboxHost, readDevboxHostId, writeDevboxHostId } from "@/lib/devboxHost";
 import {
   connectArcaHost,
   controlHost,
   getHostIdentity,
   isElectronShell,
-  supportsArcaConnect,
+  supportsDevboxConnect,
 } from "@/lib/nativeBridge";
 import { type PostEventResponse, retrySession } from "@/lib/sessionsApi";
 import { isSandboxLaunchStopped } from "@/lib/sandboxStatus";
@@ -118,14 +118,15 @@ export function useSessionReconnect({
   const wakeStart = useRef<{ operation: object; launch: string; stageChanged: boolean } | null>(
     null,
   );
-  const isSessionArcaHost = useCallback(
+  const isSessionDevboxHost = useCallback(
     () =>
-      hostId !== null && isArcaHost({ host_id: hostId, name: hostName ?? "" }, readArcaHostId()),
+      hostId !== null &&
+      isDevboxHost({ host_id: hostId, name: hostName ?? "" }, readDevboxHostId()),
     [hostId, hostName],
   );
-  const runsArcaConnect = useCallback(
-    () => !!hostId && isOwner && supportsArcaConnect() && isSessionArcaHost(),
-    [hostId, isOwner, isSessionArcaHost],
+  const runsDevboxConnect = useCallback(
+    () => !!hostId && isOwner && supportsDevboxConnect() && isSessionDevboxHost(),
+    [hostId, isOwner, isSessionDevboxHost],
   );
 
   useEffect(() => {
@@ -143,9 +144,9 @@ export function useSessionReconnect({
     };
   }, [sessionId, hostId, isOwner]);
 
-  const reconnectArca = useCallback(async () => {
+  const reconnectDevbox = useCallback(async () => {
     if (inFlight.current) return;
-    if (!runsArcaConnect()) {
+    if (!runsDevboxConnect()) {
       setCanReconnectRemoteHost(false);
       setDialogOpen(true);
       return;
@@ -168,7 +169,7 @@ export function useSessionReconnect({
         setDialogOpen(true);
         return;
       }
-      if (result.identity) writeArcaHostId(result.identity.hostId);
+      if (result.identity) writeDevboxHostId(result.identity.hostId);
       // The connect starts whichever cloud workspace the user has now, which may not be this
       // session's host, so only the server's view of this host decides success.
       const hosts = await fetchHosts(false).catch(() => null);
@@ -198,7 +199,7 @@ export function useSessionReconnect({
         setReconnecting(false);
       }
     }
-  }, [hostId, runsArcaConnect]);
+  }, [hostId, runsDevboxConnect]);
 
   const starting = sandboxWake !== null;
   useEffect(() => {
@@ -299,8 +300,8 @@ export function useSessionReconnect({
     // The cloud workspace is a remote machine, so it can never match the desktop host
     // identity below. Starting it here still needs the user's confirmation
     // in the desktop app.
-    if (isSessionArcaHost()) {
-      await reconnectArca();
+    if (isSessionDevboxHost()) {
+      await reconnectDevbox();
       return;
     }
 
@@ -341,12 +342,12 @@ export function useSessionReconnect({
         setReconnecting(false);
       }
     }
-  }, [hostId, hostResumable, isOwner, isSessionArcaHost, reconnectArca, wakeSandbox]);
+  }, [hostId, hostResumable, isOwner, isSessionDevboxHost, reconnectDevbox, wakeSandbox]);
 
   return {
     reconnect,
     /** Whether `reconnect` runs the desktop's cloud workspace connect for this session's host. */
-    reconnectsArca: runsArcaConnect(),
+    reconnectsDevbox: runsDevboxConnect(),
     /** A sandbox wake is running or its host has not yet been seen online. */
     sandboxStarting: sandboxWake !== null,
     dialogOpen,
@@ -355,7 +356,7 @@ export function useSessionReconnect({
       ? { reconnecting, error, onReconnect: () => void reconnect() }
       : undefined,
     remoteHostReconnect: canReconnectRemoteHost
-      ? { reconnecting, error, onReconnect: () => void reconnectArca() }
+      ? { reconnecting, error, onReconnect: () => void reconnectDevbox() }
       : undefined,
   };
 }

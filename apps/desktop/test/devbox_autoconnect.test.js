@@ -2,7 +2,7 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { createArcaAutoConnect } = require("../src/arca_autoconnect");
+const { createDevboxAutoConnect } = require("../src/devbox_autoconnect");
 
 const SERVER = "https://workspace.cloud.databricks.com/ml/omnigents";
 
@@ -24,7 +24,7 @@ function fakeConnects() {
 function harness({ eligible = true } = {}) {
   const connects = fakeConnects();
   const events = [];
-  const auto = createArcaAutoConnect({
+  const auto = createDevboxAutoConnect({
     isEligible: () => eligible,
     startConnect: connects.startConnect,
     commandLine: () => "arca ssh isaac omni host",

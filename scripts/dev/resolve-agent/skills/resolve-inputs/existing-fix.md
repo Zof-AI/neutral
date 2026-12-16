@@ -4,7 +4,7 @@ Before writing any code, find out whether someone is **already fixing this bug**
 For GitHub issues and Linear tickets (with or without a GitHub mirror), search
 linked PRs and use `gh pr list --repo <repo> --state open --search "<query>"`
 with the issue/ticket identifier, symptom keywords, and affected component.
-Use `target_repo` when supplied; otherwise use `Zof-AI/zof-neutral`.
+Use `target_repo` when supplied; otherwise use `Zof-AI/neutral`.
 
 - Before dismissing a plausible match, read its **full description and relevant
   diff**, not just its title or a truncated summary. Broader fixes may cover the

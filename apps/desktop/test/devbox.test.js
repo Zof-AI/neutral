@@ -9,15 +9,15 @@ const {
   connectArcaHost,
   describeConnectFailure,
   checkDbcert,
-  readArcaStatus,
-  resolveArcaPath,
-  runArcaExtend,
+  readDevboxStatus,
+  resolveDevboxPath,
+  runDevboxExtend,
   runDbcertRefresh,
-  runDbcertArcaSync,
-  startArcaConnect,
-  startArcaLogin,
-} = require("../src/arca");
-const { IDENTITY_START, IDENTITY_END } = require("../src/arcaIdentity");
+  runDbcertDevboxSync,
+  startDevboxConnect,
+  startDevboxLogin,
+} = require("../src/devbox");
+const { IDENTITY_START, IDENTITY_END } = require("../src/devboxIdentity");
 
 /** A fake connect child: an EventEmitter with stdout/stderr stream stubs. */
 function fakeConnectChild() {
@@ -37,7 +37,7 @@ function commandDeps(outputs) {
   const calls = [];
   return {
     calls,
-    resolveArcaPath: () => "/bin/arca",
+    resolveDevboxPath: () => "/bin/arca",
     spawn: (_path, args) => {
       calls.push(args);
       const child = fakeConnectChild();
@@ -57,17 +57,17 @@ describe("arca extend command", () => {
   it("finds status after many brace-containing CLI notices", async () => {
     const notices = Array.from({ length: 24 }, (_, index) => `notice {${index}}`).join("\n");
     const deps = commandDeps([{ stdout: `${notices}\n${running}` }]);
-    assert.equal((await readArcaStatus(deps)).state, "running");
+    assert.equal((await readDevboxStatus(deps)).state, "running");
   });
   it("rejects a JSON error object even when status exits zero", async () => {
-    const result = await readArcaStatus(commandDeps([{ stdout: '{"error":"failed"}' }]));
+    const result = await readDevboxStatus(commandDeps([{ stdout: '{"error":"failed"}' }]));
     assert.equal(result.ok, false);
     assert.match(result.error, /Couldn't read the cloud workspace's status/);
   });
   it("checks a running instance first and reports the updated shutdown time", async () => {
     const updated = '{"status":"running","instance":{"shutdown_time":"2026-10-07T01:00:00Z"}}';
     const deps = commandDeps([{ stdout: running }, { stdout: "Extended" }, { stdout: updated }]);
-    assert.deepEqual(await runArcaExtend("overnight", deps), {
+    assert.deepEqual(await runDevboxExtend("overnight", deps), {
       ok: true,
       shutdownAt: Date.UTC(2026, 9, 7, 1),
     });
@@ -82,7 +82,7 @@ describe("arca extend command", () => {
     await Promise.all(
       ["stopped", "running"].map(async (status) => {
         const deps = commandDeps([{ stdout: JSON.stringify({ status, instance: null }) }]);
-        assert.equal((await runArcaExtend("workweek", deps)).ok, false);
+        assert.equal((await runDevboxExtend("workweek", deps)).ok, false);
         assert.deepEqual(deps.calls, [["status", "--json"]]);
       }),
     );
@@ -90,8 +90,8 @@ describe("arca extend command", () => {
 
   it("rejects every mode outside overnight and workweek before spawning", async () => {
     const deps = commandDeps([]);
-    assert.equal((await runArcaExtend("default", deps)).ok, false);
-    assert.equal((await runArcaExtend(["overnight"], deps)).ok, false);
+    assert.equal((await runDevboxExtend("default", deps)).ok, false);
+    assert.equal((await runDevboxExtend(["overnight"], deps)).ok, false);
     assert.deepEqual(deps.calls, []);
   });
 
@@ -99,8 +99,8 @@ describe("arca extend command", () => {
     const child = fakeConnectChild();
     const keepAlive = setTimeout(() => {}, 1000);
     try {
-      const result = await readArcaStatus({
-        resolveArcaPath: () => "/bin/arca",
+      const result = await readDevboxStatus({
+        resolveDevboxPath: () => "/bin/arca",
         spawn: () => child,
         timeoutMs: 5,
         killGraceMs: 5,
@@ -119,7 +119,7 @@ describe("arca extend command", () => {
     deps.spawn = (path, args) => (args[0] === "extend" ? child : firstSpawn(path, args));
     const keepAlive = setTimeout(() => {}, 1000);
     try {
-      const result = await runArcaExtend("overnight", { ...deps, timeoutMs: 5, killGraceMs: 5 });
+      const result = await runDevboxExtend("overnight", { ...deps, timeoutMs: 5, killGraceMs: 5 });
       assert.equal(result.errorKind, "timeout");
       assert.deepEqual(child.signals, ["SIGTERM", "SIGKILL"]);
     } finally {
@@ -136,7 +136,7 @@ describe("arca extend command", () => {
         ["unexpected failure", "unknown"],
       ].map(async ([stderr, errorKind]) => {
         const deps = commandDeps([{ stdout: running }, { code: 1, stderr }]);
-        const result = await runArcaExtend("overnight", deps);
+        const result = await runDevboxExtend("overnight", deps);
         assert.equal(result.errorKind, errorKind);
         assert.deepEqual(deps.calls, [
           ["status", "--json"],
@@ -169,7 +169,7 @@ describe("dbcert refresh", () => {
       return schedule(callback, delay, ...args);
     });
     const deps = dbcertDeps([{ code: 0 }]);
-    assert.deepEqual(await runDbcertArcaSync(deps), { ok: true });
+    assert.deepEqual(await runDbcertDevboxSync(deps), { ok: true });
     assert.deepEqual(deps.calls, [["sync-arca"]]);
     assert.equal(timeouts[0], 60_000);
   });
@@ -209,7 +209,7 @@ describe("dbcert refresh", () => {
 
   for (const [action, runCommand] of [
     ["sign-in", runDbcertRefresh],
-    ["Arca sync", runDbcertArcaSync],
+    ["Arca sync", runDbcertDevboxSync],
   ]) {
     it(`ends an abandoned ${action}`, async () => {
       const child = fakeConnectChild();
@@ -296,24 +296,24 @@ describe("Arclet dbcert preflight", () => {
 describe("arca binary resolution", () => {
   it("prefers PATH, then falls back to well-known locations", () => {
     assert.equal(
-      resolveArcaPath({
-        whichArca: () => "/from/path/arca",
+      resolveDevboxPath({
+        whichDevbox: () => "/from/path/arca",
         isExecutableFile: (p) => p === "/from/path/arca",
         candidatePaths: () => ["/usr/local/bin/arca"],
       }),
       "/from/path/arca",
     );
     assert.equal(
-      resolveArcaPath({
-        whichArca: () => null,
+      resolveDevboxPath({
+        whichDevbox: () => null,
         isExecutableFile: (p) => p === "/usr/local/bin/arca",
         candidatePaths: () => ["/opt/homebrew/bin/arca", "/usr/local/bin/arca"],
       }),
       "/usr/local/bin/arca",
     );
     assert.equal(
-      resolveArcaPath({
-        whichArca: () => null,
+      resolveDevboxPath({
+        whichDevbox: () => null,
         isExecutableFile: () => false,
         candidatePaths: () => ["/usr/local/bin/arca"],
       }),
@@ -425,8 +425,11 @@ describe("arca connect failures", () => {
     );
     assert.equal(missingCli.errorAction, "Check its setup in a terminal there and try again.");
     assert.match(
-      describeConnectFailure({ code: 1, stdout: "", stderr: "isaac: zof-neutral: command not found" })
-        .error,
+      describeConnectFailure({
+        code: 1,
+        stdout: "",
+        stderr: "isaac: zof-neutral: command not found",
+      }).error,
       /isn't available on the cloud workspace/,
     );
 
@@ -466,12 +469,12 @@ describe("arca connect failures", () => {
   });
 });
 
-describe("startArcaConnect / connectArcaHost", () => {
+describe("startDevboxConnect / connectArcaHost", () => {
   it("reports unavailable identity without changing a successful older connect result", async () => {
     const child = fakeConnectChild();
     const reasons = [];
-    const run = startArcaConnect("https://srv.example.com", {
-      resolveArcaPath: () => "/bin/arca",
+    const run = startDevboxConnect("https://srv.example.com", {
+      resolveDevboxPath: () => "/bin/arca",
       spawn: () => child,
       onIdentityUnavailable: (reason) => reasons.push(reason),
     });
@@ -483,8 +486,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("settles canceled login without waiting for a remote process exit", async () => {
     const child = fakeConnectChild();
-    const run = startArcaLogin("https://account.databricks.com/omnigent?o=123", {
-      resolveArcaPath: () => "/bin/arca",
+    const run = startDevboxLogin("https://account.databricks.com/omnigent?o=123", {
+      resolveDevboxPath: () => "/bin/arca",
       spawn: () => child,
     });
     run.cancel();
@@ -502,8 +505,8 @@ describe("startArcaConnect / connectArcaHost", () => {
     ]) {
       const child = fakeConnectChild();
       const chunks = [];
-      const run = startArcaLogin("https://account.databricks.com/omnigent?o=123", {
-        resolveArcaPath: () => "/bin/arca",
+      const run = startDevboxLogin("https://account.databricks.com/omnigent?o=123", {
+        resolveDevboxPath: () => "/bin/arca",
         spawn: (_file, args, opts) => {
           assert.equal(args[5], "login");
           assert.equal(opts.stdio[0], "ignore");
@@ -527,8 +530,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("settles a timed-out login even if the child never emits exit", async () => {
     const child = fakeConnectChild();
-    const run = startArcaLogin("https://account.databricks.com/omnigent?o=123", {
-      resolveArcaPath: () => "/bin/arca",
+    const run = startDevboxLogin("https://account.databricks.com/omnigent?o=123", {
+      resolveDevboxPath: () => "/bin/arca",
       spawn: () => child,
       timeoutMs: 1,
     });
@@ -547,8 +550,8 @@ describe("startArcaConnect / connectArcaHost", () => {
   it("streams live output, exposes the command, and resolves ok on exit 0", async () => {
     const chunks = [];
     let child;
-    const run = startArcaConnect("https://srv.example.com", {
-      resolveArcaPath: () => "/usr/local/bin/arca",
+    const run = startDevboxConnect("https://srv.example.com", {
+      resolveDevboxPath: () => "/usr/local/bin/arca",
       spawn: (file, args) => {
         assert.equal(file, "/usr/local/bin/arca");
         assert.equal(args[0], "ssh");
@@ -567,8 +570,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("reports a reused daemon so callers don't wait for a new host", async () => {
     let child;
-    const run = startArcaConnect("https://srv.example.com", {
-      resolveArcaPath: () => "/usr/local/bin/arca",
+    const run = startDevboxConnect("https://srv.example.com", {
+      resolveDevboxPath: () => "/usr/local/bin/arca",
       spawn: () => {
         child = fakeConnectChild();
         return child;
@@ -581,8 +584,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("captures machine-readable identity after an already-running connection", async () => {
     const child = fakeConnectChild();
-    const run = startArcaConnect("https://srv.example.com/", {
-      resolveArcaPath: () => "/bin/arca",
+    const run = startDevboxConnect("https://srv.example.com/", {
+      resolveDevboxPath: () => "/bin/arca",
       spawn: () => child,
     });
     child.stdout.emit("data", "Host daemon already running.\n");
@@ -612,8 +615,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("maps a failing exit through the captured output and never rejects", async () => {
     let child;
-    const failRun = startArcaConnect("https://srv.example.com", {
-      resolveArcaPath: () => "/usr/local/bin/arca",
+    const failRun = startDevboxConnect("https://srv.example.com", {
+      resolveDevboxPath: () => "/usr/local/bin/arca",
       spawn: () => {
         child = fakeConnectChild();
         return child;
@@ -628,8 +631,8 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   function connectionRun(options = {}) {
     let child;
-    const run = startArcaConnect("https://srv.example.com", {
-      resolveArcaPath: () => "/usr/local/bin/arca",
+    const run = startDevboxConnect("https://srv.example.com", {
+      resolveDevboxPath: () => "/usr/local/bin/arca",
       spawn: () => {
         child = fakeConnectChild();
         child.pid = options.pid;
@@ -685,7 +688,7 @@ describe("startArcaConnect / connectArcaHost", () => {
 
   it("fails cleanly when arca is not installed", async () => {
     const result = await connectArcaHost("https://srv.example.com", {
-      resolveArcaPath: () => null,
+      resolveDevboxPath: () => null,
       spawn: () => {
         throw new Error("must not spawn");
       },

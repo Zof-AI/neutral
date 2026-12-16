@@ -1,7 +1,7 @@
 "use strict";
 
 const { spawn } = require("node:child_process");
-const { buildConnectArgs, describeConnectFailure, resolveArcaPath } = require("./arca");
+const { buildConnectArgs, describeConnectFailure, resolveDevboxPath } = require("./devbox");
 
 // Allows time for the first start and both browser sign-ins.
 const SETUP_TIMEOUT_MS = 15 * 60 * 1000;
@@ -45,11 +45,11 @@ function describeSetupFailure(code, stdout, stderr) {
  * Onboarding owns this interactive process; existing host connections keep
  * their noninteractive command runner and authentication fallback.
  * @param {string} serverUrl
- * @param {{ resolveArcaPath?: () => string | null, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
+ * @param {{ resolveDevboxPath?: () => string | null, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
  */
-function startArcaSetup(serverUrl, deps = {}) {
-  const arcaPath = (deps.resolveArcaPath || resolveArcaPath)();
-  if (!arcaPath) {
+function startDevboxSetup(serverUrl, deps = {}) {
+  const devboxPath = (deps.resolveDevboxPath || resolveDevboxPath)();
+  if (!devboxPath) {
     return {
       command: null,
       promise: Promise.resolve({
@@ -74,7 +74,7 @@ function startArcaSetup(serverUrl, deps = {}) {
   const promise = new Promise((resolve) => {
     let child;
     try {
-      child = (deps.spawn || spawn)(arcaPath, args, {
+      child = (deps.spawn || spawn)(devboxPath, args, {
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
       });
@@ -190,4 +190,4 @@ function startArcaSetup(serverUrl, deps = {}) {
   return { command: `arca ${args.join(" ")}`, promise, cancel: () => cancel() };
 }
 
-module.exports = { buildSetupArgs, startArcaSetup, SETUP_TIMEOUT_MS };
+module.exports = { buildSetupArgs, startDevboxSetup, SETUP_TIMEOUT_MS };

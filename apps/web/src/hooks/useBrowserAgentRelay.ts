@@ -28,7 +28,7 @@ import { browserViewOwnerId } from "@/lib/browserTabs";
 import { authenticatedFetch } from "@/lib/identity";
 import { useQueryClient } from "@tanstack/react-query";
 import { loadOnce } from "@/lib/loadOnce";
-import { isArcaHost, readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
+import { isDevboxHost, readDevboxHostId, writeDevboxHostId } from "@/lib/devboxHost";
 import { navigatesAgentBrowser } from "@/components/BrowserPane/agentTools/actionKinds";
 import { agentActionDeadlineBeforeClaim } from "@/components/BrowserPane/agentTools/deadline";
 import type { Host } from "@/hooks/useHosts";
@@ -179,7 +179,7 @@ async function dispatch(
           sourceHostId !== rememberedArcaHostId
         ) {
           // Main only approves this after consent captures the source host.
-          writeArcaHostId(sourceHostId);
+          writeDevboxHostId(sourceHostId);
         }
         return { ok: true, data: { final_url: url } };
       }
@@ -333,14 +333,14 @@ export function useBrowserAgentRelay(conversationId: string | null | undefined):
             sourceHostId,
           }
         : undefined;
-      const rememberedArcaHostId = evt.action === "navigate" ? readArcaHostId() : null;
+      const rememberedArcaHostId = evt.action === "navigate" ? readDevboxHostId() : null;
       const sourceIsArcaHost =
         navigates && sourceHostId !== null
           ? queryClient
               .getQueriesData<Host[]>({ queryKey: ["hosts"] })
               .flatMap(([, rows]) => rows ?? [])
               .some(
-                (host) => host.host_id === sourceHostId && isArcaHost(host, rememberedArcaHostId),
+                (host) => host.host_id === sourceHostId && isDevboxHost(host, rememberedArcaHostId),
               )
           : false;
       // The agent browser tools act on the session's current agent tab, within the deadline.

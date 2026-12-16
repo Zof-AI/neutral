@@ -27,7 +27,7 @@ function runVerifier(fixture, recover) {
     encoding: "utf8",
     env: {
       ...process.env,
-      GITHUB_REPOSITORY: "Zof-AI/zof-neutral",
+      GITHUB_REPOSITORY: "Zof-AI/neutral",
       GITHUB_OUTPUT: fixture.output,
       UV_CACHE_KEY: "uv-tool-v3-Linux-X64-0.13.4",
       UV_CACHE_PLATFORM: "Linux-X64",

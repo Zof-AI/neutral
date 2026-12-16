@@ -23,7 +23,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { StringDecoder } = require("node:string_decoder");
-const { readArcaIdentity, IDENTITY_START, IDENTITY_END } = require("./arcaIdentity");
+const { readDevboxIdentity, IDENTITY_START, IDENTITY_END } = require("./devboxIdentity");
 
 /**
  * Connecting may cold-start the EC2 instance, which takes minutes — give the
@@ -35,9 +35,9 @@ const EXTEND_TIMEOUT_MS = 120_000;
 /** A dbcert refresh waits for the user to finish its browser sign-in. */
 const DBCERT_REFRESH_TIMEOUT_MS = 5 * 60 * 1000;
 const DBCERT_STATUS_TIMEOUT_MS = 10_000;
-const DBCERT_ARCA_SYNC_TIMEOUT_MS = 60_000;
-const ARCA_EXTEND_MODES = Object.freeze(["overnight", "workweek"]);
-const ARCA_AUTH_RE = /arca (auth )?login|certificate.*expired|permission denied \(publickey/i;
+const DBCERT_DEVBOX_SYNC_TIMEOUT_MS = 60_000;
+const DEVBOX_EXTEND_MODES = Object.freeze(["overnight", "workweek"]);
+const DEVBOX_AUTH_RE = /arca (auth )?login|certificate.*expired|permission denied \(publickey/i;
 const MAX_CLI_OUTPUT_BYTES = 256 * 1024;
 
 /**
@@ -51,7 +51,7 @@ const MAX_CLI_OUTPUT_BYTES = 256 * 1024;
 const SAFE_URL_RE = /^[A-Za-z0-9\-._~:/?=&%]+$/;
 
 /**
- * @typedef {"timeout" | "zof-neutral-auth" | "arca-auth" | "missing-remote-cli" | "unreachable" | "not-installed" | "no-instance" | "runtime-limit" | "unknown"} ArcaErrorKind
+ * @typedef {"timeout" | "zof-neutral-auth" | "arca-auth" | "missing-remote-cli" | "unreachable" | "not-installed" | "no-instance" | "runtime-limit" | "unknown"} DevboxErrorKind
  */
 
 /**
@@ -92,7 +92,7 @@ function isExecutableFile(p) {
  *
  * @returns {string | null}
  */
-function whichArca() {
+function whichDevbox() {
   try {
     const out = execFileSync("/bin/sh", ["-c", "command -v arca"], { encoding: "utf8" });
     return out.trim() || null;
@@ -107,14 +107,14 @@ function whichArca() {
  *
  * @param {{
  *   isExecutableFile?: (p: string) => boolean,
- *   whichArca?: () => string | null,
+ *   whichDevbox?: () => string | null,
  *   candidatePaths?: () => string[],
  * }} [deps]
  * @returns {string | null}
  */
-function resolveArcaPath(deps = {}) {
+function resolveDevboxPath(deps = {}) {
   const isExec = deps.isExecutableFile || isExecutableFile;
-  const onPath = (deps.whichArca || whichArca)();
+  const onPath = (deps.whichDevbox || whichDevbox)();
   if (onPath && isExec(onPath)) return onPath;
   for (const candidate of (deps.candidatePaths || candidatePaths)()) {
     if (isExec(candidate)) return candidate;
@@ -123,7 +123,7 @@ function resolveArcaPath(deps = {}) {
 }
 
 /**
- * {@link resolveArcaPath} without blocking the caller: the PATH probe runs the
+ * {@link resolveDevboxPath} without blocking the caller: the PATH probe runs the
  * shell asynchronously, so the Electron main process never stalls on it.
  *
  * @param {{
@@ -132,11 +132,11 @@ function resolveArcaPath(deps = {}) {
  * }} [deps]
  * @returns {Promise<string | null>}
  */
-function resolveArcaPathAsync(deps = {}) {
+function resolveDevboxPathAsync(deps = {}) {
   return new Promise((resolve) => {
     execFile("/bin/sh", ["-c", "command -v arca"], { encoding: "utf8" }, (error, stdout) => {
       const onPath = error ? null : String(stdout).trim() || null;
-      resolve(resolveArcaPath({ ...deps, whichArca: () => onPath }));
+      resolve(resolveDevboxPath({ ...deps, whichDevbox: () => onPath }));
     });
   });
 }
@@ -149,7 +149,7 @@ function resolveArcaPathAsync(deps = {}) {
  * @param {boolean} [login] Prepare the remote grant instead of starting a host.
  * @returns {string[]}
  */
-function buildArcaArgs(serverUrl, login = false) {
+function buildDevboxArgs(serverUrl, login = false) {
   const url = new URL(serverUrl);
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error(`unsupported server URL scheme: ${url.protocol}`);
@@ -198,11 +198,11 @@ function buildArcaArgs(serverUrl, login = false) {
 }
 
 function buildConnectArgs(serverUrl) {
-  return buildArcaArgs(serverUrl);
+  return buildDevboxArgs(serverUrl);
 }
 
 function buildLoginArgs(serverUrl) {
-  return buildArcaArgs(serverUrl, true);
+  return buildDevboxArgs(serverUrl, true);
 }
 
 /**
@@ -219,7 +219,7 @@ function buildLoginArgs(serverUrl) {
  *   error: string,
  *   errorMessage?: string,
  *   errorAction?: string,
- *   errorKind: ArcaErrorKind,
+ *   errorKind: DevboxErrorKind,
  *   authError?: boolean,
  * }}
  */
@@ -266,7 +266,7 @@ function describeConnectFailure(run) {
   }
   // This machine's arca credentials are missing or expired, so ssh never
   // reached the instance.
-  if (ARCA_AUTH_RE.test(output)) {
+  if (DEVBOX_AUTH_RE.test(output)) {
     return {
       ok: false,
       errorKind: "arca-auth",
@@ -314,7 +314,7 @@ function lastLine(text) {
  * @param {string} stdout
  * @returns {{ state: string | null, hasInstance: boolean, shutdownAt: number | null, rawShutdownTime: string | null } | null}
  */
-function parseArcaStatus(stdout) {
+function parseDevboxStatus(stdout) {
   const isStatus = (value) => {
     const hasInstance =
       Object.hasOwn(value, "instance") &&
@@ -404,16 +404,16 @@ function signalProcessGroup(child, signal, kill = process.kill) {
 
 /**
  * Run a headless cloud workspace command and capture both output streams.
- * @param {string} arcaPath
+ * @param {string} devboxPath
  * @param {string[]} args
  * @param {{ spawn?: typeof spawn, timeoutMs: number, killGraceMs?: number, maxOutputBytes?: number, env?: NodeJS.ProcessEnv }} options
  * @returns {Promise<{ code: number | null, stdout: string, stderr: string, timedOut?: boolean, spawnError?: Error }>}
  */
-function runArca(arcaPath, args, options) {
+function runDevbox(devboxPath, args, options) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = (options.spawn || spawn)(arcaPath, args, {
+      child = (options.spawn || spawn)(devboxPath, args, {
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
         ...(options.env ? { env: options.env } : {}),
@@ -501,9 +501,9 @@ function runArca(arcaPath, args, options) {
  * Turn a failed status or extend run into an actionable result.
  * @param {{ code: number | null, stdout: string, stderr: string, timedOut?: boolean }} run
  * @param {"status" | "extend"} action
- * @returns {{ ok: false, errorKind: ArcaErrorKind, error: string }}
+ * @returns {{ ok: false, errorKind: DevboxErrorKind, error: string }}
  */
-function describeArcaCliFailure(run, action) {
+function describeDevboxCliFailure(run, action) {
   const output = `${run.stdout}\n${run.stderr}`;
   if (run.timedOut) {
     return {
@@ -535,7 +535,7 @@ function describeArcaCliFailure(run, action) {
           : "Your cloud workspace reached its one-week runtime limit, so it can't be extended. Restart it.",
     };
   }
-  if (ARCA_AUTH_RE.test(output) || /dbcert/i.test(output)) {
+  if (DEVBOX_AUTH_RE.test(output) || /dbcert/i.test(output)) {
     return {
       ok: false,
       errorKind: "arca-auth",
@@ -561,19 +561,19 @@ function describeArcaCliFailure(run, action) {
 
 /**
  * Read this machine's cloud workspace state and shutdown time.
- * @param {{ resolveArcaPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
- * @returns {Promise<{ ok: true, state: string | null, hasInstance: boolean, shutdownAt: number | null, rawShutdownTime: string | null } | { ok: false, errorKind: ArcaErrorKind, error: string }>}
+ * @param {{ resolveDevboxPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
+ * @returns {Promise<{ ok: true, state: string | null, hasInstance: boolean, shutdownAt: number | null, rawShutdownTime: string | null } | { ok: false, errorKind: DevboxErrorKind, error: string }>}
  */
-async function readArcaStatus(deps = {}) {
+async function readDevboxStatus(deps = {}) {
   try {
-    const arcaPath = await (deps.resolveArcaPath || resolveArcaPathAsync)();
-    if (!arcaPath)
+    const devboxPath = await (deps.resolveDevboxPath || resolveDevboxPathAsync)();
+    if (!devboxPath)
       return {
         ok: false,
         errorKind: "not-installed",
         error: "The cloud workspace CLI was not found on this machine.",
       };
-    const run = await runArca(arcaPath, ["status", "--json"], {
+    const run = await runDevbox(devboxPath, ["status", "--json"], {
       spawn: deps.spawn,
       timeoutMs: deps.timeoutMs ?? STATUS_TIMEOUT_MS,
       killGraceMs: deps.killGraceMs,
@@ -585,8 +585,8 @@ async function readArcaStatus(deps = {}) {
         errorKind: "unknown",
         error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
-    if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "status");
-    const parsed = parseArcaStatus(run.stdout);
+    if (run.code !== 0 || run.timedOut) return describeDevboxCliFailure(run, "status");
+    const parsed = parseDevboxStatus(run.stdout);
     if (!parsed)
       return {
         ok: false,
@@ -606,21 +606,21 @@ async function readArcaStatus(deps = {}) {
 /**
  * Extend this machine's cloud workspace using an approved mode.
  * @param {string} mode
- * @param {{ resolveArcaPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
- * @returns {Promise<{ ok: true, shutdownAt: number | null } | { ok: false, errorKind: ArcaErrorKind, error: string }>}
+ * @param {{ resolveDevboxPath?: () => string | null | Promise<string | null>, spawn?: typeof spawn, timeoutMs?: number, killGraceMs?: number }} [deps]
+ * @returns {Promise<{ ok: true, shutdownAt: number | null } | { ok: false, errorKind: DevboxErrorKind, error: string }>}
  */
-async function runArcaExtend(mode, deps = {}) {
-  if (!ARCA_EXTEND_MODES.includes(mode))
+async function runDevboxExtend(mode, deps = {}) {
+  if (!DEVBOX_EXTEND_MODES.includes(mode))
     return { ok: false, errorKind: "unknown", error: "Unsupported cloud workspace extend mode." };
   try {
-    const arcaPath = await (deps.resolveArcaPath || resolveArcaPathAsync)();
-    if (!arcaPath)
+    const devboxPath = await (deps.resolveDevboxPath || resolveDevboxPathAsync)();
+    if (!devboxPath)
       return {
         ok: false,
         errorKind: "not-installed",
         error: "The cloud workspace CLI was not found on this machine.",
       };
-    const status = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
+    const status = await readDevboxStatus({ ...deps, resolveDevboxPath: () => devboxPath });
     if (!status.ok) return status;
     if (status.state?.toLowerCase() !== "running" || !status.hasInstance) {
       return {
@@ -629,7 +629,7 @@ async function runArcaExtend(mode, deps = {}) {
         error: "Your cloud workspace is not running. Start it and try again.",
       };
     }
-    const run = await runArca(arcaPath, ["extend", mode], {
+    const run = await runDevbox(devboxPath, ["extend", mode], {
       spawn: deps.spawn,
       timeoutMs: deps.timeoutMs ?? EXTEND_TIMEOUT_MS,
       killGraceMs: deps.killGraceMs,
@@ -641,8 +641,8 @@ async function runArcaExtend(mode, deps = {}) {
         errorKind: "unknown",
         error: `Couldn't run the cloud workspace CLI: ${run.spawnError.message}`,
       };
-    if (run.code !== 0 || run.timedOut) return describeArcaCliFailure(run, "extend");
-    const updated = await readArcaStatus({ ...deps, resolveArcaPath: () => arcaPath });
+    if (run.code !== 0 || run.timedOut) return describeDevboxCliFailure(run, "extend");
+    const updated = await readDevboxStatus({ ...deps, resolveDevboxPath: () => devboxPath });
     if (!updated.ok) console.warn("[arca] status verification after extend failed:", updated.error);
     return { ok: true, shutdownAt: updated.ok ? updated.shutdownAt : null };
   } catch (error) {
@@ -664,7 +664,7 @@ async function runArcaExtend(mode, deps = {}) {
  * @param {string} serverUrl The window's connected server URL.
  * @param {{
  *   timeoutMs?: number,
- *   resolveArcaPath?: () => string | null,
+ *   resolveDevboxPath?: () => string | null,
  *   spawn?: typeof spawn,
  *   kill?: typeof process.kill,
  *   killGraceMs?: number,
@@ -684,11 +684,11 @@ async function runArcaExtend(mode, deps = {}) {
  *   cancel: () => void,
  * }}
  */
-function startArcaCommand(serverUrl, deps = {}, login = false) {
+function startDevboxCommand(serverUrl, deps = {}, login = false) {
   const timeoutMs = deps.timeoutMs ?? CONNECT_TIMEOUT_MS;
   const onOutput = deps.onOutput || (() => {});
-  const arcaPath = (deps.resolveArcaPath || resolveArcaPath)();
-  if (!arcaPath) {
+  const devboxPath = (deps.resolveDevboxPath || resolveDevboxPath)();
+  if (!devboxPath) {
     return {
       command: null,
       promise: Promise.resolve({
@@ -700,7 +700,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
   }
   let args;
   try {
-    args = buildArcaArgs(serverUrl, login);
+    args = buildDevboxArgs(serverUrl, login);
   } catch (error) {
     return {
       command: null,
@@ -712,7 +712,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
     (deps.spawn || spawn)(executable, parameters, { ...options, detached: true });
   let child;
   try {
-    child = spawnFn(arcaPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    child = spawnFn(devboxPath, args, { stdio: ["ignore", "pipe", "pipe"] });
   } catch {
     return {
       command: `arca ${args.join(" ")}`,
@@ -779,7 +779,7 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
         // caller can then skip waiting for a host that was online all along.
         const identity = login
           ? null
-          : readArcaIdentity(stdout, serverUrl, deps.onIdentityUnavailable);
+          : readDevboxIdentity(stdout, serverUrl, deps.onIdentityUnavailable);
         settle({
           ok: true,
           alreadyRunning: /already running/i.test(stdout + stderr),
@@ -829,24 +829,24 @@ function startArcaCommand(serverUrl, deps = {}, login = false) {
   };
 }
 
-function startArcaConnect(serverUrl, deps = {}) {
-  return startArcaCommand(serverUrl, deps);
+function startDevboxConnect(serverUrl, deps = {}) {
+  return startDevboxCommand(serverUrl, deps);
 }
 
-function startArcaLogin(serverUrl, deps = {}) {
-  return startArcaCommand(serverUrl, deps, true);
+function startDevboxLogin(serverUrl, deps = {}) {
+  return startDevboxCommand(serverUrl, deps, true);
 }
 
 /**
  * Connect the user's cloud workspace to `serverUrl` as a Zof Neutral host. Thin
- * non-streaming wrapper over {@link startArcaConnect}; never rejects.
+ * non-streaming wrapper over {@link startDevboxConnect}; never rejects.
  *
  * @param {string} serverUrl The window's connected server URL.
- * @param {Parameters<typeof startArcaConnect>[1]} [deps]
+ * @param {Parameters<typeof startDevboxConnect>[1]} [deps]
  * @returns {Promise<{ ok: boolean, error?: string, authError?: boolean }>}
  */
 function connectArcaHost(serverUrl, deps = {}) {
-  return startArcaConnect(serverUrl, deps).promise;
+  return startDevboxConnect(serverUrl, deps).promise;
 }
 
 /**
@@ -863,7 +863,7 @@ function dbcertCandidatePaths() {
 }
 
 /**
- * Locate dbcert the way {@link resolveArcaPathAsync} locates arca.
+ * Locate dbcert the way {@link resolveDevboxPathAsync} locates arca.
  *
  * @param {{ isExecutableFile?: (p: string) => boolean }} [deps]
  * @returns {Promise<string | null>}
@@ -873,7 +873,11 @@ function resolveDbcertPathAsync(deps = {}) {
     execFile("/bin/sh", ["-c", "command -v dbcert"], { encoding: "utf8" }, (error, stdout) => {
       const onPath = error ? null : String(stdout).trim() || null;
       resolve(
-        resolveArcaPath({ ...deps, whichArca: () => onPath, candidatePaths: dbcertCandidatePaths }),
+        resolveDevboxPath({
+          ...deps,
+          whichDevbox: () => onPath,
+          candidatePaths: dbcertCandidatePaths,
+        }),
       );
     });
   });
@@ -895,10 +899,10 @@ async function runDbcertRefresh(deps = {}) {
   );
 }
 
-async function runDbcertArcaSync(deps = {}) {
+async function runDbcertDevboxSync(deps = {}) {
   return runDbcertCommand(["sync-arca"], "Arca sync", {
     ...deps,
-    timeoutMs: deps.timeoutMs ?? DBCERT_ARCA_SYNC_TIMEOUT_MS,
+    timeoutMs: deps.timeoutMs ?? DBCERT_DEVBOX_SYNC_TIMEOUT_MS,
   });
 }
 
@@ -906,7 +910,7 @@ async function runDbcertCommand(args, action, deps) {
   try {
     const dbcertPath = await (deps.resolveDbcertPath || resolveDbcertPathAsync)();
     if (!dbcertPath) return { ok: false, error: "dbcert was not found on this machine." };
-    const run = await runArca(dbcertPath, args, {
+    const run = await runDevbox(dbcertPath, args, {
       spawn: deps.spawn,
       timeoutMs: deps.timeoutMs ?? DBCERT_REFRESH_TIMEOUT_MS,
       killGraceMs: deps.killGraceMs,
@@ -931,7 +935,7 @@ async function runDbcertCommand(args, action, deps) {
 
 /** Check both SSH and X.509 credentials without starting an interactive login. */
 async function readDbcertStatus(dbcertPath, deps) {
-  const run = await runArca(dbcertPath, ["status"], {
+  const run = await runDevbox(dbcertPath, ["status"], {
     spawn: deps.spawn,
     timeoutMs: deps.timeoutMs ?? DBCERT_STATUS_TIMEOUT_MS,
     killGraceMs: deps.killGraceMs,
@@ -970,16 +974,16 @@ async function checkDbcert(deps = {}) {
 }
 
 module.exports = {
-  ARCA_EXTEND_MODES,
+  DEVBOX_EXTEND_MODES,
   STATUS_TIMEOUT_MS,
   EXTEND_TIMEOUT_MS,
   DBCERT_REFRESH_TIMEOUT_MS,
   runDbcertRefresh,
-  runDbcertArcaSync,
+  runDbcertDevboxSync,
   checkDbcert,
-  parseArcaStatus,
-  readArcaStatus,
-  runArcaExtend,
+  parseDevboxStatus,
+  readDevboxStatus,
+  runDevboxExtend,
   CONNECT_TIMEOUT_MS,
   buildConnectArgs,
   buildLoginArgs,
@@ -987,9 +991,9 @@ module.exports = {
   describeConnectFailure,
   isExecutableFile,
   lastLine,
-  resolveArcaPath,
-  resolveArcaPathAsync,
+  resolveDevboxPath,
+  resolveDevboxPathAsync,
   SAFE_URL_RE,
-  startArcaConnect,
-  startArcaLogin,
+  startDevboxConnect,
+  startDevboxLogin,
 };

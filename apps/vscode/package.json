@@ -8,13 +8,13 @@
   "icon": "media/zof-neutral-icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Zof-AI/zof-neutral.git",
+    "url": "https://github.com/Zof-AI/neutral.git",
     "directory": "apps/vscode"
   },
   "bugs": {
-    "url": "https://github.com/Zof-AI/zof-neutral/issues"
+    "url": "https://github.com/Zof-AI/neutral/issues"
   },
-  "homepage": "https://github.com/Zof-AI/zof-neutral/tree/main/editors/vscode#readme",
+  "homepage": "https://github.com/Zof-AI/neutral/tree/main/editors/vscode#readme",
   "engines": {
     "vscode": "^1.74.0"
   },

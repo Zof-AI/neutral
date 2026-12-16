@@ -100,7 +100,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
                 "INPUT_FORCE": "false",
                 "FORCE_REVIEW": "",
                 "REVIEW_HEAD": HEAD,
-                "SUMMARY_URL": "https://github.com/Zof-AI/zof-neutral/pull/7878#issuecomment-123",
+                "SUMMARY_URL": "https://github.com/Zof-AI/neutral/pull/7878#issuecomment-123",
                 **(extra_env or {}),
             },
             text=True,
@@ -203,7 +203,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
                 "head": {
                     "repo": {
                         "fork": fork,
-                        "full_name": "contributor/zof-neutral" if fork else "Zof-AI/zof-neutral",
+                        "full_name": "contributor/zof-neutral" if fork else "Zof-AI/neutral",
                     }
                 },
             },
@@ -336,7 +336,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
         return {
             "body": marker or f"<!-- ocr-reviewed-sha: {HEAD} -->",
             "user": {"login": login, "type": user_type},
-            "html_url": "https://github.com/Zof-AI/zof-neutral/pull/7878#issuecomment-123",
+            "html_url": "https://github.com/Zof-AI/neutral/pull/7878#issuecomment-123",
         }
 
     def resolve(self, comments=(), force=False, artifacts=(), runs=None):
@@ -369,7 +369,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
             "conclusion": "success",
             "head_branch": "main",
             "event": "issue_comment",
-            "html_url": "https://github.com/Zof-AI/zof-neutral/actions/runs/123",
+            "html_url": "https://github.com/Zof-AI/neutral/actions/runs/123",
         }
         return artifact, run
 
@@ -456,7 +456,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
     def test_receipt_records_requested_commit_and_published_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            summary = "https://github.com/Zof-AI/zof-neutral/pull/7878#issuecomment-123"
+            summary = "https://github.com/Zof-AI/neutral/pull/7878#issuecomment-123"
             result = self.run_python(
                 RECEIPT,
                 root,

@@ -56,19 +56,19 @@ function applyAppearance(appearance) {
   }
 }
 
-contextBridge.exposeInMainWorld("arcaConnect", {
+contextBridge.exposeInMainWorld("devboxConnect", {
   /** The user confirmed — run the command. Accepted only from this window. */
-  confirm: () => ipcRenderer.send("arca-connect:confirm"),
+  confirm: () => ipcRenderer.send("devbox-connect:confirm"),
   /** Cancel / close the console (kills a mid-run command). */
-  cancel: () => ipcRenderer.send("arca-connect:cancel"),
+  cancel: () => ipcRenderer.send("devbox-connect:cancel"),
   /** Resize the shell-owned window to the rendered page, within main-owned bounds. */
-  resizeToContent: (size) => ipcRenderer.send("arca-connect:resize", size),
+  resizeToContent: (size) => ipcRenderer.send("devbox-connect:resize", size),
   /** `{ serverUrl, command }` once the flow is ready. */
-  onInit: (callback) => on("arca-connect:init", callback),
+  onInit: (callback) => on("devbox-connect:init", callback),
   /** `{ login, command }` when a command was spawned. */
-  onStarted: (callback) => on("arca-connect:started", callback),
+  onStarted: (callback) => on("devbox-connect:started", callback),
   /** A chunk of live stdout/stderr. */
-  onOutput: (callback) => on("arca-connect:output", callback),
+  onOutput: (callback) => on("devbox-connect:output", callback),
   /** `{ ok, error }` once the connect, and any sign-in it needed, finishes. */
-  onDone: (callback) => on("arca-connect:done", callback),
+  onDone: (callback) => on("devbox-connect:done", callback),
 });

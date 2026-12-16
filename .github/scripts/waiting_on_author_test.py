@@ -435,7 +435,7 @@ class WaitingForReviewTest(unittest.TestCase):
 
         class OneBadReviewerAPI(waiting_on_author.GitHubAPI):
             def __init__(self) -> None:
-                super().__init__("token", "Zof-AI/zof-neutral")
+                super().__init__("token", "Zof-AI/neutral")
 
             def request(self, method: str, path: str, body: dict[str, Any] | None = None):
                 assert method == "POST"
@@ -623,9 +623,7 @@ class AutoWaitingOnAuthorTest(unittest.TestCase):
                     "id": 73,
                     "user": {"login": "alice"},
                     "body": "fixed",
-                    "pull_request_url": (
-                        "https://api.github.com/repos/Zof-AI/zof-neutral/pulls/12"
-                    ),
+                    "pull_request_url": ("https://api.github.com/repos/Zof-AI/neutral/pulls/12"),
                 }
             },
         )
@@ -651,9 +649,7 @@ class AutoWaitingOnAuthorTest(unittest.TestCase):
             review_comment_by_id={
                 73: {
                     "id": 73,
-                    "pull_request_url": (
-                        "https://api.github.com/repos/Zof-AI/zof-neutral/pulls/99"
-                    ),
+                    "pull_request_url": ("https://api.github.com/repos/Zof-AI/neutral/pulls/99"),
                 }
             },
         )

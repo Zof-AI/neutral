@@ -511,7 +511,7 @@ describe("Integrations settings", () => {
     expect(screen.getByText("Connectors are off on this server.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "How to turn on connectors" })).toHaveAttribute(
       "href",
-      "https://github.com/Zof-AI/zof-neutral#connectors-on-your-machine",
+      "https://github.com/Zof-AI/neutral#connectors-on-your-machine",
     );
   });
 });

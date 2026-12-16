@@ -18,7 +18,7 @@ pytestmark = pytest.mark.posix_only
 
 _WORKFLOW = REPO_ROOT / ".github/workflows/polly-review.yml"
 _BOOTSTRAP_ENDPOINT = (
-    "repos/Zof-AI/zof-neutral/contents/docs/DATABASE_BEST_PRACTICES.md"
+    "repos/Zof-AI/neutral/contents/docs/DATABASE_BEST_PRACTICES.md"
     "?ref=2a3657c2e8081c37cc6741fe062c0ac50a02934f"
 )
 _BOOTSTRAP_SHA256 = "a8c4c1237aad86004f47475f81a3fb8bde672e095fa4e6f87ad79c89a5b381c4"

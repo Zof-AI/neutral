@@ -21,11 +21,7 @@ describe("LandingFooter", () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveTextContent(/GitHub$/);
     fireEvent.click(buttons[0]);
-    expect(open).toHaveBeenCalledWith(
-      "https://github.com/Zof-AI/zof-neutral",
-      "_blank",
-      "noopener",
-    );
+    expect(open).toHaveBeenCalledWith("https://github.com/Zof-AI/neutral", "_blank", "noopener");
   });
 
   it("offers no app store or community links we do not run", () => {

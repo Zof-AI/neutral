@@ -684,14 +684,14 @@ def test_read_wheel_info_uv_git_install(tmp_path: Path, monkeypatch: pytest.Monk
         # ``git`` to ``****``. We restore ``git`` so the reinstall
         # command can authenticate; without this it ssh's in as ``****``.
         (
-            "git+ssh://****@github.com/Zof-AI/zof-neutral.git",
-            "git+ssh://git@github.com/Zof-AI/zof-neutral.git",
+            "git+ssh://****@github.com/Zof-AI/neutral.git",
+            "git+ssh://git@github.com/Zof-AI/neutral.git",
         ),
         # Same redaction, but the URL was stored without the ``git+``
         # VCS prefix (the shape uv wrote on the machine in the report).
         (
-            "ssh://****@github.com/Zof-AI/zof-neutral.git",
-            "ssh://git@github.com/Zof-AI/zof-neutral.git",
+            "ssh://****@github.com/Zof-AI/neutral.git",
+            "ssh://git@github.com/Zof-AI/neutral.git",
         ),
         # Already-correct SSH user — must be left exactly as-is.
         (
@@ -744,7 +744,7 @@ def test_read_wheel_info_repairs_redacted_ssh_user(
     command) would still contain ``****@`` and the user would hit
     ``Permission denied (publickey)`` when they confirmed the prompt.
     """
-    redacted_url = "ssh://****@github.com/Zof-AI/zof-neutral.git"
+    redacted_url = "ssh://****@github.com/Zof-AI/neutral.git"
     dist = _write_fake_dist_info(
         tmp_path,
         installer="uv",
@@ -763,7 +763,7 @@ def test_read_wheel_info_repairs_redacted_ssh_user(
     assert info is not None
     # The redacted ``****@`` user was rewritten to the canonical
     # ``git@`` and normalized to the ``git+`` reinstall form.
-    assert info.vcs_url == "git+ssh://git@github.com/Zof-AI/zof-neutral.git"
+    assert info.vcs_url == "git+ssh://git@github.com/Zof-AI/neutral.git"
     # ``****`` must not survive anywhere in the URL we'd display/run.
     assert "****" not in info.vcs_url
 
@@ -773,7 +773,7 @@ def test_read_wheel_info_repairs_redacted_ssh_user(
     assert suggestion.runnable is True
     assert (
         suggestion.command == f"uv tool install --reinstall --link-mode copy{_UV_PY} "
-        "git+ssh://git@github.com/Zof-AI/zof-neutral.git"
+        "git+ssh://git@github.com/Zof-AI/neutral.git"
     )
 
 

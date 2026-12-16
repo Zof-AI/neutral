@@ -3,8 +3,8 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { buildSetupArgs, startArcaSetup, SETUP_TIMEOUT_MS } = require("../src/arca_onboarding");
-const { buildConnectArgs, CONNECT_TIMEOUT_MS } = require("../src/arca");
+const { buildSetupArgs, startDevboxSetup, SETUP_TIMEOUT_MS } = require("../src/devbox_onboarding");
+const { buildConnectArgs, CONNECT_TIMEOUT_MS } = require("../src/devbox");
 
 function fakeChild() {
   const child = new EventEmitter();
@@ -16,8 +16,8 @@ function fakeChild() {
 }
 
 function setup(child, options = {}) {
-  return startArcaSetup("https://account.databricks.com/omnigent?o=123", {
-    resolveArcaPath: () => "/fixture/arca",
+  return startDevboxSetup("https://account.databricks.com/omnigent?o=123", {
+    resolveDevboxPath: () => "/fixture/arca",
     spawn: () => child,
     killGraceMs: 5,
     ...options,
@@ -48,8 +48,8 @@ describe("Cloud workspace onboarding setup", () => {
   it("rejects invalid targets before spawning", async () => {
     await Promise.all(
       ["file:///tmp/target", "https://example.com/$(whoami)"].map(async (url) => {
-        const run = startArcaSetup(url, {
-          resolveArcaPath: () => "/fixture/arca",
+        const run = startDevboxSetup(url, {
+          resolveDevboxPath: () => "/fixture/arca",
           spawn: () => assert.fail("Invalid targets must not spawn"),
         });
         assert.equal((await run.promise).ok, false);

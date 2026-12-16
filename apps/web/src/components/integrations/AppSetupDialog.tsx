@@ -22,7 +22,7 @@ import { INTEGRATION_DETAIL_ENTRY } from "@/pages/settings/search/catalog/integr
 import { settingsControlProps } from "@/pages/settings/search/settingsControl";
 import type { IntegrationItem } from "./integrationsModel";
 
-const SETUP_DOCS = "https://github.com/Zof-AI/zof-neutral";
+const SETUP_DOCS = "https://github.com/Zof-AI/neutral";
 
 function genericSteps(title: string): string[] {
   return [

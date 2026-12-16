@@ -2392,7 +2392,7 @@ def main() -> None:
     # dispatch, imports — are all caught. See zof_neutral/telemetry/crash_handler.py.
     from zof_neutral.telemetry.crash_handler import install_crash_handler
 
-    install_crash_handler(app_name="Neutral", repo="Zof-AI/zof-neutral")
+    install_crash_handler(app_name="Neutral", repo="Zof-AI/neutral")
 
     # Overrides a component inherited from a runner, e.g. in a Zof Neutral terminal.
     from zof_neutral.telemetry.request_headers import set_client_component
@@ -6560,8 +6560,8 @@ def _upgrade_to_nightly(
 _SOURCE_UPDATE_STEPS = "    git pull\n    uv sync --extra all --group dev"
 _SOURCE_INSTALL_HINT = (
     "Install Neutral from source "
-    "(https://github.com/Zof-AI/zof-neutral#quick-start):\n\n"
-    "    git clone https://github.com/Zof-AI/zof-neutral.git && cd zof-neutral\n"
+    "(https://github.com/Zof-AI/neutral#quick-start):\n\n"
+    "    git clone https://github.com/Zof-AI/neutral.git && cd neutral\n"
     "    uv sync --extra all --group dev"
 )
 
@@ -6689,7 +6689,7 @@ def upgrade(
             "--nightly and --target-version are mutually exclusive: --nightly "
             "always tracks the newest nightly tag. To install a specific "
             "nightly, run your installer against that tag directly, e.g. "
-            "`uv tool install --force git+https://github.com/Zof-AI/zof-neutral@v0.8.0.dev20260801`."
+            "`uv tool install --force git+https://github.com/Zof-AI/neutral@v0.8.0.dev20260801`."
         )
 
     # Source checkout / editable install — there's no released wheel to

@@ -42,7 +42,7 @@ For an uncut release, pin the current remote `main` SHA, or the user's chosen
 cutoff, as the range head. For an existing release tag, use its commit. Do not
 create a tag just to make the generator accept the upcoming version.
 
-Set `notes_repo` to `Zof-AI/zof-neutral`, `notes_version` to the intended
+Set `notes_repo` to `Zof-AI/neutral`, `notes_version` to the intended
 version, `notes_head` to that full commit SHA, and `notes_base` to the verified
 base ref. Record the base SHA too. Keep these fixed throughout one draft.
 Create an output directory outside the tracked tree:

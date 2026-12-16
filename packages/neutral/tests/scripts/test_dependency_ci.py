@@ -805,7 +805,7 @@ def test_ui_snapshot_detect_renders_web_dependency_bumps(tmp_path, dependency, u
             DEPENDENCY=dependency,
             UI_SCOPE=ui_scope,
             PR="1",
-            REPO="Zof-AI/zof-neutral",
+            REPO="Zof-AI/neutral",
         ),
         check=True,
     )

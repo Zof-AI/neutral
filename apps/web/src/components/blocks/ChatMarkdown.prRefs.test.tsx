@@ -123,11 +123,11 @@ function hrefs(): string[] {
 describe("pull request references in chat markdown", () => {
   it("links bare references to the session's linked PRs and explicit ones to their own repo", () => {
     seed(githubInfo());
-    renderMarkdown("Landed in #4242; upstream: Zof-AI/zof-neutral#9882.");
+    renderMarkdown("Landed in #4242; upstream: Zof-AI/neutral#9882.");
 
     expect(hrefs()).toEqual([
       "https://github.com/acme/app/pull/4242",
-      "https://github.com/Zof-AI/zof-neutral/pull/9882",
+      "https://github.com/Zof-AI/neutral/pull/9882",
     ]);
     const link = screen.getByRole("link", { name: /#4242/ });
     expect(link).toHaveAttribute("target", "_blank");

@@ -241,10 +241,13 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
   /** Close this window once the page has confirmed. Resolves whether it closed. */
   closeWindow: () => ipcRenderer.invoke("zof-neutral:close-window"),
   /** Open a session in its own window on this server. Resolves whether it opened. */
-  openSessionWindow: (sessionId) => ipcRenderer.invoke("zof-neutral:open-session-window", sessionId),
+  openSessionWindow: (sessionId) =>
+    ipcRenderer.invoke("zof-neutral:open-session-window", sessionId),
   /** Quit once the page's prompt has confirmed; `dontAskAgain` turns that prompt off. */
   confirmQuit: (options) =>
-    ipcRenderer.invoke("zof-neutral:confirm-quit", { dontAskAgain: options?.dontAskAgain === true }),
+    ipcRenderer.invoke("zof-neutral:confirm-quit", {
+      dontAskAgain: options?.dontAskAgain === true,
+    }),
   // macOS ships system Dictation; elsewhere the composer mic needs server dictation.
   ...(process.platform === "darwin"
     ? {
@@ -287,7 +290,10 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
       ipcRenderer.invoke("zof-neutral:set-right-sidebar-widens-window", enabled === true),
     /** The user opened the right sidebar, `width` CSS px wide. Fire-and-forget. */
     opened: (width) =>
-      ipcRenderer.send("zof-neutral:right-sidebar-visibility", { open: true, width: Number(width) }),
+      ipcRenderer.send("zof-neutral:right-sidebar-visibility", {
+        open: true,
+        width: Number(width),
+      }),
     /** The user closed the right sidebar. Fire-and-forget. */
     closed: () => ipcRenderer.send("zof-neutral:right-sidebar-visibility", { open: false }),
     /** Forget the previous session's growth without resizing the window. */
@@ -375,7 +381,8 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
    */
   floatingComposer: {
     /** From a main window: this document can render the panel (version 1) for its server. */
-    announceSupport: (version) => ipcRenderer.send("zof-neutral:floating-composer:announce", version),
+    announceSupport: (version) =>
+      ipcRenderer.send("zof-neutral:floating-composer:announce", version),
     /** From the panel: hide it, keeping its draft. */
     dismiss: () => ipcRenderer.send("zof-neutral:floating-composer:dismiss"),
     /** From the panel: its composer rendered, so the shell can show it without a loading state. */
@@ -402,7 +409,11 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
      * `{ ok: false, error: "not-composer" | "bad-path" | "window-loading" }`.
      */
     openInMainWindow: (path, message) =>
-      ipcRenderer.invoke("zof-neutral:floating-composer:open-in-main-window", path, message ?? null),
+      ipcRenderer.invoke(
+        "zof-neutral:floating-composer:open-in-main-window",
+        path,
+        message ?? null,
+      ),
     /**
      * From a main window: this document takes launches' first messages, so main offers them
      * here. Returns an unsubscribe function, which tells main it no longer takes them.
@@ -429,7 +440,7 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
    * server as a host, via `arca ssh`. Native consent is asked in the main
    * process. Resolves a `{ ok, error?, authError? }` result.
    */
-  connectArcaHost: () => ipcRenderer.invoke("zof-neutral:arca-connect"),
+  connectArcaHost: () => ipcRenderer.invoke("zof-neutral:devbox-connect"),
   // Windows' built-in ssh can't share one connection, so it gets this later.
   ...(process.platform === "win32"
     ? {}
@@ -457,7 +468,7 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
           ipcRenderer.invoke("zof-neutral:workspace-socket-request", request),
       }),
   /** Extend the local cloud workspace with one of the main process's approved modes. */
-  extendArca: (mode) => ipcRenderer.invoke("zof-neutral:arca-extend", mode),
+  extendArca: (mode) => ipcRenderer.invoke("zof-neutral:devbox-extend", mode),
   /**
    * Renew this machine's dbcert. Resolves a `{ ok, error? }` result.
    */
@@ -549,7 +560,12 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
    * @param {{force?: boolean, agent?: boolean, sourceHostId?: string, sessionHostProtocol?: number, rememberedArcaHostId?: string}} [opts]
    */
   browserOpenOrNavigate: (conversationId, url, bounds, opts) =>
-    ipcRenderer.invoke("zof-neutral:browser-open-or-navigate", { conversationId, url, bounds, opts }),
+    ipcRenderer.invoke("zof-neutral:browser-open-or-navigate", {
+      conversationId,
+      url,
+      bounds,
+      opts,
+    }),
   /**
    * Attach a conversation's view to the host window (detaching the previous
    * active one). Pass null to detach everything (no pane mounted).
@@ -589,7 +605,12 @@ contextBridge.exposeInMainWorld("zofNeutralDesktop", {
     }),
   /** Perform a fixed snapshot, click or type action in the conversation's view. */
   browserPerformAction: (conversationId, action, params, opts) =>
-    ipcRenderer.invoke("zof-neutral:browser-perform-action", { conversationId, action, params, opts }),
+    ipcRenderer.invoke("zof-neutral:browser-perform-action", {
+      conversationId,
+      action,
+      params,
+      opts,
+    }),
   // The agent browser tools' per-session tab records, kept in main (browserTabs.js).
   browserTabs: (args) => ipcRenderer.invoke("zof-neutral:browser-tabs", args),
   onBrowserTabsChanged: (callback) => {
@@ -936,7 +957,8 @@ contextBridge.exposeInMainWorld("zofNeutralSetup", {
    * var forces the choice.
    * @param {boolean} enabled
    */
-  setServerSelectorV2: (enabled) => ipcRenderer.invoke("zof-neutral:set-server-selector-v2", enabled),
+  setServerSelectorV2: (enabled) =>
+    ipcRenderer.invoke("zof-neutral:set-server-selector-v2", enabled),
   /**
    * Whether the `zof-neutral` CLI is installed/runnable, e.g.
    * `{installed, path, version, source, installCommand}`.

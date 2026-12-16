@@ -24,7 +24,7 @@ from tests._helpers.live_server import find_free_port
 from tests.e2e._k8s_crashloop_server import AGENT_NAME, spawn_server, terminate, wait_for_health
 from tests.e2e._k8s_crashloop_stub_sdk import CLONE_ERROR_LINE
 
-_REPO_URL = "https://github.com/Zof-AI/zof-neutral"
+_REPO_URL = "https://github.com/Zof-AI/neutral"
 _PROMPT = "Investigate this repository"
 
 # Pod-ready budget: generous enough that a fail-fast well under it is

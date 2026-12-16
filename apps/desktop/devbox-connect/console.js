@@ -1,6 +1,6 @@
 // Renderer logic for the cloud workspace connect console (see index.html for the page
-// and src/arca_connect_window.js for the flow + trust model). Talks only to
-// the narrow `window.arcaConnect` bridge exposed by arca_connect_preload.js.
+// and src/devbox_connect_window.js for the flow + trust model). Talks only to
+// the narrow `window.devboxConnect` bridge exposed by devbox_connect_preload.js.
 "use strict";
 
 const serverEl = document.getElementById("server");
@@ -124,7 +124,7 @@ function resizeToContent(overrides = {}) {
   if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
   resizeFrame = requestAnimationFrame(() => {
     resizeFrame = null;
-    window.arcaConnect.resizeToContent({
+    window.devboxConnect.resizeToContent({
       height: document.body.getBoundingClientRect().height || document.documentElement.scrollHeight,
       phase: document.body.dataset.phase,
       ...overrides,
@@ -153,7 +153,7 @@ commandToggle.addEventListener("click", () => {
   resizeToContent();
 });
 
-window.arcaConnect.onInit(({ serverUrl, command, reason }) => {
+window.devboxConnect.onInit(({ serverUrl, command, reason }) => {
   titleEl.after(consoleEl);
   // textContent only: the server URL is remote-influenced data.
   serverEl.textContent = serverUrl;
@@ -169,17 +169,17 @@ window.arcaConnect.onInit(({ serverUrl, command, reason }) => {
 });
 
 confirmBtn.addEventListener("click", () => {
-  window.arcaConnect.confirm();
+  window.devboxConnect.confirm();
 });
 cancelBtn.addEventListener("click", () => {
   if (document.body.dataset.result === "error") {
     confirmBtn.click();
     return;
   }
-  window.arcaConnect.cancel();
+  window.devboxConnect.cancel();
 });
 
-window.arcaConnect.onStarted(({ login, command }) => {
+window.devboxConnect.onStarted(({ login, command }) => {
   clearDismissCountdown();
   document.querySelector(".connection-band").after(consoleEl);
   delete document.body.dataset.result;
@@ -226,12 +226,12 @@ function ensureTerminal() {
   return term;
 }
 
-window.arcaConnect.onOutput((text) => {
+window.devboxConnect.onOutput((text) => {
   const terminal = ensureTerminal();
   terminal.write(text);
 });
 
-window.arcaConnect.onDone(({ ok, error }) => {
+window.devboxConnect.onDone(({ ok, error }) => {
   clearDismissCountdown();
   resizeDrag = null;
   document.body.dataset.result = ok ? "success" : "error";

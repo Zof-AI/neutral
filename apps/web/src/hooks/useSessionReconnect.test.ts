@@ -7,15 +7,15 @@ import { fetchHosts } from "@/hooks/useHosts";
 import type { Host } from "@/hooks/useHosts";
 import { refreshRunnerHealth } from "@/hooks/useRunnerHealth";
 import type { SessionLiveness } from "@/hooks/useRunnerHealth";
-import { readArcaHostId, writeArcaHostId } from "@/lib/arcaHost";
+import { readDevboxHostId, writeDevboxHostId } from "@/lib/devboxHost";
 import {
   connectArcaHost,
   controlHost,
   getHostIdentity,
   isElectronShell,
-  supportsArcaConnect,
+  supportsDevboxConnect,
 } from "@/lib/nativeBridge";
-import type { ArcaConnectResult, HostActionResult, HostIdentity } from "@/lib/nativeBridge";
+import type { DevboxConnectResult, HostActionResult, HostIdentity } from "@/lib/nativeBridge";
 import { retrySession } from "@/lib/sessionsApi";
 import type { PostEventResponse } from "@/lib/sessionsApi";
 import { useChatStore } from "@/store/chatStore";
@@ -46,7 +46,7 @@ vi.mock("@/lib/nativeBridge", () => ({
   controlHost: vi.fn(),
   getHostIdentity: vi.fn(),
   isElectronShell: vi.fn(),
-  supportsArcaConnect: vi.fn(),
+  supportsDevboxConnect: vi.fn(),
 }));
 vi.mock("@/lib/sessionsApi", async (importOriginal) => ({
   ...(await importOriginal<typeof SessionsApiModule>()),
@@ -113,18 +113,18 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(isElectronShell).mockReturnValue(true);
-  vi.mocked(supportsArcaConnect).mockReturnValue(true);
+  vi.mocked(supportsDevboxConnect).mockReturnValue(true);
   vi.mocked(getHostIdentity).mockResolvedValue({ cliInstalled: true, hostId: "this-mac" });
   vi.mocked(controlHost).mockResolvedValue({ ok: true });
   vi.mocked(connectArcaHost).mockResolvedValue({ ok: true });
   vi.mocked(fetchHosts).mockResolvedValue([hostRow("arca-host", "online")]);
-  writeArcaHostId(null);
+  writeDevboxHostId(null);
   useChatStore.setState({ conversationId: null, sandboxStatus: null });
   conversationRegistry.clear();
 });
 afterEach(async () => {
   cleanup();
-  writeArcaHostId(null);
+  writeDevboxHostId(null);
   for (const settle of [...unsettled]) settle();
   // Let the shared wake requests see their answers and drop out.
   await new Promise<void>((done) => {
@@ -199,8 +199,8 @@ describe("useSessionReconnect", () => {
   });
 
   it("starts the remembered Arca host on the first action without querying this machine", async () => {
-    writeArcaHostId("arca-host");
-    const pending = deferred<ArcaConnectResult>();
+    writeDevboxHostId("arca-host");
+    const pending = deferred<DevboxConnectResult>();
     vi.mocked(connectArcaHost).mockReturnValue(pending.promise);
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -229,7 +229,7 @@ describe("useSessionReconnect", () => {
   });
 
   it("reports a cloud workspace host that was already running as already online", async () => {
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     vi.mocked(connectArcaHost).mockResolvedValue({ ok: true, alreadyRunning: true });
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -244,8 +244,8 @@ describe("useSessionReconnect", () => {
   });
 
   it("ignores repeated reconnect actions while Arca starts", async () => {
-    writeArcaHostId("arca-host");
-    const pending = deferred<ArcaConnectResult>();
+    writeDevboxHostId("arca-host");
+    const pending = deferred<DevboxConnectResult>();
     vi.mocked(connectArcaHost).mockReturnValue(pending.promise);
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -271,7 +271,7 @@ describe("useSessionReconnect", () => {
   it.each([null, "previous-arca-host"])(
     "starts a CLI-seeded Arca host when the remembered host is %s",
     async (rememberedHostId) => {
-      writeArcaHostId(rememberedHostId);
+      writeDevboxHostId(rememberedHostId);
       const { result } = renderHook(() =>
         useSessionReconnect({ ...localSession, hostId: "arca-host", hostName: "e2e's arca" }),
       );
@@ -289,7 +289,7 @@ describe("useSessionReconnect", () => {
   );
 
   it("reports success and remembers the host when Arca comes back as the session's host", async () => {
-    writeArcaHostId(null);
+    writeDevboxHostId(null);
     vi.mocked(connectArcaHost).mockResolvedValue({
       ok: true,
       identity: { serverUrl: "https://example.test", hostId: "arca-host" },
@@ -304,7 +304,7 @@ describe("useSessionReconnect", () => {
 
     expect(result.current.dialogOpen).toBe(false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith("The cloud workspace is back online.");
-    expect(readArcaHostId()).toBe("arca-host");
+    expect(readDevboxHostId()).toBe("arca-host");
   });
 
   it.each([
@@ -314,7 +314,7 @@ describe("useSessionReconnect", () => {
   ])(
     "keeps the dialog open when Arca comes back as a different host ($label)",
     async ({ alreadyRunning, identityHostId }) => {
-      writeArcaHostId("previous-arca-host");
+      writeDevboxHostId("previous-arca-host");
       vi.mocked(connectArcaHost).mockResolvedValue({
         ok: true,
         alreadyRunning,
@@ -340,12 +340,12 @@ describe("useSessionReconnect", () => {
       expect(result.current.remoteHostReconnect?.reconnecting).toBe(false);
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.dismiss).toHaveBeenCalledWith("progress");
-      expect(readArcaHostId()).toBe(identityHostId ?? "previous-arca-host");
+      expect(readDevboxHostId()).toBe(identityHostId ?? "previous-arca-host");
     },
   );
 
   it("keeps the dialog open when it can't check the session's host", async () => {
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     vi.mocked(fetchHosts).mockRejectedValue(new Error("503 Service Unavailable"));
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -385,17 +385,17 @@ describe("useSessionReconnect", () => {
     {
       label: "a desktop without the Arca connect",
       props: { hostId: "arca-host" },
-      arcaConnect: false,
+      devboxConnect: false,
       expected: false,
     },
   ])(
     "reports whether reconnecting runs the desktop's Arca connect for $label",
-    ({ props, desktop = true, arcaConnect = true, expected }) => {
-      writeArcaHostId("arca-host");
+    ({ props, desktop = true, devboxConnect = true, expected }) => {
+      writeDevboxHostId("arca-host");
       vi.mocked(isElectronShell).mockReturnValue(desktop);
-      vi.mocked(supportsArcaConnect).mockReturnValue(desktop && arcaConnect);
+      vi.mocked(supportsDevboxConnect).mockReturnValue(desktop && devboxConnect);
       const { result } = renderHook(() => useSessionReconnect({ ...localSession, ...props }));
-      expect(result.current.reconnectsArca).toBe(expected);
+      expect(result.current.reconnectsDevbox).toBe(expected);
     },
   );
 
@@ -445,7 +445,7 @@ describe("useSessionReconnect", () => {
       expectedError: "Remote host connect failed",
     },
   ])("opens the reconnect dialog after an Arca non-success: $result", async (testCase) => {
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     vi.mocked(connectArcaHost).mockResolvedValue(testCase.result);
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -462,7 +462,7 @@ describe("useSessionReconnect", () => {
   });
 
   it("lets the dialog retry a failed Arca reconnect", async () => {
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     vi.mocked(connectArcaHost).mockResolvedValueOnce({ ok: false, error: "Arca failed" });
     const { result } = renderHook(() =>
       useSessionReconnect({ ...localSession, hostId: "arca-host" }),
@@ -483,8 +483,8 @@ describe("useSessionReconnect", () => {
   });
 
   it("clears Arca progress and ignores its result after navigating to another session", async () => {
-    writeArcaHostId("arca-host");
-    const pending = deferred<ArcaConnectResult>();
+    writeDevboxHostId("arca-host");
+    const pending = deferred<DevboxConnectResult>();
     vi.mocked(connectArcaHost).mockReturnValue(pending.promise);
     const { result, rerender } = renderHook(useSessionReconnect, {
       initialProps: { ...localSession, hostId: "arca-host" },
@@ -506,7 +506,7 @@ describe("useSessionReconnect", () => {
   });
 
   it("ignores the host check after navigating to another session", async () => {
-    writeArcaHostId("arca-host");
+    writeDevboxHostId("arca-host");
     const hosts = deferred<Host[]>();
     vi.mocked(fetchHosts).mockReturnValue(hosts.promise);
     const { result, rerender } = renderHook(useSessionReconnect, {

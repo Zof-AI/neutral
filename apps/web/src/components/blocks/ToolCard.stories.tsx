@@ -116,7 +116,10 @@ export const GenericTodoListExpanded: Story = {
 export const McpJsonResultExpanded: Story = {
   args: {
     name: "mcp__linear__get_issue",
-    arguments: { id: "ZOF_NEUTRAL-12243", fields: ["id", "title", "description", "state", "labels"] },
+    arguments: {
+      id: "ZOF_NEUTRAL-12243",
+      fields: ["id", "title", "description", "state", "labels"],
+    },
     output: JSON.stringify([
       {
         type: "text",
@@ -124,7 +127,7 @@ export const McpJsonResultExpanded: Story = {
           id: "ZOF_NEUTRAL-12243",
           title: "Claude mod replaces tmux paste for native turns",
           description:
-            "Follow-up to [#11607](<https://github.com/Zof-AI/zof-neutral/pull/11607>).\n\n" +
+            "Follow-up to [#11607](<https://github.com/Zof-AI/neutral/pull/11607>).\n\n" +
             "1. Send turns through the **mod** channel.\n2. Keep tmux paste as the fallback.",
           state: "In Review",
           priority: "P1",

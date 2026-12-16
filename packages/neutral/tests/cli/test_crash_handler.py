@@ -63,7 +63,7 @@ def _make_exc(msg: str = "boom") -> ValueError:
 # Report building + redaction
 # --------------------------------------------------------------------------- #
 def test_build_report_contains_required_fields(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     exc = _make_exc("the frobnicator failed")
     report = ch._build_report(
         exc, "Traceback...\nValueError: the frobnicator failed\n", source="uncaught"
@@ -71,13 +71,13 @@ def test_build_report_contains_required_fields(data_dir: Path) -> None:
     assert "# Crash Report — zof-neutral" in report
     assert "ValueError" in report
     assert f"zof-neutral {VERSION}" in report or "zof-neutral unknown" in report  # version line
-    assert "https://github.com/Zof-AI/zof-neutral" in report
+    assert "https://github.com/Zof-AI/neutral" in report
     assert "Source:** uncaught" in report
     assert "the frobnicator failed" in report
 
 
 def test_redact_strips_common_tokens(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     assert ch._redact("sk-abc123def456ghi789jkl") == "sk-a***"
     assert "sk-" not in ch._redact("sk-abc123def456ghi789jkl").replace("sk-a***", "")
     # Use the redaction regex directly to avoid putting a PAT-shaped
@@ -128,7 +128,7 @@ def test_command_line_redacts_tokens_in_argv(
 # Save + rotation
 # --------------------------------------------------------------------------- #
 def test_save_report_writes_and_rotates(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral", keep_reports=2)
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral", keep_reports=2)
     paths = [ch._save_report(f"report {i}\n") for i in range(5)]
     # The newest report always survives its own rotation pass. Earlier paths
     # may legitimately be gone: rotation prunes between saves, which also frees
@@ -151,7 +151,7 @@ def test_save_report_keeps_every_same_second_report(data_dir: Path) -> None:
     report but the last was silently destroyed. Rotation is held wide here so
     only overwriting could lose a report.
     """
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral", keep_reports=10)
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral", keep_reports=10)
     paths = [ch._save_report(f"report {i}\n") for i in range(5)]
 
     assert len(set(paths)) == 5
@@ -161,7 +161,7 @@ def test_save_report_keeps_every_same_second_report(data_dir: Path) -> None:
 
 
 def test_save_report_collision_disambiguates(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     a = ch._save_report("x\n")
     b = ch._save_report("y\n")  # same second → pid-suffixed
     assert a != b
@@ -321,7 +321,7 @@ def test_first_party_sdk_shown_even_in_site_packages(
 def test_interactive_yes_copies_and_opens_browser(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     calls: dict = {}
 
     def fake_copy(text: str) -> bool:
@@ -345,7 +345,7 @@ def test_interactive_yes_copies_and_opens_browser(
 
     out = _strip_ansi(stream.getvalue())
     assert "copied" in calls and "yes-branch" in calls["copied"]
-    assert calls["url"].startswith("https://github.com/Zof-AI/zof-neutral/issues/new?")
+    assert calls["url"].startswith("https://github.com/Zof-AI/neutral/issues/new?")
     assert "template=bug_report.yml" in calls["url"]
     assert "review and submit" in out
     reports = list((data_dir / "crashes").glob("crash-*.md"))
@@ -364,7 +364,7 @@ def test_interactive_yes_copies_and_opens_browser(
 def test_interactive_no_saves_path_and_link(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(ch, "_copy_to_clipboard", lambda text: True)
     monkeypatch.setattr(ch, "_open_browser", lambda url: True)
 
@@ -378,7 +378,7 @@ def test_interactive_no_saves_path_and_link(
 
 
 def test_interactive_default_enter_is_yes(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     calls: dict = {}
 
     def fake_copy(text: str) -> bool:
@@ -397,7 +397,7 @@ def test_interactive_default_enter_is_yes(data_dir: Path, monkeypatch: pytest.Mo
 def test_noninteractive_falls_back_to_link(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     ch.handle_crash(
         _make_exc("ci-mode"),
@@ -413,12 +413,12 @@ def test_noninteractive_falls_back_to_link(
 # KeyboardInterrupt defers; issue URL encoding
 # --------------------------------------------------------------------------- #
 def test_issue_url_is_prefilled_title(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     exc = _make_exc("oops: bad [brackets] & spaces")
     url, body_included = ch._issue_url(exc, "Traceback...\nValueError: oops\n")
     # Uses the repo's bug-report template.
     assert "template=bug_report.yml" in url
-    assert url.startswith("https://github.com/Zof-AI/zof-neutral/issues/new?")
+    assert url.startswith("https://github.com/Zof-AI/neutral/issues/new?")
     # Title is URL-encoded and prefilled.
     assert "%5BCrash%5D" in url
     # Version and OS fields prefilled from the crash context.
@@ -438,7 +438,7 @@ def test_excepthook_defers_keyboard_interrupt(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """KeyboardInterrupt must not render the crash screen — it defers."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     fired: list = []
     monkeypatch.setattr(ch, "handle_crash", lambda *a, **k: fired.append(1))
     try:
@@ -502,7 +502,7 @@ def test_issue_url_retains_tail_of_long_traceback(
 ) -> None:
     """Encoded Unicode and deep library frames both retain their final diagnostics."""
     monkeypatch.setattr(Path, "home", lambda: data_dir / "home")
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     frames = "".join(frame_template.format(index=index) for index in range(120))
     exception_line = f"{exception_type.__qualname__}: {message}"
     padding_length = 0 if candidate_size else 30000
@@ -545,7 +545,7 @@ def test_issue_url_drops_body_when_summary_alone_is_too_long(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, message_size: int
 ) -> None:
     """If even the exception summary cannot fit, the body is dropped."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(
         ch, "_tail", lambda *_args, **_kwargs: pytest.fail("oversized summary reached tail search")
     )
@@ -560,7 +560,7 @@ def test_issue_url_drops_body_when_summary_alone_is_too_long(
 def test_issue_url_drops_body_when_command_alone_is_too_long(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(sys, "argv", ["zof-neutral", "run", "x" * 9000])
     url, body_included = ch._issue_url(_make_exc("failure"), "ValueError: failure\n")
     assert len(url) <= ch._MAX_URL_LENGTH
@@ -696,7 +696,7 @@ def test_issue_url_scrubs_encoded_home_in_title_and_description(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A percent-encoded file URI to the home directory is scrubbed in title and description."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(Path, "home", lambda: Path(r"C:\Users\example user"))
     uri = "file%3A%2F%2F%2FC%3A%2FUsers%2Fexample%20user%2Fprivate.txt"
     expected = "file%3A%2F%2F%2F~%2Fprivate.txt"
@@ -713,7 +713,7 @@ def test_issue_url_scrubs_encoded_home_in_title_and_description(
 def test_issue_url_redacts_tokens_before_title_cutoff(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     home = Path("/home/example-user")
     monkeypatch.setattr(Path, "home", lambda: home)
     monkeypatch.setattr(sys, "argv", ["zof-neutral", "run", "example.yaml"])
@@ -758,7 +758,7 @@ def test_issue_url_scrubs_notes_before_truncation(
     redacted_uri: str,
     uri_separator: str,
 ) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     home = Path(home_directory)
     monkeypatch.setattr(Path, "home", lambda: home)
     monkeypatch.setattr(
@@ -793,7 +793,7 @@ def test_issue_url_scrubs_notes_before_truncation(
 
 
 def test_issue_url_oversized_final_note_leaves_empty_traceback(data_dir: Path) -> None:
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     exc = _make_exc("failure")
     exc.add_note("x" * 9000)
     tb_text = "".join(traceback.format_exception(exc))
@@ -823,7 +823,7 @@ def test_issue_url_scrubs_repr_escaped_home(
     filename_suffix: str,
 ) -> None:
     """Python's filename quoting must not expose the home in either public field."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     home_path = Path(home_directory)
     monkeypatch.setattr(Path, "home", lambda: home_path)
     exc = FileNotFoundError(2, "missing", f"{home_path}{filename_suffix}")
@@ -841,7 +841,7 @@ def test_issue_url_scrubs_every_home_reference_in_command(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each home reference in an exception message is scrubbed, in title and description."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(Path, "home", lambda: Path("/home/example-user"))
     command = "/home/example-user/.venv/bin/tool --config /home/example-user/.config/app.toml"
     exc = subprocess.CalledProcessError(1, command)
@@ -876,7 +876,7 @@ def test_bearer_token_split_across_arguments_is_redacted(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str], expected_command: str
 ) -> None:
     """A bearer value in the next argument is redacted, and no home path leaks."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     monkeypatch.setattr(Path, "home", lambda: Path("/home/example-user"))
     monkeypatch.setattr(sys, "argv", argv)
     assert ch._scrub(ch._command_line()) == expected_command
@@ -892,7 +892,7 @@ def test_bearer_token_split_across_arguments_is_redacted(
 
 def test_issue_url_redacts_multiline_bearer_before_truncation(data_dir: Path) -> None:
     """A credential split across lines is redacted before the head is cut away."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     oversized_line = "x" * 9000 + " Authorization: Bearer\n"
     tb_text = (
         "Traceback (most recent call last):\n"
@@ -910,7 +910,7 @@ def test_issue_url_redacts_multiline_bearer_before_truncation(data_dir: Path) ->
 @pytest.mark.parametrize("url_length", [None, 8000], ids=["short", "exact-url-limit"])
 def test_issue_url_keeps_short_body_intact(data_dir: Path, url_length: int | None) -> None:
     """A normal-sized traceback is kept in full, with no truncation note."""
-    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral")
+    ch.install_crash_handler("zof-neutral", "Zof-AI/neutral")
     short_tb = 'Traceback (most recent call last):\n  File "app.py", line 10\nValueError: boom\n'
     exc = _make_exc("boom")
     url, body_included = ch._issue_url(exc, short_tb)

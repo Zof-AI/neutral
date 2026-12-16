@@ -2,7 +2,7 @@
 // The cloud workspace, SSH, SSO, and the destination server are local fixtures;
 // this does not validate live sign-in or remote callback forwarding.
 // Run after: pnpm --filter web run build:server-selector-v2
-// Run: node --test web/electron/e2e/desktop_arca_onboarding.e2e.js
+// Run: node --test web/electron/e2e/desktop_devbox_onboarding.e2e.js
 "use strict";
 
 const { it } = require("node:test");
@@ -29,7 +29,7 @@ const testOptions = {
 };
 
 /* oxlint-disable no-shadow -- Serialized entrypoints run in separate processes. */
-async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
+async function fixtureDevbox({ stateDir, serverUrl, hostId, secret }) {
   const assert = require("node:assert/strict");
   const fs = require("node:fs");
   const path = require("node:path");
@@ -55,7 +55,7 @@ async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
   assert.ok(args.includes(`'${serverUrl}'`));
   assert.ok(args.includes("--background"));
   const ready = () => {
-    process.stdout.write("Arca host registered.\n__ZOF_NEUTRAL_ARCA_IDENTITY_START__\n");
+    process.stdout.write("Arca host registered.\n__ZOF_NEUTRAL_DEVBOX_IDENTITY_START__\n");
     process.stdout.write(
       JSON.stringify({
         daemons: [
@@ -71,7 +71,7 @@ async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
         ],
       }),
     );
-    process.stdout.write("\n__ZOF_NEUTRAL_ARCA_IDENTITY_END__\n");
+    process.stdout.write("\n__ZOF_NEUTRAL_DEVBOX_IDENTITY_END__\n");
   };
   if (args.includes("-tt")) {
     assert.ok(!args.includes("--non-interactive"));
@@ -116,7 +116,7 @@ async function fixtureArca({ stateDir, serverUrl, hostId, secret }) {
 }
 
 /** Replace external policy and executable discovery before production main loads. */
-function fixturePolicy({ appRoot, arcaPath, serverUrl }) {
+function fixturePolicy({ appRoot, devboxPath, serverUrl }) {
   const path = require("node:path");
   const src = path.join(appRoot, "src");
   const managed = require(path.join(src, "managed_preferences"));
@@ -134,31 +134,31 @@ function fixturePolicy({ appRoot, arcaPath, serverUrl }) {
   });
   cli.localServerHealthy = async () => null;
   cli.resolveCliPath = () => null;
-  require(path.join(src, "isaac")).resolveIsaacPath = () => null;
-  const arca = require(path.join(src, "arca"));
-  arca.resolveArcaPath = () => arcaPath;
-  arca.resolveArcaPathAsync = async () => arcaPath;
-  const startConnect = arca.startArcaConnect;
-  arca.startArcaConnect = (url, deps = {}) =>
+  require(path.join(src, "wrapper")).resolveWrapperPath = () => null;
+  const devbox = require(path.join(src, "devbox"));
+  devbox.resolveDevboxPath = () => devboxPath;
+  devbox.resolveDevboxPathAsync = async () => devboxPath;
+  const startConnect = devbox.startDevboxConnect;
+  devbox.startDevboxConnect = (url, deps = {}) =>
     startConnect(url, {
       ...deps,
-      resolveArcaPath: () => arcaPath,
+      resolveDevboxPath: () => devboxPath,
       timeoutMs: 30_000,
       killGraceMs: 250,
     });
-  const readStatus = arca.readArcaStatus;
-  arca.readArcaStatus = (deps = {}) =>
+  const readStatus = devbox.readDevboxStatus;
+  devbox.readDevboxStatus = (deps = {}) =>
     readStatus({
       ...deps,
-      resolveArcaPath: () => arcaPath,
+      resolveDevboxPath: () => devboxPath,
       timeoutMs: 2000,
     });
-  const onboarding = require(path.join(src, "arca_onboarding"));
-  const startSetup = onboarding.startArcaSetup;
-  onboarding.startArcaSetup = (url, deps = {}) =>
+  const onboarding = require(path.join(src, "devbox_onboarding"));
+  const startSetup = onboarding.startDevboxSetup;
+  onboarding.startDevboxSetup = (url, deps = {}) =>
     startSetup(url, {
       ...deps,
-      resolveArcaPath: () => arcaPath,
+      resolveDevboxPath: () => devboxPath,
       timeoutMs: 30_000,
       killGraceMs: 250,
     });
@@ -190,10 +190,13 @@ async function withFixture(name, run) {
     fs.existsSync(path.join(APP_ROOT, "server-selector-v2/server-selector-v2.html")),
     "Build onboarding first: pnpm --filter web run build:server-selector-v2",
   );
-  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "zof-neutral-arca-onboarding-"));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "zof-neutral-devbox-onboarding-"));
   const recordDir = process.env.ZOF_NEUTRAL_DESKTOP_RECORD_DIR
-    ? path.join(path.resolve(process.env.ZOF_NEUTRAL_DESKTOP_RECORD_DIR), `arca-onboarding-${name}`)
-    : fs.mkdtempSync(path.join(os.tmpdir(), `zof-neutral-arca-onboarding-${name}-evidence-`));
+    ? path.join(
+        path.resolve(process.env.ZOF_NEUTRAL_DESKTOP_RECORD_DIR),
+        `devbox-onboarding-${name}`,
+      )
+    : fs.mkdtempSync(path.join(os.tmpdir(), `zof-neutral-devbox-onboarding-${name}-evidence-`));
   assert.ok(!recordDir.startsWith(REPO_ROOT + path.sep), "Keep recordings outside the checkout");
   fs.mkdirSync(recordDir, { recursive: true });
   const eventsFile = path.join(stateDir, "events.jsonl");
@@ -229,22 +232,22 @@ async function withFixture(name, run) {
       server.listen(0, "127.0.0.1", resolve);
     });
     const serverUrl = `http://127.0.0.1:${server.address().port}/`;
-    const cliSource = path.join(stateDir, "arca-fixture.cjs");
-    const arcaPath = path.join(stateDir, "arca");
+    const cliSource = path.join(stateDir, "devbox-fixture.cjs");
+    const devboxPath = path.join(stateDir, "arca");
     const policyPath = path.join(stateDir, "policy.cjs");
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
     fs.writeFileSync(
       cliSource,
-      `(${fixtureArca.toString()})(${JSON.stringify({ stateDir, serverUrl, hostId: HOST_ID, secret: SECRET })}).catch(error => { console.error(error); process.exitCode = 1; });\n`,
+      `(${fixtureDevbox.toString()})(${JSON.stringify({ stateDir, serverUrl, hostId: HOST_ID, secret: SECRET })}).catch(error => { console.error(error); process.exitCode = 1; });\n`,
     );
     fs.writeFileSync(
-      arcaPath,
+      devboxPath,
       `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(cliSource)} "$@"\n`,
       { mode: 0o700 },
     );
     fs.writeFileSync(
       policyPath,
-      `(${fixturePolicy.toString()})(${JSON.stringify({ appRoot: APP_ROOT, arcaPath, serverUrl })});\n`,
+      `(${fixturePolicy.toString()})(${JSON.stringify({ appRoot: APP_ROOT, devboxPath, serverUrl })});\n`,
     );
     desktop = await launchDesktop({
       recordDir,
@@ -285,7 +288,7 @@ async function withFixture(name, run) {
     if (desktop) {
       await desktop.electronApp.close();
       await desktop.stopDisplayCapture();
-      saveRecording(recordDir, `arca-onboarding-${name}`);
+      saveRecording(recordDir, `devbox-onboarding-${name}`);
     }
     fs.writeFileSync(
       path.join(recordDir, "fixture-events.json"),
@@ -311,7 +314,7 @@ async function withFixture(name, run) {
   }
 }
 
-async function chooseArca(page) {
+async function chooseDevbox(page) {
   await page.getByRole("button", { name: /Join your team/ }).click();
   await page.getByText("Where do you work today?", { exact: true }).waitFor();
   assert.equal(
@@ -327,7 +330,7 @@ it(
     await withFixture(
       "complete",
       async ({ page, stateDir, recordDir, serverUrl, readEvents, runnerLogs, settings }) => {
-        await chooseArca(page);
+        await chooseDevbox(page);
         assert.equal(
           readEvents().some((event) => event.args?.[0] === "ssh"),
           false,
@@ -399,7 +402,7 @@ it(
       await electronApp.evaluate(({ BrowserWindow }) => {
         global.fixtureKeepAlive = new BrowserWindow({ show: false });
       });
-      await chooseArca(page);
+      await chooseDevbox(page);
       await page.getByRole("button", { name: "Open Zof Neutral", exact: true }).click();
       await waitUntil(
         () => readEvents().some((event) => event.name === "setup-start"),

@@ -11,13 +11,13 @@
 # OUTPUTS it produces, not inputs. It always reproduces against the running
 # build (latest main), so there's no version to pass.
 #
-# Usage (run from the root of your Zof-AI/zof-neutral checkout, so the agent's
+# Usage (run from the root of your Zof-AI/neutral checkout, so the agent's
 # working directory is this repo and it can author tests into packages/neutral/tests/e2e_ui/ or
 # packages/neutral/tests/e2e/):
 #
 #   # Against the local server zof-neutral run spins up:
 #   zof-neutral run scripts/dev/repro-agent \
-#     -p '{"bug_url":"https://github.com/Zof-AI/zof-neutral/issues/1234"}'
+#     -p '{"bug_url":"https://github.com/Zof-AI/neutral/issues/1234"}'
 #
 #   # Against a specific local/remote server you already run:
 #   zof-neutral run scripts/dev/repro-agent --server http://localhost:6767 \

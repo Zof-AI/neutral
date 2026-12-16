@@ -19,7 +19,7 @@ import { maybeMockSetup } from "./pages/onboarding/mockSetup";
 import "./index.css";
 
 const DEFAULT_URL = "http://localhost:6767";
-const CLOUD_DOCS_URL = "https://github.com/Zof-AI/zof-neutral#readme";
+const CLOUD_DOCS_URL = "https://github.com/Zof-AI/neutral#readme";
 
 /** The `zofNeutralSetup` preload bridge (see electron/src/preload.js). */
 interface ZofNeutralSetup {
@@ -274,7 +274,7 @@ export function BridgeSetupApp() {
                 const errorMessage =
                   "The installer finished but the zof-neutral CLI still isn't detected.";
                 const errorAction =
-                  "Try opening a new terminal, or follow the install steps at https://github.com/Zof-AI/zof-neutral#quick-start.";
+                  "Try opening a new terminal, or follow the install steps at https://github.com/Zof-AI/neutral#quick-start.";
                 return {
                   ok: false,
                   error: `${errorMessage} ${errorAction}`,

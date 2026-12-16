@@ -61,13 +61,13 @@ def _decode_url(url: str) -> dict[str, str]:
 
 
 def test_build_github_issue_url_base_structure() -> None:
-    """URL targets the Zof-AI/zof-neutral issues/new endpoint.
+    """URL targets the Zof-AI/neutral issues/new endpoint.
 
     Failure: the URL would open the wrong repo or be unparseable,
     meaning users file issues in the wrong place.
     """
     url = _build_github_issue_url("sess_abc", "my-agent", "")
-    assert url.startswith("https://github.com/Zof-AI/zof-neutral/issues/new")
+    assert url.startswith("https://github.com/Zof-AI/neutral/issues/new")
 
 
 def test_build_github_issue_url_title_and_labels() -> None:

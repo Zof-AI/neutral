@@ -45,7 +45,7 @@ for new sessions; there is no automatic expiry.
 - `gh` authenticated (`gh auth login`) — the agent finds/reviews an existing fix
   PR, directly published runs open their own PR, and CI recovery reads the run's
   artifacts with it.
-- Run it **from the root of your `Zof-AI/zof-neutral` checkout** so the agent's
+- Run it **from the root of your `Zof-AI/neutral` checkout** so the agent's
   working directory is this repo.
 
 ## Input: a pointer to a completed repro run
@@ -285,7 +285,7 @@ Run the bundled helper against a ready PR in a repository with both review
 workflows installed (read-only):
 
 ```bash
-python3 scripts/dev/agent-skills/otto-pr-review-loop/review_cycle.py snapshot --repository Zof-AI/zof-neutral --pr-number <pr>
+python3 scripts/dev/agent-skills/otto-pr-review-loop/review_cycle.py snapshot --repository Zof-AI/neutral --pr-number <pr>
 ```
 
 A new head must show both reviews incomplete until that head has Polly's reviewed

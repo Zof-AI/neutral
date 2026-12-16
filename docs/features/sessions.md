@@ -1937,9 +1937,9 @@ feature overrides cannot enable unavailable ticket routes.
 - **`reconnect`, desktop app (own environment):**
   `packages/neutral/tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_performs_local_host_reconnect`,
   `packages/neutral/tests/e2e_ui/sessions/test_reconnect_local_host_from_app.py::test_desktop_reconnect_failure_offers_retry`,
-  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_reconnects_arca_from_current_chat`,
-  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_arca_reconnect_failure_offers_retry`,
-  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_arca_from_app.py::test_desktop_send_reconnects_offline_arca_then_sends`
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_devbox_from_app.py::test_desktop_reconnects_devbox_from_current_chat`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_devbox_from_app.py::test_desktop_devbox_reconnect_failure_offers_retry`,
+  `packages/neutral/tests/e2e_ui/sessions/test_reconnect_devbox_from_app.py::test_desktop_send_reconnects_offline_devbox_then_sends`
   drive the real SPA and server with an injected desktop bridge and offline host
   responses. The reconnect journeys cover a remembered host and a host that was not
   saved; they check one-action start, progress, failure and retry,

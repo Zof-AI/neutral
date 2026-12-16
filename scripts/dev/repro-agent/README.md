@@ -14,7 +14,7 @@ reproduction test into **this** checkout.
   The agent's brain runs on the Claude Agent SDK.
 - `gh` authenticated (`gh auth login`) if your `bug_url` is a GitHub issue, so
   the agent can read the report.
-- Run it **from the root of your `Zof-AI/zof-neutral` checkout** so the agent's
+- Run it **from the root of your `Zof-AI/neutral` checkout** so the agent's
   working directory is this repo and it can reuse or extend the appropriate
   existing test suite.
 - Optional, for reproduction recordings (skipped gracefully when absent):

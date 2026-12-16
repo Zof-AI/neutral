@@ -559,7 +559,7 @@ describe("<ReconnectSessionDialog />", () => {
     const button = screen.getByRole("button", { name: "Reconnecting remote host…" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByTestId("reconnect-session-arca-error")).toHaveTextContent(
+    expect(screen.getByTestId("reconnect-session-devbox-error")).toHaveTextContent(
       "Couldn't reach the cloud workspace.",
     );
   });

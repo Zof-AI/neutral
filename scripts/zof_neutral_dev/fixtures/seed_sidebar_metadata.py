@@ -21,7 +21,7 @@ from datetime import UTC, datetime, time, timedelta
 # repeated past the end. Two per Updated group (Today / Yesterday / Previous 7
 # days / Previous 30 days / Older), and three carry a sandbox repo for Show -> Repo.
 LAYOUT: list[tuple[int, str | None]] = [
-    (0, "https://github.com/Zof-AI/zof-neutral#main"),
+    (0, "https://github.com/Zof-AI/neutral#main"),
     (0, None),
     (1, "https://github.com/Zof-AI/web-ui#fix/sidebar"),
     (1, None),

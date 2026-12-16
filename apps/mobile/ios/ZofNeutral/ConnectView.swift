@@ -315,9 +315,9 @@ private enum InfoLink: Identifiable {
 
   var url: URL {
     switch self {
-    case .website: URL(string: "https://github.com/Zof-AI/zof-neutral#readme")!
-    case .docs: URL(string: "https://github.com/Zof-AI/zof-neutral#readme")!
-    case .privacy: URL(string: "https://github.com/Zof-AI/zof-neutral#readme")!
+    case .website: URL(string: "https://github.com/Zof-AI/neutral#readme")!
+    case .docs: URL(string: "https://github.com/Zof-AI/neutral#readme")!
+    case .privacy: URL(string: "https://github.com/Zof-AI/neutral#readme")!
     }
   }
 }

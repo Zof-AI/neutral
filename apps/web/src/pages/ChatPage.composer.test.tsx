@@ -189,7 +189,7 @@ const { composerGitStatusArgsSpy, composerGitStatusSnapshot } = vi.hoisted(() =>
     isWorktree: null as boolean | null,
     worktreePath: null as string | null,
     creationBranch: null as string | null,
-    repoNameWithOwner: "Zof-AI/zof-neutral" as string | null,
+    repoNameWithOwner: "Zof-AI/neutral" as string | null,
     githubState: "ready" as "loading" | "ready" | "unknown",
     prCount: 0,
     prNumber: null as number | null,
@@ -221,7 +221,7 @@ function setComposerGitStatus(overrides: Record<string, unknown> = {}) {
       isWorktree: null,
       worktreePath: null,
       creationBranch: null,
-      repoNameWithOwner: "Zof-AI/zof-neutral",
+      repoNameWithOwner: "Zof-AI/neutral",
       githubState: "ready",
       prCount: 0,
       prNumber: null,
@@ -3052,7 +3052,9 @@ describe("Composer slash-command submit routing", () => {
     const onShowReconnectHelp = vi.fn();
     const handlers = { onSend, onSendSlashCommand, onShowReconnectHelp };
     const { rerender } = render(
-      <Composer {...composerProps({ ...handlers, unreachable: true, sendReconnectsArca: true })} />,
+      <Composer
+        {...composerProps({ ...handlers, unreachable: true, sendReconnectsDevbox: true })}
+      />,
     );
     fireEvent.change(textarea(), { target: { value: "/deslop fix the bug" } });
     fireEvent.keyDown(textarea(), { key: "Enter" });
@@ -3083,7 +3085,7 @@ describe("Composer slash-command submit routing", () => {
           onSend,
           onShowReconnectHelp,
           unreachable: true,
-          sendReconnectsArca: true,
+          sendReconnectsDevbox: true,
         })}
       />,
     );
@@ -3105,7 +3107,7 @@ describe("Composer slash-command submit routing", () => {
     try {
       const onSend = vi.fn();
       render(
-        <Composer {...composerProps({ onSend, unreachable: true, sendReconnectsArca: true })} />,
+        <Composer {...composerProps({ onSend, unreachable: true, sendReconnectsDevbox: true })} />,
       );
       fireEvent.change(textarea(), { target: { value: "hi" } });
       fireEvent.keyDown(textarea(), { key: "Enter", metaKey: true });
@@ -3127,7 +3129,11 @@ describe("Composer slash-command submit routing", () => {
       const { rerender } = render(
         <CapabilitiesProvider info={info}>
           <Composer
-            {...composerProps({ onShowReconnectHelp, unreachable: true, sendReconnectsArca: true })}
+            {...composerProps({
+              onShowReconnectHelp,
+              unreachable: true,
+              sendReconnectsDevbox: true,
+            })}
           />
         </CapabilitiesProvider>,
       );
@@ -4559,7 +4565,7 @@ describe("Composer shared visible controls", () => {
     [
       "the tabs sidebar, which shows the PR in its own tab",
       true,
-      ["https://github.com/Zof-AI/zof-neutral/pull/42"],
+      ["https://github.com/Zof-AI/neutral/pull/42"],
     ],
   ])("opens a lone PR's link in %s", (_, shows, args) => {
     tabsSidebar.shows = shows;
@@ -4569,9 +4575,9 @@ describe("Composer shared visible controls", () => {
       prNumber: 42,
       prs: [
         {
-          url: "https://github.com/Zof-AI/zof-neutral/pull/42",
+          url: "https://github.com/Zof-AI/neutral/pull/42",
           host: "github.com",
-          repository: "Zof-AI/zof-neutral",
+          repository: "Zof-AI/neutral",
           number: 42,
           relationship: "created",
           title: "Add the tabs sidebar",
@@ -4592,7 +4598,7 @@ describe("Composer shared visible controls", () => {
       isWorktree: true,
       worktreePath: "/home/alice/repo-wt/feature",
       githubState: "ready",
-      repoNameWithOwner: "Zof-AI/zof-neutral",
+      repoNameWithOwner: "Zof-AI/neutral",
       prCount: 1,
       prNumber: 42,
     });
@@ -4606,7 +4612,7 @@ describe("Composer shared visible controls", () => {
       isWorktree: true,
       worktreePath: "/home/alice/repo-wt/feature",
       githubState: "ready",
-      repoNameWithOwner: "Zof-AI/zof-neutral",
+      repoNameWithOwner: "Zof-AI/neutral",
       prCount: 0,
       prNumber: null,
     });
@@ -4651,7 +4657,7 @@ describe("Composer shared visible controls", () => {
       isWorktree: true,
       worktreePath: "/home/alice/repo-wt/feature",
       githubState: "ready",
-      repoNameWithOwner: "Zof-AI/zof-neutral",
+      repoNameWithOwner: "Zof-AI/neutral",
       prCount: 1,
       prNumber: 42,
     });
@@ -7489,7 +7495,9 @@ describe("Composer placeholder", () => {
     "lets an offline Arca session type and says sending reconnects it: %s",
     (_state, disabled, placeholder) => {
       render(
-        <Composer {...composerProps({ unreachable: true, sendReconnectsArca: true, disabled })} />,
+        <Composer
+          {...composerProps({ unreachable: true, sendReconnectsDevbox: true, disabled })}
+        />,
       );
       expect(textarea().disabled).toBe(disabled);
       expect(textarea().placeholder).toBe(placeholder);
@@ -7798,7 +7806,7 @@ describe("Composer reply quotes", () => {
   it("inserts into an unreachable composer whose send reconnects Arca", () => {
     const ref = createRef<ComponentRef<typeof Composer>>();
     render(
-      <Composer {...composerProps({ unreachable: true, sendReconnectsArca: true })} ref={ref} />,
+      <Composer {...composerProps({ unreachable: true, sendReconnectsDevbox: true })} ref={ref} />,
     );
     act(() => ref.current?.appendReplyQuote("Quoted while offline"));
     expect(screen.getByTestId("composer-reply-quote")).toHaveTextContent("Quoted while offline");
@@ -10065,7 +10073,7 @@ describe("Composer — queued-message flush gating", () => {
     [true, "failed"],
   ] as const)(
     "holds the queue while unreachable (sending reconnects Arca: %s, session %s), then flushes when reachable",
-    async (sendReconnectsArca, sessionStatus) => {
+    async (sendReconnectsDevbox, sessionStatus) => {
       const sendSpy = vi.fn().mockResolvedValue(undefined);
       useChatStore.setState({
         conversationId: "conv_test",
@@ -10081,7 +10089,7 @@ describe("Composer — queued-message flush gating", () => {
       expect(useChatStore.getState().queuedMessages).toHaveLength(1);
 
       const { rerender } = renderWithTooltips(
-        <Composer {...composerProps({ unreachable: true, sendReconnectsArca })} />,
+        <Composer {...composerProps({ unreachable: true, sendReconnectsDevbox })} />,
       );
       await act(async () => useChatStore.setState({ sessionStatus }));
       expect(sendSpy).not.toHaveBeenCalled();

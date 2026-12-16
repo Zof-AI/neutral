@@ -4,7 +4,7 @@ from maintainer_approval import (
     pull_request_target_pushers,
 )
 
-REPOSITORY = "Zof-AI/zof-neutral"
+REPOSITORY = "Zof-AI/neutral"
 MAINTAINERS = {"maintainer"}
 TRUSTED = {"example-agent[bot]"}
 

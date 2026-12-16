@@ -73,7 +73,7 @@ function composerGitStatus(overrides: Record<string, unknown> = {}) {
     isWorktree: null,
     worktreePath: null,
     creationBranch: null,
-    repoNameWithOwner: "Zof-AI/zof-neutral",
+    repoNameWithOwner: "Zof-AI/neutral",
     githubState: "ready",
     prCount: 0,
     prNumber: null,

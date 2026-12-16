@@ -180,8 +180,7 @@ export function dismissThirdEyeNudge(sessionId: string): void {
 export const ZOF_SETTINGS_PATH = "/settings/integrations?tab=accounts";
 
 // The repo's self-hosting guide; the web app does not serve docs/.
-export const ZOF_SETUP_GUIDE_URL =
-  "https://github.com/Zof-AI/zof-neutral/blob/main/docs/zof-setup.md";
+export const ZOF_SETUP_GUIDE_URL = "https://github.com/Zof-AI/neutral/blob/main/docs/zof-setup.md";
 
 export function adminConnectNote(settingsUrl: string): string {
   return `Could you connect Zof in Neutral so it can check our changes before we ship? It takes a minute: ${settingsUrl}`;

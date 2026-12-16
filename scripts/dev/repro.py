@@ -19,7 +19,7 @@ What it does:
 
 Usage (from the repo root):
   python scripts/dev/repro.py                     # prompts for the bug URL
-  python scripts/dev/repro.py https://github.com/Zof-AI/zof-neutral/issues/1234
+  python scripts/dev/repro.py https://github.com/Zof-AI/neutral/issues/1234
   python scripts/dev/repro.py ZOF_NEUTRAL-1234 --server http://localhost:6767
   python scripts/dev/repro.py <bug_url> --public  # share the session public-read at start
 
@@ -167,7 +167,7 @@ def main() -> None:
     if not (agent_dir / "config.yaml").is_file():
         _die(
             f"{_AGENT_REL}/config.yaml not found under {_REPO_ROOT}. "
-            "Run this from a Zof-AI/zof-neutral source checkout."
+            "Run this from a Zof-AI/neutral source checkout."
         )
 
     bug_url = args.bug_url or input("Bug URL (GitHub issue or Linear ticket): ").strip()

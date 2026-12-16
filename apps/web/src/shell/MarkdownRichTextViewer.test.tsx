@@ -372,7 +372,7 @@ describe("MarkdownRichTextViewer agent-running warning", () => {
 // ── Link following ───────────────────────────────────────────────────────────
 
 describe("MarkdownRichTextViewer link following", () => {
-  const HREF = "https://github.com/Zof-AI/zof-neutral#readme";
+  const HREF = "https://github.com/Zof-AI/neutral#readme";
 
   // The TipTap editor (and the links it renders, incl. those in table cells)
   // is mocked to null here, so inject an anchor into the scroll container to

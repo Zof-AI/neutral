@@ -140,13 +140,13 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
     return configuredCommand ?? null;
   }, [accountKey, canonicalHarness, setupSteps]);
   // Databricks is no longer offered; only a host that already has one keeps the choice.
-  const isaacSupported =
+  const wrapperSupported =
     credentialFamily !== null &&
     detectedCredentials.data?.some((credential) => credential.family === "databricks") === true;
   const credentialDecisionPending = credentialFamily !== null && detectedCredentials.isPending;
   const personalSupported =
     loginCommand !== null && (accountKey === "codex" || accountKey === "claude");
-  const hasCredentialCards = isaacSupported || personalSupported;
+  const hasCredentialCards = wrapperSupported || personalSupported;
   const canUseCredentialForm = harnessAuthableOnHost(info, harness, host);
   const credentialChoicePhase: Phase =
     credentialDecisionPending || hasCredentialCards
@@ -390,13 +390,13 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
       return;
     }
     credentialDefaultSettled.current = true;
-    setChoice(isaacSupported ? "isaac" : "personal");
+    setChoice(wrapperSupported ? "isaac" : "personal");
     if (!hasCredentialCards) setPhase(canUseCredentialForm ? "credentials" : "setup");
   }, [
     canUseCredentialForm,
     credentialDecisionPending,
     hasCredentialCards,
-    isaacSupported,
+    wrapperSupported,
     open,
     phase,
   ]);
@@ -656,7 +656,7 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
               onChoice={setChoice}
               hostName={hostName}
               harnessLabel={harnessLabel}
-              isaacSupported={isaacSupported}
+              wrapperSupported={wrapperSupported}
               personalSupported={personalSupported}
               canUseCredentialForm={mode !== "install" && canUseCredentialForm}
               onUseCredentialForm={() => setPhase("credentials")}
@@ -681,7 +681,7 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
               stillNotReady={stillNotReady}
             />
           ) : phase === "isaac" ? (
-            <IsaacCommand
+            <WrapperCommand
               harnessLabel={harnessLabel}
               hostName={hostName}
               stillNotReady={stillNotReady}
@@ -1056,7 +1056,7 @@ function ChooseCredential({
   onChoice,
   hostName,
   harnessLabel,
-  isaacSupported,
+  wrapperSupported,
   personalSupported,
   canUseCredentialForm,
   onUseCredentialForm,
@@ -1065,7 +1065,7 @@ function ChooseCredential({
   onChoice: (choice: HarnessCredentialKind) => void;
   hostName: string;
   harnessLabel: string;
-  isaacSupported: boolean;
+  wrapperSupported: boolean;
   personalSupported: boolean;
   canUseCredentialForm: boolean;
   onUseCredentialForm: () => void;
@@ -1084,7 +1084,7 @@ function ChooseCredential({
         })}
         className="flex flex-col gap-2"
       >
-        {isaacSupported && (
+        {wrapperSupported && (
           <CredentialCard
             selected={choice === "isaac"}
             title={HARNESS_CREDENTIAL_COPY.isaac.label}
@@ -1236,7 +1236,7 @@ function PersonalCommand({
   );
 }
 
-function IsaacCommand({
+function WrapperCommand({
   harnessLabel,
   hostName,
   stillNotReady,

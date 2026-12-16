@@ -52,7 +52,7 @@ Exactly one work source selects the mode:
 An explicit `bug_url` is authoritative. A recovered mismatch is
 `needs_more_info`, not permission to resolve a different issue. `target_repo`
 selects the checkout and all repository-specific operations; its default is
-`Zof-AI/zof-neutral`. Verify the remote and current revisions before acting.
+`Zof-AI/neutral`. Verify the remote and current revisions before acting.
 Only share this session publicly when the input explicitly sets `public: true`;
 then sharing is the first preflight action.
 

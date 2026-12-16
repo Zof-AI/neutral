@@ -254,9 +254,9 @@ def test_anything_but_a_valid_entry_is_skipped() -> None:
 @pytest.mark.parametrize(
     "remote",
     [
-        "git@github.com:Zof-AI/zof-neutral.git",
-        "https://github.com/Zof-AI/zof-neutral",
-        "https://github.com/Zof-AI/zof-neutral.git/",
+        "git@github.com:Zof-AI/neutral.git",
+        "https://github.com/Zof-AI/neutral",
+        "https://github.com/Zof-AI/neutral.git/",
         "ssh://git@example.com/team/zof_neutral.git",
     ],
 )
