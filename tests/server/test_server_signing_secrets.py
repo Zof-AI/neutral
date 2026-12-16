@@ -15,6 +15,7 @@ from zof_neutral.inner.terminal import terminal_pane_environment
 from zof_neutral.planes import supervisor
 from zof_neutral.runner.identity import SERVER_SIGNING_SECRET_ENV_VARS, strip_runner_auth_secrets
 from zof_neutral.server import browser_session_key
+from zof_neutral.server.auth import create_server_auth_provider
 
 _PACKAGE = Path(__file__).resolve().parents[2] / "zof_neutral"
 _CONSTANT_NAMES = (
@@ -80,41 +81,134 @@ def test_only_readers_and_server_launchers_name_a_signing_secret() -> None:
             assert not spawns, f"{relative} reads a signing secret and also starts processes"
 
 
-def test_server_command_removes_secrets_right_after_reading_auth() -> None:
-    tree = ast.parse((_PACKAGE / "cli.py").read_text(encoding="utf-8"))
-    found = False
-    for node in ast.walk(tree):
-        body = getattr(node, "body", None)
-        if not isinstance(body, list):
+def test_server_start_paths_take_secrets_with_the_auth_provider() -> None:
+    # Only the server helper builds a serving provider, so no start path can skip the removal.
+    start_paths = [
+        *sorted(_PACKAGE.rglob("*.py")),
+        *sorted((_PACKAGE.parent / "deploy").rglob("*.py")),
+    ]
+    direct = []
+    for path in start_paths:
+        if path == _PACKAGE / "server" / "auth.py":
             continue
-        for index, statement in enumerate(body):
-            if (
-                isinstance(statement, ast.Assign)
-                and isinstance(statement.value, ast.Call)
-                and getattr(statement.value.func, "id", None) == "create_auth_provider"
-            ):
-                following = [ast.unparse(item) for item in body[index + 1 : index + 3]]
-                assert "take_server_secrets_from_environment()" in following, following
-                found = True
-    assert found
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) in {
+                "create_auth_provider",
+                "take_server_secrets_from_environment",
+            }:
+                direct.append(f"{path.relative_to(_PACKAGE.parent)}:{node.lineno}")
+    assert not direct, f"call create_server_auth_provider() instead: {direct}"
 
 
-def test_server_secrets_leave_the_environment_and_every_child(
-    signing_secrets: dict[str, str],
-) -> None:
-    configured_key = bytes.fromhex(signing_secrets["ZOF_NEUTRAL_BROWSER_SESSION_KEY"])
-
-    browser_session_key.take_server_secrets_from_environment()
-
-    assert not SERVER_SIGNING_SECRET_ENV_VARS & set(os.environ)
-    assert browser_session_key.current() == configured_key
+def _child_environment() -> set[str]:
     child = subprocess.run(
         [sys.executable, "-c", "import os; print('\\n'.join(os.environ))"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert not SERVER_SIGNING_SECRET_ENV_VARS & set(child.stdout.split())
+    return set(child.stdout.split())
+
+
+class _AppBuilt(Exception):
+    pass
+
+
+@pytest.fixture()
+def accounts_server_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, signing_secrets: dict[str, str]
+) -> dict[str, set[str]]:
+    """Accounts mode with every signing secret set; ``create_app`` records what a child sees."""
+    from zof_neutral.server import app as app_module
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ARTIFACT_DIR", str(tmp_path / "artifacts"))
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", "accounts")
+    monkeypatch.setenv("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", "http://localhost:8000")
+    monkeypatch.setenv("ZOF_NEUTRAL_ACCOUNTS_AUTO_OPEN", "0")
+    seen: dict[str, set[str]] = {}
+
+    def record(**kwargs: object) -> None:
+        seen["server"] = set(os.environ)
+        seen["child"] = _child_environment()
+        raise _AppBuilt
+
+    monkeypatch.setattr(app_module, "create_app", record)
+    return seen
+
+
+def test_cli_server_children_inherit_no_signing_secret(
+    accounts_server_env: dict[str, set[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    db_uri: str,
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+    from zof_neutral.host import local_server
+
+    monkeypatch.setattr("zof_neutral.cli._default_db_uri", lambda: db_uri)
+    monkeypatch.setattr(
+        "zof_neutral.cli._default_artifact_location", lambda: str(tmp_path / "artifacts")
+    )
+    monkeypatch.setattr(local_server, "pick_local_port", lambda port: port)
+    monkeypatch.setattr(local_server, "local_server_url_if_healthy", lambda *a, **k: None)
+
+    result = CliRunner().invoke(cli, ["server", "--no-open"])
+
+    assert isinstance(result.exception, _AppBuilt), result.output
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & accounts_server_env["server"]
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & accounts_server_env["child"]
+
+
+def _docker_entrypoint():
+    import importlib
+
+    sys.path.insert(0, str(_PACKAGE.parent))
+    try:
+        return importlib.import_module("deploy.docker.entrypoint")
+    finally:
+        sys.path.remove(str(_PACKAGE.parent))
+
+
+def test_docker_entrypoint_children_inherit_no_signing_secret(
+    accounts_server_env: dict[str, set[str]], monkeypatch: pytest.MonkeyPatch, db_uri: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", db_uri)
+
+    with pytest.raises(_AppBuilt):
+        _docker_entrypoint().build_app()
+
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & accounts_server_env["server"]
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & accounts_server_env["child"]
+
+
+def test_malformed_browser_key_stops_the_docker_entrypoint(
+    accounts_server_env: dict[str, set[str]], monkeypatch: pytest.MonkeyPatch, db_uri: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", db_uri)
+    monkeypatch.setenv("ZOF_NEUTRAL_BROWSER_SESSION_KEY", "not-hex")
+
+    with pytest.raises(RuntimeError, match="ZOF_NEUTRAL_BROWSER_SESSION_KEY must be a hex string"):
+        _docker_entrypoint().build_app()
+    assert "server" not in accounts_server_env
+
+
+def test_server_secrets_leave_the_environment_and_every_child(
+    signing_secrets: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configured_key = bytes.fromhex(signing_secrets["ZOF_NEUTRAL_BROWSER_SESSION_KEY"])
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", "accounts")
+    monkeypatch.setenv("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", "http://localhost:8000")
+
+    create_server_auth_provider()
+
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & set(os.environ)
+    assert browser_session_key.current() == configured_key
+    assert not SERVER_SIGNING_SECRET_ENV_VARS & _child_environment()
 
 
 def test_child_environment_filters_strip_signing_secrets(signing_secrets: dict[str, str]) -> None:
@@ -144,7 +238,12 @@ def test_plane_children_receive_the_browser_key_over_a_pipe(
     assert supervisor.BROWSER_KEY_FD not in os.environ
 
 
-def test_configured_browser_key_must_be_long_hex(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ZOF_NEUTRAL_BROWSER_SESSION_KEY", "ab" * 16)
-    with pytest.raises(RuntimeError, match="at least 32 bytes"):
-        browser_session_key.current()
+@pytest.mark.parametrize(
+    ("value", "message"), [("ab" * 16, "at least 32 bytes"), ("zz" * 32, "hex string")]
+)
+def test_malformed_browser_key_stops_server_startup(
+    monkeypatch: pytest.MonkeyPatch, value: str, message: str
+) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_BROWSER_SESSION_KEY", value)
+    with pytest.raises(RuntimeError, match=message):
+        create_server_auth_provider()

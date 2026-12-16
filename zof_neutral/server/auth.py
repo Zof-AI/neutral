@@ -1066,6 +1066,23 @@ def create_auth_provider() -> AuthProvider:
     )
 
 
+def create_server_auth_provider() -> AuthProvider:
+    """Build the serving process's auth provider, then take its signing secrets out of the env.
+
+    Every server start path calls this instead of :func:`create_auth_provider`, so the
+    processes a server starts never inherit the cookie secrets or the browser session key.
+
+    :returns: Configured auth provider.
+    :raises RuntimeError: On invalid config, including a malformed
+        browser session key.
+    """
+    from zof_neutral.server.browser_session_key import take_server_secrets_from_environment
+
+    provider = create_auth_provider()
+    take_server_secrets_from_environment()
+    return provider
+
+
 # Backwards-compatible re-export of forward-referenced config
 # types — both are imported lazily inside `create_auth_provider`
 # to keep startup cost off the import path that doesn't use them.
