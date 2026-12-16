@@ -34,7 +34,6 @@ from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_ex
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import send_user_text
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.claude_native.bridge import _capture_pane
 from zof_neutral.harnesses.codex_native.bridge import (
     bridge_dir_for_bridge_id,
@@ -42,6 +41,7 @@ from zof_neutral.harnesses.codex_native.bridge import (
     update_active_turn_id,
 )
 from zof_neutral.native.native_coding_agents import CODEX_NATIVE_AGENT_NAME
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 # Marker file the cwd-resolution tests ask Codex to read back. It is placed
 # only in the session's intended cwd (worktree / picked workspace) and never

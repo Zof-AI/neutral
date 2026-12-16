@@ -8,7 +8,6 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Literal
 
-from zof_neutral.entities import Conversation
 from zof_neutral.runner.session_init_protocol import SESSION_INIT_PAYLOAD_KEY
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.conversation_store import (
@@ -16,6 +15,7 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
     SCHEDULED_TASK_RUN_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 
 MAX_PROVENANCE_LOOKUPS = 32
 _logger = logging.getLogger(__name__)

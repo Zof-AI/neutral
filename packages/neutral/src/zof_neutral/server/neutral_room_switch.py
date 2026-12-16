@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import NAMESPACE_OID, uuid5
 
 from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, workspace_scope
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import CAP_ROOMS_BY_SERVER
 from zof_neutral.server.neutral_room_folder import NOT_CONNECTED, UNREACHABLE, WAKING, RetryLater
+from zof_neutral.stores.entities import Conversation
 
 if TYPE_CHECKING:
     from zof_neutral.server.neutral_rooms import RoomService

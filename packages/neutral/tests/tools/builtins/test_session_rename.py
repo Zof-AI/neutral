@@ -1,6 +1,6 @@
 """Tests for the framework-owned current-session rename tool."""
 
-from zof_neutral.entities import DEFAULT_GENERATED_TITLE_MAX_CHARS
+from zof_neutral.stores.entities import DEFAULT_GENERATED_TITLE_MAX_CHARS
 from zof_neutral.tools.builtins.session_rename import SysSessionRenameTool
 
 

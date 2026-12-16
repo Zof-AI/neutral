@@ -24,8 +24,6 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
-from zof_neutral.entities.permission import ResolvedAccess, SessionPermission
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
     LEVEL_MANAGE,
@@ -40,6 +38,8 @@ from zof_neutral.server.permissions import (
     resolved_allows,
     resolved_level,
 )
+from zof_neutral.stores.entities.conversation import Conversation
+from zof_neutral.stores.entities.permission import ResolvedAccess, SessionPermission
 
 # ── In-memory store stubs ────────────────────────────────────────
 #

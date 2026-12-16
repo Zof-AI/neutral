@@ -47,24 +47,6 @@ from starlette.datastructures import UploadFile
 from zof_neutral.codex_approval_modes import CODEX_NATIVE_PERMISSION_VALUES
 from zof_neutral.db.utils import generate_task_id
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import (
-    USER_SESSION_TITLE_MAX_CHARS,
-    Agent,
-    Conversation,
-    ConversationItem,
-    ErrorData,
-    MessageData,
-    NewConversationItem,
-    SlashCommandData,
-    StoredFile,
-    synthesize_conversation_title,
-)
-from zof_neutral.entities.conversation import (
-    ITEM_TYPE_TO_DATA_CLS,
-    humanize_mention_markers,
-    parse_item_data,
-)
-from zof_neutral.entities.permission import SessionPermission
 from zof_neutral.errors import (
     SESSION_AGENT_MISSING_MESSAGE,
     ErrorCategory,
@@ -86,7 +68,6 @@ from zof_neutral.harness_plugins import (
 from zof_neutral.harnesses.codex_native.side_chat import is_side_chat_child
 from zof_neutral.host.frames import RUNNER_LOG_TAIL_HEADING
 from zof_neutral.inner._subprocess_lifecycle import to_thread_joined
-from zof_neutral.mcp_selection import mcp_selection_revision
 from zof_neutral.models.model_metadata import concrete_reported_model
 from zof_neutral.native.failure_telemetry import (
     FailureContext,
@@ -383,8 +364,27 @@ from zof_neutral.stores.conversation_store import (
     NameAlreadyExistsError,
     muted_label_key,
 )
+from zof_neutral.stores.entities import (
+    USER_SESSION_TITLE_MAX_CHARS,
+    Agent,
+    Conversation,
+    ConversationItem,
+    ErrorData,
+    MessageData,
+    NewConversationItem,
+    SlashCommandData,
+    StoredFile,
+    synthesize_conversation_title,
+)
+from zof_neutral.stores.entities.conversation import (
+    ITEM_TYPE_TO_DATA_CLS,
+    humanize_mention_markers,
+    parse_item_data,
+)
+from zof_neutral.stores.entities.permission import SessionPermission
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.host_store import Host, HostStore
+from zof_neutral.stores.mcp_selection import mcp_selection_revision
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.util.cost_plan import (
@@ -998,7 +998,7 @@ def _publish_and_persist_resource_event(
     :param conversation_store: Store for persisting the item.
     :param resource: Full resource dict for created events.
     """
-    from zof_neutral.entities.conversation import ResourceEventData
+    from zof_neutral.stores.entities.conversation import ResourceEventData
 
     sse_payload: dict[str, Any] = {"type": event_type}
     if event_type == "session.resource.created":
@@ -9830,7 +9830,7 @@ def _resource_event_item_from_sse(
     :returns: A ``resource_event`` :class:`NewConversationItem`, or
         ``None``.
     """
-    from zof_neutral.entities.conversation import ResourceEventData
+    from zof_neutral.stores.entities.conversation import ResourceEventData
 
     evt_type = event.get("type")
     if evt_type == "session.resource.created":
@@ -10621,7 +10621,7 @@ def _load_agent_spec_for_session_impl(
         expand_env=agent.operator_authored,
     ).spec
 
-    from zof_neutral.mcp_selection import selected_mcp_spec
+    from zof_neutral.stores.mcp_selection import selected_mcp_spec
 
     return selected_mcp_spec(spec, conv.labels)
 
@@ -12601,7 +12601,7 @@ def _reject_server_reserved_label_seed(
     # Room membership and an agent's place in a room are written by the server only.
     if any(key.startswith("neutral.") for key in labels):
         raise ZofNeutralError("Room labels are server-owned", code=ErrorCode.INVALID_INPUT)
-    from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_PREFIX
 
     if any(key.startswith(MCP_SELECTION_PREFIX) for key in labels):
         raise ZofNeutralError(

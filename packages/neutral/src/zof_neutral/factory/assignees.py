@@ -15,7 +15,6 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.identity_store import (
     IDENTITY_MAX_COUNT,
@@ -25,6 +24,7 @@ from zof_neutral.factory.identity_store import (
 )
 from zof_neutral.factory.project_settings import factory_settings
 from zof_neutral.factory.ticket_store import parse_id
+from zof_neutral.stores.entities import Project
 
 ASSIGNEE_LABEL = "assignee"
 IDENTITY_PREFIX = "identity:"

@@ -8,8 +8,11 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from zof_neutral.db.compression import encode
-from zof_neutral.entities import Comment, CommentsFingerprint
-from zof_neutral.entities.comment import COMMENT_ANCHOR_MAX_STORED_BYTES, PullRequestCommentAnchor
+from zof_neutral.stores.entities import Comment, CommentsFingerprint
+from zof_neutral.stores.entities.comment import (
+    COMMENT_ANCHOR_MAX_STORED_BYTES,
+    PullRequestCommentAnchor,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine

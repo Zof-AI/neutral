@@ -3999,7 +3999,6 @@ async def test_runner_os_env_dispatch_preserves_shared_and_fork_ownership(
     """Overlays borrow their owner; forks and credential proxies use disposable helpers."""
     from unittest.mock import AsyncMock, Mock, call
 
-    from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
     from zof_neutral.inner.datamodel import (
         CredentialProxySpec,
         OSEnvSandboxSpec,
@@ -4008,6 +4007,7 @@ async def test_runner_os_env_dispatch_preserves_shared_and_fork_ownership(
     )
     from zof_neutral.inner.os_env import OSEnvironment
     from zof_neutral.runner.tool_dispatch import _execute_os_env_tool
+    from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
 
     primary = Mock(spec=OSEnvironment)
     primary.read = AsyncMock(return_value={"content": "primary"})
@@ -16114,9 +16114,9 @@ async def test_turn_lifecycle_events_name_the_web_message_they_settle(
 async def test_shared_agent_selections_are_isolated_and_revision_recovers_missed_reset(
     monkeypatch, stream
 ):
-    from zof_neutral.mcp_selection import mcp_selection_revision
     from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
     from zof_neutral.spec.types import MCPServerConfig
+    from zof_neutral.stores.mcp_selection import mcp_selection_revision
 
     services = {"first": "tracker", "second": "other"}
     resolved = []
@@ -16278,7 +16278,6 @@ async def test_routing_flip_rebuilds_advertised_tools_without_dropping_mcp(monke
     advertised tools must also rediscover MCP, because a kept MCP spec hash
     skips discovery and would drop the MCP tools from the rebuilt list.
     """
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
     from zof_neutral.runner.session_init_protocol import (
         SESSION_INIT_PAYLOAD_KEY,
@@ -16287,6 +16286,7 @@ async def test_routing_flip_rebuilds_advertised_tools_without_dropping_mcp(monke
     from zof_neutral.runtime import _globals
     from zof_neutral.runtime.caps import RuntimeCaps
     from zof_neutral.spec.types import MCPServerConfig
+    from zof_neutral.stores.entities import Conversation
 
     monkeypatch.setattr(_globals, "_caps", RuntimeCaps())
     sid = "conv_routing_flip"
@@ -16402,12 +16402,12 @@ async def test_routing_flip_during_another_sessions_mcp_discovery_keeps_both_ses
     answer, then A finishes. Both sessions keep their built-in and MCP tools, and
     ``sys_advise_models`` follows the answer on each session's next turn.
     """
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
     from zof_neutral.runner.session_init_protocol import build_runner_session_init_payload
     from zof_neutral.runtime import _globals
     from zof_neutral.runtime.caps import RuntimeCaps
     from zof_neutral.spec.types import MCPServerConfig
+    from zof_neutral.stores.entities import Conversation
 
     monkeypatch.setattr(_globals, "_caps", RuntimeCaps())
     sid_a, sid_b = "conv_interleave_a", "conv_interleave_b"

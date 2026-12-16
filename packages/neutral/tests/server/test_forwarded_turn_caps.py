@@ -287,7 +287,7 @@ async def test_a_failed_enqueue_keeps_a_reservation_only_for_a_saved_input(
     """A reservation whose input was never saved would cap the session and hold a slot for
     good, since no terminal event can remove it. A saved input stays capped, even when it
     was sent, and its queue row replaced, before the failed enqueue cleans up."""
-    from zof_neutral.entities.conversation import MessageData, NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 
     store, sid = capped_input
     inputs = ManagedStartupInputs(store, None)

@@ -13,7 +13,6 @@ from typing import Any
 import httpx
 import pytest
 
-from zof_neutral.entities.conversation import CompactionData
 from zof_neutral.harnesses.claude_native import forwarder
 from zof_neutral.harnesses.claude_native.bridge import (
     _HOOKS_FILE,
@@ -31,6 +30,7 @@ from zof_neutral.harnesses.claude_native.forwarder import (
 from zof_neutral.harnesses.claude_native.main import (
     _claude_transcript_records_from_session_items,
 )
+from zof_neutral.stores.entities.conversation import CompactionData
 
 _EXTERNAL_SESSION_ID = "00000000-0000-4000-8000-000000000001"
 

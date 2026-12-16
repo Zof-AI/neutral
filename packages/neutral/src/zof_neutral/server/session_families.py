@@ -8,7 +8,6 @@ from itertools import batched
 
 from fastapi import Request
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_OWNER
 from zof_neutral.server.feature_flags import Feature
@@ -21,6 +20,7 @@ from zof_neutral.stores.conversation_store import (
     ConversationStore,
     family_pinned_label_key,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store import PermissionStore
 
 _FAMILY_GRANT_BATCH_SIZE = 1000

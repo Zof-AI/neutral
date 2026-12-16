@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, FunctionCallData, MessageData
-from zof_neutral.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 from zof_neutral.server.schemas import SessionItem
+from zof_neutral.stores.entities import ConversationItem, FunctionCallData, MessageData
+from zof_neutral.stores.entities.conversation import ITEM_TYPE_TO_DATA_CLS
 
 _FLAT_COMMON_FIELDS = {"id", "response_id", "type", "status", "created_at", "created_by"}
 # ``created_by`` is omitted for agent, tool and system items, so it stays optional.

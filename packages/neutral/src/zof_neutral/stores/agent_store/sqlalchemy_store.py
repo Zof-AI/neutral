@@ -26,9 +26,9 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import Agent, PagedList
 from zof_neutral.errors import StaleCursorError
 from zof_neutral.stores.agent_store import _UNSET, AgentStore, is_original_agent
+from zof_neutral.stores.entities import Agent, PagedList
 
 # ponytail: fixed read cap per "my agents" call. A user with more fork/switch
 # copies than this newer than an original sees that original only on a later

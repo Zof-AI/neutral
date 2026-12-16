@@ -2,7 +2,6 @@
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.routing import (
     ROUTING_LABEL_KEYS,
@@ -12,6 +11,7 @@ from zof_neutral.runner.routing import (
 )
 from zof_neutral.server._runner_ws_tunnel import WrongReplicaWSError, make_tunnel_ws_factory
 from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY, SIDE_CHAT_SOURCE_LABEL_KEY
+from zof_neutral.stores.entities import Conversation
 
 
 class MockHostRegistry:

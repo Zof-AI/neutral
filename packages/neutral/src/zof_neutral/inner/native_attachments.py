@@ -536,7 +536,7 @@ def attachment_reference_line(block: Mapping[str, object], bridge_dir: Path) -> 
     Materialize *block* and return the transcript line referencing it.
 
     The line shape is load-bearing: TUI forwarders and title seeding
-    (``zof_neutral/entities/conversation.py``) match it via
+    (``zof_neutral/stores/entities/conversation.py``) match it via
     :data:`ATTACHMENT_MARKER_STRIP_PATTERN`.
 
     :param block: Attachment content block (see
@@ -575,7 +575,7 @@ def resize_notice(source_metadata: object) -> str | None:
     resolver in :func:`resolve_file_id_block`) so the two never drift.
 
     :param source_metadata: A stored file's ``source_metadata`` dict (see
-        :class:`zof_neutral.entities.file.StoredFile`). A downscaled image
+        :class:`zof_neutral.stores.entities.file.StoredFile`). A downscaled image
         carries the pre-downscale ``width`` / ``height``.
     :returns: The notice text when the image was downscaled, else ``None``
         (passthrough images, non-images, or absent metadata).

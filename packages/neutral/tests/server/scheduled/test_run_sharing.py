@@ -21,7 +21,6 @@ from tests.server.scheduled.test_fire import (
     _ExistingConversationStore,
     _FakeConversation,
 )
-from zof_neutral.entities import ScheduledTask, SessionPermission
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
     LEVEL_MANAGE,
@@ -45,6 +44,7 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_LAUNCH_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
+from zof_neutral.stores.entities import ScheduledTask, SessionPermission
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.scheduled_task_store.sqlalchemy_store import SqlAlchemyScheduledTaskStore
 

@@ -74,10 +74,10 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities import Project
 from zof_neutral.factory.session_ids import UUID_SESSION_IDS, SessionIdCodec, public_session_id
 from zof_neutral.factory.stages import STAGES_MAX
 from zof_neutral.factory.ticket_kinds import is_kind_id, project_kinds
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store.sqlalchemy_store import project_entity
 from zof_neutral.util.uuid import parse_uuid as parse_id
 

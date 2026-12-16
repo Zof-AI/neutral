@@ -27,11 +27,6 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.entities import (
-    FunctionCallOutputData,
-    MessageData,
-    NewConversationItem,
-)
 from zof_neutral.repl._session_log import (
     DEFAULT_LOG_DIR,
     default_log_path,
@@ -41,6 +36,7 @@ from zof_neutral.stores.conversation_store import ConversationNotFoundError
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import FunctionCallOutputData, MessageData, NewConversationItem
 
 # ── 1. Path composition ──────────────────────────────────
 

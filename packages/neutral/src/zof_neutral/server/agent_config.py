@@ -12,7 +12,6 @@ from typing import Any
 import yaml
 from fastapi import HTTPException
 
-from zof_neutral.entities import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.server.bundles import validate_agent_bundle
@@ -33,6 +32,7 @@ from zof_neutral.server.schemas import (
 from zof_neutral.spec import AgentSpec, ExtractionError, MCPServerConfig, extract_safe
 from zof_neutral.spec._zof_neutral_compat import ZOF_NEUTRAL_HARNESSES
 from zof_neutral.spec.parser import _ConfigYamlLoader
+from zof_neutral.stores.entities import Agent
 
 
 def _not_editable(message: str) -> HTTPException:

@@ -83,7 +83,7 @@ DATABASE_FILES = {
     "packages/neutral/src/zof_neutral/server/session_live_state.py",
     # UUID bytes are bound into binary columns; the anchor cap sizes MySQL VARBINARY.
     "packages/neutral/src/zof_neutral/util/uuid.py",
-    "packages/neutral/src/zof_neutral/entities/comment.py",
+    "packages/neutral/src/zof_neutral/stores/entities/comment.py",
     "packages/neutral/tests/conftest.py",
     ".python-version",
     "uv.lock",
@@ -190,7 +190,12 @@ def file_scope(path: str, read=None) -> str:
 
 
 def touches_database(paths: set[str]) -> bool:
-    return any(path.startswith(DATABASE_PREFIXES) or path in DATABASE_FILES for path in paths)
+    entities = "packages/neutral/src/zof_neutral/stores/entities/"
+    return any(
+        path in DATABASE_FILES
+        or (path.startswith(DATABASE_PREFIXES) and not path.startswith(entities))
+        for path in paths
+    )
 
 
 def touches_beta_database(paths: set[str]) -> bool:

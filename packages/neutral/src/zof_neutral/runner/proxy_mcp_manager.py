@@ -32,7 +32,6 @@ from typing import cast
 
 import httpx
 
-from zof_neutral.mcp_selection import mcp_service_path
 from zof_neutral.native.turn_identity import turn_params
 from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.mcp_execution_registry import (
@@ -43,6 +42,7 @@ from zof_neutral.runner.mcp_execution_registry import (
 from zof_neutral.runner.mcp_manager import McpSchemasResult
 from zof_neutral.runner.tool_dispatch import MCP_PROXY_CALL_TIMEOUT_S
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.mcp_selection import mcp_service_path
 from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 

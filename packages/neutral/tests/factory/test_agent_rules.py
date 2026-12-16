@@ -6,7 +6,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import runtime as runtime_module
 from zof_neutral.factory.agent_rules import require_spec_keeps_approval, role_spec_launch_args
@@ -19,6 +18,7 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
     ConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.project_store.access import DefaultProjectAccessProvider
 
 

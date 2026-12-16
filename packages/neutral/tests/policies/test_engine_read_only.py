@@ -19,7 +19,6 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, PagedList
 from zof_neutral.policies.base import Policy
 from zof_neutral.policies.types import EvaluationContext, PolicyResult
 from zof_neutral.runtime.policies.engine import PolicyEngine
@@ -30,6 +29,7 @@ from zof_neutral.spec.types import (
     StateUpdate,
     StateUpdateAction,
 )
+from zof_neutral.stores.entities import ConversationItem, PagedList
 
 # ── Stub store ────────────────────────────────────────────────────
 

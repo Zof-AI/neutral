@@ -1030,11 +1030,11 @@ async def test_pane_inference_is_scoped_to_the_server_connection(
     either in an init envelope or when its relay reopens the session stream.
     """
     from tests.runner.conftest import _runner_client
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.session_init_protocol import (
         SESSION_INIT_PAYLOAD_KEY,
         build_runner_session_init_payload,
     )
+    from zof_neutral.stores.entities import Conversation
 
     def envelope_init(session_id: str) -> dict[str, object]:
         conversation = Conversation(
@@ -1124,12 +1124,12 @@ async def test_input_only_failure_support_is_scoped_to_the_server_connection(
     :returns: None.
     """
     from tests.runner.conftest import _runner_client
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner import app as runner_app
     from zof_neutral.runner.session_init_protocol import (
         SESSION_INIT_PAYLOAD_KEY,
         build_runner_session_init_payload,
     )
+    from zof_neutral.stores.entities import Conversation
 
     def envelope_init(session_id: str, *, advertise: bool) -> dict[str, object]:
         conversation = Conversation(

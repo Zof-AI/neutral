@@ -21,10 +21,10 @@ from zof_neutral.db.utils import (
     clear_engine_cache,
     get_or_create_engine,
 )
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 
 _TABLE = "conversation_items"
 _POSITION_INDEX = "ix_conversation_items_conversation_id_position"

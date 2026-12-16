@@ -42,7 +42,7 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import DeviceGrant
+from zof_neutral.stores.entities import DeviceGrant
 
 
 def hash_secret(secret: str, key: bytes) -> str:

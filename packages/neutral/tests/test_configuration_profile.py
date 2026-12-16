@@ -12,7 +12,7 @@ from zof_neutral.configuration_profile import (
     PluginOptOuts,
     PortableConfiguration,
 )
-from zof_neutral.preference_sync import PreferenceNamespace
+from zof_neutral.stores.preference_sync import PreferenceNamespace
 
 
 def test_portable_roundtrip_preserves_local_only_values():

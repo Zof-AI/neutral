@@ -20,7 +20,6 @@ from tests._helpers.polling import poll_until_async
 from tests._helpers.statements import recorded_statements
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import FunctionCallData, MessageData, NewConversationItem
 from zof_neutral.factory.access import FactoryAccess
 from zof_neutral.factory.identity_routes import create_identity_router
 from zof_neutral.factory.identity_store import LEAD_IDENTITY_UUID, ROUTER_SETTING
@@ -37,6 +36,7 @@ from zof_neutral.server.startup_inputs import ManagedStartupInputs
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import FunctionCallData, MessageData, NewConversationItem
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 from zof_neutral.tools import ToolManager
 

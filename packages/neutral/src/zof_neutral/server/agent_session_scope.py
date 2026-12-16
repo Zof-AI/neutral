@@ -16,7 +16,6 @@ from typing import Any, Literal
 
 from starlette.requests import HTTPConnection, Request
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.server.auth import LEVEL_READ, AuthProvider
@@ -33,6 +32,7 @@ from zof_neutral.stores.conversation_store import (
     CREATED_BY_SESSION_LABEL_KEY,
     SIDE_CHAT_SOURCE_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.util.uuid import normalize_uuid
 
 _MAX_LINEAGE = 32

@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any
 
 from zof_neutral.db.enum_codecs import COMMENT_STATUS
 from zof_neutral.db.utils import get_or_create_engine, now_epoch_us
-from zof_neutral.entities import Comment, StoredFile
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import files, redaction
 from zof_neutral.factory.access import FactoryCaller
@@ -33,6 +32,7 @@ from zof_neutral.stores.comment_store.sqlalchemy_store import (
     add_comment_in_session,
     update_comment_in_session,
 )
+from zof_neutral.stores.entities import Comment, StoredFile
 
 if TYPE_CHECKING:
     from zof_neutral.factory.runtime import FactoryRuntime

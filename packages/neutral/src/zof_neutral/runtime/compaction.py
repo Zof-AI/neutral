@@ -21,13 +21,6 @@ from typing import Any
 
 import tiktoken
 
-from zof_neutral.entities import (
-    CompactionData,
-    ConversationItem,
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-)
 from zof_neutral.llms.adapters._content import redact_binary_payloads
 from zof_neutral.llms.summarize import (
     build_summarization_input,
@@ -35,6 +28,13 @@ from zof_neutral.llms.summarize import (
     extract_summary_text,
 )
 from zof_neutral.spec.types import CompactionConfig
+from zof_neutral.stores.entities import (
+    CompactionData,
+    ConversationItem,
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -513,8 +513,8 @@ def compaction_to_history_items(
 
     :param compaction_item: The compaction item from the store,
         with ``type="compaction"`` and
-        ``data`` of type :class:`~zof_neutral.entities.CompactionData`.
-    :returns: Two :class:`~zof_neutral.entities.ConversationItem`
+        ``data`` of type :class:`~zof_neutral.stores.entities.CompactionData`.
+    :returns: Two :class:`~zof_neutral.stores.entities.ConversationItem`
         instances: a ``role=user`` message requesting the summary
         and a ``role=assistant`` message containing it.
     """

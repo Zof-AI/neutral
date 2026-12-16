@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar
 if TYPE_CHECKING:
     from zof_neutral.stores.project_store.access import ProjectAccessProvider
 
-from zof_neutral.entities import Project
+from zof_neutral.stores.entities import Project
 
 #: ``projects.config`` key reserved for the Factory module's per-project settings.
 #: Generic config writes ignore a client-supplied value and keep the stored one.

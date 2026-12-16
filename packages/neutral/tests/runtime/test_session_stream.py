@@ -1112,8 +1112,8 @@ def test_sse_safe_attributes_uses_real_serializer_for_destructive_error() -> Non
     # A destructive error item (no level) built through the real to_api_dict()
     # serializer must have item_code and item_source captured, and item_level
     # must be absent (the dashboard treats missing as "error").
-    from zof_neutral.entities.conversation import ConversationItem, ErrorData
     from zof_neutral.server.schemas import OutputItemDoneEvent
+    from zof_neutral.stores.entities.conversation import ConversationItem, ErrorData
 
     persisted = ConversationItem(
         id="item_destruct",
@@ -1144,8 +1144,8 @@ def test_sse_safe_attributes_uses_real_serializer_for_destructive_error() -> Non
 def test_sse_safe_attributes_uses_real_serializer_for_info_notice() -> None:
     # An info-level notice built through the real to_api_dict() serializer must
     # have item_level="info", item_code, and item_source captured.
-    from zof_neutral.entities.conversation import ConversationItem, ErrorData
     from zof_neutral.server.schemas import OutputItemDoneEvent
+    from zof_neutral.stores.entities.conversation import ConversationItem, ErrorData
 
     persisted = ConversationItem(
         id="item_notice",

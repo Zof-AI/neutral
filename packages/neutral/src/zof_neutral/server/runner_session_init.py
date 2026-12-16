@@ -12,11 +12,11 @@ from uuid import uuid4
 
 import httpx
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import SESSION_AGENT_MISSING_MESSAGE, ErrorCategory, ErrorCode, ErrorImpact
 from zof_neutral.runner.session_init_protocol import build_runner_session_init_payload
 from zof_neutral.server.session_instructions import with_session_instructions
 from zof_neutral.server.session_provenance import with_execution_source
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.update_check import _read_build_info
 

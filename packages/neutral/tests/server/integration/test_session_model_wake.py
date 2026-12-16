@@ -9,7 +9,6 @@ import httpx
 import pytest
 
 from tests.server.helpers import create_test_agent
-from zof_neutral.entities import Conversation, ErrorData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.routes._sessions.helpers import (
     _NativeTerminalEnsureOutcome,
@@ -17,6 +16,7 @@ from zof_neutral.server.routes._sessions.helpers import (
 )
 from zof_neutral.server.routes.sessions import routes_core
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation, ErrorData
 from zof_neutral.stores.host_store import HostStore
 
 pytestmark = pytest.mark.asyncio

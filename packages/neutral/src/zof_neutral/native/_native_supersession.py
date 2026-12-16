@@ -15,7 +15,7 @@ from collections.abc import Mapping
 
 import httpx
 
-from zof_neutral.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
+from zof_neutral.stores.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 
 _logger = logging.getLogger(__name__)
 

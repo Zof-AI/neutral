@@ -8,7 +8,6 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.server.neutral_room_brief import (
     BRIEF_CAP,
     CLOSING_LINE,
@@ -23,6 +22,7 @@ from zof_neutral.server.neutral_room_brief import (
     render_brief,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 
 ROOM_LINES = [
     BriefLine("Leila", "@Codex, add payment retries.", to="codex"),

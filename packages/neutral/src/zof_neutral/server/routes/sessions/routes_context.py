@@ -8,10 +8,7 @@ from collections.abc import Callable, Iterator
 
 from fastapi import APIRouter, Request
 
-from zof_neutral.entities import Conversation, ConversationItem
-from zof_neutral.entities.file import StoredFile
 from zof_neutral.errors import StaleCursorError
-from zof_neutral.mcp_selection import selected_mcp_spec
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.auth import LEVEL_READ, AuthProvider
 from zof_neutral.server.context_breakdown import MAX_SCANNED_ITEMS, build_context_breakdown
@@ -34,7 +31,10 @@ from zof_neutral.server.routes._sessions.helpers import (
 from zof_neutral.server.schemas import ContextBreakdownMeasured, SessionContextBreakdown
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores import AgentStore, ConversationStore
+from zof_neutral.stores.entities import Conversation, ConversationItem
+from zof_neutral.stores.entities.file import StoredFile
 from zof_neutral.stores.file_store import FileStore
+from zof_neutral.stores.mcp_selection import selected_mcp_spec
 from zof_neutral.stores.permission_store import PermissionStore
 
 # Items read per store page while scanning the history newest first.

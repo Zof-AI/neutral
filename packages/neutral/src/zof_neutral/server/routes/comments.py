@@ -14,8 +14,6 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, field_validator, model_validator
 
 from zof_neutral.db.enum_codecs import COMMENT_STATUS
-from zof_neutral.entities import Comment
-from zof_neutral.entities.comment import PullRequestCommentAnchor
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import (
@@ -30,6 +28,8 @@ from zof_neutral.stores.comment_store import (
     CommentStore,
     serialize_comment_anchor,
 )
+from zof_neutral.stores.entities import Comment
+from zof_neutral.stores.entities.comment import PullRequestCommentAnchor
 from zof_neutral.stores.permission_store import PermissionStore
 
 

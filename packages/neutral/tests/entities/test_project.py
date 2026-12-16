@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.project import Project
+from zof_neutral.stores.entities.project import Project
 
 # ── Project ───────────────────────────────────────────
 

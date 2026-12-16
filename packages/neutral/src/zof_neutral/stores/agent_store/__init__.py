@@ -6,7 +6,7 @@ import builtins
 from abc import ABC, abstractmethod
 from typing import Any
 
-from zof_neutral.entities import Agent, PagedList
+from zof_neutral.stores.entities import Agent, PagedList
 
 _UNSET: Any = object()
 

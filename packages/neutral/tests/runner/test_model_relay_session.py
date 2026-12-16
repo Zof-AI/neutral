@@ -21,7 +21,6 @@ import zof_neutral.harnesses.opencode_native.bridge as opencode_bridge
 import zof_neutral.harnesses.pi_native.bridge as pi_bridge
 from tests.model_relay.conftest import FakeCredential, RunningRelay, relay_config, start_relay
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.model_relay.codes import RefusalCode
 from zof_neutral.runner import create_runner_app, model_relay_session
 from zof_neutral.runner.model_relay_session import (
@@ -38,6 +37,7 @@ from zof_neutral.runner.native.orchestration import (
     _launch_native_terminal,
 )
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.terminals import TerminalRegistry
 from zof_neutral.terminals.pane_reaper import PaneRef
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities.conversation import (
+from zof_neutral.stores.entities.conversation import (
     ConversationItem,
     MessageData,
     humanize_mention_markers,

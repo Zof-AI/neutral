@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.agent import Agent
+from zof_neutral.stores.entities.agent import Agent
 
 
 def test_agent_minimal() -> None:

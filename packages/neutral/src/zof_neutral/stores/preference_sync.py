@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from zof_neutral.preferences import (
+from zof_neutral.stores.preferences import (
     PluginIdentity,
     PreferenceIdentity,
     PreferenceKey,

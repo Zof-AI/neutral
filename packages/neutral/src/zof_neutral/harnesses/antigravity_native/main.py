@@ -90,7 +90,6 @@ from zof_neutral._wrapper_labels import (
     WRAPPER_LABEL_KEY as _WRAPPER_LABEL_KEY,
 )
 from zof_neutral.conversation_browser import conversation_url, open_conversation_link_if_enabled
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.harnesses.antigravity_native.bridge import (
     AGY_PLACEHOLDER_CONVERSATION_PREFIX,
@@ -154,6 +153,7 @@ from zof_neutral.native.native_terminal import (
     terminal_attach_url as _attach_url,
 )
 from zof_neutral.spec.tar_utils import ExtractionError
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 _logger = logging.getLogger(__name__)
 

@@ -19,21 +19,6 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Literal, ParamSpec, cast
 
-from zof_neutral.entities.environment_filesystem import (
-    DeleteFilesystemResult,
-    DirectoryNotEmpty,
-    EditFileResult,
-    FileContent,
-    FilesystemEntry,
-    FilesystemPathNotFound,
-    InvalidPath,
-    PathUnreachable,
-    PermissionDenied,
-    ResourceError,
-    TextEditRequest,
-    WriteFileResult,
-)
-from zof_neutral.entities.pagination import PagedList
 from zof_neutral.inner._cwd_scan import _DEFAULT_DEPRIORITIZED_DIRS
 from zof_neutral.inner.async_utils import run_sync_on_thread
 from zof_neutral.inner.os_env import (
@@ -48,6 +33,21 @@ from zof_neutral.inner.sandbox import (
     is_unconfined,
     reachable_roots,
 )
+from zof_neutral.stores.entities.environment_filesystem import (
+    DeleteFilesystemResult,
+    DirectoryNotEmpty,
+    EditFileResult,
+    FileContent,
+    FilesystemEntry,
+    FilesystemPathNotFound,
+    InvalidPath,
+    PathUnreachable,
+    PermissionDenied,
+    ResourceError,
+    TextEditRequest,
+    WriteFileResult,
+)
+from zof_neutral.stores.entities.pagination import PagedList
 
 if TYPE_CHECKING:
     from zof_neutral.inner.os_env import OpResult, OSEnvironment
@@ -1531,9 +1531,7 @@ print(json.dumps({'r': results, 't': truncated}))
         :raises InvalidPath: If neither single nor batch mode params
             are provided.
         """
-        from zof_neutral.entities.environment_filesystem import (
-            TextReplacement,
-        )
+        from zof_neutral.stores.entities.environment_filesystem import TextReplacement
 
         target, direct = self._write_route(path)
 

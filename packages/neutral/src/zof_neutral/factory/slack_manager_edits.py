@@ -16,7 +16,7 @@ from zof_neutral.server.routes.scheduled_task_permissions import (
 if TYPE_CHECKING:
     from fastapi import Request
 
-    from zof_neutral.entities import ScheduledTask
+    from zof_neutral.stores.entities import ScheduledTask
 
 
 WATCHER_SETTINGS_MESSAGE = (

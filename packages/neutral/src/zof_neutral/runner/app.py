@@ -43,12 +43,6 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import TypeAdapter, ValidationError
 
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
-from zof_neutral.entities.session_resources import (
-    DEFAULT_ENVIRONMENT_ID,
-    session_resource_view_to_dict,
-    terminal_resource_id,
-)
 from zof_neutral.errors import (
     SESSION_AGENT_MISSING_MESSAGE,
     ErrorCategory,
@@ -242,6 +236,12 @@ from zof_neutral.server.schemas import (
 from zof_neutral.session_event_batch import MAX_SESSION_EVENT_REQUEST_BYTES
 from zof_neutral.spec.skill_sources import resolve_session_skills
 from zof_neutral.spec.types import AgentSpec, LocalToolInfo, SkillSpec
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
+from zof_neutral.stores.entities.session_resources import (
+    DEFAULT_ENVIRONMENT_ID,
+    session_resource_view_to_dict,
+    terminal_resource_id,
+)
 from zof_neutral.telemetry.debug_logging import (
     debug_event,
     phase_scope,
@@ -3206,10 +3206,8 @@ def create_runner_app(
         _session_fs_registries[session_id] = registry
         return registry
 
-    from zof_neutral.entities.environment_filesystem import (
-        ResourceError,
-    )
     from zof_neutral.runner.policy import AgentStartPolicyError
+    from zof_neutral.stores.entities.environment_filesystem import ResourceError
 
     @app.exception_handler(AgentStartPolicyError)
     async def _handle_agent_start_policy_error(
@@ -3252,7 +3250,7 @@ def create_runner_app(
         exc: ResourceError,
     ) -> JSONResponse:
         del request
-        from zof_neutral.entities.environment_filesystem import (
+        from zof_neutral.stores.entities.environment_filesystem import (
             DirectoryNotEmpty,
             FilesystemPathNotFound,
             FileTooLarge,

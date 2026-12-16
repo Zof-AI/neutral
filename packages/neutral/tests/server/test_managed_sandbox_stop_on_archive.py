@@ -10,7 +10,6 @@ import pytest
 
 from tests.server.helpers import FakeSandboxLauncher, HostStartInvocation
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.onboarding.sandboxes.base import SandboxCapabilityError
 from zof_neutral.server.managed_hosts import (
     ManagedLaunchTracker,
@@ -28,6 +27,7 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.host_store import HostStore
 
 pytestmark = pytest.mark.asyncio

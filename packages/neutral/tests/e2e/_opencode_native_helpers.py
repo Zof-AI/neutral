@@ -23,7 +23,6 @@ import httpx
 import pytest
 
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.opencode_native.app_server import (
     OpenCodeVersionError,
     check_opencode_version,
@@ -35,6 +34,7 @@ from zof_neutral.harnesses.opencode_native.bridge import (
     read_bridge_state,
 )
 from zof_neutral.native.native_coding_agents import OPENCODE_NATIVE_AGENT_NAME
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 TURN_TIMEOUT_S = 240.0
 TERMINAL_TIMEOUT_S = 90.0

@@ -6,7 +6,7 @@ import dataclasses
 from abc import ABC, abstractmethod
 from typing import Any
 
-from zof_neutral.entities import InboxItem
+from zof_neutral.stores.entities import InboxItem
 
 # Items one session may post.
 INBOX_ITEMS_PER_SESSION = 10

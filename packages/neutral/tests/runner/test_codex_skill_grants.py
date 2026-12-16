@@ -14,7 +14,6 @@ import httpx
 import pytest
 
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
 from zof_neutral.inference_config import inference_config_scope
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import CallerProcessOSEnvironment
@@ -28,6 +27,7 @@ from zof_neutral.runtime.harnesses.process_manager import (
     _build_harness_spawn_env,
 )
 from zof_neutral.spec.types import AgentSpec, ApiKeyAuth, ExecutorSpec
+from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
 
 
 def _agent(workspace: Path, skills_filter: str | list[str] = "all") -> AgentSpec:

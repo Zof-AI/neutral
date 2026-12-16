@@ -7,14 +7,6 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities import (
-    CompactionData,
-    ConversationItem,
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-    StoredFile,
-)
 from zof_neutral.llms.context_window import resolve_effective_context_window
 from zof_neutral.llms.errors import RetryableLLMError
 from zof_neutral.llms.types import MessageOutput, OutputText, Response
@@ -33,6 +25,14 @@ from zof_neutral.runtime.compaction import (
 from zof_neutral.runtime.content_resolver import _resolve_file_id_block
 from zof_neutral.runtime.workflow import _route_bare_model_for_compaction
 from zof_neutral.spec.types import CompactionConfig, LLMConfig
+from zof_neutral.stores.entities import (
+    CompactionData,
+    ConversationItem,
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+    StoredFile,
+)
 
 # ---------------------------------------------------------------------------
 # LLM client stubs

@@ -21,7 +21,6 @@ from fastapi.routing import APIRoute
 from sqlalchemy.exc import StatementError
 
 from zof_neutral.db.envelope import EnvelopeCipherUnavailableError
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.beta.memory import (
     MemoryList,
@@ -42,6 +41,7 @@ from zof_neutral.factory.beta.usage import TelemetryOptions, telemetry
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
+from zof_neutral.stores.entities import Project
 
 
 @dataclass(frozen=True)

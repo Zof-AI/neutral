@@ -26,8 +26,8 @@ from zof_neutral.server.routes.scheduled_task_permissions import (
 from zof_neutral.stores.conversation_store import SCHEDULED_TASK_ORIGIN_LABEL_KEY
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation, Project
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Conversation, Project
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 
 _logger = logging.getLogger(__name__)

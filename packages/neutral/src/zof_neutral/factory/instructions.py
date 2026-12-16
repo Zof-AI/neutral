@@ -34,8 +34,8 @@ from zof_neutral.factory.work_rules import WORK_RULES_SETTING, project_work_rule
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Conversation
 
 #: Factory's own notice, always first in a session's Factory text. It's fixed, not
 #: project text, so no setting changes it and it isn't defused.

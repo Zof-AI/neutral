@@ -19,14 +19,6 @@ from starlette.testclient import TestClient
 
 from tests.server.helpers import create_test_agent
 from zof_neutral.db.utils import builtin_agent_id
-from zof_neutral.entities import (
-    Agent,
-    Conversation,
-    ConversationItem,
-    MessageData,
-    PagedList,
-    StoredFile,
-)
 from zof_neutral.errors import SESSION_AGENT_BUNDLE_MISSING_MESSAGE, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.auth import (
@@ -57,6 +49,14 @@ from zof_neutral.stores.conversation_store import (
     SIDE_CHAT_SOURCE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
+    Agent,
+    Conversation,
+    ConversationItem,
+    MessageData,
+    PagedList,
+    StoredFile,
+)
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore

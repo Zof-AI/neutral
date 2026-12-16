@@ -52,7 +52,6 @@ from zof_neutral.api.workspace.v1alpha1.workspace_pb2 import (
     SearchTextResponse,
     TextSearchMatch,
 )
-from zof_neutral.entities.environment_filesystem import FilesystemEntry, InvalidPath
 from zof_neutral.host import workspace_fuzzy
 from zof_neutral.host.workspace_fuzzy import CorpusCache, PathCorpus, RankedPath
 from zof_neutral.host.workspace_git.files import FileListing, workspace_files
@@ -75,6 +74,7 @@ from zof_neutral.runner.environment_filesystem import (
     paths_under,
     search_indexed_paths,
 )
+from zof_neutral.stores.entities.environment_filesystem import FilesystemEntry, InvalidPath
 from zof_neutral.workspace.content_search import (
     MAX_MATCHES,
     MAX_QUERY_LENGTH,

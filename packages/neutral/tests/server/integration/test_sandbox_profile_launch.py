@@ -30,7 +30,6 @@ from tests.server.integration._sandbox_profile_support import (
     _ProviderLauncher,
 )
 from tests.server.integration._sandbox_profile_support import env as env
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.host.frames import HostHelloFrame
 from zof_neutral.onboarding.sandboxes.profiles import (
     SandboxProfileAccessDenied,
@@ -49,6 +48,7 @@ from zof_neutral.server.scheduled.fire import (
     _session_labels,
 )
 from zof_neutral.server.scheduled.schedule import continued_sandbox_host_id
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.scheduled_task_store.sqlalchemy_store import SqlAlchemyScheduledTaskStore
 
 pytestmark = pytest.mark.asyncio

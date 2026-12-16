@@ -13,7 +13,6 @@ from datetime import datetime
 from typing import Any
 
 from zof_neutral.db.utils import now_epoch
-from zof_neutral.entities import Conversation, ResolvedAccess
 from zof_neutral.factory.access import FactoryAccess, FactoryCaller
 from zof_neutral.factory.asks import needs_human, open_ask
 from zof_neutral.factory.runtime import FactoryRuntime
@@ -22,6 +21,7 @@ from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_PUBLIC, effective_
 from zof_neutral.server.permissions import project_session_levels, resolved_allows
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY, runner_seen_is_fresh
 from zof_neutral.stores.conversation_store.activity_error import LATEST_ACTIVITY_ERROR_LABEL_KEY
+from zof_neutral.stores.entities import Conversation, ResolvedAccess
 
 _logger = logging.getLogger(__name__)
 CARD_CANDIDATES_MAX = 200

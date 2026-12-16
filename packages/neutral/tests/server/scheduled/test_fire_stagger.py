@@ -11,13 +11,13 @@ from unittest.mock import AsyncMock
 import pytest
 
 from tests.server.scheduled.test_scheduler import FakeClock
-from zof_neutral.entities.scheduled_task import ScheduledTask
 from zof_neutral.server.scheduled import dispatch_scheduler
 from zof_neutral.server.scheduled.dispatch_scheduler import (
     PersistentTaskScheduler,
     ScheduledTaskDispatchHooks,
 )
 from zof_neutral.server.scheduled.schedule import fire_offset_seconds, is_trigger_automation
+from zof_neutral.stores.entities.scheduled_task import ScheduledTask
 from zof_neutral.stores.scheduled_task_store import sqlalchemy_store
 from zof_neutral.stores.scheduled_task_store.sqlalchemy_store import SqlAlchemyScheduledTaskStore
 

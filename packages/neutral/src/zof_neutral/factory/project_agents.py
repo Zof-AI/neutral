@@ -15,12 +15,12 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import FactoryAccess, FactoryCaller, factory_for
 from zof_neutral.factory.agent_rules import agent_owner, is_owner_agent
 from zof_neutral.factory.module import gate
 from zof_neutral.server.bundles import copy_agent_bundle
+from zof_neutral.stores.entities import Agent
 
 PROJECT_AGENT_PAGE_MAX = 50
 _ID_MAX_CHARS = 64

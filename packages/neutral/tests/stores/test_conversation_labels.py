@@ -14,14 +14,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import event
 
-from zof_neutral.entities import (
-    MessageData,
-    NewConversationItem,
-)
 from zof_neutral.stores.conversation_store import ARCHIVED_AT_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 
 # ── Happy-path CRUD ────────────────────────────────────
 

@@ -20,7 +20,6 @@ from typing import NotRequired, TypedDict
 
 import httpx
 
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.errors import ErrorCode
 from zof_neutral.harnesses.claude_native.bridge import (
     AGENT_MESSAGE_BLOCKED_BY_HOOK_CODE,
@@ -90,6 +89,7 @@ from zof_neutral.session_event_batch import (
     MAX_SESSION_EVENT_BATCH_EVENTS,
     encode_session_event_batch,
 )
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 from zof_neutral.util.reasoning_effort import CLAUDE_EFFORTS, EFFORT_CLEAR_VALUES

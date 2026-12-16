@@ -6,7 +6,6 @@ import pytest
 from fastapi import Request
 
 from zof_neutral.db.account_authority import account_authority_scope
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime.pending_inputs import make_pending_id
@@ -22,6 +21,7 @@ from zof_neutral.server.zof_native_turn import (
 from zof_neutral.server.zof_turn import require_zof_turn_actor
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 

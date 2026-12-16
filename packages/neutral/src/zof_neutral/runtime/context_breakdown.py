@@ -10,10 +10,10 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from zof_neutral.entities.conversation import is_omitted_binary_payload
 from zof_neutral.llms.adapters._content import redact_binary_payloads
 from zof_neutral.llms.errors import APPROX_BYTES_PER_TOKEN
 from zof_neutral.runtime.content_resolver import is_text_like_attachment
+from zof_neutral.stores.entities.conversation import is_omitted_binary_payload
 
 # Roughly one full-resolution image on current vision models; its token cost
 # does not follow its encoded size.

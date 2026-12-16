@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from zof_neutral.db.db_models import MAX_STORED_VALUE_BYTES
-from zof_neutral.entities import StoredFile
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import redaction
 from zof_neutral.factory.access import FactoryCaller
@@ -51,6 +50,7 @@ from zof_neutral.runtime.content_resolver import (
     is_text_like_attachment,
 )
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
+from zof_neutral.stores.entities import StoredFile
 from zof_neutral.stores.file_store.sqlalchemy_store import merge_file_metadata
 
 if TYPE_CHECKING:

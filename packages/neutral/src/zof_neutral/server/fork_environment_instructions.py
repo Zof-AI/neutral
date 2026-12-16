@@ -12,8 +12,8 @@ from zof_neutral.runner.routing import ROUTING_LABEL_KEYS, routing_host_session
 from zof_neutral.stores.conversation_store import FORK_SOURCE_LABEL_KEY
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.stores.conversation_store import ConversationStore
+    from zof_neutral.stores.entities import Conversation
 
 #: Fixed framework text; nothing from the session or its labels is spliced in.
 FORK_ENVIRONMENT_INSTRUCTIONS = (

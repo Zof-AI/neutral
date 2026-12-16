@@ -44,10 +44,10 @@ def _seed_image_turn(base_url: str, session_id: str) -> None:
     :param base_url: Spawned server's base URL.
     :param session_id: Session to attach the image to.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     upload = httpx.post(
         f"{base_url}/v1/sessions/{session_id}/resources/files",

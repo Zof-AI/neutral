@@ -32,8 +32,8 @@ import pytest
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.native.native_coding_agents import CODEX_NATIVE_AGENT_NAME
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("ZOF_NEUTRAL_E2E_CODEX_NATIVE") != "1" or shutil.which("codex") is None,

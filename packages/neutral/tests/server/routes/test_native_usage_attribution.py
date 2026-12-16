@@ -18,8 +18,6 @@ from dataclasses import dataclass
 
 import pytest
 
-from zof_neutral.entities import Conversation
-from zof_neutral.entities.pagination import PagedList
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.llms.context_window import ModelPricing
 from zof_neutral.runtime.policies.builder import load_session_usage
@@ -31,6 +29,8 @@ from zof_neutral.stores.conversation_store import SpawnTreeUsage
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities.pagination import PagedList
 
 # Agent ids are stored as 16-byte uuids, so tests use a valid 32-char hex id.
 _AGENT_ID = "0123456789abcdef0123456789abcdef"

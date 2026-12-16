@@ -886,7 +886,7 @@ def test_launch_projection_arms_exit_watch(tmp_path: Path) -> None:
     ``tmux_socket``, the earlier bare ``!=`` guard could only have misfired on
     a launch path that omitted the key.
     """
-    from zof_neutral.entities.session_resources import terminal_resource_view
+    from zof_neutral.stores.entities.session_resources import terminal_resource_view
     from zof_neutral.terminals.registry import TerminalListEntry, TerminalRegistry
 
     session_id = "conv_launch"

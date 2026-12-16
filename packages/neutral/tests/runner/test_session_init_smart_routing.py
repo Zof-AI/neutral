@@ -10,7 +10,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.runner.session_init_protocol import (
     SESSION_INIT_PAYLOAD_KEY,
     build_runner_session_init_payload,
@@ -19,6 +18,7 @@ from zof_neutral.runner.session_init_protocol import (
 from zof_neutral.runtime import _globals
 from zof_neutral.runtime.caps import RuntimeCaps
 from zof_neutral.server.routing_backend import RoutingBackends
+from zof_neutral.stores.entities import Conversation
 
 SESSION_ID = "conv_smart_routing"
 AGENT_ID = "ag_smart_routing"

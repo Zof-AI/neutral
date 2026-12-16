@@ -586,7 +586,7 @@ class TurnContext:
             ``'{"q": "foo"}'``.
         :param agent: Agent name that invoked the tool — required
             on the function_call item per
-            :class:`zof_neutral.entities.conversation.FunctionCallData`.
+            :class:`zof_neutral.stores.entities.conversation.FunctionCallData`.
         :returns: The tool's output string from
             :class:`zof_neutral.server.schemas.ToolResult`.
         :raises asyncio.CancelledError: If the turn is cancelled
@@ -596,7 +596,7 @@ class TurnContext:
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self._pending_tool_calls[call_id] = future
         # Build the function_call item shape that AP's resolver
-        # expects (per zof_neutral/entities/conversation.py:FunctionCallData
+        # expects (per zof_neutral/stores/entities/conversation.py:FunctionCallData
         # plus the API-shape common fields ``id``, ``type``,
         # ``status``).
         item: dict[str, Any] = {

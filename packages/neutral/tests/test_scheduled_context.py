@@ -7,7 +7,6 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.host.frames import HostLaunchRunnerFrame, decode_host_frame, encode_host_frame
 from zof_neutral.runner.routing import RunnerRouter
 from zof_neutral.runner.transports.tcp import create_tcp_client
@@ -20,6 +19,7 @@ from zof_neutral.scheduled_context import (
     scheduled_run_scope,
 )
 from zof_neutral.server._runner_transport import build_uds_runner
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
 
 @pytest.mark.parametrize("value", [None, "not json", "{}", {"run_id": "incomplete"}, 42])

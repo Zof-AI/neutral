@@ -2992,12 +2992,12 @@ async def test_on_runner_connect_defers_idle_tree_initialization_until_demand(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Idle trees attach on reconnect without starting runner runtimes."""
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RoutedRunner
     from zof_neutral.server.routes import sessions as sessions_routes
     from zof_neutral.server.routes._sessions.orchestration import (
         _ensure_runner_session_initialized,
     )
+    from zof_neutral.stores.entities import Conversation
 
     app, captured = _build_minimal_app(db_uri, tmp_path, monkeypatch)
     runner_id = "runner_idle_reconnect_test"
@@ -3099,9 +3099,9 @@ async def test_on_runner_connect_logs_deferred_init_event_for_idle_and_archived(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Reconnect logs runner_session_init_deferred event with reason for idle/archived sessions."""
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RoutedRunner
     from zof_neutral.server.routes import sessions as sessions_routes
+    from zof_neutral.stores.entities import Conversation
 
     app, captured = _build_minimal_app(db_uri, tmp_path, monkeypatch)
     runner_id = "runner_deferred_event_test"
@@ -3185,10 +3185,10 @@ async def test_on_runner_connect_rewrites_pending_count_written_by_another_repli
     write leaves the session list counting a prompt nobody can answer. A stale child
     on the same runner is repaired too, rather than holding back its parent's repair.
     """
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RoutedRunner
     from zof_neutral.server import session_live_state
     from zof_neutral.server.routes import sessions as sessions_routes
+    from zof_neutral.stores.entities import Conversation
 
     app, captured = _build_minimal_app(db_uri, tmp_path, monkeypatch)
     runner_id = "runner_pending_repair_test"
@@ -3247,10 +3247,10 @@ async def test_on_runner_connect_attaches_sessions_when_child_scan_fails(
     monkeypatch: pytest.MonkeyPatch,
     failed_read: str,
 ) -> None:
-    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RoutedRunner
     from zof_neutral.server.routes import sessions as sessions_routes
     from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+    from zof_neutral.stores.entities import Conversation
 
     app, captured = _build_minimal_app(db_uri, tmp_path, monkeypatch)
     runner_id = "runner_scan_failure_test"

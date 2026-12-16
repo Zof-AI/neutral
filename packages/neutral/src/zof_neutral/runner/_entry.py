@@ -1646,7 +1646,6 @@ def _load_agent_spec_bundle(
         without_space_tools,
         without_user_inbox_tools,
     )
-    from zof_neutral.mcp_selection import MCP_SELECTION_HEADER, selected_mcp_spec
     from zof_neutral.memory_availability import (
         MEMORY_HEADER,
         MEMORY_SEARCH_HEADER,
@@ -1656,6 +1655,7 @@ def _load_agent_spec_bundle(
     from zof_neutral.policies.registry import LOCAL_SINGLE_USER_HEADER
     from zof_neutral.runner.native import ResolvedSpec
     from zof_neutral.spec import load
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_HEADER, selected_mcp_spec
 
     # Only operator-authored bundles may expand the runner's environment.
     # Missing or unknown provenance stays tenant-scoped.
@@ -1734,8 +1734,8 @@ async def _resolve_agent_spec_from_server(
         NEGOTIATED_TOOL_GROUPS,
     )
     from zof_neutral.inner.databricks_executor import DatabricksAuthError
-    from zof_neutral.mcp_selection import MCP_SELECTION_HEADER
     from zof_neutral.native.native_terminal import request_with_429_retry
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_HEADER
 
     if session_id is None:
         _logger.warning(

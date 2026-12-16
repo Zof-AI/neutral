@@ -642,8 +642,8 @@ def test_import_command_all_harnesses_requires_last() -> None:
 @respx.mock
 def test_import_command_all_harnesses_spans_sources() -> None:
     """``--harness all --last`` imports the globally-recent targets across harnesses."""
-    from zof_neutral.entities import NewConversationItem, parse_item_data
     from zof_neutral.session_import.models import LocalSessionImport
+    from zof_neutral.stores.entities import NewConversationItem, parse_item_data
 
     # The cross-harness selector already merged/ranked; the CLI just loads these.
     def fake_across(*, limit: int) -> list[tuple[str, str]]:

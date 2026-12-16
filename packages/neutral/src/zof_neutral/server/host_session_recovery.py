@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from zof_neutral.db.utils import now_epoch
-from zof_neutral.entities import Conversation
 from zof_neutral.server.feature_flags import DeploymentGate, deployment_gate_enabled
 from zof_neutral.server.schemas import ErrorDetail
 from zof_neutral.session_recovery import (
@@ -22,6 +21,7 @@ from zof_neutral.session_recovery import (
     SessionRecovery,
 )
 from zof_neutral.stores.conversation_store import runner_seen_is_fresh
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.util.session_lifecycle import is_session_closed
 
 if TYPE_CHECKING:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.permission import ResolvedAccess, SessionPermission
+from zof_neutral.stores.entities.permission import ResolvedAccess, SessionPermission
 
 # ── SessionPermission ─────────────────────────────────
 

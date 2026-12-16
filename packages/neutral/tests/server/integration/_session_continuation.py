@@ -24,12 +24,12 @@ from sqlalchemy import update
 from tests.server.helpers import FakeSandboxLauncher, create_test_agent, register_test_runner
 from zof_neutral.db.db_models import SqlConversationMetadata, current_workspace_id
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.managed_hosts import ManagedSandboxConfig, ManagedSandboxDeployment
 from zof_neutral.server.routes import sessions as sessions_module
 from zof_neutral.server.routes.sessions import routes_core
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.host_store import HostStore
 
 _RUNNER_ID = "runner_live"

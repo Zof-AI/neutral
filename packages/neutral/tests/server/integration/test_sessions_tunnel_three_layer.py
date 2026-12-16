@@ -2521,7 +2521,6 @@ async def test_runner_disconnect_holds_turn_while_host_offline(
     online fails the turn at the grace, as before.
     """
     from tests._helpers.polling import poll_until_async
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.host.frames import (
         HostHelloFrame,
         HostLaunchRunnerFrame,
@@ -2534,6 +2533,7 @@ async def test_runner_disconnect_holds_turn_while_host_offline(
     from zof_neutral.server import session_live_state
     from zof_neutral.server.routes import sessions as sessions_module
     from zof_neutral.server.routes._sessions.common import _RelayHandle
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     remove_relay = scenario.startswith("relay_cleanup_")
     unreadable_snapshot = scenario == "snapshot_unreadable"

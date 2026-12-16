@@ -8,13 +8,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from zof_neutral.entities import (
-    ConversationItem,
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-    NativeToolData,
-)
 from zof_neutral.harness_aliases import canonicalize_harness, is_native_harness
 from zof_neutral.harness_capabilities import InstructionDelivery
 from zof_neutral.harness_plugins import harness_capabilities
@@ -25,6 +18,13 @@ from zof_neutral.runtime.tool_result_replay import (
     strip_unparseable_image_output,
 )
 from zof_neutral.spec import AgentSpec
+from zof_neutral.stores.entities import (
+    ConversationItem,
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+    NativeToolData,
+)
 
 # Shape of the wake notice the runner posts into a parent session when a
 # dispatched sub-agent finishes

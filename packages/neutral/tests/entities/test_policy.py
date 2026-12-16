@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zof_neutral.entities.policy import Policy
+from zof_neutral.stores.entities.policy import Policy
 
 
 def test_policy_minimal() -> None:

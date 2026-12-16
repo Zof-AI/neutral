@@ -14,7 +14,7 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any
 
-from zof_neutral.entities.session_journal import InvalidJournalEntryError, _line
+from zof_neutral.stores.entities.session_journal import InvalidJournalEntryError, _line
 
 QUESTIONS_MAX = 3
 OPTIONS_MIN = 2

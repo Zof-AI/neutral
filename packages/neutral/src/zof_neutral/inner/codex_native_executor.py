@@ -1821,7 +1821,7 @@ def _file_block_to_input_item(
         # Marker format is load-bearing: codex echoes this text item back
         # in the mirrored user message, and title seeding strips lines
         # matching _ATTACHMENT_MARKER_RE in
-        # zof_neutral/entities/conversation.py. Keep in sync.
+        # zof_neutral/stores/entities/conversation.py. Keep in sync.
         return {"type": "text", "text": f"[Attached file: {path}]"}
     if not inline_text:
         return None

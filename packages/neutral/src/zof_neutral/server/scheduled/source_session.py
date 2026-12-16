@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from zof_neutral.entities import NON_CONTENT_ITEM_TYPES, Agent, Conversation, ScheduledTask
 from zof_neutral.stores.conversation_store import (
     FORK_SOURCE_EXTERNAL_SESSION_LABEL_KEY,
     FORK_SOURCE_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
     SCHEDULED_TASK_SOURCE_LABEL_KEY,
 )
+from zof_neutral.stores.entities import NON_CONTENT_ITEM_TYPES, Agent, Conversation, ScheduledTask
 
 # Sent when an automation that starts from a session has no instructions of its own.
 SOURCE_RUN_OPENER = "Perform the task from this conversation again."
@@ -274,11 +274,11 @@ def run_copy_dropped_label_keys(
     :returns: The label keys to drop.
     """
     from zof_neutral._wrapper_labels import UI_MODE_LABEL_KEY, WRAPPER_LABEL_KEY
-    from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
     from zof_neutral.server.routes._sessions.common import (
         _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
         _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
     )
+    from zof_neutral.stores.mcp_selection import MCP_SELECTION_PREFIX
 
     dropped = {
         FORK_SOURCE_LABEL_KEY,

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.session_level_cap import TURN_LEVEL_CAP_LABEL
+from zof_neutral.stores.entities import Conversation
 
 
 def has_level_cap(labels: Mapping[str, str] | None) -> bool:

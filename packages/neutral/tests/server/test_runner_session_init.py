@@ -16,7 +16,6 @@ import pytest
 from tests.budgets import budget
 from tests.server.helpers import ROOM_STATES, handed_off_state, room_state
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import Conversation, MessageData, NewConversationItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.inner.native_attachments import CAP_FILESYSTEM_ATTACHMENTS
 from zof_neutral.runner.session_init_protocol import (
@@ -42,6 +41,7 @@ from zof_neutral.stores.conversation_store import (
     FORK_SOURCE_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation, MessageData, NewConversationItem
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
 

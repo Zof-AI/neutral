@@ -355,11 +355,11 @@ async def test_only_browser_authored_chat_inputs_survive_queued_delivery(
 ) -> None:
     from tests.server.helpers import create_test_agent
     from zof_neutral.db.account_authority import account_authority_scope, account_generation
-    from zof_neutral.entities.conversation import MessageData
     from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER
     from zof_neutral.server.routes.sessions import routes_core
     from zof_neutral.server.session_journal import open_store
     from zof_neutral.server.startup_inputs import ManagedStartupInputs
+    from zof_neutral.stores.entities.conversation import MessageData
 
     monkeypatch.setenv("ZOF_COPILOT_URL", "https://copilot.example.test")
     monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")

@@ -12,7 +12,6 @@ import httpx
 import pytest
 
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harness_aliases import NATIVE_HARNESSES, native_terminal_name
 from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 from zof_neutral.inner.databricks_executor import DatabricksAuthError
@@ -21,6 +20,7 @@ from zof_neutral.native import native_cost_popup
 from zof_neutral.runner.app import create_runner_app
 from zof_neutral.runner.native import orchestration as native_runtime
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.terminals import pane_reaper
 from zof_neutral.terminals.pane_reaper import (
     _DEFAULT_IDLE_TIMEOUT_S,

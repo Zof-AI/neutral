@@ -6,8 +6,8 @@ the runner so downstream stores the right ``ErrorData.source`` (llm vs execution
 
 from __future__ import annotations
 
-from zof_neutral.entities.conversation import ErrorData
 from zof_neutral.server.routes._sessions.helpers import _error_item_from_sse
+from zof_neutral.stores.entities.conversation import ErrorData
 
 
 def _failed_event(

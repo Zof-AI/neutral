@@ -46,7 +46,6 @@ from tests.server.helpers import (
     create_test_agent,
 )
 from tests.server.helpers import websocket_scope as _websocket_scope
-from zof_neutral.entities import Conversation
 from zof_neutral.host.frames import (
     WORKSPACE_MISSING_ERROR_CODE,
     HostHelloFrame,
@@ -72,6 +71,7 @@ from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentS
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 

@@ -48,7 +48,6 @@ from tests.server.integration._session_continuation import (
 )
 from zof_neutral.db.db_models import SqlAgent, SqlConversation, current_workspace_id
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
@@ -70,6 +69,7 @@ from zof_neutral.stores.conversation_store import (
     LOOP_TIMER_SUPERSEDED_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore

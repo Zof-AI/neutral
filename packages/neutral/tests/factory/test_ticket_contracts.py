@@ -1651,11 +1651,11 @@ def test_card_agent_interpretation(
     status, age, pending, blocked, error, archived, background, expected, respond
 ):
     """Guard approval, archive, heartbeat and error precedence below the live-access HTTP grid."""
-    from zof_neutral.entities import Conversation
     from zof_neutral.factory.ticket_card_status import _agent
     from zof_neutral.stores.conversation_store.activity_error import (
         LATEST_ACTIVITY_ERROR_LABEL_KEY,
     )
+    from zof_neutral.stores.entities import Conversation
 
     now = 2000000000
     session = Conversation(

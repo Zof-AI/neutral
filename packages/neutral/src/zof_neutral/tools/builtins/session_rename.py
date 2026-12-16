@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from zof_neutral.entities import DEFAULT_GENERATED_TITLE_MAX_CHARS
+from zof_neutral.stores.entities import DEFAULT_GENERATED_TITLE_MAX_CHARS
 from zof_neutral.tools.base import Tool
 
 

@@ -23,7 +23,6 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy.exc import IntegrityError
 
-from zof_neutral.entities import Policy
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.policies.registry import is_registered_handler, validate_factory_params
 from zof_neutral.runtime import get_caps
@@ -37,6 +36,7 @@ from zof_neutral.server.schemas import (
     UpdateDefaultPolicyRequest,
 )
 from zof_neutral.spec.types import FunctionPolicySpec
+from zof_neutral.stores.entities import Policy
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
 from zof_neutral.telemetry import emit as _tel_emit

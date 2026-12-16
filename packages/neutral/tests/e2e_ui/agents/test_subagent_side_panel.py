@@ -24,7 +24,7 @@ from tests.e2e_ui.conftest import (
     seed_committed_items,
     seed_committed_turn,
 )
-from zof_neutral.entities import NewConversationItem, ResourceEventData
+from zof_neutral.stores.entities import NewConversationItem, ResourceEventData
 
 _SETTING_KEY = "zof-neutral:open-subagents-in-panel"
 _CHILD_NAME = "auth-audit"

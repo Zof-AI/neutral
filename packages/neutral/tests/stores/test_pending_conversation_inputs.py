@@ -10,7 +10,6 @@ import pytest
 from sqlalchemy import event, select, text
 
 from zof_neutral.db.db_models import SqlConversationItem, workspace_scope
-from zof_neutral.entities.conversation import MessageData, NewConversationItem, StartupInputOptions
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.stores.conversation_store import (
     MAX_PENDING_INPUTS,
@@ -18,6 +17,11 @@ from zof_neutral.stores.conversation_store import (
     STARTUP_LABEL,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    MessageData,
+    NewConversationItem,
+    StartupInputOptions,
+)
 
 
 def _input(message="saved prompt", **kwargs):

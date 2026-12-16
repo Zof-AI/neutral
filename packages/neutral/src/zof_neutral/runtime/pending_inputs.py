@@ -118,9 +118,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities.conversation import message_label
 from zof_neutral.inner.native_attachments import ATTACHMENT_MARKER_STRIP_PATTERN
 from zof_neutral.native.input_diagnostics import input_attributes, log_input_event
+from zof_neutral.stores.entities.conversation import message_label
 
 # Active pending work expires after ten minutes. Forwarded shell correlation
 # survives that lease under the per-conversation cap for delayed mirrors.

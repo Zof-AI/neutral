@@ -35,7 +35,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from zof_neutral.db.bounded_binary import BoundedBinary
 from zof_neutral.db.compression import CompressedText
 from zof_neutral.db.envelope import FACTORY_ENVELOPE_DOMAIN, EnvelopedJSON, EnvelopedText
-from zof_neutral.entities.comment import COMMENT_ANCHOR_MAX_STORED_BYTES
+from zof_neutral.stores.entities.comment import COMMENT_ANCHOR_MAX_STORED_BYTES
 from zof_neutral.util.uuid import InvalidUuidError as InvalidUuidError
 from zof_neutral.util.uuid import normalize_uuid as normalize_uuid
 from zof_neutral.util.uuid import uuid_to_bytes as uuid_to_bytes

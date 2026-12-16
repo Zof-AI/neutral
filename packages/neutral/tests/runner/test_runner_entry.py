@@ -4524,7 +4524,7 @@ async def test_runner_selection_changes_without_rewriting_cached_bundle(tmp_path
     import json
 
     from tests.server.helpers import build_agent_bundle
-    from zof_neutral.mcp_selection import (
+    from zof_neutral.stores.mcp_selection import (
         FACTORY_MCP_SELECTION,
         FACTORY_MCP_SERVICE,
         MCP_SELECTION_HEADER,

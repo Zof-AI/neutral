@@ -11,10 +11,10 @@ from typing import Any, cast
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.routes import sessions
 from zof_neutral.server.routes._sessions import orchestration
+from zof_neutral.stores.entities import Conversation
 
 _TASK_TIMEOUT_S = 10.0
 _RUNNER = "runner-idle-shutdown"

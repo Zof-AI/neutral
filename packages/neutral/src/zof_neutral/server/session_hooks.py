@@ -24,8 +24,8 @@ from typing import TYPE_CHECKING, Protocol
 from zof_neutral.db import utils as db_utils
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.stores.conversation_store import ConversationStore
+    from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 

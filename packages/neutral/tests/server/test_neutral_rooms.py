@@ -8,7 +8,6 @@ from uuid import uuid4
 
 import pytest
 
-from zof_neutral.entities.conversation import ErrorData, MessageData, NewConversationItem
 from zof_neutral.inner.native_attachments import FRAMEWORK_NOTICE_BLOCK_TYPE
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_rooms import (
@@ -34,6 +33,7 @@ from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.server.zof_speaker import absent_agent_notice
 from zof_neutral.stores.conversation_store import STARTUP_LABEL
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import ErrorData, MessageData, NewConversationItem
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 
@@ -1617,7 +1617,7 @@ def test_a_conflict_pair_without_files_adds_no_empty_sentence():
 
 
 def _conflict_events(store, room):
-    from zof_neutral.entities.conversation import ResourceEventData
+    from zof_neutral.stores.entities.conversation import ResourceEventData
 
     return [
         item.data
@@ -1817,7 +1817,7 @@ def test_the_local_check_survives_a_restart(store, monkeypatch):
 
 
 def test_the_local_check_is_kept_once_per_change(store, monkeypatch):
-    from zof_neutral.entities.conversation import ResourceEventData
+    from zof_neutral.stores.entities.conversation import ResourceEventData
 
     _bind(monkeypatch, repo=None)
     room, member = _room_with_members(store, push=False)
@@ -3880,6 +3880,8 @@ def test_a_message_on_its_way_to_a_sub_agent_lands_before_it_is_stopped(store, m
 
     asyncio.run(race())
     assert order == ["dispatched", "stopped joining=True"]
+
+
 class _SavedTurn(_Startup):
     """Saved inputs that run *during* at one step, as when the agent is removed right then."""
 

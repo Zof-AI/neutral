@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.server.scheduled.workflow_automations import (
     CONTINUED_SESSION_MESSAGE,
     TASK_SESSION_MESSAGE,
@@ -27,6 +26,7 @@ from zof_neutral.server.scheduled.workflow_automations import (
     workflow_session_reuse_error,
     workflow_skill_prefix,
 )
+from zof_neutral.stores.entities import ScheduledTask
 
 PROMPTS: dict[str, str] = json.loads(
     (Path(__file__).parent / "fixtures" / "workflow_trigger_prompts.json").read_text()

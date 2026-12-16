@@ -33,8 +33,6 @@ from zof_neutral.db.utils import (
     get_or_create_engine,
     make_managed_session_maker,
 )
-from zof_neutral.entities import USER_SESSION_TITLE_MAX_CHARS, Conversation
-from zof_neutral.entities.pagination import PagedList
 from zof_neutral.harnesses.opencode_native.app_server import OpenCodeNativeServer
 from zof_neutral.runner import create_runner_app
 from zof_neutral.server.routes import sessions as sessions_module
@@ -44,6 +42,8 @@ from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import USER_SESSION_TITLE_MAX_CHARS, Conversation
+from zof_neutral.stores.entities.pagination import PagedList
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY
 
 

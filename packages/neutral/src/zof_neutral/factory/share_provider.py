@@ -34,7 +34,6 @@ from zof_neutral.db.utils import (
     now_epoch,
     run_write_transaction,
 )
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.identity_store import LEAD_IDENTITY_UUID, parse_id
 from zof_neutral.factory.project_settings import (
@@ -44,6 +43,7 @@ from zof_neutral.factory.project_settings import (
 )
 from zof_neutral.factory.seen import seen_key
 from zof_neutral.factory.ticket_store import DELETE_BATCH
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store.access import (
     GRANTABLE_LEVELS,
     LEVEL_MANAGE,

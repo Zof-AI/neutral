@@ -6,12 +6,12 @@ import asyncio
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.routing import RunnerRouter, runner_dispatch_harness
 from zof_neutral.runner.transports.ws_tunnel.frames import HelloFrame
 from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
 from zof_neutral.spec import AgentSpec, ExecutorSpec, LLMConfig
+from zof_neutral.stores.entities import Conversation
 
 
 class _FakeWebSocket:

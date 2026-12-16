@@ -2,7 +2,6 @@
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, MessageData
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.server.routes.imports import ImportItemInput
 from zof_neutral.server.routes.sessions import (
@@ -10,6 +9,7 @@ from zof_neutral.server.routes.sessions import (
     _parse_external_conversation_item,
 )
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.stores.entities import ConversationItem, MessageData
 
 
 def test_native_message_stream_id_survives_snapshot_serialization() -> None:

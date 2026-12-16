@@ -13,11 +13,11 @@ from tests.server.integration.test_mcp_proxy import (
     _shared_advisory_room,
 )
 from tests.server.integration.test_mcp_proxy import accounts_app as accounts_app
-from zof_neutral.entities.conversation import ConversationItem
 from zof_neutral.harnesses.codex_native.forwarder import _post_agent_message, _post_status
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.zof_speaker import absent_agent_notice, typed_check_notice
+from zof_neutral.stores.entities.conversation import ConversationItem
 from zof_neutral.zof.copilot_client import ADVISORY_NOTICE
 
 

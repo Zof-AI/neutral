@@ -74,9 +74,9 @@ async def test_runner_does_not_start_a_local_transport_for_catalog_services(tmp_
 
 
 def test_registry_selection_is_isolated_and_preserves_authored_restrictions(tmp_path):
-    from zof_neutral.mcp_selection import registry_selection_labels, selected_mcp_spec
     from zof_neutral.server.runtime_compatibility import registry_services
     from zof_neutral.spec.types import AgentSpec, MCPServerConfig
+    from zof_neutral.stores.mcp_selection import registry_selection_labels, selected_mcp_spec
 
     source = registry_spec(tmp_path)
     source.sub_agents = [

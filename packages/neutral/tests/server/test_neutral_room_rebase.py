@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData, NewConversationItem, ResourceEventData
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_land import LANDED_EVENT, LANDED_RESOURCE, RoomLand
 from zof_neutral.server.neutral_rooms import (
@@ -20,6 +19,11 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    MessageData,
+    NewConversationItem,
+    ResourceEventData,
+)
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
 COLLABORATION = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))

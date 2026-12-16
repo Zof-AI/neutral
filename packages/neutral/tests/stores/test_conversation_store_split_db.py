@@ -399,8 +399,8 @@ def test_list_conversations_project_name_filter_crosses_dbs(
 def test_append_and_list_items_land_in_conv_db(
     conv_db: Path, store: SqlAlchemyConversationStore
 ) -> None:
-    from zof_neutral.entities import NewConversationItem
-    from zof_neutral.entities.conversation import MessageData
+    from zof_neutral.stores.entities import NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData
 
     conv = store.create_conversation(title="items")
     items = store.append(
@@ -426,8 +426,8 @@ def test_append_and_list_items_land_in_conv_db(
 def test_delete_conversation_cleans_both_dbs(
     zof_neutral_db: Path, conv_db: Path, store: SqlAlchemyConversationStore
 ) -> None:
-    from zof_neutral.entities import NewConversationItem
-    from zof_neutral.entities.conversation import MessageData
+    from zof_neutral.stores.entities import NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData
 
     conv = store.create_conversation(title="to-delete", runner_id="r1")
     store.set_labels(conv.id, {"k": "v"})
@@ -712,8 +712,8 @@ def test_intentional_stop_commits_before_bounded_label_cleanup(
 def test_fork_conversation_copies_to_both_dbs(
     zof_neutral_db: Path, conv_db: Path, store: SqlAlchemyConversationStore
 ) -> None:
-    from zof_neutral.entities import NewConversationItem
-    from zof_neutral.entities.conversation import MessageData
+    from zof_neutral.stores.entities import NewConversationItem
+    from zof_neutral.stores.entities.conversation import MessageData
 
     source = store.create_conversation(title="source", workspace="/src")
     store.append(
@@ -1071,8 +1071,8 @@ def test_recovery_admission_checks_input_and_binding(
     from dataclasses import replace
 
     from zof_neutral.db.db_models import workspace_scope
-    from zof_neutral.entities import MessageData, NewConversationItem, SlashCommandData
     from zof_neutral.session_recovery import SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem, SlashCommandData
 
     if single_database:
         store = SqlAlchemyConversationStore(f"sqlite:///{zof_neutral_db}")
@@ -1141,8 +1141,8 @@ def test_recovery_state_shares_input_transaction_and_workspace_scope(
     from sqlalchemy import event
 
     from zof_neutral.db.db_models import workspace_scope
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.session_recovery import SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation(
         host_id="a" * 32,
@@ -1324,8 +1324,8 @@ def test_recovery_notice_requires_a_dispatched_attempt(
     expected_meta: bool,
     custom_prompt: bool,
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.session_recovery import RECOVERY_NOTICE, RECOVERY_PROMPT, SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation()
     state = (
@@ -1358,8 +1358,8 @@ def test_recovery_notice_requires_a_dispatched_attempt(
 def test_input_in_the_same_batch_supersedes_later_native_recovery_echoes(
     store: SqlAlchemyConversationStore, input_first: bool
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.session_recovery import RECOVERY_PROMPT, SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation()
     state = SessionRecovery(
@@ -1388,7 +1388,7 @@ def test_input_in_the_same_batch_supersedes_later_native_recovery_echoes(
 def test_legacy_recovery_labels_do_not_block_new_input(
     store: SqlAlchemyConversationStore, conv_db: Path, value: str
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation()
     with sqlite3.connect(conv_db) as connection:
@@ -1418,8 +1418,8 @@ def test_failed_input_does_not_cancel_recovery(
 ) -> None:
     from sqlalchemy.exc import IntegrityError
 
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.session_recovery import SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation()
     intent = SessionRecovery("a" * 32, "old", 100)
@@ -1448,8 +1448,8 @@ def test_failed_input_does_not_cancel_recovery(
 def test_turn_completion_fences_recovery_in_the_input_database(
     store: SqlAlchemyConversationStore,
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.server.host_session_recovery import _record_interruption, record_turn
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation(host_id="a" * 32, workspace="/workspace", runner_id="runner")
     store.set_session_live_status(conv.id, "running")
@@ -1480,9 +1480,9 @@ def test_turn_completion_fences_recovery_in_the_input_database(
 def test_interruption_notice_preserves_stop_fence(
     store: SqlAlchemyConversationStore, user_authored: bool
 ) -> None:
-    from zof_neutral.entities import MessageData, NewConversationItem
     from zof_neutral.inner.executor import INTERRUPTION_MARKER_TEXT
     from zof_neutral.session_recovery import SessionRecovery
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     conv = store.create_conversation(host_id="a" * 32, workspace="/workspace", runner_id="runner")
     state = SessionRecovery("a" * 32, "runner", 100, phase="stopped", response_id="turn")

@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
 from zof_neutral.server.neutral_room_brief import (
@@ -41,12 +40,13 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
-    from zof_neutral.entities.conversation import ConversationItem
     from zof_neutral.server.neutral_rooms import RoomService
+    from zof_neutral.stores.entities import Conversation
+    from zof_neutral.stores.entities.conversation import ConversationItem
 
 _logger = logging.getLogger(__name__)
 

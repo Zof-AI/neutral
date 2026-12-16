@@ -26,7 +26,6 @@ from zof_neutral.db.db_models import (
     current_workspace_id,
 )
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import runtime as runtime_module
 from zof_neutral.factory.beta import kinds
@@ -49,6 +48,7 @@ from zof_neutral.server.feature_flags import (
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.project_store.access import LEVEL_MANAGE, DefaultProjectAccessProvider

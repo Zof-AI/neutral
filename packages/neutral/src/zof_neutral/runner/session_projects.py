@@ -7,11 +7,11 @@ from typing import Any
 
 import httpx
 
-from zof_neutral.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.server.auth import LEVEL_OWNER
 from zof_neutral.session_host import normalize_session_id
 from zof_neutral.stores.conversation_store import PINNED_LABEL_KEY, PROJECT_LABEL_KEY
+from zof_neutral.stores.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 from zof_neutral.tools.builtins.session_projects import (
     MAX_LISTED_SESSIONS,
     MAX_PROJECT_ICON_LENGTH,

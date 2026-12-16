@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.server.routes import sessions as sessions_routes
 from zof_neutral.server.routes._sessions.helpers import (
     _child_session_summary_from_conversation,
 )
+from zof_neutral.stores.entities import Conversation
 
 
 def _child(live_status: str | None) -> Conversation:

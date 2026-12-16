@@ -10,11 +10,11 @@ from sqlalchemy import LargeBinary, event, func, select, type_coerce
 from zof_neutral.db.compression import decode
 from zof_neutral.db.db_models import SqlPreference, workspace_scope
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.preference_sync import PreferenceMutation, PreferenceSnapshot
 from zof_neutral.stores.preference_store.sqlalchemy_store import (
     SqlAlchemyPreferenceStore,
     _fingerprint,
 )
+from zof_neutral.stores.preference_sync import PreferenceMutation, PreferenceSnapshot
 
 
 @pytest.fixture

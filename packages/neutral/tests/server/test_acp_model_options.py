@@ -10,12 +10,12 @@ import pytest
 import yaml
 
 from tests._helpers.providers import isolate_provider_resolution
-from zof_neutral.entities.agent import Agent
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.app import _build_spawn_env_from_spec
 from zof_neutral.server.routes._sessions import orchestration as orch
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, ProviderAuth
+from zof_neutral.stores.entities.agent import Agent
+from zof_neutral.stores.entities.conversation import Conversation
 
 
 @pytest.fixture(autouse=True)

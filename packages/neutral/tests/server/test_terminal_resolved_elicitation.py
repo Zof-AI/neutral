@@ -38,18 +38,18 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import (
-    ConversationItem,
-    FunctionCallData,
-    FunctionCallOutputData,
-    NewConversationItem,
-)
 from zof_neutral.server._elicitation_registry import (
     _harness_parked_elicitations,
     _ParkedHarnessElicitation,
 )
 from zof_neutral.server.routes import sessions as sessions_route
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    ConversationItem,
+    FunctionCallData,
+    FunctionCallOutputData,
+    NewConversationItem,
+)
 
 SESSION = "conv_test"
 

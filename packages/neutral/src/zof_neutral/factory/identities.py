@@ -20,7 +20,6 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from zof_neutral.db.utils import now_epoch
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import LEVEL_NAMES, FactoryCaller, not_found
 from zof_neutral.factory.agent_rules import require_identity_agent
@@ -42,6 +41,7 @@ from zof_neutral.factory.project_settings import factory_settings, validate_revi
 from zof_neutral.factory.runtime import FactoryRuntime
 from zof_neutral.factory.ticket_store import parse_id
 from zof_neutral.server.auth import LEVEL_MANAGE
+from zof_neutral.stores.entities import Project
 
 
 def _identity_not_found() -> ZofNeutralError:

@@ -6,14 +6,14 @@ import httpx
 import pytest
 
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import NewConversationItem
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.routes import sessions
 from zof_neutral.server.routes.sessions import routes_events
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import NewConversationItem
+from zof_neutral.stores.entities.conversation import MessageData
 
 
 async def test_close_side_chat_preserves_shared_runner_and_transcript(

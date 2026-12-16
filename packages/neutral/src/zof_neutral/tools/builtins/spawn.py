@@ -12,13 +12,10 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from zof_neutral.entities import (
-    Conversation,
-    ConversationItem,
-)
 from zof_neutral.runtime.prompt import SUBAGENT_WAKE_NOTICE_SHAPE
 from zof_neutral.spec import AgentSpec
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Conversation, ConversationItem
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.session_lifecycle import (

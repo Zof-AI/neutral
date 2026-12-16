@@ -190,7 +190,7 @@ export interface SessionMention {
  * ``[Tagged sessions:`` prefix only, so the wording can be tuned freely. It
  * rides in the message because native TUI harnesses never see framework prompt
  * text. Keep in sync with ``_SESSION_MENTION_HINT_RE`` in
- * ``zof_neutral/entities/conversation.py``.
+ * ``zof_neutral/stores/entities/conversation.py``.
  */
 export const SESSION_MENTION_HINT =
   "[Tagged sessions: read with sys_session_get_history; if asked to message one, use " +

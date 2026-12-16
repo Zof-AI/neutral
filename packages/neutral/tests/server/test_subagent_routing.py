@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 
 from tests.server.helpers import FakeCaps, FakeRoutingClient
-from zof_neutral.entities.conversation import RoutingDecisionData
 from zof_neutral.inner.hook_scripts.subagent_router import read_router_endpoint
 from zof_neutral.runner.subagent_routing import (
     ADVERTISEMENT_FILE,
@@ -50,6 +49,7 @@ from zof_neutral.runner.subagent_routing import (
 )
 from zof_neutral.server.smart_routing import RoutingResult, RoutingSettings
 from zof_neutral.stores.conversation_store import DeliveryClaim
+from zof_neutral.stores.entities.conversation import RoutingDecisionData
 
 CLAUDE_MODEL = "system.ai.claude-opus-4-8"
 GPT_MODEL = "system.ai.gpt-5-5"

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from zof_neutral.entities.conversation import ConversationItem, MessageData
+from zof_neutral.stores.entities.conversation import ConversationItem, MessageData
 from zof_neutral.zof.copilot_client import MAX_MESSAGE_CHARS
 
 DIFF_HEADER = "X-Zof-Neutral-Zof-Workspace-Diff"

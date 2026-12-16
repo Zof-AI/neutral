@@ -41,8 +41,8 @@ if TYPE_CHECKING:
     from zof_neutral_client import ZofNeutralClient
     from zof_neutral_client._sessions import SessionListItem
 
-    from zof_neutral.entities.conversation import ConversationItem
     from zof_neutral.stores.conversation_store import ConversationStore
+    from zof_neutral.stores.entities.conversation import ConversationItem
 
 from zof_neutral._terminal_picker_theme import (
     PICKER_ACCENT as _ACCENT,
@@ -156,7 +156,7 @@ class _ConversationRow(Protocol):
 
     Both the SDK's :class:`zof_neutral_client.types.Conversation`
     and the store's
-    :class:`zof_neutral.entities.conversation.Conversation`
+    :class:`zof_neutral.stores.entities.conversation.Conversation`
     satisfy this without inheriting from it — the Protocol exists
     purely to document what the picker depends on, so a future
     refactor that drops one of those fields breaks here loudly
@@ -1685,7 +1685,7 @@ def _last_message_preview_from_entities(items: Sequence[ConversationItem]) -> _P
     Extract the latest message preview from store entity items.
 
     The store's ``list_items`` returns
-    :class:`zof_neutral.entities.ConversationItem` objects whose
+    :class:`zof_neutral.stores.entities.ConversationItem` objects whose
     ``data`` carries the typed ``MessageData`` for message rows.
     Same walk as :func:`_last_message_preview_from_dicts` but on
     the entity attribute path.

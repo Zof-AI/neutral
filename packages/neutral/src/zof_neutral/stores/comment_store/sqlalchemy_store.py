@@ -18,13 +18,13 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import Comment, CommentsFingerprint
-from zof_neutral.entities.comment import PullRequestCommentAnchor
 from zof_neutral.stores.comment_store import (
     MAX_COMMENT_PAGE_SIZE,
     CommentStore,
     serialize_comment_anchor,
 )
+from zof_neutral.stores.entities import Comment, CommentsFingerprint
+from zof_neutral.stores.entities.comment import PullRequestCommentAnchor
 
 
 def _to_entity(row: SqlComment) -> Comment:

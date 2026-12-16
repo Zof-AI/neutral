@@ -22,7 +22,6 @@ import yaml
 from PIL import Image
 
 from zof_neutral._runner_startup import RunnerStartupProgress
-from zof_neutral.entities import CompactionData
 from zof_neutral.harnesses.codex_native import app_server as codex_native_app_server
 from zof_neutral.harnesses.codex_native import forwarder as codex_native_forwarder
 from zof_neutral.harnesses.codex_native import main as codex_native
@@ -36,6 +35,7 @@ from zof_neutral.harnesses.codex_native.elicitation import codex_elicitation_id
 from zof_neutral.inner.native_attachments import attachment_cache_dir
 from zof_neutral.runtime.prompt import WORKSPACE_IMAGE_INSTRUCTION
 from zof_neutral.spec import load
+from zof_neutral.stores.entities import CompactionData
 
 # The default-stance auto-review override normalize_codex_permission_launch_args
 # adds when no explicit approval/sandbox/reviewer/profile choice is present.

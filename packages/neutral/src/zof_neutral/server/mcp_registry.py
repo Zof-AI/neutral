@@ -25,13 +25,13 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from zof_neutral.entities import ProviderConnection
 from zof_neutral.server.routes.connections_base import ConnectionError, ConnectStart
 from zof_neutral.stores.credential_store.secret_cipher import (
     SecretTooLargeError,
     build_secret_cipher,
 )
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.stores.entities import ProviderConnection
 from zof_neutral.tools.connectors.egress import (
     EgressBoundary,
     GuardedTransport,
@@ -191,7 +191,7 @@ class McpRegistryConfig(BaseModel):
     def validate_catalog(self) -> McpRegistryConfig:
         if len({s.id for s in self.services}) != len(self.services):
             raise ValueError("MCP service ids must be unique")
-        from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
+        from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 
         if any(s.id == FACTORY_MCP_SERVICE for s in self.services):
             raise ValueError(f"MCP service id {FACTORY_MCP_SERVICE!r} is reserved")

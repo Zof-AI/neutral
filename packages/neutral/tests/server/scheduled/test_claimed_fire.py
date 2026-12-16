@@ -42,7 +42,6 @@ from tests.server.scheduled.test_fire import (
 )
 from tests.server.scheduled.test_scheduler import FakeClock
 from zof_neutral.db.account_authority import account_checks_scope
-from zof_neutral.entities import ErrorData, ScheduledTask, ScheduledTaskRun
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
     LEVEL_OWNER,
@@ -77,6 +76,7 @@ from zof_neutral.stores.conversation_store import (
     LOOP_TIMER_SUPERSEDED_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import ErrorData, ScheduledTask, ScheduledTaskRun
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.scheduled_task_store.sqlalchemy_store import SqlAlchemyScheduledTaskStore
 from zof_neutral.util.session_lifecycle import CLOSED_LABEL_KEY, CLOSED_LABEL_VALUE
@@ -2780,7 +2780,7 @@ async def test_late_startup_failure_logs_only_a_transition(store, caplog, monkey
 
 @pytest.mark.parametrize("stage", ["input_validation", "runner_start"])
 def test_stage_started_deduplicates_nested_scopes_per_run(caplog, stage):
-    from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
+    from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
     caplog.set_level(logging.INFO)
     for run_id in ("A", "B"):

@@ -17,11 +17,11 @@ from tests.server.integration.test_neutral_room_routes import (
 from tests.server.integration.test_neutral_room_routes import (
     collaboration as collaboration,
 )
-from zof_neutral.entities.conversation import ResourceEventData
 from zof_neutral.server import neutral_room_requests
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import ResourceEventData
 
 LEILA, THEO = "leila@example.test", "theo@example.test"
 ASKED = "@Codex, delete the old retries."

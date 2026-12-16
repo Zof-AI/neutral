@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from zof_neutral.db.utils import builtin_agent_id, generate_item_id
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import CompactionData, Conversation, NewConversationItem, parse_item_data
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import (
     HostImportLocalByIdFrame,
@@ -45,6 +44,12 @@ from zof_neutral.session_import import (
 )
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.conversation_store import ConversationAlreadyExistsError
+from zof_neutral.stores.entities import (
+    CompactionData,
+    Conversation,
+    NewConversationItem,
+    parse_item_data,
+)
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.project_store import ProjectStore

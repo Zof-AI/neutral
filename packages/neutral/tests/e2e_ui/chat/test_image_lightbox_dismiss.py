@@ -37,7 +37,7 @@ def _seed_image_turn(session_id: str) -> None:
 
     :param session_id: Session to append the turn to.
     """
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     seed_committed_items(
         session_id,

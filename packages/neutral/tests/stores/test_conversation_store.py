@@ -21,17 +21,6 @@ from sqlalchemy.orm import Session
 
 from tests._helpers.statements import recorded_statements
 from zof_neutral.db.utils import get_or_create_engine
-from zof_neutral.entities import (
-    CompactionData,
-    Conversation,
-    ErrorData,
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-    NewConversationItem,
-    ReasoningData,
-    ResourceEventData,
-)
 from zof_neutral.errors import StaleCursorError
 from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL
 from zof_neutral.session_import import (
@@ -51,6 +40,17 @@ from zof_neutral.stores.conversation_store.activity_error import (
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
+)
+from zof_neutral.stores.entities import (
+    CompactionData,
+    Conversation,
+    ErrorData,
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+    NewConversationItem,
+    ReasoningData,
+    ResourceEventData,
 )
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
@@ -2985,7 +2985,7 @@ def test_list_items_type_filter_returns_only_matching_type(
     list_items(type=...) returns only items of the specified type,
     while list_items() without a filter returns all types.
     """
-    from zof_neutral.entities import CompactionData
+    from zof_neutral.stores.entities import CompactionData
 
     conv = conversation_store.create_conversation()
 
@@ -3061,7 +3061,7 @@ def test_list_items_type_filter_with_order_and_limit(
     list_items(type="compaction", order="desc", limit=1) returns only
     the most recently appended compaction item.
     """
-    from zof_neutral.entities import CompactionData
+    from zof_neutral.stores.entities import CompactionData
 
     conv = conversation_store.create_conversation()
 

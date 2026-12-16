@@ -27,9 +27,9 @@ from urllib.parse import quote
 import httpx
 
 from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, current_workspace_id
-from zof_neutral.entities import Conversation
 from zof_neutral.server.zof_instance_credential import control_plane_bearer
 from zof_neutral.server.zof_verification import REPOSITORY
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.util.http_retry import bounded_retry_after_seconds
 from zof_neutral.zof.copilot_client import _untraced_send
 

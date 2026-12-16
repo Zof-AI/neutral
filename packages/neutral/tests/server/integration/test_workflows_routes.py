@@ -26,7 +26,6 @@ from tests.server.integration.test_scheduled_tasks_routes import (
 )
 from tests.server.integration.test_session_journal_routes import _runner, _session, _write
 from zof_neutral.db.db_models import MAX_STORED_VALUE_BYTES
-from zof_neutral.entities.session_journal import JournalEntryTooLargeError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
@@ -46,6 +45,7 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_RUN_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.session_journal import JournalEntryTooLargeError
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 from zof_neutral.stores.session_journal_store import SessionJournalStore
 from zof_neutral.stores.workflow_store import WorkflowStore

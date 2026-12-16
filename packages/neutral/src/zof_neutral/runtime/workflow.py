@@ -30,12 +30,6 @@ if TYPE_CHECKING:
     from zof_neutral.inner.datamodel import OSEnvSpec
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.entities import (
-    NON_CONTENT_ITEM_TYPES,
-    CompactionData,
-    ConversationItem,
-    NewConversationItem,
-)
 from zof_neutral.errors import (
     CodexSignerConfigurationError,
     ErrorCode,
@@ -109,6 +103,12 @@ from zof_neutral.spec.types import (
     RetryPolicy,
 )
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import (
+    NON_CONTENT_ITEM_TYPES,
+    CompactionData,
+    ConversationItem,
+    NewConversationItem,
+)
 from zof_neutral.util.env_credentials import expand_envvars_with_zof_neutral_prefix
 
 # ── Module-level constants ────────────────────────────────────

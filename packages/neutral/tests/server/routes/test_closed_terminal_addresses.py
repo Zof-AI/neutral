@@ -30,13 +30,6 @@ from tests.server.routes.test_session_resources import (
     _sessions_app,
 )
 from tests.server.routes.test_session_resources import runner_globals_reset as runner_globals_reset
-from zof_neutral.entities.conversation import (
-    CompactionData,
-    ConversationItem,
-    FunctionCallOutputData,
-    NewConversationItem,
-    ResourceEventData,
-)
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime import session_stream, set_runner_router
 from zof_neutral.server import terminal_addresses
@@ -54,6 +47,13 @@ from zof_neutral.server.terminal_addresses import (
     without_terminal_address,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    CompactionData,
+    ConversationItem,
+    FunctionCallOutputData,
+    NewConversationItem,
+    ResourceEventData,
+)
 
 SID = "79b22ebd2309e48fdeb450c65611d51b"
 SOCKET = "/var/folders/ab/T/zof-neutral-terminal-k3x_9a2b/tmux.sock"

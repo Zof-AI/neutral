@@ -22,13 +22,13 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
 from zof_neutral.runtime import _globals
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.terminals.registry import TerminalRegistry
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.builtins.sys_terminal import (

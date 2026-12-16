@@ -10,8 +10,8 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.instructions import fenced_data
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 
 # Clients cannot change this label, even when Factory is disabled.

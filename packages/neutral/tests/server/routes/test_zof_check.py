@@ -15,8 +15,6 @@ from tests._helpers.polling import poll_until_async
 from tests.server import test_zof_verification as evidence
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import ConversationItem, MessageData, NewConversationItem
-from zof_neutral.entities.conversation import ZOF_VERIFICATION_EVENT, ResourceEventData
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runtime import session_stream
 from zof_neutral.server import zof_policy_verdict, zof_repository_binding
@@ -37,6 +35,8 @@ from zof_neutral.server.zof_verification import (
 )
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import ConversationItem, MessageData, NewConversationItem
+from zof_neutral.stores.entities.conversation import ZOF_VERIFICATION_EVENT, ResourceEventData
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 _REPO = "example/checkout"

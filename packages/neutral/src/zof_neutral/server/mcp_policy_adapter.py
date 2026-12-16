@@ -10,9 +10,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request, Response
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ZofNeutralError
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.auth import LEVEL_EDIT, AuthProvider
 from zof_neutral.server.mcp_gateway import gateway_backend
 from zof_neutral.server.mcp_identity import mcp_policy_actor, runner_authorized
@@ -35,6 +33,8 @@ from zof_neutral.server.routes._sessions.orchestration import _handle_mcp_tools_
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.spec.types import MCPServerConfig
 from zof_neutral.stores import AgentStore, ConversationStore
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.tools.connectors.policy import PolicyDecision
 from zof_neutral.tools.connectors.types import ToolRule

@@ -22,9 +22,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from zof_neutral.db.account_authority import account_generation
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.db.utils import builtin_agent_id
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
+from zof_neutral.stores.entities import ScheduledTask
 from zof_neutral.util.uuid import normalize_uuid
 
 _logger = logging.getLogger(__name__)

@@ -68,10 +68,10 @@ import pytest
 
 from tests._helpers.live_server import find_free_port
 from tests._helpers.repo_paths import REPO_ROOT
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 
 _REPO_ROOT = REPO_ROOT
 

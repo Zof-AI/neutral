@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities import InboxItem
 from zof_neutral.server import inbox_dedupe
 from zof_neutral.server.inbox_dedupe import (
     DedupeInputs,
@@ -17,6 +16,7 @@ from zof_neutral.server.inbox_dedupe import (
     normalize_topic,
     server_card_key,
 )
+from zof_neutral.stores.entities import InboxItem
 from zof_neutral.stores.inbox_item_store import is_server_card_key
 
 

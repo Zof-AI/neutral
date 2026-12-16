@@ -60,11 +60,6 @@ import click
 import httpx
 from fastapi.responses import JSONResponse, Response
 
-from zof_neutral.entities.session_resources import (
-    SessionResourceView,
-    session_resource_view_to_dict,
-    terminal_resource_id,
-)
 from zof_neutral.errors import (
     SESSION_AGENT_MISSING_MESSAGE,
     ErrorCategory,
@@ -125,6 +120,11 @@ from zof_neutral.runner.session_init_protocol import (
 from zof_neutral.runner.session_instructions import latest_session_instructions
 from zof_neutral.runner.transports.ws_tunnel.event_delivery import RunnerEventDispatcher
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.stores.entities.session_resources import (
+    SessionResourceView,
+    session_resource_view_to_dict,
+    terminal_resource_id,
+)
 from zof_neutral.telemetry.debug_logging import (
     StageTimings,
     debug_event,
@@ -10985,7 +10985,7 @@ async def _auto_create_claude_terminal(
     # _emit_terminal_resource_event. Without it, this auto-created terminal
     # is only discovered on reconnect (snapshot-on-connect), so the toggle
     # stays gray until the user refreshes.
-    from zof_neutral.entities.session_resources import session_resource_view_to_dict
+    from zof_neutral.stores.entities.session_resources import session_resource_view_to_dict
 
     terminal_payload = session_resource_view_to_dict(terminal_view)
     terminal_metadata = terminal_payload.get("metadata")
@@ -11221,7 +11221,7 @@ async def _auto_create_repl_terminal(
     # web UI enables the Terminal toggle immediately (the auxiliary-terminal
     # launch helper registers the resource but does not publish — mirrors the
     # claude-native auto-create path).
-    from zof_neutral.entities.session_resources import session_resource_view_to_dict
+    from zof_neutral.stores.entities.session_resources import session_resource_view_to_dict
 
     terminal_payload = session_resource_view_to_dict(terminal_view)
     publish_event(

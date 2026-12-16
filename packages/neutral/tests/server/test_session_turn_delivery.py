@@ -29,7 +29,6 @@ from tests.server.integration.test_sessions_web_send_stable_id import _stub_runn
 from tests.server.test_factory_lifecycle import client_for as client_for
 from zof_neutral.db.account_authority import account_authority_scope, current_account_user
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
-from zof_neutral.entities import MessageData, NewConversationItem
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER
@@ -46,6 +45,7 @@ from zof_neutral.server.startup_inputs import (
 )
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import MessageData, NewConversationItem
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 

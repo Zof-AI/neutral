@@ -32,7 +32,6 @@ from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.harness_accounts import HarnessAccounts, normalize_harness_accounts
 from zof_neutral.harness_availability import (
     HARNESS_CLI_UNRESPONSIVE,
@@ -47,6 +46,7 @@ from zof_neutral.inner.native_attachments import (
     CAP_FILESYSTEM_ATTACHMENTS,
 )
 from zof_neutral.scheduled_context import parse_scheduled_run
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 from zof_neutral.util.tunnel_limits import RUNNER_TUNNEL_MAX_MESSAGE_BYTES
 

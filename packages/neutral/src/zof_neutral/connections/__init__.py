@@ -2,7 +2,7 @@
 
 :class:`ConnectionStore` is the per-provider surface the routes talk to: it owns
 a :class:`~zof_neutral.stores.credential_store.CredentialStore` and maps the
-generic :class:`~zof_neutral.entities.ProviderConnection` rows into a typed,
+generic :class:`~zof_neutral.stores.entities.ProviderConnection` rows into a typed,
 provider-specific entity. Concrete façades (``GithubConnectionStore``,
 ``DatabricksConnectionStore``) subtype this, set ``_PROVIDER``, implement
 ``_to_entity``, and add the provider-specific writes (``upsert`` /
@@ -15,9 +15,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import ClassVar, Generic, TypeVar
 
-from zof_neutral.entities import ProviderConnection
 from zof_neutral.stores.credential_store.secret_cipher import SecretCipher
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
+from zof_neutral.stores.entities import ProviderConnection
 
 EntityT = TypeVar("EntityT")
 

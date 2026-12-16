@@ -33,8 +33,8 @@ from zof_neutral.stores.session_pull_request_store import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Project
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Project
 
 # Leave room for gate checks, counter locks, fencing and other primary-key reads.
 BATCH = 16

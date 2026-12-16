@@ -18,7 +18,6 @@ from zof_neutral.db.db_models import (
     current_workspace_id,
     workspace_scope,
 )
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import share_provider
 from zof_neutral.factory.identity_store import LEAD_IDENTITY_UUID
@@ -26,6 +25,7 @@ from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.factory.seen import seen_key
 from zof_neutral.factory.share_provider import SqlProjectShareProvider
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Project
 from zof_neutral.stores.project_store.access import (
     GRANTABLE_LEVELS,
     LEVEL_EDIT,

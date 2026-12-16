@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from zof_neutral.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
+from zof_neutral.stores.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 from zof_neutral.tools.base import Tool
 
 MAX_PROJECT_NAME_LENGTH = 100

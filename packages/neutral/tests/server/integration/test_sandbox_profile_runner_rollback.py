@@ -16,11 +16,11 @@ from tests.server.integration._sandbox_profile_support import (
 from tests.server.integration._sandbox_profile_support import (
     env as env,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.host.frames import HostHelloFrame
 from zof_neutral.server.managed_hosts import ManagedHostLaunch
 from zof_neutral.server.routes import sessions as sessions_routes
 from zof_neutral.server.routes._sessions.orchestration import _bind_and_launch_managed_runner
+from zof_neutral.stores.entities import Conversation
 
 
 @pytest.mark.parametrize("failure", ["profile", "runner", "tunnel"])

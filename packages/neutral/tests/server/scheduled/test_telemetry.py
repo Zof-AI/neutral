@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.server.scheduled import telemetry
+from zof_neutral.stores.entities import ScheduledTask
 
 
 @pytest.fixture
@@ -106,10 +106,10 @@ def test_captured_logs_classify_automation_descendants_and_spend(
     """Reconstruct origin and spend solely from rows sent to the debug sink."""
     import json
 
-    from zof_neutral.entities import ScheduledTaskRun
     from zof_neutral.runtime import session_stream
     from zof_neutral.server.creation_logging import session_created
     from zof_neutral.server.schemas import ModelUsage, SessionUsageEvent
+    from zof_neutral.stores.entities import ScheduledTaskRun
     from zof_neutral.telemetry import debug_logging
 
     rows = []

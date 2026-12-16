@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.routes.sessions import routes_events
+from zof_neutral.stores.entities import Conversation
 
 
 class _Store:

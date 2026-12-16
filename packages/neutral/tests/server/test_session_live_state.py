@@ -25,12 +25,6 @@ from uuid import uuid4
 
 import pytest
 
-from zof_neutral.entities import (
-    FunctionCallData,
-    MessageData,
-    NewConversationItem,
-    ResourceEventData,
-)
 from zof_neutral.runtime import pending_elicitations
 from zof_neutral.server import session_live_state
 from zof_neutral.stores.conversation_store import (
@@ -39,6 +33,12 @@ from zof_neutral.stores.conversation_store import (
     SCHEDULED_TASK_RUN_LABEL_KEY,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
+    FunctionCallData,
+    MessageData,
+    NewConversationItem,
+    ResourceEventData,
+)
 
 
 def _wait_until(predicate, *, timeout_s: float = 10.0) -> None:

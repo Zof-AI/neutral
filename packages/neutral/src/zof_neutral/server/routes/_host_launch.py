@@ -27,12 +27,12 @@ from typing import TYPE_CHECKING
 from fastapi import HTTPException, Request
 
 from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_OWNER
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 from zof_neutral.stores.permission_store import PermissionStore
 

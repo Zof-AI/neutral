@@ -59,7 +59,7 @@ import httpx
 from tests._helpers.approvals import shown_answer
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.entities.session_resources import terminal_resource_id
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 # Worktree root: packages/neutral/tests/e2e/<this file> -> parents[2]. Threaded onto the CLI
 # and server subprocesses' PYTHONPATH so they import THIS worktree's code

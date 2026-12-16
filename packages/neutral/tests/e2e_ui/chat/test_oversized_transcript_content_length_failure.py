@@ -38,7 +38,7 @@ _LIMIT_BYTES = 33_554_432
 
 def _seed_oversized_transcript(session_id: str) -> None:
     """Seed a committed transcript larger than the reported 33554432-byte cap."""
-    from zof_neutral.entities import MessageData, NewConversationItem
+    from zof_neutral.stores.entities import MessageData, NewConversationItem
 
     items = []
     for i in range(_N_ITEMS):

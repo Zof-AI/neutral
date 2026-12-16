@@ -14,7 +14,6 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from zof_neutral.entities import Conversation, ResolvedAccess, SessionPermission
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runtime import _globals, set_runner_client, set_runner_router
 from zof_neutral.server.auth import (
@@ -25,6 +24,7 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.routes.sessions import create_sessions_router
+from zof_neutral.stores.entities import Conversation, ResolvedAccess, SessionPermission
 
 _TERMINALS_PATH = "/v1/sessions/conv_share/resources/terminals"
 

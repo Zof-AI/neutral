@@ -12,7 +12,13 @@ import pytest
 from sqlalchemy import event
 
 from zof_neutral.db.db_models import SqlConversationLabel
-from zof_neutral.entities import (
+from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
+from zof_neutral.stores.conversation_store.activity_error import (
+    LATEST_ACTIVITY_ERROR_LABEL_KEY,
+    fold_activity_error,
+)
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import (
     CompactionData,
     ConversationItem,
     ErrorData,
@@ -20,12 +26,6 @@ from zof_neutral.entities import (
     MessageData,
     NewConversationItem,
 )
-from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
-from zof_neutral.stores.conversation_store.activity_error import (
-    LATEST_ACTIVITY_ERROR_LABEL_KEY,
-    fold_activity_error,
-)
-from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 _KEY = LATEST_ACTIVITY_ERROR_LABEL_KEY
 

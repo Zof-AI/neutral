@@ -20,7 +20,6 @@ from tests._helpers.statements import recorded_statements
 from tests.server.test_factory_feature_gate import _AllowlistFlags
 from tests.server.test_factory_lifecycle import FACTORY_TABLES, _app
 from tests.server.test_session_instructions import _initializer, _recording_runner
-from zof_neutral.entities import Conversation
 from zof_neutral.factory.helper_limit import DEFAULT_MAX_CONCURRENT_HELPERS
 from zof_neutral.factory.identity_store import LEAD_IDENTITY_UUID, SqlAlchemyProjectIdentityStore
 from zof_neutral.factory.instructions import (
@@ -50,6 +49,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store import PROJECT_IDENTITY_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

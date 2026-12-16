@@ -16,7 +16,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from typing import TypeVar
 
-from zof_neutral.entities import (
+from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.stores.entities import (
     Account,
     ResolvedAccess,
     ScheduledTaskPermission,
@@ -24,7 +25,6 @@ from zof_neutral.entities import (
     SpacePermission,
     WorkflowPermission,
 )
-from zof_neutral.errors import ErrorCode, ZofNeutralError
 
 # Largest page a grants list returns; the session permissions route allows the same.
 MAX_GRANTS_PAGE_SIZE = 1000

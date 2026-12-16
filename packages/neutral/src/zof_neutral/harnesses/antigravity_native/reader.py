@@ -69,7 +69,6 @@ from typing import Literal
 
 import httpx
 
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.antigravity_native.bridge import (
     ANTIGRAVITY_NATIVE_BRIDGE_ID_LABEL_KEY,
     AntigravityNativeBridgeState,
@@ -117,6 +116,7 @@ from zof_neutral.native._native_supersession import (
     unfiled_clear_replacement_body,
 )
 from zof_neutral.server.schemas import ElicitationRequestParams, ElicitationResult
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 _logger = logging.getLogger(__name__)
 

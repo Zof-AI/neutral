@@ -29,12 +29,12 @@ from __future__ import annotations
 import pytest
 
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY
-from zof_neutral.entities import Conversation
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_harness
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 from zof_neutral.server.routes._sessions.helpers import _inherited_parent_permission_launch_args
 from zof_neutral.server.routes.sessions import _derive_terminal_launch_args_from_spec
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities import Conversation
 
 
 def _spec_with_config(config: dict[str, object]) -> AgentSpec:

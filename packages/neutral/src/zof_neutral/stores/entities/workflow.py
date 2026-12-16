@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from zof_neutral.entities.session_journal import (
+from zof_neutral.stores.entities.session_journal import (
     PLAN_DESCRIPTION_MAX_CHARS,
     PLAN_NAME_MAX_CHARS,
     InvalidJournalEntryError,

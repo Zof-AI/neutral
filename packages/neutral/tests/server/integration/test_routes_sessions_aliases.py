@@ -34,10 +34,14 @@ from tests.server.helpers import (
 )
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities.conversation import MessageData, NewConversationItem, zof_check_item_key
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    MessageData,
+    NewConversationItem,
+    zof_check_item_key,
+)
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 pytestmark = pytest.mark.asyncio

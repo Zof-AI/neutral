@@ -29,8 +29,6 @@ from tests.runner.conftest import (
     _sse,
 )
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 from zof_neutral.harnesses.codex_native.shell_input import CODEX_SHELL_AUTHORIZED_HEADER
 from zof_neutral.runner import create_runner_app
@@ -39,6 +37,8 @@ from zof_neutral.runner.resource_registry import (
 )
 from zof_neutral.scheduled_context import SCHEDULED_RUN_HEADER
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 
 
 @pytest.mark.asyncio

@@ -1682,8 +1682,8 @@ async def test_auto_create_claude_terminal_logs_stage_timings(
     import logging
     from unittest.mock import Mock
 
-    from zof_neutral.entities.session_resources import SessionResourceView
     from zof_neutral.runner.resource_registry import SessionResourceRegistry
+    from zof_neutral.stores.entities.session_resources import SessionResourceView
 
     registry = Mock(spec=SessionResourceRegistry)
     registry.launch_required_terminal.return_value = SessionResourceView(

@@ -5,11 +5,11 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from zof_neutral.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 from zof_neutral.native._native_supersession import (
     clear_replacement_create_body,
     unfiled_clear_replacement_body,
 )
+from zof_neutral.stores.entities.conversation import USER_SESSION_TITLE_MAX_CHARS
 
 
 @pytest.mark.parametrize(

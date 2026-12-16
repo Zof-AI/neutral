@@ -17,7 +17,6 @@ from fastapi.responses import Response
 from pydantic import BaseModel, StrictBool, StrictInt, StrictStr
 
 from zof_neutral.db.account_authority import target_account_scope
-from zof_neutral.entities import SpacePermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.routes._auth_helpers import require_user
@@ -37,6 +36,7 @@ from zof_neutral.server.session_sharing import (
     is_reserved_grantee,
     require_sharing_mode_allows_grant,
 )
+from zof_neutral.stores.entities import SpacePermission
 from zof_neutral.stores.permission_store import (
     MAX_GRANTS_PAGE_SIZE,
     PermissionStore,

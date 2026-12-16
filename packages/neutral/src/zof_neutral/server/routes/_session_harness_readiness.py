@@ -6,13 +6,13 @@ import asyncio
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harness_aliases import native_terminal_name
 from zof_neutral.harness_availability import HARNESS_TMUX_UNAVAILABLE, harness_launch_availability
 from zof_neutral.host.frames import CAP_CODEX_PLAN_AT_LAUNCH
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.conversation_store import CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
 

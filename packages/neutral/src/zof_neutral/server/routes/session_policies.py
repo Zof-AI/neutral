@@ -19,7 +19,6 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy.exc import IntegrityError
 
-from zof_neutral.entities import Policy
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.policies.registry import (
     RESTRICT_ONLY_HANDLERS,
@@ -40,6 +39,7 @@ from zof_neutral.server.schemas import (
 )
 from zof_neutral.spec.types import FunctionPolicySpec, PolicySpec
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import Policy
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
 from zof_neutral.telemetry import emit as _tel_emit

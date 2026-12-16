@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from zof_neutral.entities import StoredFile
 from zof_neutral.factory.file_lifecycle import FactoryFileLifecycle
 from zof_neutral.factory.project_settings import SqlAlchemyFactorySettingsStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
+from zof_neutral.stores.entities import StoredFile
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
 

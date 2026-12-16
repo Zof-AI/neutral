@@ -31,10 +31,10 @@ def _seed_error_item(session_id: str, *, code: str, message: str) -> None:
     :param message: Raw error message stored alongside the code.
     :raises RuntimeError: If the server under test isn't one we spawned.
     """
-    from zof_neutral.entities import ErrorData, NewConversationItem
     from zof_neutral.stores.conversation_store.sqlalchemy_store import (
         SqlAlchemyConversationStore,
     )
+    from zof_neutral.stores.entities import ErrorData, NewConversationItem
 
     database_uri = _server_state.get("database_uri")
     if not database_uri:

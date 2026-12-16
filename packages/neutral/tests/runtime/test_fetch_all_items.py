@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import pytest
 
-from zof_neutral.entities.conversation import CompactionData, ConversationItem, MessageData
-from zof_neutral.entities.pagination import PagedList
 from zof_neutral.errors import _STALE_CURSOR_ATTEMPTS, StaleCursorError
 from zof_neutral.runtime.workflow import _load_initial_history, fetch_all_items
+from zof_neutral.stores.entities.conversation import CompactionData, ConversationItem, MessageData
+from zof_neutral.stores.entities.pagination import PagedList
 
 
 def _item(item_id: str) -> ConversationItem:

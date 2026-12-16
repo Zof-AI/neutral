@@ -728,9 +728,9 @@ def test_quota_counts_filesystem_files_past_any_page_boundary(
     """Quota accounting walks beyond 20 pages of ordinary files."""
     from fastapi import HTTPException
 
-    from zof_neutral.entities import StoredFile
-    from zof_neutral.entities.pagination import PagedList
     from zof_neutral.server.routes._sessions.helpers import _enforce_filesystem_attachment_policy
+    from zof_neutral.stores.entities import StoredFile
+    from zof_neutral.stores.entities.pagination import PagedList
 
     records = [
         StoredFile(id=f"f{i:03d}", created_at=i, filename=f"n{i}.txt", bytes=2) for i in range(30)

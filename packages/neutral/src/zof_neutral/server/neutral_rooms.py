@@ -30,8 +30,6 @@ from uuid import uuid4
 from fastapi import HTTPException
 from starlette.datastructures import Headers
 
-from zof_neutral.entities import Conversation, ConversationItem, NewConversationItem
-from zof_neutral.entities.conversation import ErrorData, MessageData, ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
@@ -74,6 +72,8 @@ from zof_neutral.stores.conversation_store import (
     STARTUP_LABEL,
     ConversationStore,
 )
+from zof_neutral.stores.entities import Conversation, ConversationItem, NewConversationItem
+from zof_neutral.stores.entities.conversation import ErrorData, MessageData, ResourceEventData
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT

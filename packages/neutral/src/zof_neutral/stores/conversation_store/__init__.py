@@ -9,18 +9,18 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-from zof_neutral.entities import (
-    Agent,
-    Conversation,
-    ConversationItem,
-    NewConversationItem,
-    PagedList,
-)
 from zof_neutral.session_import import IMPORT_PROVENANCE_LABEL_KEYS
 from zof_neutral.session_recovery import SessionRecovery
 from zof_neutral.stores.conversation_store.activity_error import (
     LATEST_ACTIVITY_ERROR_LABEL_KEY,
     LATEST_ACTIVITY_ERROR_RESPONSE_LABEL_KEY,
+)
+from zof_neutral.stores.entities import (
+    Agent,
+    Conversation,
+    ConversationItem,
+    NewConversationItem,
+    PagedList,
 )
 from zof_neutral.util.session_lifecycle import CLOSED_LABEL_KEY
 

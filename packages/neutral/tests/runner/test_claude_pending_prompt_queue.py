@@ -26,13 +26,13 @@ from tests.runner.conftest import (
     _sse,
 )
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.harnesses.claude_native import bridge as claude_native_bridge
 from zof_neutral.runner import app as runner_app
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runner._entry import _run_inactivity_monitor
 from zof_neutral.scheduled_context import SCHEDULED_RUN_HEADER
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 
 
 class _SnapshotHarnessClient(_ScriptedHarnessClient):

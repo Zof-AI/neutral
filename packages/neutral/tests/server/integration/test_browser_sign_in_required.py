@@ -17,9 +17,9 @@ from tests.server.helpers import TEST_RUNNER_HEADERS, TEST_RUNNER_TOKEN, create_
 from tests.server.integration import test_connector_policy_session as _policy
 from tests.server.integration.test_connector_policy_session import _add_notes, _call, _session_with
 from tests.server.test_credential_store import _FakeCipher
-from zof_neutral.entities import Conversation, MessageData, NewConversationItem
 from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, RUNNER_START_TURN
 from zof_neutral.server.oidc import OIDCConfig, mint_session_cookie
+from zof_neutral.stores.entities import Conversation, MessageData, NewConversationItem
 
 pytestmark = pytest.mark.asyncio
 

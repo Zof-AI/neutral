@@ -54,13 +54,13 @@ from tests.e2e._native_resume_helpers import (
     zof_neutral_console_script,
 )
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.opencode_native.bridge import (
     opencode_db_path_for_bridge_dir,
     read_bridge_state,
 )
 from zof_neutral.native.native_coding_agents import OPENCODE_NATIVE_AGENT_NAME
 from zof_neutral.onboarding.opencode_auth import opencode_db_path
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("ZOF_NEUTRAL_E2E_OPENCODE_NATIVE") != "1" or shutil.which("opencode") is None,

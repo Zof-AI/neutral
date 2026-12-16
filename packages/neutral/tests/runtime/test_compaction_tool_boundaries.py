@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from zof_neutral.entities import ConversationItem, parse_item_data
 from zof_neutral.llms.types import MessageOutput, OutputText, Response
 from zof_neutral.runtime.compaction import compact
 from zof_neutral.runtime.prompt import history_to_input_items
 from zof_neutral.spec.types import CompactionConfig
+from zof_neutral.stores.entities import ConversationItem, parse_item_data
 
 
 def _item(kind: str, item_id: str, **data: object) -> ConversationItem:

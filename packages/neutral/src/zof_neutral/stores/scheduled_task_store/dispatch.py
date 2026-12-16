@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
-from zof_neutral.entities import ScheduledTask, ScheduledTaskRun
+from zof_neutral.stores.entities import ScheduledTask, ScheduledTaskRun
 
 # Ordered exactly like the due-task and expired-startup indexes.
 DispatchCursor = tuple[int, int, str]

@@ -91,16 +91,6 @@ from zof_neutral.db.utils import (
     shared_read_scope,
     strip_nul_bytes,
 )
-from zof_neutral.entities import (
-    Conversation,
-    ConversationItem,
-    MessageData,
-    NewConversationItem,
-    PagedList,
-    SlashCommandData,
-    parse_item_data,
-)
-from zof_neutral.entities.conversation import legacy_zof_receipt_link
 from zof_neutral.errors import ErrorCode, StaleCursorError, ZofNeutralError
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 from zof_neutral.native.session_todos import validate_session_todos
@@ -175,6 +165,16 @@ from zof_neutral.stores.conversation_store.overrides import (
 from zof_neutral.stores.conversation_store.overrides import (
     encode_session_overrides as _encode_session_overrides,
 )
+from zof_neutral.stores.entities import (
+    Conversation,
+    ConversationItem,
+    MessageData,
+    NewConversationItem,
+    PagedList,
+    SlashCommandData,
+    parse_item_data,
+)
+from zof_neutral.stores.entities.conversation import legacy_zof_receipt_link
 from zof_neutral.stores.host_store import delete_unused_host_in_session, lock_host_for_binding
 from zof_neutral.stores.sandbox_profile_store import (
     PROFILE_LABEL_KEYS,

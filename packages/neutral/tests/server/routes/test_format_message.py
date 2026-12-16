@@ -11,8 +11,8 @@ without needing a running HTTP server.
 
 from __future__ import annotations
 
-from zof_neutral.entities import Comment
 from zof_neutral.server.routes.comments import _format_message
+from zof_neutral.stores.entities import Comment
 
 
 def _make_comment(

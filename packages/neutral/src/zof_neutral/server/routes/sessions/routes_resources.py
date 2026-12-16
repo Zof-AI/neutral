@@ -32,14 +32,6 @@ from fastapi import (
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from zof_neutral.entities import (
-    Conversation,
-    StoredFile,
-)
-from zof_neutral.entities.session_resources import (
-    DEFAULT_ENVIRONMENT_ID,
-    session_resource_view_to_dict,
-)
 from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.host.frames import PullRequestVouch
 from zof_neutral.host.workspace_tokens import mint_token
@@ -170,6 +162,11 @@ from zof_neutral.server.schemas import (
 from zof_neutral.server.terminal_addresses import hide_closed_terminal_address
 from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.artifact_store import ArtifactStore
+from zof_neutral.stores.entities import Conversation, StoredFile
+from zof_neutral.stores.entities.session_resources import (
+    DEFAULT_ENVIRONMENT_ID,
+    session_resource_view_to_dict,
+)
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.session_pull_request_store import SessionPullRequestLimitError
@@ -452,10 +449,10 @@ def register_resources_routes(
                 runner_client, session_id, resource_type=type
             )
         else:
-            from zof_neutral.entities.session_resources import (
+            from zof_neutral.runtime import get_terminal_registry
+            from zof_neutral.stores.entities.session_resources import (
                 list_session_resources_from_terminal_registry,
             )
-            from zof_neutral.runtime import get_terminal_registry
 
             try:
                 local_registry = get_terminal_registry()
@@ -1230,8 +1227,8 @@ def register_resources_routes(
         :raises HTTPException: 403 when no grant covers it and the
             environment is confined.
         """
-        from zof_neutral.entities.environment_filesystem import PathUnreachable
         from zof_neutral.runner.environment_filesystem import resolve_browse_target
+        from zof_neutral.stores.entities.environment_filesystem import PathUnreachable
 
         reach = await _environment_reach_for_session(conversation)
         if reach is None:

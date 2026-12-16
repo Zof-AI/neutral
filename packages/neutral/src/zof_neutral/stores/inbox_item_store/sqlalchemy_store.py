@@ -24,7 +24,7 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
-from zof_neutral.entities import InboxItem
+from zof_neutral.stores.entities import InboxItem
 from zof_neutral.stores.inbox_item_store import (
     INBOX_ITEMS_PER_SESSION,
     DuplicateInboxItemError,

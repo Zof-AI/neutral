@@ -12,11 +12,11 @@ import yaml
 from fastapi import HTTPException
 
 from tests._helpers.session import bundle_files
-from zof_neutral.entities import Agent
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.agent_config import agent_config_object, edit_agent_bundle
 from zof_neutral.server.schemas import AgentConfigPatch
 from zof_neutral.spec.parser import _ConfigYamlLoader
+from zof_neutral.stores.entities import Agent
 
 _CONFIG = b"spec_version: 1\nname: example\nexecutor:\n  config:\n    harness: claude-sdk\n"
 

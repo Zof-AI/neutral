@@ -12,13 +12,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities.conversation import (
-    DEFAULT_GENERATED_TITLE_MAX_CHARS,
-    USER_SESSION_TITLE_MAX_CHARS,
-    MessageData,
-    SlashCommandData,
-)
-from zof_neutral.entities.workflow import WORKFLOW_NAME_MAX_CHARS
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.harness_plugins import background_title_generators
 from zof_neutral.runner.background_titles.service import (
@@ -29,11 +22,18 @@ from zof_neutral.runner.background_titles.service import (
 )
 from zof_neutral.server.scheduled.workflow_automations import saved_workflow_run_name
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities.conversation import (
+    DEFAULT_GENERATED_TITLE_MAX_CHARS,
+    USER_SESSION_TITLE_MAX_CHARS,
+    MessageData,
+    SlashCommandData,
+)
+from zof_neutral.stores.entities.workflow import WORKFLOW_NAME_MAX_CHARS
 
 if TYPE_CHECKING:
-    from zof_neutral.entities.conversation import Conversation, ConversationItem
     from zof_neutral.runner.routing import RunnerRouter
     from zof_neutral.server.schemas import SessionEventInput
+    from zof_neutral.stores.entities.conversation import Conversation, ConversationItem
 
 _logger = logging.getLogger(__name__)
 

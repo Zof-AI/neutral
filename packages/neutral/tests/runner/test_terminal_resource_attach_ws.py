@@ -20,7 +20,6 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from tests.runner.helpers import NullServerClient, make_test_terminal_instance
-from zof_neutral.entities.session_resources import SessionResourceView
 from zof_neutral.inner.terminal import TerminalInstance
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runner.direct_attach import (
@@ -33,6 +32,7 @@ from zof_neutral.runner.resource_registry import (
     ZOF_NEUTRAL_REPL_TERMINAL_ROLE,
     SessionResourceRegistry,
 )
+from zof_neutral.stores.entities.session_resources import SessionResourceView
 from zof_neutral.terminals import TerminalRegistry
 
 
@@ -167,7 +167,7 @@ def _register_on_first_lookup(
 
     :returns: Terminal ids the wait looked up, one entry per lookup.
     """
-    from zof_neutral.entities import session_resources
+    from zof_neutral.stores.entities import session_resources
 
     real = session_resources.resolve_terminal_entry_by_resource_id
     lookups: list[str] = []
@@ -217,7 +217,7 @@ def test_runner_resource_attach_await_launch_times_out_with_4404(
 ) -> None:
     """A launch that never registers still ends in 4404 after the wait."""
     monkeypatch.setattr(
-        "zof_neutral.entities.session_resources.TERMINAL_LAUNCH_ATTACH_WAIT_S",
+        "zof_neutral.stores.entities.session_resources.TERMINAL_LAUNCH_ATTACH_WAIT_S",
         0.1,
     )
     registry = TerminalRegistry()

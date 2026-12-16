@@ -27,7 +27,9 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from zof_neutral.entities import (
+from zof_neutral.inner.native_attachments import reject_authored_framework_notices
+from zof_neutral.onboarding.sandboxes.profiles import SandboxProfileSummary
+from zof_neutral.stores.entities import (
     DEFAULT_GENERATED_TITLE_MAX_CHARS,
     USER_SESSION_TITLE_MAX_CHARS,
     CompactionData,
@@ -42,9 +44,7 @@ from zof_neutral.entities import (
     SlashCommandData,
     TerminalCommandData,
 )
-from zof_neutral.entities.conversation import StartupInputOptions
-from zof_neutral.inner.native_attachments import reject_authored_framework_notices
-from zof_neutral.onboarding.sandboxes.profiles import SandboxProfileSummary
+from zof_neutral.stores.entities.conversation import StartupInputOptions
 
 # ── Shared ──────────────────────────────────────────────────────
 
@@ -1534,7 +1534,7 @@ class SessionStartupInput(SessionEventInput):
 
     @model_validator(mode="after")
     def _validate_startup_input(self) -> Self:
-        from zof_neutral.entities.conversation import MessageData
+        from zof_neutral.stores.entities.conversation import MessageData
 
         if self.type not in ("message", "slash_command"):
             raise ValueError("initial_input must be a message or skill invocation")
@@ -5435,7 +5435,7 @@ class OutputItemDoneEvent(_SSEEventBase):
     :param type: Always ``"response.output_item.done"``.
     :param item: The completed item dict. Heterogeneous and
         item-type-specific; see
-        ``zof_neutral/entities/conversation.py`` for the
+        ``zof_neutral/stores/entities/conversation.py`` for the
         per-type ``*Data`` shapes that drive serialization.
         Example for a function_call item: ``{"id": "fc_abc123",
         "type": "function_call", "status": "action_required",

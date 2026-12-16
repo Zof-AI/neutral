@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from zof_neutral.entities import (
+from zof_neutral.stores.entities import (
     NON_CONTENT_ITEM_TYPES,
     Conversation,
     ConversationItem,

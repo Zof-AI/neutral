@@ -20,7 +20,6 @@ from typing import Any
 import httpx
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.policies.types import EvaluationContext, PolicyResult
 from zof_neutral.runtime.policies.engine import PolicyEngine
 from zof_neutral.server.routes import sessions as sessions_mod
@@ -34,6 +33,7 @@ from zof_neutral.server.routes.sessions import (
 )
 from zof_neutral.spec.types import LabelDef, Phase, PolicyAction, StateUpdate, StateUpdateAction
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import Conversation
 
 # ---------------------------------------------------------------------------
 # Stubs — real types, no MagicMock

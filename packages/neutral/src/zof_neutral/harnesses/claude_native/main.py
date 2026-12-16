@@ -93,8 +93,6 @@ from zof_neutral.databricks_ai_gateway import (
     is_ug_route,
     with_gateway_attribution_lines,
 )
-from zof_neutral.entities.conversation import external_item_id
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harnesses.claude_native.bridge import (
     BRIDGE_ID_LABEL_KEY,
     RESUME_COPY_MARKER_SUFFIX,
@@ -170,6 +168,8 @@ from zof_neutral.native.native_terminal import (
 from zof_neutral.native.native_terminal import (
     terminal_attach_url as _attach_url,
 )
+from zof_neutral.stores.entities.conversation import external_item_id
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.telemetry._startup_events import record_startup_event
 from zof_neutral.telemetry._startup_profile import StartupProfiler
 from zof_neutral.telemetry.process_logging import log_info_once

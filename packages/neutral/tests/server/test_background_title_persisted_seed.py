@@ -37,7 +37,6 @@ import uuid
 
 import pytest
 
-from zof_neutral.entities.conversation import MessageData, NewConversationItem
 from zof_neutral.server.background_session_titles import (
     BackgroundSessionTitleCoordinator,
     BackgroundTitleRequest,
@@ -46,6 +45,7 @@ from zof_neutral.server.background_session_titles import (
 from zof_neutral.server.routes._sessions.helpers import _seed_missing_title_from_user_message
 from zof_neutral.server.schemas import SessionEventInput
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import MessageData, NewConversationItem
 
 pytestmark = pytest.mark.asyncio
 

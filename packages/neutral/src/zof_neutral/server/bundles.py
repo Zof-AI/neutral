@@ -23,9 +23,9 @@ from zof_neutral.inner.datamodel import OSEnvSpec
 from zof_neutral.spec import AgentSpec, ExtractionError, ToolRuntime, load
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Agent
     from zof_neutral.stores.agent_store import AgentStore
     from zof_neutral.stores.artifact_store import ArtifactStore
+    from zof_neutral.stores.entities import Agent
 
 _logger = logging.getLogger(__name__)
 

@@ -13,14 +13,6 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.entities import (
-    ConversationItem,
-    MessageData,
-    NewConversationItem,
-    ResourceEventData,
-)
-from zof_neutral.entities.conversation import ZOF_VERIFICATION_EVENT
-from zof_neutral.entities.conversation import zof_check_item_key as _item_key
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime import session_stream
 from zof_neutral.server import zof_policy_verdict, zof_repository_binding, zof_verification
@@ -28,6 +20,14 @@ from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.server.schemas import OutputItemDoneEvent
 from zof_neutral.stores import ConversationStore
+from zof_neutral.stores.entities import (
+    ConversationItem,
+    MessageData,
+    NewConversationItem,
+    ResourceEventData,
+)
+from zof_neutral.stores.entities.conversation import ZOF_VERIFICATION_EVENT
+from zof_neutral.stores.entities.conversation import zof_check_item_key as _item_key
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.backoff import retry_delay
 from zof_neutral.util.uuid import parse_uuid

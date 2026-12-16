@@ -10,7 +10,7 @@ from contextvars import ContextVar
 import httpx
 from pydantic import ValidationError
 
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.telemetry.debug_logging import current_session_id_scope, log_attributes_scope
 
 SCHEDULED_RUN_HEADER = "x-zof-neutral-scheduled-run"

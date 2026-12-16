@@ -43,11 +43,6 @@ from tests.server.integration.test_sessions_tunnel_three_layer import (
 from tests.server.integration.test_sessions_tunnel_three_layer import (
     _send_hello_and_wait as _send_runner_hello_and_wait,
 )
-from zof_neutral.entities.conversation import (
-    Conversation,
-    MessageData,
-    NewConversationItem,
-)
 from zof_neutral.host.frames import HostHelloFrame
 from zof_neutral.runtime import set_runner_router
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -63,6 +58,7 @@ from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentS
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities.conversation import Conversation, MessageData, NewConversationItem
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore

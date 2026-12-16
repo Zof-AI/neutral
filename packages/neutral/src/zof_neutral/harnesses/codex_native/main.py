@@ -31,8 +31,6 @@ from zof_neutral._wrapper_labels import (
 )
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY as _WRAPPER_LABEL_KEY
 from zof_neutral.conversation_browser import conversation_url, open_conversation_link_if_enabled
-from zof_neutral.entities.conversation import NON_CONTENT_ITEM_TYPES
-from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.harness_availability import (
     HARNESS_BINARY_MISSING,
     HARNESS_CLI_UNRESPONSIVE,
@@ -114,6 +112,8 @@ from zof_neutral.native.native_terminal import (
     terminal_attach_url as _attach_url,
 )
 from zof_neutral.runtime.tool_result_replay import sanitize_replayed_image_blocks
+from zof_neutral.stores.entities.conversation import NON_CONTENT_ITEM_TYPES
+from zof_neutral.stores.entities.session_resources import terminal_resource_id
 from zof_neutral.telemetry._startup_events import record_startup_event
 from zof_neutral.util.http_retry import jittered_retry_delay
 from zof_neutral.util.json_types import JsonObject as _JsonObject

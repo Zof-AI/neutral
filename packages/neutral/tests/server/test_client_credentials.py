@@ -30,7 +30,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import FormData
 
-from zof_neutral.entities import Account
 from zof_neutral.server.auth import UnifiedAuthProvider
 from zof_neutral.server.device_grant_store import hash_secret
 from zof_neutral.server.oidc import OIDCConfig, mint_session_token
@@ -48,6 +47,7 @@ from zof_neutral.server.routes.device_auth import (
     create_oauth_token_router,
     mint_delegated_token,
 )
+from zof_neutral.stores.entities import Account
 
 _COOKIE_SECRET = b"c" * 32
 _CLIENT_ID = "svc-zof-neutral"

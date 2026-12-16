@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.entities.conversation import Conversation
 from zof_neutral.policies.types import EvaluationContext, PolicyResult
 from zof_neutral.runner.mcp_execution_registry import (
     MCP_OPERATION_ID_PARAM,
@@ -17,6 +16,7 @@ from zof_neutral.runner.mcp_execution_registry import (
 from zof_neutral.server.routes import sessions as sessions_mod
 from zof_neutral.server.routes.sessions import _handle_mcp_tools_call
 from zof_neutral.spec.types import PolicyAction
+from zof_neutral.stores.entities.conversation import Conversation
 
 _SESSION_ID = "conv_mcp_detach"
 

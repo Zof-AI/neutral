@@ -9,7 +9,6 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.inference_config import (
     binding_for_harness,
@@ -21,6 +20,7 @@ from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.managed_hosts import NoReachableModels
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes._session_create_validation import validate_session_agent
+from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 _DEFAULT_MODEL_OPTIONS_TIMEOUT_S = 10.0

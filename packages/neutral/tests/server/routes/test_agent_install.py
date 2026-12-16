@@ -25,7 +25,6 @@ from fastapi.responses import JSONResponse
 from tests._helpers.session import bundle_files
 from tests.server.helpers import build_agent_bundle
 from zof_neutral.db.utils import builtin_agent_id, generate_agent_id, installed_agent_id
-from zof_neutral.entities import Agent
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.auth import LEVEL_EDIT, UnifiedAuthProvider
@@ -34,6 +33,7 @@ from zof_neutral.server.routes.builtin_agents import create_builtin_agents_route
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Agent
 
 ALICE = {"X-Forwarded-Email": "alice@example.com"}
 BOB = {"X-Forwarded-Email": "bob@example.com"}

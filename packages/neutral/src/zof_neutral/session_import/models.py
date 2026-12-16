@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from zof_neutral.entities import MessageData, NewConversationItem
-from zof_neutral.entities.conversation import synthesize_conversation_title
+from zof_neutral.stores.entities import MessageData, NewConversationItem
+from zof_neutral.stores.entities.conversation import synthesize_conversation_title
 
 ImportSource = Literal["claude", "codex", "kimi", "kiro", "opencode", "pi", "qwen"]
 

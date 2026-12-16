@@ -18,7 +18,6 @@ from typing import Any, NamedTuple, TypeVar, cast, get_args
 
 import httpx
 
-from zof_neutral.entities import NewConversationItem, parse_item_data
 from zof_neutral.harnesses.claude_native.bridge import (
     RESUME_COPY_MARKER_SUFFIX,
     ClaudeTranscriptItem,
@@ -56,6 +55,7 @@ from zof_neutral.session_import.models import (
     from_last_compaction,
     import_item_payload,
 )
+from zof_neutral.stores.entities import NewConversationItem, parse_item_data
 
 _logger = logging.getLogger(__name__)
 

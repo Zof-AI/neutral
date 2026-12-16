@@ -27,8 +27,6 @@ from typing import Any, TypeVar
 import cachetools
 
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
-from zof_neutral.entities import Conversation
-from zof_neutral.entities import Policy as StoredPolicy
 from zof_neutral.errors import ErrorCode, ZofNeutralError, restart_on_stale_cursor
 from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
 from zof_neutral.models.model_override import is_databricks_model_id
@@ -61,6 +59,8 @@ from zof_neutral.stores.conversation_store import (
     DailyCostState,
     SpawnTreeUsage,
 )
+from zof_neutral.stores.entities import Conversation
+from zof_neutral.stores.entities import Policy as StoredPolicy
 from zof_neutral.stores.policy_store import PolicyStore
 
 _logger = logging.getLogger(__name__)

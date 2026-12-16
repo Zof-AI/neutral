@@ -557,8 +557,8 @@ class NativeInterruptRunner:
             )
 
     async def _teardown_session_terminals(self, conv_id: str) -> None:
-        from zof_neutral.entities.session_resources import terminal_resource_id
         from zof_neutral.runner.tool_dispatch import _publish_terminal_deleted_event
+        from zof_neutral.stores.entities.session_resources import terminal_resource_id
 
         terminal_registry = self._resource_registry.terminal_registry
         if terminal_registry is None:

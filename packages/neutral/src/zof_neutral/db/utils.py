@@ -36,7 +36,7 @@ from zof_neutral.db.cockroachdb import (
 )
 from zof_neutral.db.metrics import record_transaction_retry
 from zof_neutral.db.query_context import query_name_scope
-from zof_neutral.entities import NewConversationItem
+from zof_neutral.stores.entities import NewConversationItem
 
 _logger = logging.getLogger(__name__)
 
@@ -1730,7 +1730,7 @@ def extract_search_text(item: NewConversationItem) -> str:
     :returns: A single plain-text string suitable for FTS indexing.
     :raises ValueError: If *item.type* is not a recognised type.
     """
-    from zof_neutral.entities.conversation import CompactionData
+    from zof_neutral.stores.entities.conversation import CompactionData
 
     data = item.data.model_dump()
     if item.type == "message":

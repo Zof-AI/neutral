@@ -21,10 +21,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.testclient import TestClient
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.server.routes import sessions as sessions_mod
 from zof_neutral.server.routes.sessions import create_sessions_router
+from zof_neutral.stores.entities import Conversation
 
 
 class _ConversationStore:

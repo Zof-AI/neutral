@@ -212,8 +212,8 @@ async def test_lifespan_database_switch_dispatches_claim_and_drains(
     # Create a task whose persisted occurrence is already due at server startup.
     import time
 
-    from zof_neutral.entities import ScheduledTask
     from zof_neutral.server.scheduled.dispatch_scheduler import StartupLease
+    from zof_neutral.stores.entities import ScheduledTask
     from zof_neutral.stores.scheduled_task_store import sqlalchemy_store
 
     monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "automations_v2")

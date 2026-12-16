@@ -14,8 +14,8 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from zof_neutral.entities.environment_filesystem import FilesystemEntry
 from zof_neutral.inner._cwd_scan import _DEFAULT_DEPRIORITIZED_DIRS
+from zof_neutral.stores.entities.environment_filesystem import FilesystemEntry
 
 
 def walk_search(

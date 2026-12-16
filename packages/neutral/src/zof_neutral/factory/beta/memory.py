@@ -32,9 +32,9 @@ from zof_neutral.factory.identity_store import api_identity_id
 from zof_neutral.factory.instructions import fenced_data
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Project
     from zof_neutral.factory.identity_store import ProjectIdentity
     from zof_neutral.factory.runtime import FactoryRuntime
+    from zof_neutral.stores.entities import Project
 
 MAX_PATH_BYTES = 512
 MAX_TEXT_BYTES = 16 * 1024

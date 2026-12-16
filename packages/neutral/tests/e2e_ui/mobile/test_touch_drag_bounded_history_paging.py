@@ -50,7 +50,7 @@ _SETTLE_DEADLINE_SECONDS = 60.0
 
 def _seed_tool_heavy_transcript(session_id: str) -> None:
     """Seed a long session whose recent turns are giant folded tool chains."""
-    from zof_neutral.entities import (
+    from zof_neutral.stores.entities import (
         FunctionCallData,
         FunctionCallOutputData,
         MessageData,

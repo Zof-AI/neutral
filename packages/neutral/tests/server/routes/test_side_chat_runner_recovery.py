@@ -13,7 +13,6 @@ from fastapi import FastAPI
 from tests.budgets import budget
 from tests.server.helpers import create_test_agent
 from zof_neutral.db.utils import generate_agent_id
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.frames import CAP_CODEX_SIDE_CHAT_RESUME
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ
@@ -23,6 +22,7 @@ from zof_neutral.server.routes.sessions import routes_events
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store import SIDE_CHAT_LABEL_KEY, SIDE_CHAT_SOURCE_LABEL_KEY
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 
 _HOST_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"

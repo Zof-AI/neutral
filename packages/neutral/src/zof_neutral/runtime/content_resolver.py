@@ -15,7 +15,6 @@ import copy
 import logging
 from typing import Any, Literal
 
-from zof_neutral.entities import ConversationItem, MessageData
 from zof_neutral.inner.native_attachments import (
     DELIVERY_KEY,
     FilesystemAttachmentPolicy,
@@ -25,6 +24,7 @@ from zof_neutral.inner.native_attachments import (
     uses_filesystem_delivery,
 )
 from zof_neutral.stores import ArtifactStore, FileStore
+from zof_neutral.stores.entities import ConversationItem, MessageData
 
 _logger = logging.getLogger(__name__)
 

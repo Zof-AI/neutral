@@ -11,7 +11,6 @@ from zof_neutral._wrapper_labels import (
     ANTIGRAVITY_NATIVE_SUBAGENT_WRAPPER_VALUE,
     WRAPPER_LABEL_KEY,
 )
-from zof_neutral.entities import Conversation
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.harness_plugins import ANTIGRAVITY_NATIVE_CODING_AGENT
 from zof_neutral.native.native_coding_agents import (
@@ -22,6 +21,7 @@ from zof_neutral.stores.conversation_store import (
     CREATED_BY_SESSION_LABEL_KEY,
     SCHEDULED_TASK_ORIGIN_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 from zof_neutral.telemetry.debug_logging import debug_event, debug_sink_enabled
 
 _logger = logging.getLogger(__name__)

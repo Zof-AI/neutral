@@ -36,12 +36,12 @@ from datetime import datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.server.scheduled.rrule import (
     RRuleTrigger,
     RRuleValidationError,
     validate_rrule,
 )
+from zof_neutral.stores.entities import ScheduledTask
 
 _logger = logging.getLogger(__name__)
 

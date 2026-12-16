@@ -19,17 +19,17 @@ from dataclasses import dataclass
 
 import pytest
 
-from zof_neutral.entities.conversation import (
-    FunctionCallData,
-    FunctionCallOutputData,
-    MessageData,
-    NewConversationItem,
-)
 from zof_neutral.runtime import pending_elicitations
 from zof_neutral.runtime.prompt import SUBAGENT_WAKE_NOTICE_SHAPE
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
+)
+from zof_neutral.stores.entities.conversation import (
+    FunctionCallData,
+    FunctionCallOutputData,
+    MessageData,
+    NewConversationItem,
 )
 from zof_neutral.tools.base import ToolContext
 from zof_neutral.tools.builtins.spawn import (

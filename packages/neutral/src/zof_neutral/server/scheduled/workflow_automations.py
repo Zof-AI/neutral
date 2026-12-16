@@ -11,12 +11,12 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.server.scheduled.schedule import (
     TRIGGER_SERVICE_NAMES,
     is_trigger_prompt,
     strip_trigger_header,
 )
+from zof_neutral.stores.entities import ScheduledTask
 
 CONTINUED_SESSION_MESSAGE = (
     "an automation that runs a saved workflow starts each run in a new session; "

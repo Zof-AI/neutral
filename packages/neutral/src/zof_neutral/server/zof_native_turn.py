@@ -4,10 +4,10 @@ import re
 from typing import NamedTuple
 
 from zof_neutral.db.account_authority import account_generation
-from zof_neutral.entities.conversation import ConversationItem, MessageData
 from zof_neutral.runtime.pending_inputs import make_pending_id
 from zof_neutral.server.zof_turn import _edit_zof_queue, _fingerprint, discard_zof_turns
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID, ConversationStore
+from zof_neutral.stores.entities.conversation import ConversationItem, MessageData
 from zof_neutral.stores.permission_store import PermissionStore
 
 

@@ -27,14 +27,6 @@ from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.budgets import budget
 from tests.runner.helpers import NullServerClient
-from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
-from zof_neutral.entities.environment_filesystem import (
-    DirectoryNotEmpty,
-    FilesystemEntry,
-    FilesystemPathNotFound,
-    InvalidPath,
-    PathUnreachable,
-)
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import create_os_environment
 from zof_neutral.inner.sandbox import SandboxPolicy
@@ -43,6 +35,14 @@ from zof_neutral.runner.environment_filesystem import CallerProcessFilesystem, s
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.runtime.filesystem_registry import GitFilesystemRegistry
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec
+from zof_neutral.stores.entities import DEFAULT_ENVIRONMENT_ID
+from zof_neutral.stores.entities.environment_filesystem import (
+    DirectoryNotEmpty,
+    FilesystemEntry,
+    FilesystemPathNotFound,
+    InvalidPath,
+    PathUnreachable,
+)
 from zof_neutral.workspace.file_search import walk_search
 
 

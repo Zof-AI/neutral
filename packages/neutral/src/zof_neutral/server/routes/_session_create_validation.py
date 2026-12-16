@@ -29,9 +29,9 @@ from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.util.reasoning_effort import EFFORT_VALUES, validate_effort
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
     from zof_neutral.factory.runtime import FactoryRuntime
     from zof_neutral.spec import AgentSpec
+    from zof_neutral.stores.entities import Conversation
 
 _logger = logging.getLogger(__name__)
 

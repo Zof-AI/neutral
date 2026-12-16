@@ -40,7 +40,6 @@ from zof_neutral.db.envelope import (
     get_envelope_cipher,
 )
 from zof_neutral.db.envelope_rows import record_unreadable_row
-from zof_neutral.entities import Project
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import redaction
 from zof_neutral.factory.access import LEVEL_NAMES, FactoryCaller
@@ -121,6 +120,7 @@ from zof_neutral.factory.ticket_store import (
 )
 from zof_neutral.factory.work_rules import project_work_rules
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ
+from zof_neutral.stores.entities import Project
 
 logger = logging.getLogger(__name__)
 

@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from zof_neutral.entities import Conversation
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory import file_comments, file_folders, files, identities, tickets
 from zof_neutral.factory.access import FactoryCaller, not_found
@@ -59,6 +58,7 @@ from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.stores.conversation_store import (
     PROJECT_IDENTITY_LABEL_KEY,
 )
+from zof_neutral.stores.entities import Conversation
 
 if TYPE_CHECKING:
     from fastapi import Request

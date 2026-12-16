@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, Literal, NamedTuple, Protocol
 
-from zof_neutral.entities import ErrorData, MessageData
+from zof_neutral.stores.entities import ErrorData, MessageData
 
 LATEST_ACTIVITY_ERROR_LABEL_KEY = "zof_neutral.latest_activity_error"
 LATEST_ACTIVITY_ERROR_RESPONSE_LABEL_KEY = "zof_neutral.latest_activity_error_response"

@@ -17,7 +17,6 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator
 
-from zof_neutral.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, effective_admin
 from zof_neutral.server.mcp_registry import (
     SHARED_ACCOUNT_USER,
@@ -38,6 +37,7 @@ from zof_neutral.stores.connector_store import (
     ConnectorNotFoundError,
     RuleWouldLoosenError,
 )
+from zof_neutral.stores.mcp_selection import FACTORY_MCP_SERVICE
 from zof_neutral.tools.connectors.app_setup import setup_view
 from zof_neutral.tools.connectors.catalog import ConnectorIdError
 from zof_neutral.tools.connectors.egress import plain_http_allowed

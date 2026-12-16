@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from zof_neutral.entities import ScheduledTask
 from zof_neutral.server.scheduled.rrule import RRuleSearchError, RRuleValidationError
 from zof_neutral.server.scheduled.schedule import (
     continued_sandbox_host_id,
@@ -16,6 +15,7 @@ from zof_neutral.server.scheduled.schedule import (
     timer_interval,
     timer_rule,
 )
+from zof_neutral.stores.entities import ScheduledTask
 
 
 @pytest.fixture

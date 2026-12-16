@@ -7,7 +7,6 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from zof_neutral.entities.conversation import MessageData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.inner.zof_harness import ZofHarness
 from zof_neutral.runtime.agent_cache import AgentCache
@@ -17,6 +16,7 @@ from zof_neutral.server.zof_turn import require_zof_turn_actor
 from zof_neutral.server.zof_workspace_answers import GENERIC_NOTICE, saved_text, workspace_turn
 from zof_neutral.stores.agent_store import AgentStore
 from zof_neutral.stores.conversation_store import ConversationStore
+from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.zof.copilot_client import ZofCopilotError, load_settings, stream_chat
 from zof_neutral.zof.history import message_with_history

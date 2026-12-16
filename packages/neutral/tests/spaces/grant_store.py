@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from zof_neutral.entities import SpacePermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server import session_sharing
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, RESERVED_USER_PUBLIC
+from zof_neutral.stores.entities import SpacePermission
 from zof_neutral.stores.permission_store import MAX_SHARED_SPACES_PAGE_SIZE
 from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
 

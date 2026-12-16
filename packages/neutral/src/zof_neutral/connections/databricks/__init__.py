@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from zof_neutral.connections import ConnectionStore
-from zof_neutral.entities import DatabricksConnection, ProviderConnection
 from zof_neutral.server.databricks_app import DatabricksTokenSet
+from zof_neutral.stores.entities import DatabricksConnection, ProviderConnection
 
 
 class DatabricksConnectionStore(ConnectionStore[DatabricksConnection]):

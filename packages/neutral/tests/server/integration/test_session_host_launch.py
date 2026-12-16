@@ -38,8 +38,6 @@ from tests.debug_log_helpers import capture_debug_rows
 from tests.server.helpers import create_test_agent
 from tests.server.helpers import websocket_scope as _websocket_scope
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.entities import Conversation, MessageData, NewConversationItem
-from zof_neutral.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.host.connect import HostProcess
 from zof_neutral.host.frames import (
     HARNESS_NOT_CONFIGURED_ERROR_CODE,
@@ -75,6 +73,8 @@ from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentS
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.stores.entities import Conversation, MessageData, NewConversationItem
+from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.host_store import HostStore
 
