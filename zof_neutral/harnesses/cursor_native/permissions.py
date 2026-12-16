@@ -548,12 +548,13 @@ def _preview_for_args(args: dict[str, object]) -> str:
     """Build a compact human preview from a gated tool call's args."""
     for key in ("command", "path", "file_path", "filePath", "target"):
         value = args.get(key)
-        if isinstance(value, str) and value:
-            return value[:1024]
+        # The value alone only when nothing else would go unseen, such as a file's new text.
+        if isinstance(value, str) and value and set(args) <= {key, "description"}:
+            return value
     try:
-        return json.dumps(args, ensure_ascii=False)[:1024]
+        return json.dumps(args, ensure_ascii=False)
     except (TypeError, ValueError):
-        return str(args)[:1024]
+        return str(args)
 
 
 def _prompt_from_pending(call: CursorPendingToolCall) -> CursorApprovalPrompt:

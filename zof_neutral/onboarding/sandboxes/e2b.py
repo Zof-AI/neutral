@@ -199,7 +199,7 @@ def _template_build_hint(template: str, exc: Exception) -> click.ClickException:
     """
     return click.ClickException(
         f"E2B sandbox creation failed: template '{template}' is unavailable or "
-        "incompatible. Build the Zof Neutral host image into an E2B template first "
+        "incompatible. Build the Neutral host image into an E2B template first "
         "(`e2b template build` — see deploy/e2b/README.md), or set the correct "
         f"template via sandbox.e2b.template / {TEMPLATE_ENV_VAR}. ({exc})"
     )

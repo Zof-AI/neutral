@@ -894,8 +894,9 @@ _ELICITATION_PATH = "/v1/sessions/conv_share/elicitations/elicit_0123456789abcde
 @pytest.mark.parametrize(
     "caller,expected",
     [
-        ("real-owner@example.com", 202),
-        ("owner@example.com", 202),
+        # Past the gate, nothing is waiting under this id.
+        ("real-owner@example.com", 404),
+        ("owner@example.com", 404),
         ("viewer@example.com", 403),
     ],
     ids=["owner-allowed", "edit-allowed", "read-denied"],

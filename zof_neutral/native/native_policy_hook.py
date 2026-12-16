@@ -363,8 +363,15 @@ def hook_payload_to_evaluation_request(
     # (ProxyMcpManager → Zof Neutral /mcp endpoint → _evaluate_tool_call_policy).
     # Skip only those here to avoid double evaluation; connector-native MCP
     # tools such as mcp__github__* must still go through this hook.
+    # Claude Code names the server it called, so one that only looks like ours is evaluated;
+    # a harness that doesn't is taken by the tool's name.
     if isinstance(tool_name, str) and tool_name.startswith("mcp__zof-neutral__"):
-        return None
+        if "mcp_server" not in payload:
+            return None
+        from zof_neutral.harnesses.claude_native.bridge import claude_names_own_server
+
+        if claude_names_own_server(payload["mcp_server"]):
+            return None
     tool_input = payload.get("tool_input") or {}
     if hook_event == _PRE_TOOL_USE:
         return {

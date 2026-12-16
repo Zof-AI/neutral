@@ -59,7 +59,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ProactiveAgentSettingControl", () => {
-  it("renders nothing where the server does not offer Zof Neutral Advisor", () => {
+  it("renders nothing where the server does not offer Neutral Advisor", () => {
     mocks.available = false;
     const { container } = render(
       <ProactiveAgentSettingControl scope="me" entry={PROACTIVE_AGENT_ENTRY} />,
@@ -87,7 +87,9 @@ describe("ProactiveAgentSettingControl", () => {
           entry={scope === "me" ? PROACTIVE_AGENT_ENTRY : PROACTIVE_AGENT_WORKSPACE_ENTRY}
         />,
       );
-      expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load Zof Neutral Advisor settings.");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Couldn’t load Neutral Advisor settings.",
+      );
       expect(screen.queryByRole("switch")).toBeNull();
 
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -144,7 +146,7 @@ describe("ProactiveAgentSettingControl", () => {
 
   it("turns the viewer's own setting off", () => {
     render(<ProactiveAgentSettingControl scope="me" entry={PROACTIVE_AGENT_ENTRY} />);
-    const toggle = screen.getByRole("switch", { name: "Zof Neutral Advisor" });
+    const toggle = screen.getByRole("switch", { name: "Neutral Advisor" });
     expect(toggle).toBeChecked();
 
     fireEvent.click(toggle);
@@ -159,11 +161,11 @@ describe("ProactiveAgentSettingControl", () => {
     mocks.settings = settings({ workspace_enabled: false, enabled: false });
     render(<ProactiveAgentSettingControl scope="me" entry={PROACTIVE_AGENT_ENTRY} />);
 
-    const toggle = screen.getByRole("switch", { name: "Zof Neutral Advisor" });
+    const toggle = screen.getByRole("switch", { name: "Neutral Advisor" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toBeDisabled();
     expect(
-      screen.getByText("An admin turned Zof Neutral Advisor off for this workspace."),
+      screen.getByText("An admin turned Neutral Advisor off for this workspace."),
     ).toBeInTheDocument();
   });
 
@@ -178,7 +180,7 @@ describe("ProactiveAgentSettingControl", () => {
     render(
       <ProactiveAgentSettingControl scope="workspace" entry={PROACTIVE_AGENT_WORKSPACE_ENTRY} />,
     );
-    fireEvent.click(screen.getByRole("switch", { name: "Zof Neutral Advisor" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Neutral Advisor" }));
     expect(mocks.mutate).toHaveBeenCalledWith(
       { scope: "workspace", enabled: false },
       expect.anything(),

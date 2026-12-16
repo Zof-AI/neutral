@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Mapping
+from typing import TypeGuard
 
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
@@ -26,6 +28,35 @@ from zof_neutral.zof.copilot_client import load_settings
 def browser_identity(actor: str, generation: str | None) -> str:
     """Keep the account generation out of public and runner-visible item metadata."""
     return hashlib.sha256(json.dumps([actor, generation]).encode()).hexdigest()
+
+
+def _has_sign_in(auth_provider: AuthProvider | None) -> TypeGuard[UnifiedAuthProvider]:
+    return isinstance(auth_provider, UnifiedAuthProvider) and auth_mode(auth_provider) in (
+        "accounts",
+        "oidc",
+    )
+
+
+def needs_browser_answer(
+    request: Request,
+    actor: str | None,
+    auth_provider: AuthProvider | None,
+    answer: Mapping[str, object],
+) -> bool:
+    """Whether approving takes a browser session this request doesn't have.
+
+    A host and its agent hold the owner's bearer token, so it can only turn a request down.
+    Without sign-in nothing tells a person from a program, and approvals are only a prompt.
+    """
+    return (
+        _has_sign_in(auth_provider)
+        and answer.get("action") not in ("decline", "cancel")
+        and (
+            is_agent_connection(request)
+            or actor is None
+            or not auth_provider.has_browser_session(request, actor)
+        )
+    )
 
 
 def person_wrote(
@@ -52,8 +83,7 @@ def person_wrote(
     ):
         return False
     return (
-        isinstance(auth_provider, UnifiedAuthProvider)
-        and auth_mode(auth_provider) in ("accounts", "oidc")
+        _has_sign_in(auth_provider)
         and actor is not None
         and auth_provider.has_browser_session(request, actor)
     )

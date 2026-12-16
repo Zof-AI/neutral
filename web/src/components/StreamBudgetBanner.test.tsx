@@ -5,7 +5,7 @@ import { StreamBudgetBanner } from "./StreamBudgetBanner";
 import { useChatStore } from "@/store/chatStore";
 
 const BANNER_TEXT =
-  "You have Zof Neutral open across a lot of browser tabs. If you experience any slowness, please close a few tabs.";
+  "You have Neutral open across a lot of browser tabs. If you experience any slowness, please close a few tabs.";
 
 afterEach(() => {
   cleanup();
@@ -19,7 +19,7 @@ describe("StreamBudgetBanner", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("warns that Zof Neutral is open in too many browser tabs when over budget", () => {
+  it("warns that Neutral is open in too many browser tabs when over budget", () => {
     useChatStore.setState({ streamBudgetExceeded: true, streamBudgetBannerDismissed: false });
     render(<StreamBudgetBanner />);
     expect(screen.getByRole("status").textContent).toBe(BANNER_TEXT);

@@ -471,7 +471,7 @@ def create_host_tunnel_router(
                     ws,
                     stage="duplicate_host",
                     error=(
-                        f"A newer Zof Neutral host ({newer.hello.version}, "
+                        f"A newer Neutral host ({newer.hello.version}, "
                         f"{newer.hello.name!r}) is already connected with this "
                         f"host id, so this older host ({frame.version}) was "
                         "refused. Stop this host process; only one host per "

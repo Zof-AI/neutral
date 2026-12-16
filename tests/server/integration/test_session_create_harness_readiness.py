@@ -151,7 +151,7 @@ async def test_child_create_gates_only_the_tmux_backed_harness(
         error = response.json()["error"]
         assert error["code"] == "harness_not_configured"
         assert "tmux 3.3 or newer" in error["message"]
-        assert "quit and reopen the Zof Neutral app" in error["message"]
+        assert "quit and reopen the desktop app" in error["message"]
 
 
 @pytest.mark.parametrize("bundle", [False, True])

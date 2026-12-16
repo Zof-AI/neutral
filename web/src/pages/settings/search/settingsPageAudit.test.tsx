@@ -132,6 +132,8 @@ const SHARING_BODY = {
   default_public_sessions_options: ["off", "sandbox", "all"],
   peer_session_messaging_enabled: true,
   peer_session_messaging_editable: true,
+  rooms_enabled: true,
+  rooms_editable: true,
   sibling_session_destinations: "any_host",
   sibling_session_destinations_editable: true,
   sibling_session_destinations_options: ["current_host", "current_host_or_new_sandbox", "any_host"],
@@ -409,7 +411,7 @@ const PROJECT_KANBAN_OFF =
   "Shows only when the server turns on project kanban, which no scenario does.";
 const PROACTIVE_AGENT_OFF =
   "Shows only where the server offers the proactive agent, which no scenario sets up yet.";
-const ZOF_NEUTRAL_ADVISOR_OFF = "The server doesn't offer Zof Neutral Advisor.";
+const ZOF_NEUTRAL_ADVISOR_OFF = "The server doesn't offer Neutral Advisor.";
 const ZOF_NEUTRAL_ADVISOR_SETTINGS: SettingsRoute = {
   url: "/v1/proactive-agent/settings",
   body: { workspace_enabled: true, user_enabled: true, enabled: true, can_manage_workspace: true },
@@ -1368,7 +1370,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   },
   {
     section: "admin",
-    scenario: "web › Zof Neutral Advisor offered",
+    scenario: "web › Neutral Advisor offered",
     info: { proactive_agent_available: true },
     routes: [ZOF_NEUTRAL_ADVISOR_SETTINGS, ZOF_NEUTRAL_ADVISOR_PROMPT],
     ready: [{ row: "nested-agent-destinations" }],
@@ -1376,7 +1378,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   },
   {
     section: "admin",
-    scenario: "web › Zof Neutral Advisor failed to load",
+    scenario: "web › Neutral Advisor failed to load",
     info: { proactive_agent_available: true },
     routes: [ZOF_NEUTRAL_ADVISOR_SETTINGS_FAIL, ZOF_NEUTRAL_ADVISOR_PROMPT],
     ready: [{ row: "nested-agent-destinations" }],

@@ -55,6 +55,8 @@ export interface ElicitResult {
   action: "accept" | "decline" | "cancel";
   content?: Record<string, unknown>;
   _meta?: Record<string, unknown>;
+  /** The request the person saw when answering; the server refuses any other. */
+  request_digest?: string;
 }
 
 /** Response body of `POST /v1/sessions/{id}/events` (202 Accepted). */
@@ -2137,4 +2139,25 @@ export async function approve(
   return postEventResponseFromWire(
     await readJsonOrThrow<{ queued: boolean; item_id?: string }>(res),
   );
+}
+
+/** The whole text of a waiting request, with the digest that approves it. */
+export interface FullRequest {
+  digest: string;
+  text: string;
+}
+
+/** Fetch a request whose card shows only part of it; null when it is gone or can't be shown. */
+export async function getFullRequest(
+  sessionId: string,
+  elicitationId: string,
+): Promise<FullRequest | null> {
+  const res = await authenticatedFetch(
+    `/v1/sessions/${encodeURIComponent(sessionId)}/elicitations/` +
+      `${encodeURIComponent(elicitationId)}?full=true`,
+  );
+  const card = await readJsonOrThrow<{ full_request?: string; request_digest?: string }>(res);
+  return typeof card.full_request === "string" && typeof card.request_digest === "string"
+    ? { digest: card.request_digest, text: card.full_request }
+    : null;
 }

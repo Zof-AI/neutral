@@ -254,7 +254,7 @@ def validate_manifest(manifest: ExtensionManifest) -> None:
         core_range = SpecifierSet(manifest.requires_zof_neutral)
     except InvalidSpecifier as exc:
         raise ExtensionValidationError(
-            f"extension {manifest.id!r} has invalid Zof Neutral requirement "
+            f"extension {manifest.id!r} has invalid Neutral requirement "
             f"{manifest.requires_zof_neutral!r}"
         ) from exc
     try:
@@ -262,10 +262,10 @@ def validate_manifest(manifest: ExtensionManifest) -> None:
         # as its base release so normal ranges also work in development and CI.
         compatibility_version = Version(Version(VERSION).base_version)
     except InvalidVersion as exc:
-        raise ExtensionValidationError(f"Zof Neutral has invalid version {VERSION!r}") from exc
+        raise ExtensionValidationError(f"Neutral has invalid version {VERSION!r}") from exc
     if not core_range.contains(compatibility_version):
         raise ExtensionValidationError(
-            f"extension {manifest.id!r} requires Zof Neutral {manifest.requires_zof_neutral}; "
+            f"extension {manifest.id!r} requires Neutral {manifest.requires_zof_neutral}; "
             f"running version is {VERSION}"
         )
 

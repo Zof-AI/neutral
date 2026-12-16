@@ -34,7 +34,7 @@ import httpx
 
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.mcp_selection import mcp_service_path
-from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+from zof_neutral.native.turn_identity import turn_params
 from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.mcp_execution_registry import (
     MCP_OPERATION_ID_PARAM,
@@ -50,6 +50,7 @@ _logger = logging.getLogger(__name__)
 
 _EventPublisher = Callable[[str, _JsonObject], None]
 _SERVER_RECONNECT_WAIT_S = 120.0
+_MAY_HAVE_FINISHED = "The tool may already have finished, so check before trying again"
 
 
 def _json_object(value: object) -> _JsonObject | None:
@@ -169,6 +170,7 @@ class ProxyMcpManager:
         zof_workspace_diff: Callable[[], Awaitable[tuple[str, str]]] | None = None,
         turn_id: str | None = None,
         carried_turn_ids: tuple[str, ...] = (),
+        runner_named_turn: bool = False,
     ) -> None:
         """Create a proxy manager bound to one session.
 
@@ -190,6 +192,9 @@ class ProxyMcpManager:
             ``_zof_neutral_turn_id``; ``None`` sends nothing (an unknown turn).
         :param carried_turn_ids: Earlier turns whose untrusted results still apply, sent as
             ``_zof_neutral_carried_turn_ids``, e.g. ``("4f2a...",)``.
+        :param runner_named_turn: Whether the runner named that turn itself, as for a harness
+            that keeps none; it is then sent under ``_zof_neutral_runner_turn_id`` and
+            ``_zof_neutral_runner_carried_turn_ids``.
         """
         self._session_id = session_id
         self._zof_neutral_client = ap_client
@@ -201,10 +206,11 @@ class ProxyMcpManager:
         self._zof_delivery_attempt = zof_delivery_attempt
         self._zof_workspace_diff = zof_workspace_diff
         self._turn_param: dict[str, object] = {}
+        turn_param, carried_param = turn_params(runner_named_turn)
         if turn_id is not None:
-            self._turn_param[TURN_ID_PARAM] = turn_id
+            self._turn_param[turn_param] = turn_id
             if carried_turn_ids:
-                self._turn_param[CARRIED_TURN_IDS_PARAM] = list(carried_turn_ids)
+                self._turn_param[carried_param] = list(carried_turn_ids)
         self._registry_services: set[str] = set()
 
     @property
@@ -481,9 +487,9 @@ class ProxyMcpManager:
                     reattach_trigger=trigger,
                 )
                 raise RuntimeError(
-                    f"MCP proxy call for tool {tool_name!r} in session "
-                    f"{self._session_id!r} lost its server without a reserved "
-                    "runner operation"
+                    f"Neutral's server connection was lost during {tool_name!r} "
+                    f"in session {self._session_id!r} and the call "
+                    f"could not be picked up again. {_MAY_HAVE_FINISHED}"
                 ) from cause
             try:
                 await pending_approvals.wait_for_server_reconnect(
@@ -500,9 +506,10 @@ class ProxyMcpManager:
                     reattach_trigger=trigger,
                 )
                 raise RuntimeError(
-                    f"MCP proxy call for tool {tool_name!r} in session "
-                    f"{self._session_id!r} lost its server and no replacement "
-                    f"connected within {_SERVER_RECONNECT_WAIT_S:.0f}s"
+                    f"Neutral's server connection was lost during {tool_name!r} "
+                    f"in session {self._session_id!r} and did not come "
+                    f"back within {_SERVER_RECONNECT_WAIT_S:.0f}s. "
+                    f"{_MAY_HAVE_FINISHED}"
                 ) from reconnect_exc
 
             reattaching = True

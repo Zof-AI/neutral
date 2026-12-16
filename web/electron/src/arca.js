@@ -279,7 +279,7 @@ function describeConnectFailure(run) {
     return {
       ok: false,
       errorKind: "unreachable",
-      error: "Couldn't reach the cloud workspace. Restart it, " + "then connect again.",
+      error: "Couldn't reach the cloud workspace. Restart it, then connect again.",
       errorMessage: "Couldn't reach the cloud workspace.",
       errorAction: "Restart it, then connect again.",
     };

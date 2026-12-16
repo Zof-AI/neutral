@@ -985,7 +985,7 @@ export function isSingleUserMode(info: ServerInfo | "loading"): boolean {
 }
 
 /** Why Share controls are disabled while the server turns sharing off. */
-export const SHARING_OFF_REASON = "Sharing has been disabled for this Zof Neutral server.";
+export const SHARING_OFF_REASON = "Sharing has been disabled for this Neutral server.";
 
 /** Whether the server turns sharing off; `false` while the probe loads (fail open). */
 export function isSharingOff(info: ServerInfo | "loading"): boolean {

@@ -31,7 +31,7 @@ import asyncio
 import contextlib
 import importlib
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -336,6 +336,20 @@ _CODEX_INTERRUPT_TIMEOUT_S = 5.0
 _CODEX_INTERRUPT_CLOSE_TIMEOUT_S = 1.0
 
 
+# The keys each agent's own ``inject_interrupt`` presses, for a terminal that only takes them from
+# the runner. Agents not listed stop through a file or their server instead.
+STOP_KEYS: dict[str, tuple[str, ...]] = {
+    "claude": ("Escape",),
+    "cursor": ("Escape",),
+    "devin": ("Escape", "Escape"),
+    "goose": ("Escape",),
+    "hermes": ("C-c",),
+    "kimi": ("Escape",),
+    "kiro": ("Escape",),
+    "qwen": ("Escape",),
+}
+
+
 class NativeInterruptRunner:
     """Forward interrupt / stop events into a session's native harness bridge."""
 
@@ -351,6 +365,7 @@ class NativeInterruptRunner:
         client_safe_error_detail: ClientSafeErrorDetail,
         logger: logging.Logger,
         subagent_work_id_for_session: SubagentWorkIdForSession | None = None,
+        press_closed: Callable[[str, Sequence[str]], Awaitable[None]] | None = None,
     ) -> None:
         self._server_client = server_client
         self._resource_registry = resource_registry
@@ -361,6 +376,8 @@ class NativeInterruptRunner:
         self._client_safe_error_detail = client_safe_error_detail
         self._logger = logger
         self._subagent_work_id_for_session = subagent_work_id_for_session
+        # Presses keys in a terminal that takes none from anyone else; no effect in any other.
+        self._press_closed = press_closed
         # Sessions whose native interrupt was injected but whose turn outcome is
         # still unknown; resolved by the next terminal edge or the grace timer,
         # whichever lands first. The value is the ``work_id`` of the dispatch the
@@ -376,6 +393,14 @@ class NativeInterruptRunner:
             ``None`` so the caller falls through to the in-process turn cancel
             (antigravity).
         """
+        response = await self._interrupt(harness_name, conv_id)
+        agent = native_coding_agent_for_harness(harness_name)
+        keys = STOP_KEYS.get(agent.key) if agent is not None else None
+        if keys is not None and self._press_closed is not None:
+            await self._press_closed(conv_id, keys)
+        return response
+
+    async def _interrupt(self, harness_name: str | None, conv_id: str) -> Response | None:
         agent = native_coding_agent_for_harness(harness_name)
         if agent is None:
             return None

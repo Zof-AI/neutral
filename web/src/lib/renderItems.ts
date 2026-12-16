@@ -1,3 +1,4 @@
+import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";
@@ -177,6 +178,9 @@ export type RenderItem =
       askUserQuestion?: Record<string, unknown> | null;
       exitPlanMode?: Record<string, unknown> | null;
       fileEdit?: FileEditRequest | null;
+      requestDigest?: string;
+      requestShortened?: boolean;
+      wholeFormDigest?: string;
       cwd?: string | null;
       codexCommand?: {
         command: string;
@@ -286,6 +290,7 @@ export type Bubble =
   | { kind: "private_workspace_answer"; itemId: string; reference: string; roomId: string }
   | { kind: "zof_third_eye"; itemId: string; sessionId: string; inviteId: string }
   | { kind: "room_agent_changes"; itemId: string; changes: RoomAgentChanges }
+  | { kind: "room_request"; itemId: string; request: RoomRequest }
   | {
       kind: "routing_decision";
       itemId: string;
@@ -398,6 +403,7 @@ function newestAssistantTurnId(blocks: AnyBlock[]): string | null {
       b.type === "private_workspace_answer" ||
       b.type === "zof_third_eye" ||
       b.type === "room_agent_changes" ||
+      b.type === "room_request" ||
       isSubagentActivityBlock(b)
     )
       continue;
@@ -999,6 +1005,16 @@ function walkBubbles(
       continue;
     }
 
+    if (b.type === "room_request") {
+      if (b.ctx.itemId) {
+        lastBubbleStart = i;
+        lastBubbleCount = 1;
+        bubbles.push({ kind: b.type, itemId: b.ctx.itemId, request: b.request });
+      }
+      i += 1;
+      continue;
+    }
+
     // A sub-agent notice joins the assistant work beside it so it folds with
     // that work. With no work after it yet it stands alone, and the run is one
     // re-walk region so all of it can join the work that arrives next.
@@ -1185,7 +1201,8 @@ function walkBubbles(
         cur.type === "routing_decision" ||
         cur.type === "private_workspace_answer" ||
         cur.type === "zof_third_eye" ||
-        cur.type === "room_agent_changes"
+        cur.type === "room_agent_changes" ||
+        cur.type === "room_request"
       )
         break;
       if (i > groupStart && (directReply || isDirectReplyBlock(cur))) break;
@@ -1767,6 +1784,7 @@ function isAssistantSideBlock(b: AnyBlock): boolean {
     b.type !== "private_workspace_answer" &&
     b.type !== "zof_third_eye" &&
     b.type !== "room_agent_changes" &&
+    b.type !== "room_request" &&
     b.type !== "response_start" &&
     b.type !== "response_end" &&
     // FileBlock is currently deferred from rendering; skip silently.
@@ -2022,6 +2040,9 @@ function buildAssistantItems(
         exitPlanMode: b.exitPlanMode,
         fileEdit: b.fileEdit,
         cwd: b.cwd,
+        ...(b.requestDigest ? { requestDigest: b.requestDigest } : {}),
+        ...(b.requestShortened ? { requestShortened: true } : {}),
+        ...(b.wholeFormDigest ? { wholeFormDigest: b.wholeFormDigest } : {}),
         codexCommand: b.codexCommand,
         allowAllEdits: b.allowAllEdits,
         allowAutoMode: b.allowAutoMode,
@@ -2253,6 +2274,9 @@ export function bubblesEqual(a: Bubble, b: Bubble): boolean {
   }
   if (a.kind === "room_agent_changes" && b.kind === "room_agent_changes") {
     return a.itemId === b.itemId && a.changes === b.changes;
+  }
+  if (a.kind === "room_request" && b.kind === "room_request") {
+    return a.itemId === b.itemId && a.request === b.request;
   }
   if (a.kind === "subagent_activity" && b.kind === "subagent_activity") {
     return a.itemId === b.itemId && a.data === b.data;

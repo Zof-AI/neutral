@@ -22,6 +22,10 @@ from zof_neutral.entities import SpacePermission
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import (
+    needs_browser_session,
+    require_browser_session,
+)
 from zof_neutral.server.routes._origin import require_trusted_origin
 from zof_neutral.server.routes.scheduled_task_permissions import (
     display_names_or_ids,
@@ -210,6 +214,17 @@ def register_space_permissions_routes(
             or a caller who cannot manage it; 400 for an empty or over-long ID, the
             owner, ``__public__`` or the local user.
         """
+        require_user(request, auth_provider)
+
+        def require_person() -> None:
+            require_browser_session(
+                request, auth_provider, "share this space", f"/space/{space_id}"
+            )
+
+        # Read before the grantee's account is pinned below, since it reads the caller's.
+        by_token = needs_browser_session(request, auth_provider)
+        if by_token and request_from_agent(request):
+            require_person()
         store = require_granting(request)
         space = await asyncio.to_thread(load_manageable, request, space_id)
         # IDs come from people typing them; whitespace around one is never part of it.
@@ -269,6 +284,11 @@ def register_space_permissions_routes(
                         "Can manage (3). Share it as a template to grant Can use as template.",
                         code=ErrorCode.INVALID_INPUT,
                     )
+                if by_token:
+                    # A token may lower access someone has, never give or raise it.
+                    held = store.resolve_space_access([grantee], space.id)
+                    if held is None or held < level:
+                        require_person()
                 store.ensure_user(grantee)
                 return store.grant_for_space(
                     grantee, space.id, level, ensure_minimum=body.ensure_minimum

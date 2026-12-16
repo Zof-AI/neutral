@@ -30,6 +30,7 @@ from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
 from zof_neutral.server.auth import AuthProvider, effective_admin
 from zof_neutral.server.routes._auth_helpers import get_user_id
+from zof_neutral.server.routes._browser_session import POLICIES_PAGE, require_browser_session
 from zof_neutral.server.schemas import (
     _DOTTED_PATH_RE,
     CreateDefaultPolicyRequest,
@@ -147,6 +148,8 @@ async def _require_admin(
             "Admin privileges required to manage default policies",
             code=ErrorCode.FORBIDDEN,
         )
+    # A new policy can also undo an older one, so adding needs a person too.
+    require_browser_session(request, auth_provider, "change server policies", POLICIES_PAGE)
     return user_id
 
 

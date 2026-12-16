@@ -21,8 +21,13 @@ from tests.server.helpers import (
 from tests.server.test_credential_store import _FakeCipher
 from zof_neutral.db.db_models import SqlConnectorRule
 from zof_neutral.db.utils import get_or_create_engine
+from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
+)
 from zof_neutral.server import mcp_registry
 from zof_neutral.stores.connector_store import ConnectorStore
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.tools.connectors.types import (
     Connector,
     ConnectorKind,
@@ -150,11 +155,20 @@ async def _call(
     return response.json()
 
 
+async def _answer(client, session_id: str, elicitation_id: str, action: str = "accept") -> None:
+    answered = await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": action},
+    )
+    assert answered.status_code == 202, answered.text
+
+
 async def _accept(
     client, session_id: str, name: str, asked: dict[str, Any], *, turn: str | None = None
 ) -> dict[str, Any]:
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
+    await _answer(client, session_id, elicitation_id)
     return await _call(
         client,
         session_id,
@@ -197,6 +211,35 @@ async def test_ask_rule_returns_input_required_then_runs_after_accept(client, st
     ran = await _accept(client, session_id, "notes__write_note", asked)
     assert ran["result"]["content"][0]["text"] == "write_note ran", ran
     assert upstream == [("notes", "write_note")]
+
+
+@pytest.mark.parametrize(
+    "reported_as",
+    ["zof-neutral_notes__write_note", "zof-neutral_load_skill", "zof-neutral_x_write_note"],
+)
+async def test_a_connector_write_asks_whatever_opencode_calls_the_tool(
+    client, store, upstream, db_uri, reported_as
+):
+    """OpenCode's own question goes by the tool's name; the connector's never does."""
+    _add_notes(store, {"write_note": "ask"})
+    session_id = await _session_with(client, "notes")
+    SqlAlchemyConversationStore(db_uri).set_labels(
+        session_id, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}
+    )
+    event = {
+        "type": "PHASE_TOOL_CALL",
+        "data": {"name": reported_as, "arguments": {}},
+        "context": {"harness": OPENCODE_NATIVE_HARNESS},
+    }
+    named = await client.post(
+        f"/v1/sessions/{session_id}/policies/evaluate",
+        json={"event": event},
+        headers=TEST_RUNNER_HEADERS,
+    )
+    assert named.json()["result"] == "POLICY_ACTION_ALLOW"
+    answer = await _call(client, session_id, "notes__write_note")
+    assert answer["result"]["resultType"] == "input_required"
+    assert upstream == []
 
 
 async def test_block_rule_hidden_from_tools_list_and_call_denied(
@@ -349,6 +392,7 @@ async def test_connector_ask_applies_session_state_once(
     assert engine.count == 0
     state = asked["result"]["requestState"]
     elicitation_id = json.loads(state)["elicitation_id"]
+    await _answer(client, session_id, elicitation_id, approval)
     await _call(
         client,
         session_id,
@@ -501,6 +545,7 @@ async def test_connector_rule_keeps_session_labels(
         assert engine.written == []
         state = called["result"]["requestState"]
         elicitation_id = json.loads(state)["elicitation_id"]
+        await _answer(client, session_id, elicitation_id, approval)
         await _call(
             client,
             session_id,

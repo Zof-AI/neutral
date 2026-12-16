@@ -715,7 +715,7 @@ class BlaxelSandboxLauncher(ExecModelHostLauncher):
             if name in _CONTROL_CREDENTIAL_ENV_VARS:
                 raise click.ClickException(
                     f"sandbox env passthrough must not inject Blaxel control credential {name}; "
-                    "keep provider credentials in the Zof Neutral server process only."
+                    "keep provider credentials in the Neutral server process only."
                 )
             value = os.environ.get(name)
             if value is None:
@@ -867,7 +867,7 @@ class BlaxelSandboxLauncher(ExecModelHostLauncher):
     def keep_alive(self, sandbox_id: str) -> None:
         """Explain that the host process owns Blaxel keep-alive."""
         del sandbox_id
-        click.echo("  → the Zof Neutral host process keeps the Blaxel sandbox active")
+        click.echo("  → the Neutral host process keeps the Blaxel sandbox active")
 
     @staticmethod
     def _process_identifier(process: object, fallback_name: str) -> str:
@@ -1078,7 +1078,7 @@ class BlaxelSandboxLauncher(ExecModelHostLauncher):
         status = _status_value(getattr(process, "status", ""))
         if status in _TERMINAL_PROCESS_STATUSES:
             raise click.ClickException(
-                f"Zof Neutral host process failed to start on Blaxel sandbox '{sandbox_id}'."
+                f"Neutral host process failed to start on Blaxel sandbox '{sandbox_id}'."
             )
         return RemoteCommandResult(returncode=0, stdout="launched\n", stderr="")
 

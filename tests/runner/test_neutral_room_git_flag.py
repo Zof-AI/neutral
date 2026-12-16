@@ -72,7 +72,7 @@ def test_every_room_step_is_listed_as_gated_or_not():
 @pytest.mark.parametrize("features", [None, FeatureFlags()])
 @pytest.mark.parametrize("step", GATED)
 def test_off_refuses_each_collaboration_step_before_any_git(monkeypatch, no_git, features, step):
-    monkeypatch.delenv(FEATURES_ENV_VAR, raising=False)
+    monkeypatch.setenv(FEATURES_ENV_VAR, "-room_collaboration")
     asked: list[str] = []
 
     answer = _client(features, asked).post(f"/v1/sessions/s1/neutral/{step}", json={})
@@ -146,7 +146,7 @@ def test_the_servers_word_turns_each_step_on_without_a_setting_here(monkeypatch,
 
 
 def test_the_computer_says_it_is_ready_only_while_the_server_has_rooms_on(monkeypatch):
-    monkeypatch.delenv(FEATURES_ENV_VAR, raising=False)
+    monkeypatch.setenv(FEATURES_ENV_VAR, "-room_collaboration")
     client, url = _client(None, []), "/v1/sessions/s1/neutral/rooms_ready"
 
     assert client.post(url, json={}, headers={ROOMS_ON_HEADER: "on"}).json() == {"ready": True}

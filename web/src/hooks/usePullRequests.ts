@@ -1077,9 +1077,7 @@ export const PULL_REQUEST_COMMITS_LIMIT = 250;
  */
 export class PullRequestCommitsUnsupportedError extends Error {
   constructor() {
-    super(
-      "This Zof Neutral server doesn't support pull request commits. Update it to browse commits.",
-    );
+    super("This Neutral server doesn't support pull request commits. Update it to browse commits.");
   }
 }
 
@@ -1185,9 +1183,7 @@ async function fetchPullRequestChangesSince(
     (error: unknown) => {
       // A peer without the route still serves single commits, so only this view is unavailable.
       if (error instanceof PullRequestApiError && error.status === 404) {
-        throw new Error(
-          "Showing changes since a commit needs an updated Zof Neutral server and host.",
-        );
+        throw new Error("Showing changes since a commit needs an updated Neutral server and host.");
       }
       throw error;
     },
@@ -1470,7 +1466,7 @@ export interface PullRequestMergeRequest {
 }
 
 const MERGE_AS_UNSUPPORTED =
-  "This Zof Neutral server or host can’t merge as a chosen account. Update them, or merge on GitHub.";
+  "This Neutral server or host can’t merge as a chosen account. Update them, or merge on GitHub.";
 
 /** An older server or runner has no merge-as route; an older host has no such op. */
 function mergeAsUnsupported(error: unknown): boolean {

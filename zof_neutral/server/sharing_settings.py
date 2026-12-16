@@ -16,6 +16,8 @@ redeploy:
   ``<data_dir>/default_public_sessions`` (``off`` / ``sandbox`` / ``all``).
 - peer messaging: ``<data_dir>/peer_session_messaging`` (``on`` / ``off``,
   default on), limited by the deployment's orchestration and messaging flags.
+- rooms with several agents: ``<data_dir>/rooms`` (``on`` / ``off``, default on),
+  limited by the deployment's ``room_collaboration`` flag.
 - where **Add nested agent** may run → ``<data_dir>/sibling_session_destinations``
   (``current_host`` / ``current_host_or_new_sandbox`` / ``any_host``).
 
@@ -51,6 +53,7 @@ _PUBLIC_SHARING_FILE = "public_sharing"
 _PUBLIC_SHARING_MAX_LEVEL_FILE = "public_sharing_max_level"
 _DEFAULT_PUBLIC_SESSIONS_FILE = "default_public_sessions"
 _PEER_SESSION_MESSAGING_FILE = "peer_session_messaging"
+_ROOMS_FILE = "rooms"
 _SIBLING_SESSION_DESTINATIONS_FILE = "sibling_session_destinations"
 # Public sharing is enabled unless a value explicitly says otherwise, so a typo
 # or a stray value fails OPEN (never silently disables a working feature).
@@ -303,6 +306,24 @@ def write_peer_session_messaging_override(enabled: bool) -> None:
     _write_override_text(
         resolve_data_dir() / _PEER_SESSION_MESSAGING_FILE, "on" if enabled else "off"
     )
+
+
+def rooms_enabled(flags: FeatureFlags) -> bool:
+    """Whether rooms are on: the deployment allows them and no admin turned them off."""
+    if not flags.enabled(Feature.ROOM_COLLABORATION):
+        return False
+    try:
+        raw = _read_override_text(resolve_data_dir() / _ROOMS_FILE, raise_errors=True)
+    except (OSError, UnicodeError):
+        logger.warning("Cannot read the rooms setting; keeping rooms off", exc_info=True)
+        return False
+    # A damaged value must not turn rooms back on after an admin turned them off.
+    return raw is None or raw.lower() == "on"
+
+
+def write_rooms_override(enabled: bool) -> None:
+    """Persist the admin rooms setting atomically."""
+    _write_override_text(resolve_data_dir() / _ROOMS_FILE, "on" if enabled else "off")
 
 
 def public_sharing_max_level_env_default() -> PublicSharingMaxLevel:

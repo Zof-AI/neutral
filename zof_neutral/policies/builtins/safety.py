@@ -20,6 +20,8 @@ from zof_neutral.entities.scheduled_task import (
 from zof_neutral.native.permission_modes import (
     AGENT_DEFAULT_PERMISSION_MODE_HINT,
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_OWN_TOOL_PREFIX,
 )
 from zof_neutral.policies.schema import (
     PolicyCallable,
@@ -358,6 +360,82 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
             "reason": f"Agent wants to call {tool}({preview!r}). Approve?",
         }
     return _ALLOW
+
+
+# ── OpenCode's "Asks before edits" mode ─────────────────────────────────────
+
+# OpenCode actions that only read, or that hand work to a step which asks for itself.
+# Anything else, a future action or another MCP server's tool included, asks.
+_OPENCODE_ACTIONS_WITHOUT_ASKING = frozenset(
+    {
+        "read",
+        "list",
+        "glob",
+        "grep",
+        "lsp",
+        "external_directory",
+        "question",
+        "skill",
+        "subagent",
+        "todoread",
+        "todowrite",
+        "webfetch",
+        "websearch",
+        "opencode_list_mcp_resources",
+        "opencode_read_mcp_resource",
+    }
+)
+# Neutral's own tools have their own rules, except the ones that write files or run commands.
+_OPENCODE_RELAY_CHANGES = frozenset(
+    {
+        f"{OPENCODE_OWN_TOOL_PREFIX}{tool}"
+        for tool in (
+            "sys_os_write",
+            "sys_os_edit",
+            "sys_os_shell",
+            "sys_terminal_launch",
+            "sys_terminal_send",
+            "sys_agent_download",
+            "sys_files_download",
+            # Runs any other tool, and the request doesn't say which.
+            "sys_call_async",
+        )
+    }
+)
+# Set by the host when the person's own OpenCode config asks before this call.
+OPENCODE_CONFIG_RULE_ARGUMENT = "opencode_rule"
+
+
+def ask_before_opencode_changes(event: PolicyEvent) -> PolicyResponse:
+    """ASK before OpenCode edits a file, runs a command or uses another MCP server's tool.
+
+    The builder adds it to sessions in OpenCode's default mode. Calls the person's own
+    OpenCode config asks about, such as reading a ``.env`` file, ask too.
+
+    :param event: Policy event dict.
+    :returns: ASK for such a call, ALLOW otherwise.
+    """
+    data = event.get("data")
+    context = event.get("context") or {}
+    if (
+        event.get("type") != "tool_call"
+        or not isinstance(data, dict)
+        # A Neutral tool's own check follows OpenCode's, so it must not ask twice.
+        or context.get("harness") != OPENCODE_NATIVE_HARNESS
+    ):
+        return _ALLOW
+    tool = str(data.get("name") or "")
+    arguments = data.get("arguments")
+    asked_by_config = (
+        isinstance(arguments, dict) and arguments.get(OPENCODE_CONFIG_RULE_ARGUMENT) == "ask"
+    )
+    if not asked_by_config and (
+        tool in _OPENCODE_ACTIONS_WITHOUT_ASKING
+        or (tool.startswith(OPENCODE_OWN_TOOL_PREFIX) and tool not in _OPENCODE_RELAY_CHANGES)
+    ):
+        return _ALLOW
+    wants = {"edit": "edit a file", "shell": "run a command", "read": "read a file"}
+    return {"result": "ASK", "reason": f"OpenCode wants to {wants.get(tool, f'use {tool}')}."}
 
 
 # ── Policy tool approval ───────────────────────────────────────────────────

@@ -1,10 +1,12 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 import respx
 import zof_neutral_slack.zof_neutral as zof_neutral_module
+from zof_neutral_slack.events import BrowserAnswerRequired
 from zof_neutral_slack.zof_neutral import (
     AuthRequiredError,
     HarnessNotConfiguredError,
@@ -1165,15 +1167,37 @@ async def test_resolve_elicitation_posts_accept() -> None:
     ).mock(return_value=httpx.Response(202, json={"queued": False}))
     client = ZofNeutralClient("http://zof-neutral.test")
     try:
-        await client.resolve_elicitation("conv_1", "elicit_1", accepted=True)
+        await client.resolve_elicitation(
+            "conv_1", "elicit_1", accepted=True, request_digest="shown"
+        )
     finally:
         await client.aclose()
-    assert route.calls.last.request.read() == b'{"action":"accept"}'
+    assert json.loads(route.calls.last.request.read()) == {
+        "action": "accept",
+        "request_digest": "shown",
+    }
+
+
+@pytest.mark.parametrize("status", [403, 409])
+@respx.mock
+async def test_an_approval_the_server_refuses_here_goes_to_the_browser(status: int) -> None:
+    respx.post("http://zof-neutral.test/v1/sessions/conv_1/elicitations/e1/resolve").mock(
+        return_value=httpx.Response(status, json={})
+    )
+    client = ZofNeutralClient("http://zof-neutral.test")
+    try:
+        with pytest.raises(BrowserAnswerRequired):
+            await client.resolve_elicitation("conv_1", "e1", accepted=True, request_digest="cut")
+        # A decline that didn't arrive must not look delivered.
+        with pytest.raises(ZofNeutralError):
+            await client.resolve_elicitation("conv_1", "e1", accepted=False, request_digest="cut")
+    finally:
+        await client.aclose()
 
 
 @respx.mock
 async def test_resolve_elicitation_decline_and_benign_statuses() -> None:
-    # 404/409 are benign (already resolved / cancel race) — no raise.
+    # A 404 is benign (already resolved / cancel race) — no raise.
     respx.post("http://zof-neutral.test/v1/sessions/conv_1/elicitations/gone/resolve").mock(
         return_value=httpx.Response(404, json={})
     )

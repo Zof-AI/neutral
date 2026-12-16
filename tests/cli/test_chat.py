@@ -4494,7 +4494,7 @@ def test_prepare_chat_session_via_daemon_reports_unparseable_proxy_env(
     # Exact match: proves the error names the target server and the parse
     # failure (a substring URL probe here trips CodeQL's url-sanitization rule).
     assert str(excinfo.value) == (
-        "Could not connect to the Zof Neutral server at "
+        "Could not connect to the Neutral server at "
         "https://example.databricksapps.com. "
         "Check the URL, your network connection, and any HTTP proxy settings. "
         "(the proxy environment could not be parsed: Invalid port: ':')"

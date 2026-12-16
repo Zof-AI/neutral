@@ -85,7 +85,7 @@ def test_project_plane_checks_existing_database_revision(
             utils._initialize_or_verify_schema(engine, uri, schema_policy="verify")
         else:
             message = (
-                "Upgrade Zof Neutral"
+                "Upgrade Neutral"
                 if revision_state == "newer"
                 else "This server requires a ready database"
             )

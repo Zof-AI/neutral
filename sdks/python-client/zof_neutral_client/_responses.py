@@ -931,6 +931,7 @@ async def _post_elicitation_result(
     session_id: str,
     elicitation_id: str,
     accepted: bool,
+    request_digest: str | None = None,
 ) -> None:
     """
     POST a verdict to one elicitation's dedicated resolve URL.
@@ -944,9 +945,9 @@ async def _post_elicitation_result(
     clients; the server routes all of them through the same
     ``_resolve_elicitation``.
 
-    Status codes the server returns (202/404/409) are all benign —
-    the verdict is either applied or moot. Anything else gets a
-    warning log; the call still returns normally because the
+    The server's 202 and 404 are benign: the verdict is applied or
+    moot. Anything else, such as 409 for a request that changed since
+    it was shown, gets a warning log; the call still returns normally because the
     background task is fire-and-forget.
 
     :param http: Shared HTTPX client.
@@ -956,6 +957,7 @@ async def _post_elicitation_result(
     :param elicitation_id: Server-assigned elicitation id.
     :param accepted: Hook verdict — ``True`` → ``"accept"``,
         ``False`` → ``"decline"``.
+    :param request_digest: The request the hook was shown.
     """
     if not session_id:
         _log.warning(
@@ -964,6 +966,8 @@ async def _post_elicitation_result(
         )
         return
     body = {"action": "accept" if accepted else "decline"}
+    if request_digest:
+        body["request_digest"] = request_digest
     try:
         resp = await http.post(
             session_url(base_url, session_id, "elicitations", elicitation_id, "resolve"),
@@ -971,9 +975,8 @@ async def _post_elicitation_result(
             timeout=60.0,
         )
         # 202 = delivered, 404 = session/parked workflow already gone
-        # (cancel race), 409 = already completed. All three are
-        # benign: the verdict is either applied or moot.
-        if resp.status_code not in (202, 404, 409):
+        # (cancel race): the verdict is either applied or moot.
+        if resp.status_code not in (202, 404):
             _log.warning(
                 "Resolve elicitation_id %s failed: %s",
                 elicitation_id,
@@ -1013,6 +1016,21 @@ async def _handle_elicitation_request(
         elicitation. Mirrored child prompts override this with the
         event's ``target_session_id`` when posting the verdict.
     """
+    target_session_id = event.target_session_id or session_id
+    preview, digest = event.content_preview, event.request_digest
+    if event.request_shortened and target_session_id:
+        try:
+            resp = await http.get(
+                session_url(base_url, target_session_id, "elicitations", event.elicitation_id),
+                params={"full": "true"},
+                timeout=60.0,
+            )
+            full = resp.json() if resp.status_code == 200 else {}
+        except (httpx.HTTPError, ValueError):
+            full = {}
+        # Without the whole text the card's own digest can only decline.
+        preview = str(full.get("full_request") or preview)
+        digest = full.get("request_digest") or digest
     ctx = ElicitationRequestCtx(
         elicitation_id=event.elicitation_id,
         message=event.message,
@@ -1020,17 +1038,18 @@ async def _handle_elicitation_request(
         mode=event.mode,
         phase=event.phase,
         policy_name=event.policy_name,
-        content_preview=event.content_preview,
+        content_preview=preview,
         response_id=response_id,
         url=event.url,
         target_session_id=event.target_session_id,
+        request_digest=digest,
     )
     accepted = await _invoke_elicitation_hook(hooks, ctx)
-    target_session_id = event.target_session_id or session_id
     await _post_elicitation_result(
         http,
         base_url,
         target_session_id,
         event.elicitation_id,
         accepted,
+        digest,
     )

@@ -80,6 +80,7 @@ from zof_neutral.server.schemas import (
     SessionJournalPage,
 )
 from zof_neutral.server.session_provenance import session_provenance
+from zof_neutral.server.shown_requests import seal_request
 from zof_neutral.server.workflow_telemetry import log_journal_entry
 from zof_neutral.server.workflows import open_store as open_workflow_store
 from zof_neutral.server.workflows import require_workflows
@@ -633,17 +634,22 @@ def create_session_journal_router(
             user_id=get_user_id(request, auth_provider),
         )
         elicitation_id = workflow_elicitation_id(session.id, body.idempotency_key)
-        event = ElicitationRequestEvent(
-            type="response.elicitation_request",
-            elicitation_id=elicitation_id,
-            params=ElicitationRequestParams(
-                mode="form",
-                message=f"Waiting for you on {task['name']}",
-                phase="workflow_request_input",
-                ask_user_question=question_form(questions),
-                journal_step=step,
-            ),
-        ).model_dump()
+        event = seal_request(
+            session.id,
+            ElicitationRequestEvent(
+                type="response.elicitation_request",
+                elicitation_id=elicitation_id,
+                params=ElicitationRequestParams(
+                    mode="form",
+                    message=f"Waiting for you on {task['name']}",
+                    phase="workflow_request_input",
+                    ask_user_question=question_form(questions),
+                    journal_step=step,
+                ),
+            ).model_dump(),
+            source="journal",
+            agent_id=session.agent_id,
+        )
         # Through the session stream, so the pending index puts it in the Inbox.
         session_stream.publish(session.id, event)
         from zof_neutral.server.routes._sessions.helpers import (

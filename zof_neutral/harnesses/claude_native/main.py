@@ -27,6 +27,7 @@ import time
 import uuid
 
 from zof_neutral.llms.adapters._content import redact_binary_payloads
+from zof_neutral.native.native_terminal import end_if_typing_closed
 from zof_neutral.runtime.tool_result_replay import (
     blocks_from_parsed_list,
     image_payloads_in_blocks,
@@ -5337,10 +5338,12 @@ async def _prepare_claude_terminal_via_daemon(
                 startup_progress=startup_progress,
                 progress_message="Updating Claude session...",
             )
-            await client.patch(
+            updated = await client.patch(
                 f"/v1/sessions/{url_component(session_id)}",
                 json={"terminal_launch_args": persist_args},
             )
+            if updated.status_code == 403:
+                raise click.ClickException(error_text(updated))
             _mark_startup_step(
                 startup_profiler,
                 "resume launch args persisted",
@@ -7616,6 +7619,7 @@ async def _read_claude_terminal_tmux(
     metadata = resp.json().get("metadata")
     if not isinstance(metadata, dict):
         return _ClaudeTerminalTmux(socket=None, target=None)
+    end_if_typing_closed(metadata)
     raw_socket = metadata.get("tmux_socket")
     raw_target = metadata.get("tmux_target")
     socket = Path(raw_socket) if isinstance(raw_socket, str) and raw_socket else None

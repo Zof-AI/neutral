@@ -167,14 +167,11 @@ async def test_post_resolve_nonexistent_session_returns_404(
     assert resp.status_code == 404, resp.text
 
 
-async def test_post_resolve_already_resolved_is_idempotent(
+async def test_post_resolve_already_resolved_changes_nothing(
     client: httpx.AsyncClient,
 ) -> None:
     """
-    Resolving an already-resolved elicitation returns 202 (no-op).
-
-    The ``_resolve_elicitation`` helper skips a done Future gracefully,
-    so a double-submit from the UI must not error.
+    Resolving an already-resolved elicitation returns 404 and the first answer stands.
     """
     from zof_neutral.runtime import pending_elicitations
 
@@ -190,15 +187,14 @@ async def test_post_resolve_already_resolved_is_idempotent(
         )
         assert first.status_code == 202, first.text
         async with asyncio.timeout(5):
-            _ = await hook_task
+            answered = await hook_task
+        assert answered.json()["hookSpecificOutput"]["decision"]["behavior"] == "allow"
 
-        # Second resolve — the Future is already done; should still 202.
         second = await client.post(
             f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
             json={"action": "decline"},
         )
-        assert second.status_code == 202, second.text
-        assert second.json() == {"queued": False}
+        assert second.status_code == 404, second.text
     finally:
         if not hook_task.done():
             hook_task.cancel()
@@ -211,8 +207,7 @@ async def test_post_resolve_nonexistent_elicitation_on_valid_session(
 ) -> None:
     """
     POST resolve with a valid session but unknown elicitation id
-    returns 202 (idempotent no-op) — the elicitation may have already
-    been resolved by timeout or another tab.
+    returns 404: nothing is waiting, so the answer counts for nothing.
     """
     agent = await create_test_agent(client, "test-resolve-unknown-eid")
     session_id = await _create_session(client, agent["id"])
@@ -221,8 +216,7 @@ async def test_post_resolve_nonexistent_elicitation_on_valid_session(
         f"/v1/sessions/{session_id}/elicitations/elicit_does_not_exist/resolve",
         json={"action": "accept"},
     )
-    assert resp.status_code == 202, resp.text
-    assert resp.json() == {"queued": False}
+    assert resp.status_code == 404, resp.text
 
 
 async def test_post_resolve_invalid_action_returns_422(

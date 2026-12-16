@@ -595,7 +595,7 @@ def load_claude_session(
         raise SessionImportNotFoundError(f"Claude Code session {session_id!r} was not found")
     if transcript_path.with_suffix(RESUME_COPY_MARKER_SUFFIX).exists():
         raise SessionImportNotFoundError(
-            f"Claude Code session {session_id!r} is a Zof Neutral resume copy"
+            f"Claude Code session {session_id!r} is a Neutral resume copy"
         )
 
     parsed = read_transcript_items_from_offset(

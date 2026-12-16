@@ -742,7 +742,7 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
         {workspaceBlocked && (
           <p id={blockedNoticeId} className="text-sm text-destructive">
             This session&apos;s working directory (a home or root directory) cannot be shared on
-            this Zof Neutral server.
+            this Neutral server.
           </p>
         )}
 

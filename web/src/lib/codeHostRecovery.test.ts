@@ -156,7 +156,7 @@ describe("githubRecovery", () => {
     expect(githubRecoveryCopy(recovery).title).toBe("Can’t reach the upstream repo");
     expect(githubRecoveryCopy(recovery, { kind: "desktop", device: "this Mac" })).toEqual({
       title: "Can’t reach this repository",
-      hint: "The session’s host couldn’t open this repository. Zof Neutral can’t load pull requests with this Mac’s GitHub account yet.",
+      hint: "The session’s host couldn’t open this repository. Neutral can’t load pull requests with this Mac’s GitHub account yet.",
     });
   });
 
@@ -256,7 +256,7 @@ describe("githubRecoveryCopy on desktop", () => {
   it("says plainly what's wrong and that this Mac's account can't be used yet", () => {
     expect(githubRecoveryCopy(recoveries[0], desktop)).toEqual({
       title: "Can’t load this session’s pull requests",
-      hint: "The GitHub CLI on the session’s host has no working sign-in, or Zof Neutral couldn’t check it. Zof Neutral can’t load pull requests with this Mac’s GitHub account yet.",
+      hint: "The GitHub CLI on the session’s host has no working sign-in, or Neutral couldn’t check it. Neutral can’t load pull requests with this Mac’s GitHub account yet.",
     });
   });
 

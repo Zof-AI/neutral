@@ -81,6 +81,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
+from zof_neutral.server.routes._browser_session import require_browser_session, session_page
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
 )
@@ -482,6 +483,13 @@ def register_agent_routes(
                 code=ErrorCode.INVALID_INPUT,
             )
 
+        require_browser_session(
+            request,
+            auth_provider,
+            "run this session with another agent by forking it",
+            session_page(session_id),
+        )
+
         # Owner-only: a session-scoped agent's bundle runs with runner
         # authority, so a LEVEL_EDIT grant on the session (shared editors,
         # reused-agent sessions) is not enough — only the creating user or an
@@ -727,6 +735,7 @@ def register_agent_routes(
                 has_bound_runner_authority,
                 room_closed_sentence,
                 room_closed_to_direct_writes,
+                settle_sub_agent,
             )
             from zof_neutral.tools.builtins.journal import JOURNAL_TOOLS
             from zof_neutral.tools.builtins.spaces import SPACE_TOOL_NAMES
@@ -748,6 +757,8 @@ def register_agent_routes(
                     )
 
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if conv is not None:
+                conv = await settle_sub_agent(request.app.state, conversation_store, conv)
             # A tool runs in the room's folder, which only Land changes once agents join.
             # A handed-off agent's own runner is refused too: its worktree is its successor's.
             if (

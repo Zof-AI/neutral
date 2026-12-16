@@ -21,6 +21,7 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import Callable, Coroutine
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -40,6 +41,7 @@ from zof_neutral.server.auth import AuthProvider
 from zof_neutral.server.bundles import content_bundle_location, validate_agent_bundle
 from zof_neutral.server.proactive_agent import PROACTIVE_AGENT_IDS
 from zof_neutral.server.routes._auth_helpers import require_user as _require_user
+from zof_neutral.server.routes._browser_session import CUSTOM_AGENTS_PAGE, require_browser_session
 from zof_neutral.server.routes._content_type import require_json_content_type
 from zof_neutral.server.routes._origin import require_trusted_origin
 from zof_neutral.server.schemas import (
@@ -247,6 +249,7 @@ def install_user_agent(
     owner: str | None,
     name: str,
     bundle_bytes: bytes,
+    before_write: Callable[[str], None] | None = None,
 ) -> Agent:
     """
     Create or update *owner*'s user agent named *name* from a validated bundle.
@@ -260,6 +263,7 @@ def install_user_agent(
     :param name: Agent name from the bundle's spec, e.g. ``"orion"``.
     :param bundle_bytes: Gzipped tarball already checked by
         :func:`validate_agent_bundle`.
+    :param before_write: Called with the agent's id before its files change; raises to refuse.
     :returns: The created or updated agent.
     :raises ZofNeutralError: ``CONFLICT`` when a server agent uses the name.
     """
@@ -275,6 +279,9 @@ def install_user_agent(
     location = content_bundle_location(agent_id, bundle_bytes)
     existing = agent_store.get(agent_id)
     if existing is None:
+        # A removed agent's sessions pick up whatever is installed under its name again.
+        if before_write is not None:
+            before_write(agent_id)
         artifact_store.put(location, bundle_bytes)
         try:
             # No stored description: the listing reads it from the current
@@ -290,6 +297,8 @@ def install_user_agent(
         if not artifact_store.exists(location):
             artifact_store.put(location, bundle_bytes)
         return existing
+    if before_write is not None:
+        before_write(agent_id)
     artifact_store.put(location, bundle_bytes)
     if agent_store.supports_config_edit:
         updated = agent_store.update(agent_id, location, description=None)
@@ -330,6 +339,16 @@ def create_builtin_agents_router(
     def require_user_agents() -> None:
         if not agent_store.supports_user_agents:
             raise HTTPException(status_code=404, detail="user agents are not supported")
+
+    def require_person_to_replace(request: Request, agent_id: str) -> None:
+        """Refuse to change an agent that sessions run on, unless a person asked."""
+        if conversation_store is None or conversation_store.count_sessions_for_agent(agent_id, 1):
+            require_browser_session(
+                request,
+                auth_provider,
+                "change an agent that sessions are using",
+                CUSTOM_AGENTS_PAGE,
+            )
 
     async def editable_agent(request: Request, agent_id: str) -> Agent:
         user_id = _require_user(request, auth_provider)
@@ -426,6 +445,7 @@ def create_builtin_agents_router(
             raise _too_large()
         assert artifact_store is not None
         if location != agent.bundle_location:
+            await asyncio.to_thread(require_person_to_replace, request, agent.id)
             await asyncio.to_thread(artifact_store.put, location, bundle)
         description = agent.description
         if (
@@ -590,6 +610,7 @@ def create_builtin_agents_router(
             owner=user_id,
             name=spec.name,
             bundle_bytes=bundle_bytes,
+            before_write=partial(require_person_to_replace, request),
         )
         # Loads (extracts) the just-written bundle; keep it off the event loop.
         return await asyncio.to_thread(_to_agent_object, agent, agent_cache)

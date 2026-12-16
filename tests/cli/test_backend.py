@@ -2514,7 +2514,7 @@ def test_host_stop_local_daemon_points_at_full_stop(
     result = CliRunner().invoke(cli_group, ["host", "stop", "--server", ""])
 
     assert result.exit_code == 0, result.output
-    assert "the local Zof Neutral server (web UI / history)" in result.output
+    assert "the local Neutral server (web UI / history)" in result.output
     assert f"{cli.cli_invocation()} stop" in result.output
 
 
@@ -2547,7 +2547,7 @@ def test_host_stop_remote_daemon_omits_local_server_hint(
     )
 
     assert result.exit_code == 0, result.output
-    assert "the local Zof Neutral server" not in result.output
+    assert "the local Neutral server" not in result.output
     assert f"{cli.cli_invocation()} stop" not in result.output
 
 
