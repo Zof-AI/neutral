@@ -15,6 +15,8 @@ from zof_neutral.server.neutral_rooms import (
     REBASED_LABEL,
     RoomAgent,
     RoomService,
+    encode_member,
+    member_label,
 )
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -69,7 +71,9 @@ def _room(store, monkeypatch):
     room = store.create_conversation(title="Checkout").id
     member = store.create_conversation(title="Claude Code in Checkout").id
     store.set_labels(member, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
-    return room, RoomAgent("claude", "claude-native", "theo", member), startup
+    claude = RoomAgent("claude", "claude-native", "theo", member)
+    store.set_labels(room, {member_label("claude"): encode_member(claude)})
+    return room, claude, startup
 
 
 def _land(store, room, commit=LANDED, branch="main"):

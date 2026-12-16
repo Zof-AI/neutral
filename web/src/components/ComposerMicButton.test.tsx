@@ -16,7 +16,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ALT_KEY, MOD_KEY } from "@/components/KeyboardShortcut";
-import { useApproveHotkey } from "@/hooks/useApproveHotkey";
+import { useApprovalPromptOnScreen, useApproveHotkey } from "@/hooks/useApproveHotkey";
 import type { AnyBlock } from "@/lib/blocks";
 import { CapabilitiesContext } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
@@ -332,7 +332,10 @@ describe("ComposerMicButton", () => {
     });
     try {
       // The approval hotkey binds first, as the app shell does.
-      renderHook(() => useApproveHotkey());
+      renderHook(() => {
+        useApproveHotkey();
+        useApprovalPromptOnScreen("elic_1", true, { approvable: true });
+      });
       const onVoiceDiscard = vi.fn();
       render(<ComposerMicButton onTranscript={vi.fn()} onVoiceDiscard={onVoiceDiscard} />);
       const mic = screen.getByRole("button", { name: "Voice dictation" });

@@ -100,11 +100,20 @@ async def _post_approving(client: httpx.AsyncClient, path: str, headers: dict[st
     """Post a tools/call and approve the ask a call from no known runner turn gets."""
     import json
 
+    from zof_neutral.server.routes._sessions.helpers import _record_approval_answer
+
     response = await client.post(path, headers=headers, json=body)
     state = response.json().get("result", {}).get("requestState")
     if response.status_code != 200 or state is None:
         return response
-    elicitation_id = json.loads(state)["elicitation_id"]
+    approved = json.loads(state)
+    elicitation_id = approved["elicitation_id"]
+    # As the resolve route does; some of these tests have no runner to forward it to.
+    _record_approval_answer(
+        approved["session_id"],
+        {"elicitation_id": elicitation_id, "action": "accept"},
+        headers.get("X-Forwarded-Email"),
+    )
     params = {
         **body["params"],
         "requestState": state,

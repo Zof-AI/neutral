@@ -6,10 +6,12 @@ import pytest
 
 from zof_neutral.native.permission_modes import (
     APPROVAL_SKIPPING_PERMISSION_MODES,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
     created_session_launch_args,
     inherited_permission_mode,
+    opencode_mode_labels,
 )
 
 _GATED = [
@@ -107,3 +109,19 @@ def test_a_mode_that_skips_approval_is_not_inherited(
     harness: str, mode: str, child_harness: str
 ) -> None:
     assert inherited_permission_mode(harness, mode, child_harness) is None
+
+
+@pytest.mark.parametrize(
+    ("harness", "args", "labels"),
+    [
+        ("opencode-native", None, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
+        ("opencode-native", ["--prompt", "hi"], {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
+        ("opencode-native", ["--auto"], {OPENCODE_NATIVE_MODE_LABEL_KEY: "skip"}),
+        ("codex-native", ["--auto"], {}),
+        (None, None, {}),
+    ],
+)
+def test_opencode_mode_labels(
+    harness: str | None, args: list[str] | None, labels: dict[str, str]
+) -> None:
+    assert opencode_mode_labels(harness, args) == labels

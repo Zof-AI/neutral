@@ -172,6 +172,11 @@ async def test_allow_ask_block_against_a_real_local_server(client, db_uri, notes
     state = asked["result"]["requestState"]
     assert notes == ["first"]
     elicitation_id = json.loads(state)["elicitation_id"]
+    answered = await client.post(
+        f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve",
+        json={"action": "accept"},
+    )
+    assert answered.status_code == 202, answered.text
     ran = await _call(
         client,
         session_id,

@@ -1,6 +1,7 @@
 """FastAPI application — main entry point for the zof-neutral server."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -158,6 +159,7 @@ from zof_neutral.server.performance_metrics import (
 from zof_neutral.server.permissions import ProjectSessionAccessMiddleware, session_owner_id
 from zof_neutral.server.preference_requests import DEFAULT_PREFERENCE_POLICY, PreferencePolicy
 from zof_neutral.server.proactive_agent import PROACTIVE_AGENT_NAME, ProactiveProvisioner
+from zof_neutral.server.room_direct_writes import collaboration_on, room_may_start_turns
 from zof_neutral.server.routes._host_launch import routed_slice_key
 from zof_neutral.server.routes.builtin_agents import create_builtin_agents_router
 from zof_neutral.server.routes.chrome_browser_attach import create_chrome_browser_attach_router
@@ -2477,6 +2479,8 @@ def create_app(
         file_store=file_store,
         agent_store=agent_store,
         agent_cache=agent_cache,
+        may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
+        confirm_recovery_turns=lambda: collaboration_on(app.state),
     )
     user_settings_store = open_user_settings_store(conversation_store)
     background_title_coordinator = BackgroundSessionTitleCoordinator(
@@ -2601,6 +2605,7 @@ def create_app(
             conversation_store,
             runner_router,
             agent_store=agent_store,
+            may_start_turns=lambda sid: room_may_start_turns(app.state, conversation_store, sid),
         )
 
         from zof_neutral.runner.resource_registry import (
@@ -2925,10 +2930,24 @@ def create_app(
             )
             app_inst.state.connector_refresh = connector_refresh
             connector_refresh.start()
+        from zof_neutral.server.neutral_room_switch import keep_noting_switch
+
+        rooms_on = resolved_feature_flags.enabled(Feature.ROOM_COLLABORATION)
+        noting_switch = (
+            asyncio.create_task(
+                keep_noting_switch(conversation_store, on=rooms_on), name="neutral-rooms-switch"
+            )
+            if conversation_store is not None
+            else None
+        )
         try:
             with monitor_event_loop():
                 yield
         finally:
+            if noting_switch is not None:
+                noting_switch.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await noting_switch
             if connector_refresh is not None:
                 await connector_refresh.stop()
             if stuck_tool_calls is not None:

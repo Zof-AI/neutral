@@ -56,6 +56,7 @@ from pathlib import Path
 
 import httpx
 
+from tests._helpers.approvals import shown_answer
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
 
@@ -584,7 +585,10 @@ def resolve_elicitation(
         f"/v1/sessions/{conversation_id}/events",
         json={
             "type": "approval",
-            "data": {"elicitation_id": elicitation_id, "action": action},
+            "data": {
+                "elicitation_id": elicitation_id,
+                **shown_answer(client, conversation_id, elicitation_id, action),
+            },
         },
         timeout=30.0,
     )

@@ -210,6 +210,8 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 1. Open **Settings → Integrations**. Only admins can add a connector.
 2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
 3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
+
+   When a tool asks first, only a person signed in to the web app can approve it; a token, such as the one `zof-neutral login` saves, can only decline. The command-line chat and Slack show the link to approve. **Without sign-in** (or behind a proxy header), the server can't tell a person from an agent on the same machine. There, "ask first" is a prompt, not a security boundary: block what an agent must never do.
 4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
 
 ### Sign in to a connector

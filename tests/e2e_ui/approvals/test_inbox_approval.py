@@ -29,6 +29,7 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.approvals import shown_answer
 from tests._helpers.polling import poll_until
 
 _COMPOSER = "Send a message…"
@@ -296,7 +297,7 @@ def test_reused_elicitation_id_requires_approval_only_for_new_request(
             with contextlib.suppress(Exception):
                 httpx.post(
                     f"{base_url}/v1/sessions/{session_id}/elicitations/{eid}/resolve",
-                    json={"action": "decline"},
+                    json=shown_answer(httpx, session_id, eid, "decline", base_url=base_url),
                     timeout=10.0,
                 )
         for worker in workers:
@@ -412,7 +413,14 @@ def test_inbox_shows_a_question_asked_again_within_one_stream_tick(
             first_id = _pending_elicitations(base_url, session_id)[0]["elicitation_id"]
             resp = httpx.post(
                 f"{base_url}/v1/sessions/{session_id}/elicitations/{first_id}/resolve",
-                json={"action": "accept", "content": {first_q: "Parquet"}},
+                json=shown_answer(
+                    httpx,
+                    session_id,
+                    first_id,
+                    "accept",
+                    base_url=base_url,
+                    content={first_q: "Parquet"},
+                ),
                 timeout=10.0,
             )
             assert resp.status_code == 202, resp.text
@@ -435,7 +443,7 @@ def test_inbox_shows_a_question_asked_again_within_one_stream_tick(
             with contextlib.suppress(Exception):
                 httpx.post(
                     f"{base_url}/v1/sessions/{session_id}/elicitations/{eid}/resolve",
-                    json={"action": "decline"},
+                    json=shown_answer(httpx, session_id, eid, "decline", base_url=base_url),
                     timeout=10.0,
                 )
         for worker in workers:

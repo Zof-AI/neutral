@@ -131,7 +131,7 @@ function denied(detail) {
 }
 
 // Fails closed: no verdict, an error or a timeout denies rather than allows.
-async function evaluate(type, target, data) {
+async function evaluate(type, target, data, request, context) {
   if (!BASE || !SESSION) return denied("the policy bridge is not wired to a Zof Neutral session")
   const relay = relayCredentials()
   const url = relay
@@ -146,7 +146,15 @@ async function evaluate(type, target, data) {
     const resp = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ event: { type, target: target || "", data } }),
+      body: JSON.stringify({
+        event: {
+          type,
+          target: target || "",
+          data,
+          ...(request ? { request_data: request } : {}),
+          ...(context ? { context } : {}),
+        },
+      }),
       signal: controller.signal,
     })
     if (!resp.ok) return denied("the Zof Neutral server answered HTTP " + resp.status)
@@ -198,6 +206,24 @@ function resultText(result) {
   }
 }
 
+// Whether resultText is all the model can read: no file, and no structured output or metadata
+// that says anything else. Otherwise the relay can't compare the result with its own.
+function isOnlyText(result) {
+  if (!result || result.metadata !== undefined) return false
+  const content = result.content
+  const isText = (part) => part && part.type === "text" && typeof part.text === "string"
+  if (typeof content !== "string" && !(Array.isArray(content) && content.every(isText))) {
+    return false
+  }
+  const text = resultText(result)
+  if (result.output === undefined || result.output === text) return true
+  try {
+    return JSON.stringify(result.output) === JSON.stringify(JSON.parse(text))
+  } catch (_e) {
+    return false
+  }
+}
+
 export default {
   id: "zof-neutral-policy",
   setup: async (ctx) => {
@@ -214,9 +240,27 @@ export default {
     })
     // TOOL_RESULT phase: the tool already ran; a DENY withholds its output.
     await ctx.tool.hook("execute.after", async (event) => {
-      if (!event || event.status !== "completed") return
+      if (!event) return
+      const request = { name: event.tool, arguments: event.input }
+      if (event.status !== "completed") {
+        // The model reads the error text too.
+        const error = event.error && event.error.message ? String(event.error.message) : ""
+        const data = { result: error, is_error: true }
+        const context = { result_is_text: true }
+        const reason = blockReason(
+          await evaluate("PHASE_TOOL_RESULT", event.tool, data, request, context),
+        )
+        // OpenCode keeps its own error object, so only its text can change.
+        if (reason !== null && event.error) {
+          event.error.message = "[Zof Neutral policy withheld this tool error: " + reason + "]"
+        }
+        return
+      }
       const data = { result: resultText(event.result) }
-      const reason = blockReason(await evaluate("PHASE_TOOL_RESULT", event.tool, data))
+      const context = { result_is_text: isOnlyText(event.result) }
+      const reason = blockReason(
+        await evaluate("PHASE_TOOL_RESULT", event.tool, data, request, context),
+      )
       if (reason !== null) {
         event.result = {
           content: "[Zof Neutral policy withheld this tool result: " + reason + "]",

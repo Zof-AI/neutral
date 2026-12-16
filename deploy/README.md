@@ -538,6 +538,15 @@ fetch/push.
 
 See the [`modal`](modal/README.md), [`daytona`](daytona/README.md), [`blaxel`](blaxel/README.md), and [`islo`](islo/README.md) guides for provider setup and troubleshooting.
 
+## Approvals with several server copies
+
+Run one server copy, or send everything about a session to the same copy. A
+request that needs a person's approval, and the answer to it, live in the memory
+of the copy that created it. If the answer or the retried call reaches another
+copy, or the server restarts in between, the tool doesn't run: the agent is told
+to run it again, which asks again. The [NGINX example](kubernetes/multi_replica/README.md)
+routes by host ID, which keeps a session on one copy.
+
 ## Auth
 
 Auth is driven by a single switch, `ZOF_NEUTRAL_AUTH_ENABLED`. The framework
@@ -800,6 +809,13 @@ get right. Only choose `header` when you already operate a proxy you trust
 to set and sanitize the identity header, and read
 [`docker/README.md#header-proxy-mode-for-deploys-behind-an-existing-sso-proxy`](docker/README.md#header-proxy-mode-for-deploys-behind-an-existing-sso-proxy)
 first.
+
+**Decisions that belong to a person are not a security boundary here.** Neutral
+can't tell a person from a program behind your proxy. It refuses sharing, landing,
+hand-offs and the sharing settings when a request is marked as an agent's, but any
+other request that reaches it with the identity header can make them. For that
+boundary, use Neutral's own sign-in (`accounts` or `oidc`), where they need a
+signed-in browser.
 
 ## Branding (white-labeling)
 

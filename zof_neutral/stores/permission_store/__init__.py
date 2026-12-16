@@ -197,6 +197,23 @@ class PermissionStore(ABC):
         """
         ...
 
+    def lower_grant(self, user_id: str, conversation_id: str, level: int) -> bool:
+        """Set a grant *user_id* holds on the session to *level*, never adding or raising one.
+
+        The default checks, then writes; stores that can should do both in one statement, so
+        a grant revoked meanwhile isn't put back.
+
+        :param user_id: The grantee, e.g. ``"alice@example.com"``.
+        :param conversation_id: The session, e.g. ``"conv_abc123"``.
+        :param level: The new level, at most the one held.
+        :returns: Whether the grantee holds *level* now; ``False`` changed nothing.
+        """
+        held = self.get_direct(user_id, conversation_id)
+        if held is None or held.level < level:
+            return False
+        self.grant(user_id, conversation_id, level)
+        return True
+
     def get_direct(self, user_id: str, conversation_id: str) -> SessionPermission | None:
         """Look up the grant *user_id* holds on the session itself.
 
