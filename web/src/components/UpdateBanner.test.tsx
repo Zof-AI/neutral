@@ -104,6 +104,21 @@ describe("UpdateBanner", () => {
     expect(screen.queryByText("Installs automatically on next quit.")).toBeNull();
   });
 
+  it("links to the downloads page when this copy can't update itself", async () => {
+    const { bridge } = installBridge({
+      state: "available",
+      info: { version: "0.4.0" },
+      manualDownload: true,
+    });
+
+    render(<UpdateBanner />);
+    expect(await screen.findByText(/can’t update itself/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open downloads page" }));
+    await waitFor(() => expect(bridge.download).toHaveBeenCalledTimes(1));
+  });
+
   it("unsubscribes from update status events when it unmounts", async () => {
     const { unsubscribe } = installBridge({
       state: "available",
