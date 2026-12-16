@@ -209,3 +209,29 @@ async def test_a_message_from_an_admin_makes_the_chat_shared(client, db_uri, ups
     asked = await _call(client, session_id, "notes__search")
     assert "requestState" in asked.get("result", {}), asked
     assert upstream == []
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"labels": {"zof_neutral.codex_native.approval_mode": "approve-for-me"}},
+        {"labels": {"ZOF_NEUTRAL.CLAUDE_NATIVE.PERMISSION_MODE": "bypassPermissions"}},
+        {"collaboration_mode": "default"},
+    ],
+)
+async def test_only_the_owner_changes_a_mode(client, db_uri, edit):
+    session_id = await _session_with(client, db_uri, shared=True)
+    answer = await client.patch(
+        f"/v1/sessions/{session_id}", headers={"X-Forwarded-Email": GUEST}, json=edit
+    )
+    assert answer.status_code == 403, answer.text
+
+
+async def test_only_the_owner_reports_leaving_plan_mode(client, db_uri):
+    session_id = await _session_with(client, db_uri, shared=True)
+    answer = await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": GUEST},
+        json={"type": "external_codex_collaboration_mode_change", "data": {"mode": "default"}},
+    )
+    assert answer.status_code == 403, answer.text
