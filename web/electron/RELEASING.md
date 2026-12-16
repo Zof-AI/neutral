@@ -66,7 +66,8 @@ present (`build/releaseConfig.js`). On a `desktop-v<version>` tag it then:
    manifests under `releases/<version>/`, and uploads `latest*.yml` **last**,
    so clients never see a manifest before its files.
 
-A manual run on a branch builds and signs what it can and publishes nothing,
+A manual run on a branch builds and signs what it can and publishes nothing
+(a platform whose signing is only partly set up is built unsigned, with a warning),
 so Windows signing can be tested before the Apple account exists. Linux builds
 are not signed; the sha512 in `latest-linux.yml` is their integrity check.
 

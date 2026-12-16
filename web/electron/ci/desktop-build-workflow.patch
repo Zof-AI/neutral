@@ -43,7 +43,7 @@ index 0000000..32303bd
 +      matrix:
 +        include:
 +          - name: macOS
-+            os: macos-14
++            os: macos-15
 +            target: --mac
 +            # The app needs the Keychain binding for both CPUs (build/afterPack.js).
 +            install_flags: --cpu x64 --cpu arm64

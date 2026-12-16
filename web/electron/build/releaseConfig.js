@@ -49,7 +49,7 @@ function releaseProblems({ platform, env, requireSigning, ref, version }) {
   }
   if (!platform) return problems;
   const status = signingStatus(platform, env);
-  if (status.partial) {
+  if (status.partial && requireSigning) {
     problems.push(`${platform} signing is half configured; missing ${status.missing.join(", ")}.`);
   } else if (requireSigning && SIGNING_ENV[platform].length > 0 && !status.signed) {
     problems.push(
@@ -64,8 +64,9 @@ function isPublishRef(ref) {
 }
 
 // The electron-builder config for a release: package.json's, plus signing for
-// each platform whose variables are all set. Half-set signing is an error.
-function releaseConfig(base, env) {
+// each platform whose variables are all set. Half-set signing is an error unless
+// the run publishes nothing, where that platform is built unsigned.
+function releaseConfig(base, env, { allowPartial = false } = {}) {
   const config = structuredClone(base);
   const mac = signingStatus("mac", env);
   const win = signingStatus("win", env);
@@ -73,7 +74,7 @@ function releaseConfig(base, env) {
     ["mac", mac],
     ["win", win],
   ]) {
-    if (status.partial) {
+    if (status.partial && !allowPartial) {
       throw new Error(
         `${platform} signing is half configured; missing ${status.missing.join(", ")}.`,
       );
