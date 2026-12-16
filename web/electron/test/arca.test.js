@@ -421,7 +421,7 @@ describe("arca connect failures", () => {
     assert.match(missingCli.error, /isn't available on the cloud workspace/);
     assert.equal(
       missingCli.errorMessage,
-      "The Zof Neutral CLI isn't available on the cloud workspace.",
+      "The Neutral CLI isn't available on the cloud workspace.",
     );
     assert.equal(missingCli.errorAction, "Check its setup in a terminal there and try again.");
     assert.match(
