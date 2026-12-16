@@ -697,7 +697,20 @@ it(
       );
       const loadsBeforeMove = previewLoads;
       local.setSessionIsLocal(false);
-      const moved = await action(backend.sessionId);
+      const moved = await action(backend.sessionId).catch(async (e) => {
+        const state = await electronApp
+          .evaluate((_electron, sessionId) => {
+            const registry = global.zofNeutralTestBrowserRegistries[0];
+            const entry = registry.get(sessionId);
+            return {
+              active: registry.activeConversationId(),
+              url: entry?.view.webContents.getURL(),
+              context: entry?.agentContext,
+            };
+          }, backend.sessionId)
+          .catch((x) => String(x));
+        throw new Error(`${e.message}; previewLoads ${previewLoads} (before ${loadsBeforeMove}); ${JSON.stringify(state)}`);
+      });
       assert.equal(moved.ok, false, JSON.stringify(moved));
       assert.match(moved.error, /blocked/i);
       assert.equal(previewLoads, loadsBeforeMove, "a moved session sends no loopback request");
