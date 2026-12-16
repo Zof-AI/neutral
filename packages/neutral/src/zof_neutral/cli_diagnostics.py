@@ -39,7 +39,7 @@ from typing import cast
 import click
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.process_logging import (
+from zof_neutral.telemetry.process_logging import (
     RedactingLogFormatter,
     effective_log_level,
     env_truthy,
@@ -117,7 +117,7 @@ _redirected_logging_streams: list[_LoggingStreamSnapshot] = []
 #: URL userinfo: ``scheme://user:password@host`` — e.g. a database URI baked
 #: into a migration error's copy-pasteable command. Redacts the whole
 #: userinfo (the lookahead keeps the ``@host`` part readable). The shared
-#: :func:`zof_neutral.process_logging.redact_log_text` filter does not cover
+#: :func:`zof_neutral.telemetry.process_logging.redact_log_text` filter does not cover
 #: URL userinfo, so :func:`redact_secrets` applies this pattern on top.
 #:
 #: The greedy ``\S+`` anchors on the *last* ``@`` in the whitespace-delimited

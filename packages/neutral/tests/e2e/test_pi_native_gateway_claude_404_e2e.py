@@ -81,7 +81,7 @@ from zof_neutral.harnesses.pi_native.credentials import (
     resolve_pi_native_provider,
 )
 from zof_neutral.harnesses.pi_native.main import pi_bridge_dir_for_session
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 # packages/neutral/tests/e2e/<this file> -> parents[2] is the worktree root; threaded onto the

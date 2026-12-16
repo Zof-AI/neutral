@@ -44,7 +44,7 @@ def format_size(size: int) -> str:
 
 def host_disk_paths() -> list[Path]:
     """The host's home, data and temp directories: where worktrees, logs and builds land."""
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     return [Path.home(), data_dir(), Path(tempfile.gettempdir())]
 

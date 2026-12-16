@@ -55,7 +55,7 @@ from zof_neutral.harnesses.codex_native.bridge import (
     write_codex_config_model,
     write_policy_hook_config,
 )
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 
 def test_codex_terminal_interactive_requires_thread_and_enabled_composer(

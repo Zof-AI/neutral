@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 import httpx
 from fastapi.responses import JSONResponse, Response
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.harness_aliases import native_terminal_name
 from zof_neutral.harnesses.codex_native.timeouts import (
@@ -56,6 +55,7 @@ from zof_neutral.runner.resource_registry import (
     SessionResourceRegistry,
 )
 from zof_neutral.spec.types import AgentSpec
+from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 if TYPE_CHECKING:

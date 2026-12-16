@@ -41,12 +41,6 @@ from zof_neutral.db.utils import (
     rollback_shared_reads,
     shared_read_scope,
 )
-from zof_neutral.debug_logging import (
-    add_audit_attrs,
-    debug_event,
-    set_current_runner_id,
-    set_current_user_id,
-)
 from zof_neutral.entities import (
     Agent,
     CommentsFingerprint,
@@ -376,6 +370,12 @@ from zof_neutral.stores.host_store import host_is_live
 from zof_neutral.stores.permission_store import PermissionStore, read_all_grants
 from zof_neutral.stores.project_store import ProjectStore
 from zof_neutral.stores.session_pull_request_store import SessionSummary
+from zof_neutral.telemetry.debug_logging import (
+    add_audit_attrs,
+    debug_event,
+    set_current_runner_id,
+    set_current_user_id,
+)
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
 from zof_neutral.util.claude_launch_args import (
     claude_legacy_launch_prompt,

@@ -15,7 +15,7 @@ from zof_neutral.harnesses.diagnostics import (
     HarnessStderrExporter,
     report_stderr_capture_start_failure,
 )
-from zof_neutral.process_logging import harness_stderr_capture_enabled
+from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 
 CODEX_DIAGNOSTIC_RUST_LOG = (
     "warn,codex_core::client=info,codex_core::tools::parallel=debug,"

@@ -33,7 +33,7 @@ from zof_neutral.host.workspace_git.runner import (
     GitRepository,
     init_bare_store,
 )
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 try:
     import fcntl

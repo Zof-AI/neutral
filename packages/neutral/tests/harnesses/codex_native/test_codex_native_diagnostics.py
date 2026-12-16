@@ -11,9 +11,12 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.codex_native.diagnostics import collect_codex_startup_diagnostics
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR, RedactingLogFormatter
+from zof_neutral.telemetry.debug_logging import record_to_row
+from zof_neutral.telemetry.process_logging import (
+    HARNESS_STDERR_ENABLED_ENV_VAR,
+    RedactingLogFormatter,
+)
 
 if TYPE_CHECKING:
     from zof_neutral.harnesses.codex_native.app_server import CodexNativeAppServer

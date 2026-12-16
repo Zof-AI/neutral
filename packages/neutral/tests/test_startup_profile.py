@@ -6,7 +6,7 @@ import io
 
 import pytest
 
-from zof_neutral._startup_profile import StartupProfiler
+from zof_neutral.telemetry._startup_profile import StartupProfiler
 
 
 def test_startup_profiler_env_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:

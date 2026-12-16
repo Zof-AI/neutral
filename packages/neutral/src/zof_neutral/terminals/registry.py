@@ -46,7 +46,6 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import quote
 
-from zof_neutral.debug_logging import StageTimings, debug_event
 from zof_neutral.inner._subprocess_lifecycle import await_cleanup_task
 from zof_neutral.inner.claude_model_access import ClaudeModelAccess
 from zof_neutral.inner.datamodel import OSEnvSpec, TerminalEnvSpec
@@ -58,6 +57,7 @@ from zof_neutral.inner.terminal import (
     build_terminal_os_env_spec,
     create_terminal_instance,
 )
+from zof_neutral.telemetry.debug_logging import StageTimings, debug_event
 from zof_neutral.terminals.typing_closure import (
     TYPING_CLOSED,
     close_terminal_typing,

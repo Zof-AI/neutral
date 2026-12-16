@@ -18,12 +18,12 @@ from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.helpers import NullServerClient
 from zof_neutral.harnesses.claude_native import main as claude_native
 from zof_neutral.harnesses.codex_native import app_server as codex_native_app_server
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
 from zof_neutral.runner import app as _runner_app
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runner import native as _runner_native
 from zof_neutral.runner.mcp_manager import McpSchemasResult
 from zof_neutral.spec.types import AgentSpec, ExecutorSpec, MCPServerConfig
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 from zof_neutral.terminals import TerminalRegistry
 
 # The real store-backed catalog resolver, captured before the autouse fixture
@@ -928,7 +928,9 @@ def pinned_runner_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     :returns: The path the runner's error messages must name.
     """
     log_path = tmp_path / "runner-pinned.log"
-    monkeypatch.setattr("zof_neutral.process_logging._current_process_log_path", log_path)
+    monkeypatch.setattr(
+        "zof_neutral.telemetry.process_logging._current_process_log_path", log_path
+    )
     monkeypatch.setenv(PROCESS_LOG_FILE_ENV_VAR, str(log_path))
     return log_path
 

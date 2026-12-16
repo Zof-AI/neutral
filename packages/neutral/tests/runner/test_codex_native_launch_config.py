@@ -17,13 +17,13 @@ import httpx
 import pytest
 
 import zof_neutral.runner.native.orchestration as _orchestration
-from zof_neutral import debug_logging
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.runner.app import _codex_native_launch_config
 from zof_neutral.runner.session_init_protocol import (
     RunnerSessionInitSnapshot,
     parse_runner_session_init_envelope,
 )
+from zof_neutral.telemetry import debug_logging
 from zof_neutral.util import http_retry
 
 

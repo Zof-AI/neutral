@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from zof_neutral import _startup_events as startup
-from zof_neutral import debug_logging
+from zof_neutral.telemetry import _startup_events as startup
+from zof_neutral.telemetry import debug_logging
 
 
 @pytest.fixture(autouse=True)

@@ -47,7 +47,6 @@ if TYPE_CHECKING:
     from zof_neutral.spec.types import AgentSpec, RetryPolicy
 
 from zof_neutral.cli_invocation import cli_invocation
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_egress import CertificateFailure, detect_certificate_failure
 from zof_neutral.harnesses.codex_native.bridge import (
@@ -127,16 +126,17 @@ from zof_neutral.inner.databricks_executor import (
 )
 from zof_neutral.models.codex_model_vocabulary import codex_spawn_model
 from zof_neutral.native import native_bridge_common, policy_allow_cache
-from zof_neutral.process_logging import (
+from zof_neutral.runtime.prompt import (
+    CODEX_ZOF_ADVISORY_INSTRUCTION,
+    append_framework_instructions,
+)
+from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.telemetry.process_logging import (
     DATA_DIR_ENV_VAR,
     harness_stderr_capture_enabled,
     log_info_once,
     log_once,
     redact_log_text,
-)
-from zof_neutral.runtime.prompt import (
-    CODEX_ZOF_ADVISORY_INSTRUCTION,
-    append_framework_instructions,
 )
 from zof_neutral.util.reasoning_effort import (
     CODEX_NATIVE_EFFORTS,

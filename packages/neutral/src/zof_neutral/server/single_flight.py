@@ -13,8 +13,8 @@ from typing import Any
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.debug_logging import current_user_id
 from zof_neutral.server.feature_flags import DeploymentGate, deployment_gate_enabled
+from zof_neutral.telemetry.debug_logging import current_user_id
 
 SINGLE_FLIGHT_ENV = "ZOF_NEUTRAL_POLL_SINGLE_FLIGHT"
 HOT_POLL_ROUTES: tuple[re.Pattern[str], ...] = tuple(

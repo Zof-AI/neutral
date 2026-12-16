@@ -37,7 +37,7 @@ from tests.e2e.conftest import (
 )
 from tests.e2e.helpers import final_assistant_text
 from zof_neutral.inner import _proc
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 _HOST_ONLINE_TIMEOUT_S = 120.0
 _RUNNER_ONLINE_TIMEOUT_S = 90.0

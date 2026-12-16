@@ -265,7 +265,7 @@ def test_background_daemon_claims_record_before_connecting(
     """The elected child owns and records the target before opening a tunnel."""
     from zof_neutral.host import _daemon_entry
     from zof_neutral.host import identity as identity_module
-    from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+    from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
     target = "https://server.example.com/api/2.0/omnigent"
     log_path = tmp_path / "host.log"
@@ -273,7 +273,8 @@ def test_background_daemon_claims_record_before_connecting(
     monkeypatch.setenv("ZOF_NEUTRAL_HOST_DAEMON_CONFIG_SIG", "config-signature")
     monkeypatch.setattr(sys, "argv", ["zof_neutral.host._daemon_entry", "--server", target])
     monkeypatch.setattr(
-        "zof_neutral.process_logging.configure_process_logging", lambda *_a, **_kw: log_path
+        "zof_neutral.telemetry.process_logging.configure_process_logging",
+        lambda *_a, **_kw: log_path,
     )
     monkeypatch.setattr(
         identity_module,
@@ -328,12 +329,12 @@ def test_local_daemon_binds_reconnects_to_its_own_server(
     """A ``--local`` daemon only reconnects while its own server holds the URL."""
     from zof_neutral.host import _daemon_entry, local_server
     from zof_neutral.host import identity as identity_module
-    from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+    from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["zof_neutral.host._daemon_entry", "--local"])
     monkeypatch.setattr(
-        "zof_neutral.process_logging.configure_process_logging",
+        "zof_neutral.telemetry.process_logging.configure_process_logging",
         lambda *_a, **_kw: tmp_path / "host.log",
     )
     monkeypatch.setattr(
@@ -375,13 +376,13 @@ def test_background_daemon_loser_exits_before_connecting(
     """
     from zof_neutral.host import _daemon_entry
     from zof_neutral.host import identity as identity_module
-    from zof_neutral.process_logging import DATA_DIR_ENV_VAR
+    from zof_neutral.telemetry.process_logging import DATA_DIR_ENV_VAR
 
     target = "https://server.example.com/api/2.0/omnigent"
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["zof_neutral.host._daemon_entry", "--server", target])
     monkeypatch.setattr(
-        "zof_neutral.process_logging.configure_process_logging",
+        "zof_neutral.telemetry.process_logging.configure_process_logging",
         lambda *_a, **_kw: tmp_path / "loser.log",
     )
     monkeypatch.setattr(
@@ -965,7 +966,7 @@ def test_yielding_daemon_removes_its_record_left_from_before_a_restart_exec(
     """After a same-pid exec, the record written before it is this process's own."""
     from zof_neutral.host._daemon_entry import _drop_own_record
 
-    monkeypatch.setattr("zof_neutral.process_logging.data_dir", lambda: _daemon_registry)
+    monkeypatch.setattr("zof_neutral.telemetry.process_logging.data_dir", lambda: _daemon_registry)
     own = dataclasses.replace(_server_record(_VANITY), pid=os.getpid())
     write_daemon_record(own, update_legacy_pidfile=True)
     other = dataclasses.replace(_server_record(_WORKSPACE_HOST), pid=os.getpid() + 1)
@@ -1198,7 +1199,7 @@ def test_daemon_entry_keys_by_workspace_but_connects_to_the_bare_url(
     import zof_neutral.host.connect as connect
     import zof_neutral.host.crash_reporting as crash_reporting
     import zof_neutral.host.daemon_lifecycle as daemon_lifecycle
-    import zof_neutral.process_logging as process_logging
+    import zof_neutral.telemetry.process_logging as process_logging
     from zof_neutral.host import _daemon_entry
 
     server = "https://acct.example.com/api/2.0/omnigent"

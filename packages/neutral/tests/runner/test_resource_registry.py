@@ -23,7 +23,6 @@ import pytest
 from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.helpers import make_test_terminal_instance
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.entities import DEFAULT_ENVIRONMENT_ID
 from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
@@ -43,6 +42,7 @@ from zof_neutral.runner.resource_registry import (
     _terminal_exit_diagnostics,
     trim_terminal_output,
 )
+from zof_neutral.telemetry.debug_logging import record_to_row
 from zof_neutral.terminals import TerminalRegistry
 
 # Stands in for Claude: completes OSC negotiation, reports working, then one report per key.

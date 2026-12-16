@@ -19,13 +19,13 @@ from fastapi import APIRouter, WebSocketException, status
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.debug_logging import set_current_user_id
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.access import FactoryAccess, project_access
 from zof_neutral.factory.runtime import FactoryRuntime, TicketActivityChange
 from zof_neutral.factory.ticket_store import parse_id
 from zof_neutral.server.routes._auth_helpers import keep_signed_in
 from zof_neutral.server.routes.scheduled_task_permissions import request_from_agent
+from zof_neutral.telemetry.debug_logging import set_current_user_id
 
 RESCAN_INTERVAL_S = 4.0
 HEARTBEAT_INTERVAL_S = 30.0

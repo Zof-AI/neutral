@@ -11,9 +11,12 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native import bridge, diagnostics
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR, RedactingLogFormatter
+from zof_neutral.telemetry.debug_logging import record_to_row
+from zof_neutral.telemetry.process_logging import (
+    HARNESS_STDERR_ENABLED_ENV_VAR,
+    RedactingLogFormatter,
+)
 from zof_neutral.util.platform import IS_POSIX
 
 pytestmark = pytest.mark.skipif(not IS_POSIX, reason="Native diagnostic files use POSIX bridges")

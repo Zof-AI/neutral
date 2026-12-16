@@ -18,7 +18,7 @@ from zof_neutral.harnesses.claude_native import bridge
 from zof_neutral.harnesses.codex_native import mcp_bridge
 from zof_neutral.harnesses.codex_native.bridge import codex_mcp_config_overrides
 from zof_neutral.native.mcp_startup_trace import McpStartupTrace
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
+from zof_neutral.telemetry.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
 
 
 @pytest.fixture

@@ -6,9 +6,9 @@ from collections.abc import Iterator
 
 import pytest
 
-from zof_neutral import debug_logging as dl
 from zof_neutral.spaces import telemetry
 from zof_neutral.spaces.telemetry import clean_attributes, html_size_bucket, note
+from zof_neutral.telemetry import debug_logging as dl
 
 _SECRET = "Quarterly board <b>SECRET</b> https://example.test/x?token=SECRET"
 

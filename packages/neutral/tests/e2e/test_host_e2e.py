@@ -46,7 +46,7 @@ from tests.e2e.conftest import (
 from tests.e2e.helpers import final_assistant_text
 from zof_neutral.host import HOST_FATAL_EXIT_CODE
 from zof_neutral.native.native_coding_agents import CLAUDE_NATIVE_AGENT_NAME
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 
 @dataclass

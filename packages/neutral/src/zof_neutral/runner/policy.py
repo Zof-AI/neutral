@@ -42,7 +42,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.policies import FunctionPolicy, resolve_function_policy
 from zof_neutral.policies.types import EvaluationContext, PolicyResult
 from zof_neutral.spec.types import (
@@ -51,6 +50,7 @@ from zof_neutral.spec.types import (
     Phase,
     PolicyAction,
 )
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 
 _logger = logging.getLogger(__name__)
 

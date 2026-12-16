@@ -67,7 +67,7 @@ from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_ex
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.e2e.helpers import POLL_INTERVAL_S
-from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
+from zof_neutral.telemetry.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
 # Worktree root (this file lives at <worktree>/tests/e2e/). Used to build an
 # absolute PYTHONPATH for the daemon so the runner it spawns -- whose cwd is

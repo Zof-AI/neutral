@@ -9,13 +9,13 @@ import httpx
 import pytest
 import yaml
 
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.errors import ErrorCode
 from zof_neutral.runner.native.orchestration import (
     NativeLaunchContext,
     _ensure_native_terminal,
     _launch_native_terminal,
 )
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from zof_neutral import debug_logging as dl
+from zof_neutral.telemetry import debug_logging as dl
 
 _INSERT_URL = (
     "https://3272836215725701.zerobus.us-west-2.cloud.databricks.com"

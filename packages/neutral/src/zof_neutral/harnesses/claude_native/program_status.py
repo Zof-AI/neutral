@@ -7,8 +7,8 @@ import threading
 import time
 from collections.abc import Callable
 
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.harnesses.claude_native.status_file import SessionStatusPoller
+from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.terminals.program_status import (
     ProgramStatus,
     ProgramStatusReader,

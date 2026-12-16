@@ -39,7 +39,7 @@ from pathlib import Path
 
 from zof_neutral.harnesses.codex_native.app_server import CodexNativeAppServer
 from zof_neutral.harnesses.codex_native.stderr_diagnostics import codex_app_server_diagnostic_env
-from zof_neutral.process_logging import configure_process_logging
+from zof_neutral.telemetry.process_logging import configure_process_logging
 
 root = Path(sys.argv[1])
 codex = sys.argv[2]

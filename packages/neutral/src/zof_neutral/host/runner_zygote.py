@@ -42,8 +42,8 @@ from typing import BinaryIO
 import psutil
 
 from zof_neutral.inner import _proc
-from zof_neutral.process_logging import child_logging_popen_kwargs
 from zof_neutral.runner._zygote import ZYGOTE_CONTROL_FD_ENV_VAR
+from zof_neutral.telemetry.process_logging import child_logging_popen_kwargs
 
 logger = logging.getLogger(__name__)
 

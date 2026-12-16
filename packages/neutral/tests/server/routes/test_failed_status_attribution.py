@@ -16,7 +16,6 @@ from unittest.mock import Mock
 import pytest
 
 import zof_neutral.server.routes._sessions.helpers as helpers
-from zof_neutral.debug_logging import _attributes
 from zof_neutral.runner.transports.ws_tunnel.frames import HelloFrame
 from zof_neutral.runner.transports.ws_tunnel.registry import TunnelRegistry
 from zof_neutral.server.failed_status_diagnostics import (
@@ -24,6 +23,7 @@ from zof_neutral.server.failed_status_diagnostics import (
     failed_status_intake_attributes,
 )
 from zof_neutral.server.schemas import ErrorDetail
+from zof_neutral.telemetry.debug_logging import _attributes
 
 # Statuses that are not failures. Anything else a publish site can pass —
 # the ``failed`` literal, or a relayed status variable that may hold it —

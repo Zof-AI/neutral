@@ -1,7 +1,7 @@
 """Friendly crash reporting with one-tap GitHub issue filing.
 
 Replaces Python's default wall-of-red traceback with a calm, branded
-crash screen (see :mod:`zof_neutral.crash_ui`) and lets the user file a
+crash screen (see :mod:`zof_neutral.telemetry.crash_ui`) and lets the user file a
 GitHub issue from the repo's pre-filled bug-report template.
 
 Design notes
@@ -41,8 +41,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import BinaryIO, TextIO, TypedDict
 
-from zof_neutral.crash_ui import real_stderr, render_crash_screen
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.crash_ui import real_stderr, render_crash_screen
+from zof_neutral.telemetry.process_logging import data_dir
 
 # Saved at install time so we can defer to the originals for
 # KeyboardInterrupt / SystemExit and as a last-resort fallback if our

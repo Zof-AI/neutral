@@ -15,9 +15,9 @@ import httpx
 from mcp.types import ElicitRequestParams, ElicitResult
 from mcp.types import Tool as McpToolDef
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.runner.mcp_metrics import record_connection_outcome
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig, RetryPolicy
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.tools.base import is_valid_tool_name
 from zof_neutral.tools.mcp import McpServerConnection
 from zof_neutral.util.json_types import JsonObject as _JsonObject

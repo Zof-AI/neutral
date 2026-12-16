@@ -32,7 +32,6 @@ from fastapi import (
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from zof_neutral.debug_logging import StageTimings, debug_event
 from zof_neutral.entities import (
     Conversation,
     StoredFile,
@@ -174,6 +173,7 @@ from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.session_pull_request_store import SessionPullRequestLimitError
+from zof_neutral.telemetry.debug_logging import StageTimings, debug_event
 from zof_neutral.terminals.shell_inspection import ShellInspection
 
 if TYPE_CHECKING:

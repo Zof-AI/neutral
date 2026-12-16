@@ -33,7 +33,7 @@ from zof_neutral.harnesses.opencode_native.bridge import (
     OPENCODE_ENV_GUARD_READY_FILE_ENV_VAR,
     env_guard_ready_path,
 )
-from zof_neutral.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
+from zof_neutral.telemetry.process_logging import HARNESS_STDERR_ENABLED_ENV_VAR
 
 
 class _FakeStdin:

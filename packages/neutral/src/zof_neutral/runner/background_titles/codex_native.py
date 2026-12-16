@@ -8,12 +8,12 @@ import logging
 import tempfile
 from pathlib import Path
 
-from zof_neutral.debug_logging import runner_primary_session_id
 from zof_neutral.runner.background_titles.service import (
     BACKGROUND_TITLE_INFERENCE_TIMEOUT_SECONDS,
     BackgroundTitleContext,
     build_background_title_instructions,
 )
+from zof_neutral.telemetry.debug_logging import runner_primary_session_id
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_ENV_VAR
 
 _logger = logging.getLogger("zof_neutral.runner.background_titles.codex_native")

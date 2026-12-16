@@ -16,9 +16,9 @@ from types import SimpleNamespace
 import pytest
 
 import zof_neutral.inner.terminal as terminal_mod
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.inner.terminal import TerminalInstance
-from zof_neutral.process_logging import RedactingLogFormatter
+from zof_neutral.telemetry.debug_logging import record_to_row
+from zof_neutral.telemetry.process_logging import RedactingLogFormatter
 
 
 async def _run_watcher(instance: TerminalInstance, threaded: bool, on_exit) -> None:

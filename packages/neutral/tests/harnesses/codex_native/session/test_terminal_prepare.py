@@ -504,7 +504,7 @@ async def test_prepare_codex_terminal_via_daemon_creates_runner_and_ensures_term
     :param monkeypatch: Pytest monkeypatch fixture.
     :returns: None.
     """
-    from zof_neutral import _startup_events as startup
+    from zof_neutral.telemetry import _startup_events as startup
 
     caplog.set_level("INFO", logger="zof_neutral.startup")
     original_async_client = httpx.AsyncClient

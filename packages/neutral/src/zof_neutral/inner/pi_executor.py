@@ -58,7 +58,6 @@ from typing import Any, NotRequired, Protocol, TypeAlias, TypedDict, cast
 from urllib.parse import urlparse as _urlparse
 
 from zof_neutral.databricks_ai_gateway import PI_AGENT, gateway_attribution_headers, is_ug_route
-from zof_neutral.debug_logging import debug_event
 from zof_neutral.harnesses.pi_native.credentials import (
     _databricks_workspace_url_for_gateway,
     _is_databricks_ai_gateway_url,
@@ -86,6 +85,7 @@ from zof_neutral.pi_prompt import pi_prompt_args
 from zof_neutral.runner.identity import EXECUTION_SOURCE_ENV_VAR, ZOF_NEUTRAL_SESSION_ENV_VAR
 from zof_neutral.server.schemas import ElicitationRequestParams, ElicitationResult
 from zof_neutral.spec.types import RetryPolicy
+from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.telemetry.surface import harness_client_surface
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 from zof_neutral.util.json_types import JsonValue

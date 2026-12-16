@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from zof_neutral.harnesses.diagnostics import bounded_diagnostic_tail
-from zof_neutral.process_logging import harness_stderr_capture_enabled
+from zof_neutral.telemetry.process_logging import harness_stderr_capture_enabled
 
 if TYPE_CHECKING:
     from zof_neutral.harnesses.codex_native.app_server import CodexNativeAppServer

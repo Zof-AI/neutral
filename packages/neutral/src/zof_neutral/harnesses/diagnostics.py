@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
-from zof_neutral.process_logging import redact_log_text
+from zof_neutral.telemetry.process_logging import redact_log_text
 
 DIAGNOSTIC_TAIL_BYTES = 64 * 1024
 MAX_STDERR_RECORD_BYTES = 1024 * 1024  # Includes the newline when present.
@@ -98,7 +98,7 @@ def report_stderr_capture_start_failure(
 
     # Imported lazily: debug_logging pulls in httpx, and the import-light hook
     # entrypoints reach this module only for its text helpers.
-    from zof_neutral.debug_logging import debug_event
+    from zof_neutral.telemetry.debug_logging import debug_event
 
     def emit() -> None:
         with contextlib.suppress(Exception):
@@ -216,7 +216,7 @@ class HarnessStderrExporter:
     def _emit(
         self, records: deque[bytes], omitted_lines: int, omitted_bytes: int, offset: int
     ) -> None:
-        from zof_neutral.debug_logging import debug_event
+        from zof_neutral.telemetry.debug_logging import debug_event
 
         session_id = None
         with contextlib.suppress(Exception):

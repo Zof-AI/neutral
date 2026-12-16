@@ -45,9 +45,9 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from zof_neutral.process_logging import log_once
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.server.auth import local_single_user_enabled
+from zof_neutral.telemetry.process_logging import log_once
 
 _logger = logging.getLogger(__name__)
 

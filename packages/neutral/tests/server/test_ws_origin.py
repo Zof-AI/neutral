@@ -22,7 +22,6 @@ from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from zof_neutral.process_logging import _log_once_seen
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 from zof_neutral.server.ws_origin import (
     FORBIDDEN_ORIGIN_CLOSE_CODE,
@@ -31,6 +30,7 @@ from zof_neutral.server.ws_origin import (
     origin_hostname_is_loopback,
     parse_allowed_origins,
 )
+from zof_neutral.telemetry.process_logging import _log_once_seen
 
 _LOCAL_ENV = "ZOF_NEUTRAL_LOCAL_SINGLE_USER"
 _ALLOWLIST_ENV = "ZOF_NEUTRAL_WS_ALLOWED_ORIGINS"

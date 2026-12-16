@@ -22,7 +22,6 @@ import types
 import pytest
 
 from tests.debug_log_helpers import capture_debug_rows
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.routes import sessions as _sessions_mod
 from zof_neutral.server.routes.sessions import (
@@ -33,6 +32,7 @@ from zof_neutral.server.routes.sessions import (
     _session_status_with_child_rollup,
 )
 from zof_neutral.server.schemas import BackgroundTaskInfo, ErrorDetail
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 _SID = "conv_bg_test"
 

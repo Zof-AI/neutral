@@ -15,7 +15,7 @@ from filelock import FileLock
 from filelock import Timeout as FileLockTimeout
 from pydantic import BaseModel, Field
 
-from zof_neutral.process_logging import data_dir
+from zof_neutral.telemetry.process_logging import data_dir
 
 # Asks a link or unlink to answer with the session's associations, not a full panel read.
 ASSOCIATION_REPLY = "association"

@@ -44,7 +44,7 @@ _HANDOFF_MAX_AGE_S = 300.0
 
 
 def _handoff_dir() -> Path:
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     return data_dir() / "session-env"
 

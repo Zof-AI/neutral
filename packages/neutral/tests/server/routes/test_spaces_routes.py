@@ -18,7 +18,6 @@ from fastapi import FastAPI
 from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.spaces.grant_store import SpaceGrantStore
-from zof_neutral import debug_logging as dl
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
     RUNNER_TUNNEL_TOKEN_HEADER,
@@ -41,6 +40,7 @@ from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.telemetry import debug_logging as dl
 from zof_neutral.telemetry.anon import anon_user_id
 from zof_neutral.telemetry.installation_id import get_installation_id
 from zof_neutral.util.uuid import normalize_uuid

@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from tests._helpers.repo_paths import TESTS_PARENT
-from zof_neutral.debug_logging import record_to_row
 from zof_neutral.harnesses.claude_native import bridge
+from zof_neutral.telemetry.debug_logging import record_to_row
 
 _TERMINAL = r"""
 import json

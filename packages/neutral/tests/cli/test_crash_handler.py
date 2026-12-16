@@ -1,4 +1,4 @@
-"""Tests for the friendly crash handler + UI (``zof_neutral.crash_handler``).
+"""Tests for the friendly crash handler + UI (``zof_neutral.telemetry.crash_handler``).
 
 Covers: report building, token redaction, save + rotation, plain
 (non-TTY) rendering, the interactive yes/no bug-filing flow with
@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral import crash_handler as ch
-from zof_neutral import crash_ui
+from zof_neutral.telemetry import crash_handler as ch
+from zof_neutral.telemetry import crash_ui
 from zof_neutral.version import VERSION
 
 

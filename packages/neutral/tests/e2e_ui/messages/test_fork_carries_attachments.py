@@ -52,7 +52,7 @@ from tests.e2e_ui.conftest import (
 )
 from tests.helpers.ui_configuration import validate_native_claude_mock_routing
 from zof_neutral.entities import MessageData, NewConversationItem
-from zof_neutral.process_logging import process_log_dir
+from zof_neutral.telemetry.process_logging import process_log_dir
 
 _REPO_ROOT = REPO_ROOT
 # Checked-in 100x100 red square with a blue center.

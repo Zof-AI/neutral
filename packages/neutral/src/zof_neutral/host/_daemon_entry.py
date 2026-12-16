@@ -52,7 +52,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    from zof_neutral.process_logging import (
+    from zof_neutral.telemetry.process_logging import (
         configure_process_logging,
         ensure_stdio_survives_unencodable_output,
     )
@@ -247,7 +247,7 @@ def _claim_workspace(
 def _drop_own_record(lifecycle_lock: DaemonLifecycleLock) -> None:
     """Remove this process's own record and pidfile; the record may predate a re-exec."""
     from zof_neutral.host.daemon_lifecycle import daemon_record_path, read_daemon_record
-    from zof_neutral.process_logging import data_dir
+    from zof_neutral.telemetry.process_logging import data_dir
 
     path = daemon_record_path(lifecycle_lock.target)
     with contextlib.suppress(OSError):
