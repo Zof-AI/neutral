@@ -10817,6 +10817,47 @@ async def _require_owner_for_standing_grant(
         )
 
 
+async def _require_owner_for_connector_call(
+    user_id: str | None,
+    conv: Conversation,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+    answer: Mapping[str, Any],
+) -> None:
+    """Hold a connected-app approval in a shared chat to the session's owner.
+
+    :raises ZofNeutralError: 403 when someone other than the owner accepts it.
+    """
+    if answer.get("action") != "accept" or permission_store is None:
+        return
+    elicitation_id = answer.get("elicitation_id")
+    if not isinstance(elicitation_id, str):
+        return
+    pending = _pending_policy_ask_writes.get(elicitation_id)
+    if pending is None or not pending.connector:
+        return
+    from zof_neutral.server.permissions import session_shared_with_other_writers
+
+    if not await asyncio.to_thread(
+        session_shared_with_other_writers, conversation_store, permission_store, conv
+    ):
+        return
+    from zof_neutral.server.permissions import check_session_access
+
+    if not await asyncio.to_thread(
+        check_session_access,
+        user_id,
+        conv.id,
+        LEVEL_OWNER,
+        permission_store,
+        conversation_store,
+    ):
+        raise ZofNeutralError(
+            "Only the owner can approve connected-app use in a shared chat.",
+            code=ErrorCode.FORBIDDEN,
+        )
+
+
 async def _require_answerable(
     request: Request,
     user_id: str | None,
@@ -10840,6 +10881,9 @@ async def _require_answerable(
 
     checked = _now_shown()
     await _require_owner_for_standing_grant(
+        user_id, conv, request.app.state.permission_store, conversation_store, answer
+    )
+    await _require_owner_for_connector_call(
         user_id, conv, request.app.state.permission_store, conversation_store, answer
     )
     await _require_approval_source(

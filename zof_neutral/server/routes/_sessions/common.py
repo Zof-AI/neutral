@@ -887,11 +887,13 @@ class _PendingPolicyAskWrites:
     :param transformed_arguments: Policy transform stored with that approval.
     :param mcp_call_identity: Session, tool, policy actor and credential user.
     :param answer: What was answered for exactly this tool and these arguments.
+    :param connector: ``True`` when a connected app's rule asked for this approval.
     """
 
     state_updates: list[StateUpdate] | None
     set_labels: dict[str, str] | None
     from_mcp: bool = False
+    connector: bool = False
     reviewed_arguments: dict[str, Any] | None = None
     transformed_arguments: dict[str, Any] | None = None
     mcp_call_identity: tuple[str, str, str | None, str | None] | None = None
