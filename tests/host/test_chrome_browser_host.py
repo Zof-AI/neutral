@@ -200,7 +200,7 @@ async def test_a_second_host_on_the_machine_leaves_the_first_hosts_chrome_alone(
     config.write_text("host:\n  chrome_browser: host\n")
     environ: dict[str, str] = {}
 
-    with pytest.raises(ChromeProfileInUseError, match="Another Zof Neutral host"):
+    with pytest.raises(ChromeProfileInUseError, match="Another Neutral host"):
         configure_chrome_browser_host(
             tmp_path, config_path=config, requested=False, environ=environ
         )

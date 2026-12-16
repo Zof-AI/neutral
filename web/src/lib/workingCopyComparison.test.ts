@@ -261,7 +261,7 @@ describe("effectiveComparison in a repository folder", () => {
       ),
     ).toEqual({
       base: "unavailable",
-      message: "Update Zof Neutral on this session's machine to see Diffs for this folder.",
+      message: "Update Neutral on this session's machine to see Diffs for this folder.",
       retry: false,
     });
   });

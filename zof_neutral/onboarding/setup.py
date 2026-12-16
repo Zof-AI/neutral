@@ -384,8 +384,8 @@ def run_onboarding() -> bool:
 
     console.print(
         Panel(
-            "[bold]Zof Neutral onboarding[/bold]\n\n"
-            "Setting up the Databricks profiles Zof Neutral needs "
+            "[bold]Neutral onboarding[/bold]\n\n"
+            "Setting up the Databricks profiles Neutral needs "
             f"({', '.join(f'`{s.name}`' for s in DEFAULT_PROFILES)}).",
             border_style="cyan",
             padding=(1, 2),
@@ -629,7 +629,7 @@ def maybe_run_onboarding() -> None:
         if n:
             console.print(
                 f"zof-neutral: aliased {n} existing profile(s) "
-                f"to Zof Neutral names: "
+                f"to Neutral names: "
                 f"{', '.join(spec.name for _, spec in actions.aliasable)}"
             )
         existing = _existing_profile_hosts()
@@ -641,7 +641,7 @@ def maybe_run_onboarding() -> None:
     missing_parts = [s.name for s in actions.oauth]
     missing_parts += [f"{s.name} (wrong host)" for s, _ in actions.wrong_host]
     console.print(
-        f"\n  [yellow]Zof Neutral needs Databricks profiles: {', '.join(missing_parts)}[/yellow]"
+        f"\n  [yellow]Neutral needs Databricks profiles: {', '.join(missing_parts)}[/yellow]"
     )
     try:
         answer = input("  Run onboarding now? [Y/n] ").strip().lower()

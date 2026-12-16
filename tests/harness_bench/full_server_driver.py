@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from tests._helpers.approvals import shown_answer
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.harness_bench.driver import (
     REASONING_PROMPT,
@@ -340,7 +341,10 @@ class FullServerDriver:
                 f"/v1/sessions/{sid}/events",
                 json={
                     "type": "approval",
-                    "data": {"elicitation_id": elicitation_id, "action": "accept"},
+                    "data": {
+                        "elicitation_id": elicitation_id,
+                        **shown_answer(self._client, sid, elicitation_id, "accept"),
+                    },
                 },
             )
 

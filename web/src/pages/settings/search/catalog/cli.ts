@@ -5,8 +5,17 @@ export const LOCAL_CLI_ENTRY = settingsEntry({
   section: "cli",
   label: "CLI status",
   description:
-    "Whether the app found the Zof Neutral CLI, its version and path, and how to install it or set a custom path.",
-  keywords: ["cli", "command line", "zof-neutral", "path", "binary", "install", "version", "runner"],
+    "Whether the app found the Neutral CLI, its version and path, and how to install it or set a custom path.",
+  keywords: [
+    "cli",
+    "command line",
+    "zof-neutral",
+    "path",
+    "binary",
+    "install",
+    "version",
+    "runner",
+  ],
   parts: { reset: "Reset to auto-detected" },
   // Only a path set from the connect screen can be reset.
   presence: { reset: { states: ["custom path"] } },

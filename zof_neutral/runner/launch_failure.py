@@ -277,9 +277,9 @@ def _claude_install_is_broken(output: str) -> bool:
 # A tmux kill run inside the pane acts on Zof Neutral's private server via $TMUX;
 # ``killall tmux`` run anywhere on the host stops that server too.
 TERMINAL_CLOSED_OUTSIDE_ZOF_NEUTRAL = FailureDiagnosis(
-    title="Claude Code's terminal was closed outside Zof Neutral",
+    title="Claude Code's terminal was closed outside Neutral",
     cause=(
-        "Claude Code's tmux session, or the tmux server running it, was ended and Zof Neutral "
+        "Claude Code's tmux session, or the tmux server running it, was ended and Neutral "
         "did not end it. A tmux command such as `tmux kill-session`, `tmux kill-server` or "
         "`killall tmux`, or another tool on the host, closes it this way."
     ),

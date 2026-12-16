@@ -58,20 +58,20 @@ HOST_MODEL_CREDENTIAL_ENV_NAMES: Final = frozenset(
 # One sentence per refusal: the start-failure card's headline and the start of its message.
 _REMEDIES: Final[dict[RefusalCode, str]] = {
     RefusalCode.MODEL_RELAY_UNAVAILABLE: (
-        "Zof Neutral's model relay isn't running on this host; start it, then retry."
+        "Neutral's model relay isn't running on this host; start it, then retry."
     ),
     RefusalCode.MODEL_RELAY_MISCONFIGURED: (
-        "Zof Neutral's model relay settings on this host are invalid; fix the model_relay "
+        "Neutral's model relay settings on this host are invalid; fix the model_relay "
         "block or this harness's inference binding, then retry."
     ),
     RefusalCode.MODEL_RELAY_UNSUPPORTED_HARNESS: (
-        "This harness can't run while Zof Neutral's model relay is on; use Codex, OpenCode "
+        "This harness can't run while Neutral's model relay is on; use Codex, OpenCode "
         "or Pi on this host."
     ),
 }
 
 _UNREADABLE_CONFIG_TITLE: Final = (
-    "Zof Neutral can't read config.yaml on this host; fix it, then retry."
+    "Neutral can't read config.yaml on this host; fix it, then retry."
 )
 
 

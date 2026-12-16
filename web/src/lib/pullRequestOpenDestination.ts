@@ -18,7 +18,8 @@ export const PULL_REQUEST_OPEN_INTENTS = ["automatic", ...PULL_REQUEST_OPEN_DEST
 /** What the user chose: a destination, or Automatic to follow the policy. */
 export type PullRequestOpenIntent = (typeof PULL_REQUEST_OPEN_INTENTS)[number];
 
-export const PULL_REQUEST_OPEN_DESTINATION_STORAGE_KEY = "zof-neutral:pull-request-open-destination";
+export const PULL_REQUEST_OPEN_DESTINATION_STORAGE_KEY =
+  "zof-neutral:pull-request-open-destination";
 
 export const pullRequestOpenIntentPreference = createStoredChoicePreference<PullRequestOpenIntent>(
   PULL_REQUEST_OPEN_DESTINATION_STORAGE_KEY,
@@ -27,7 +28,7 @@ export const pullRequestOpenIntentPreference = createStoredChoicePreference<Pull
 );
 
 export const PULL_REQUEST_OPEN_DESTINATION_LABELS: Record<PullRequestOpenDestination, string> = {
-  "zof-neutral": "Zof Neutral",
+  "zof-neutral": "Neutral",
   github: "GitHub",
 };
 
@@ -64,7 +65,9 @@ export function resolvePullRequestOpenDestination({
 
 /** Automatic's destination now: in Zof Neutral while the server's policy is on, else on GitHub. */
 export function usePullRequestOpenPolicy(): PullRequestOpenDestination {
-  return isFeatureEnabled(useServerInfo(), "pull_request_open_in_zof_neutral") ? "zof-neutral" : "github";
+  return isFeatureEnabled(useServerInfo(), "pull_request_open_in_zof_neutral")
+    ? "zof-neutral"
+    : "github";
 }
 
 /** The user's choice and what Automatic gives now, where Pull Requests v2 shows. */

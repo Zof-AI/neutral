@@ -1864,7 +1864,7 @@ def _upgrade_failure_message(code: int, extras: Collection[str] = ()) -> str:
         f"Upgrade command exited with status {code}, and the CLI is no longer "
         "installed: the installer replaced the old environment before the new "
         "build failed. Your agents, history and credentials are untouched; "
-        "reinstall Zof Neutral from source to get back:\n\n"
+        "reinstall Neutral from source to get back:\n\n"
         "    git clone https://github.com/Zof-AI/zof-neutral.git && cd zof-neutral\n"
         "    uv sync --extra all --group dev\n"
         "    uv run zof-neutral login <SERVER-URL>\n\n"

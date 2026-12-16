@@ -41,6 +41,7 @@ import {
   type ReactNode,
   useContext,
   useMemo,
+  useState,
 } from "react";
 import {
   CheckIcon,
@@ -75,6 +76,7 @@ import { splitSentSessionMentions } from "@/lib/composerMentions";
 import { isNativePolicyName, nativeCodingAgentForPolicyName } from "@/lib/nativeCodingAgents";
 import { type BashCommandSubject, bashCommandOf } from "@/lib/approvalSubject";
 import { formatPreview } from "@/lib/previewFormat";
+import { type FullRequest, getFullRequest } from "@/lib/sessionsApi";
 import type { RenderItem } from "@/lib/renderItems";
 import { Link, useLocation } from "@/lib/routing";
 import { WORKFLOW_QUESTION_PHASE } from "@/lib/sessionJournal";
@@ -180,6 +182,8 @@ export type SubmitApprovalFn = (
   action: "accept" | "decline" | "cancel",
   content?: Record<string, unknown>,
   meta?: Record<string, unknown>,
+  /** The request that was on the card when the person answered. */
+  requestDigest?: string,
 ) => void;
 
 /** Sub-agent session behind a prompt mirrored into an ancestor's view. */
@@ -294,6 +298,9 @@ function SubagentRequesterLine({ sessionId, ancestorSessionId }: SubagentRequest
  */
 export const ApprovalAnswerableContext = createContext(true);
 
+/** Whether the viewer may also change the mode or allow later requests, which only the owner may. */
+export const ApprovalOwnerContext = createContext(true);
+
 /** The command a shell prompt would run, with a note when the preview cut it short. */
 function ShellCommandView({
   subject,
@@ -387,6 +394,58 @@ function WorkingDirectory({ cwd }: { cwd: string }) {
   );
 }
 
+/** Opens the whole request; approving waits for it, rejecting doesn't. */
+function OpenFullRequest({
+  sessionId,
+  elicitationId,
+  onOpen,
+  onReject,
+}: {
+  sessionId: string | null;
+  elicitationId: string;
+  onOpen: (full: FullRequest) => void;
+  onReject: () => void;
+}) {
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+  const open = async () => {
+    if (!sessionId) return;
+    setState("loading");
+    const full = await getFullRequest(sessionId, elicitationId).catch(() => null);
+    if (full) onOpen(full);
+    else setState("failed");
+  };
+  return (
+    <>
+      {state === "failed" && (
+        <p className="text-sm text-destructive">
+          Couldn't show the full request. Try again, or reject it.
+        </p>
+      )}
+      <div className={cn("flex flex-wrap gap-2 pt-1", MOBILE_CHOICE_LIST_CLASS)}>
+        <Button
+          size="sm"
+          className={MOBILE_CHOICE_CLASS}
+          disabled={state === "loading"}
+          onClick={() => void open()}
+          componentId="approval.show_full_request"
+        >
+          Show full request
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className={MOBILE_CHOICE_CLASS}
+          onClick={onReject}
+          componentId="approval.reject"
+        >
+          <XIcon className="mr-1 size-3.5" />
+          Reject
+        </Button>
+      </div>
+    </>
+  );
+}
+
 interface ApprovalCardProps {
   /** Shown in the open chat, where Esc declines it; not its copy in Inbox. */
   inChat?: boolean;
@@ -395,6 +454,14 @@ interface ApprovalCardProps {
   /** The verdict the server didn't take, kept so the card can offer Retry. */
   sendFailure?: ApprovalSendFailure | null;
   nativeDelivery?: NativePermissionDelivery;
+  /** Names exactly the request this card shows; every answer carries it. */
+  requestDigest?: string;
+  /** The card shows only part of the request, so approving waits for the full text. */
+  requestShortened?: boolean;
+  /** Approves a shortened request when this card draws all of it, such as a whole diff or plan. */
+  wholeFormDigest?: string;
+  /** Session that owns the request, for opening it in full. */
+  requestSessionId?: string | null;
   elicitationId: string;
   message: string;
   phase: string;
@@ -499,6 +566,10 @@ export function ApprovalCard({
   answerable: answerableProp,
   sendFailure = null,
   nativeDelivery,
+  requestDigest,
+  requestShortened = false,
+  wholeFormDigest,
+  requestSessionId,
   elicitationId,
   message,
   phase,
@@ -525,21 +596,64 @@ export function ApprovalCard({
 }: ApprovalCardProps) {
   // Only the prompt that ⌘↵ and Esc act on names them on its buttons.
   const hotkeyTarget = useApprovesOnHotkey(elicitationId, status === "pending");
-  useApprovalPromptOnScreen(elicitationId, inChat && status === "pending");
+  const [opened, setOpened] = useState<(FullRequest & { shownDigest?: string }) | null>(null);
+  // A request that replaced this one must be opened again.
+  const fullRequest = opened && opened.shownDigest === requestDigest ? opened : null;
+  // Mode detection. Prefer the server-stamped structured payload
+  // (full, non-truncated); fall back to parsing the content_preview
+  // JSON for backwards compatibility with elicitations published
+  // before the structured field was added.
+  const askPayload: AskUserQuestionPayload | null = useMemo(
+    () => askUserQuestionPayloadOf({ askUserQuestion, contentPreview }),
+    [askUserQuestion, contentPreview],
+  );
+  // ExitPlanMode plan review: the server stamps the full tool_input
+  // as `exit_plan_mode`; a usable plan card needs the `plan` markdown
+  // string. Anything else falls back to the binary card.
+  const planMarkdown = exitPlanModePlan(exitPlanMode);
+  const isExitPlanMode = planMarkdown !== null;
+  const isAskUserQuestion = askPayload !== null;
+  const isCodexCommandApproval = codexCommand !== null && codexCommand !== undefined;
+  const fileEditDiff = useMemo(
+    () => (fileEdit ? getFileEditDiff(fileEdit.toolName, fileEdit.toolInput) : null),
+    [fileEdit],
+  );
+  // Only a card that draws the request's own form shows what the cut preview leaves out.
+  const drawnDigest =
+    (askUserQuestion && isAskUserQuestion) ||
+    isExitPlanMode ||
+    isCodexCommandApproval ||
+    fileEditDiff !== null
+      ? wholeFormDigest
+      : undefined;
+  const mustOpen = requestShortened && !drawnDigest && fullRequest === null;
+  const answeredDigest = fullRequest?.digest ?? drawnDigest ?? requestDigest;
+  useApprovalPromptOnScreen(elicitationId, inChat && status === "pending", {
+    digest: answeredDigest,
+    approvable: !mustOpen,
+  });
   const approveKeys = hotkeyTarget ? APPROVE_KEYS : undefined;
   const declineKeys = hotkeyTarget && inChat ? DECLINE_KEYS : undefined;
   // In a side-chat pane this resolves to the child id, so the verdict targets
   // the child's elicitation rather than the main conversation's. null (the main
   // transcript) leaves submitApproval on its active-conversation default.
   const scopedConversationId = useContext(ConversationScopeContext);
+  const activeConversationId = useChatStore((state) => state.conversationId);
   const answerableFromContext = useContext(ApprovalAnswerableContext);
   const answerable = answerableProp ?? answerableFromContext;
   // A send the server refused as forbidden means the viewer can't answer either.
   const readOnly = !answerable || sendFailure?.reason === "forbidden";
+  const ownerOnlyRefused = sendFailure?.reason === "owner";
+  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
   const submitVerdict: SubmitApprovalFn =
     onSubmit ??
-    ((id, action, content, meta) => {
+    ((id, action, content, meta, digest) => {
       const store = useChatStore.getState();
+      if (digest) {
+        const conversationId = scopedConversationId ?? undefined;
+        void store.submitApproval(id, action, content, meta, conversationId, digest);
+        return;
+      }
       // Keep the exact call shape for the main chat (no scope); pass the child
       // id only when scoped so a side-chat verdict targets the child.
       if (scopedConversationId) {
@@ -551,12 +665,17 @@ export function ApprovalCard({
       }
     });
   const submit: SubmitApprovalFn = (...args) => {
-    if (!nativeDelivery) return submitVerdict(...args);
     const [id, action, content, meta] = args;
-    submitVerdict(id, action, content, {
-      ...meta,
-      native_delivery_attempt: nativeDelivery.attempt,
-    });
+    if (mustOpen && action === "accept") return;
+    if (!nativeDelivery && !answeredDigest) {
+      submitVerdict(...args);
+      return;
+    }
+    const sentMeta = nativeDelivery
+      ? { ...meta, native_delivery_attempt: nativeDelivery.attempt }
+      : meta;
+    if (answeredDigest) submitVerdict(id, action, content, sentMeta, answeredDigest);
+    else submitVerdict(id, action, content, sentMeta);
   };
   const submitBinary = (action: "accept" | "decline") => {
     submit(elicitationId, action);
@@ -614,26 +733,12 @@ export function ApprovalCard({
     submit(elicitationId, "decline", trimmed ? { feedback: trimmed } : undefined);
   };
 
-  // Mode detection. Prefer the server-stamped structured payload
-  // (full, non-truncated); fall back to parsing the content_preview
-  // JSON for backwards compatibility with elicitations published
-  // before the structured field was added.
-  const askPayload: AskUserQuestionPayload | null = useMemo(
-    () => askUserQuestionPayloadOf({ askUserQuestion, contentPreview }),
-    [askUserQuestion, contentPreview],
-  );
   // Remount the question form when the same elicitation carries new questions.
   const askQuestionsKey = useMemo(
     () => (askPayload ? askUserQuestionSignature(askPayload.questions) : ""),
     [askPayload],
   );
-  // ExitPlanMode plan review: the server stamps the full tool_input
-  // as `exit_plan_mode`; a usable plan card needs the `plan` markdown
-  // string. Anything else falls back to the binary card.
-  const planMarkdown = exitPlanModePlan(exitPlanMode);
-  const isExitPlanMode = planMarkdown !== null;
   const optionLabels = askPayload === null ? extractOptionLabels(requestedSchema) : [];
-  const isAskUserQuestion = askPayload !== null;
   const isMultiChoice = optionLabels.length > 0;
   // Any other schema that names fields: a free-form string, several
   // properties, an enum under a name other than ``answer``. These used to
@@ -641,7 +746,6 @@ export function ApprovalCard({
   const schemaFormFields =
     askPayload === null && !isMultiChoice ? schemaFields(requestedSchema) : [];
   const isSchemaForm = schemaFormFields.length > 0;
-  const isCodexCommandApproval = codexCommand !== null && codexCommand !== undefined;
   // External URL: the elicitation points to a third-party page (OAuth,
   // external MCP server, etc.) — show a link. Our own /approve/...
   // paths are handled inline with approve/reject buttons.
@@ -660,26 +764,24 @@ export function ApprovalCard({
   const showPhase = phase !== "" && !isNativePolicy;
   const askUserQuestionTitle = questionPromptTitle(policyName, phase, message);
 
-  const fileEditDiff = useMemo(
-    () => (fileEdit ? getFileEditDiff(fileEdit.toolName, fileEdit.toolInput) : null),
-    [fileEdit],
-  );
   // Hide the raw JSON preview for AskUserQuestion (the form already
-  // renders the questions + options structurally) and for option-
-  // button mode (the buttons render the choices). Codex command
+  // renders the questions + options structurally). Codex command
   // approvals get a dedicated command render below, so showing the
   // transport JSON would expose unrelated ids and duplicate details.
   // A Bash prompt shows its command as text with real line breaks, not as the JSON preview.
-  const shellCommand = useMemo(() => bashCommandOf(contentPreview), [contentPreview]);
+  const shellCommand = useMemo(
+    () => (fullRequest ? null : bashCommandOf(contentPreview)),
+    [contentPreview, fullRequest],
+  );
   const formattedPreview =
     isAskUserQuestion ||
     isExitPlanMode ||
-    isMultiChoice ||
-    isSchemaForm ||
     isCodexCommandApproval ||
-    fileEditDiff !== null
+    fileEditDiff !== null ||
+    // A plain question sends its own text as the preview.
+    ((isMultiChoice || isSchemaForm) && contentPreview.trim() === message.trim())
       ? ""
-      : formatPreview(contentPreview);
+      : formatPreview(fullRequest?.text ?? contentPreview);
   const execPolicyAmendment =
     codexCommand?.execPolicyAmendment && codexCommand.execPolicyAmendment.length > 0
       ? codexCommand.execPolicyAmendment
@@ -734,7 +836,7 @@ export function ApprovalCard({
           Approve
         </Button>
       </KeyboardShortcutTooltip>
-      {agyPermission?.alwaysAllowPattern && (
+      {canAllowMore && agyPermission?.alwaysAllowPattern && (
         <>
           <CommandPrefixButton
             lead="Allow commands starting with"
@@ -749,13 +851,13 @@ export function ApprovalCard({
             lead="Always allow commands starting with"
             prefix={agyPermission.alwaysAllowPattern}
             onClick={() => submitPersist("always")}
-            title={`Ask Antigravity to save a rule allowing commands starting with “${agyPermission.alwaysAllowPattern}” for this Zof Neutral session`}
+            title={`Ask Antigravity to save a rule allowing commands starting with “${agyPermission.alwaysAllowPattern}” for this Neutral session`}
             data-testid="approval-card-agy-always-allow"
             componentId="approval.approve_always_agy"
           />
         </>
       )}
-      {codexPersistModes.includes("session") && (
+      {canAllowMore && codexPersistModes.includes("session") && (
         <Button
           size="sm"
           variant="outline"
@@ -767,7 +869,7 @@ export function ApprovalCard({
           Approve for this session
         </Button>
       )}
-      {codexPersistModes.includes("always") && (
+      {canAllowMore && codexPersistModes.includes("always") && (
         <Button
           size="sm"
           variant="outline"
@@ -779,7 +881,7 @@ export function ApprovalCard({
           Always allow
         </Button>
       )}
-      {hasPermissionDirectories && (
+      {canAllowMore && hasPermissionDirectories && (
         <Button
           size="sm"
           variant="outline"
@@ -791,7 +893,7 @@ export function ApprovalCard({
           Approve &amp; allow directories for this session
         </Button>
       )}
-      {!hasPermissionDirectories && allowAutoMode && (
+      {canAllowMore && !hasPermissionDirectories && allowAutoMode && (
         <Button
           size="sm"
           variant="outline"
@@ -804,7 +906,7 @@ export function ApprovalCard({
           Approve &amp; switch to auto mode
         </Button>
       )}
-      {!hasPermissionDirectories && allowAllEdits && (
+      {canAllowMore && !hasPermissionDirectories && allowAllEdits && (
         <Button
           size="sm"
           variant="outline"
@@ -816,7 +918,7 @@ export function ApprovalCard({
           Accept & allow all edits
         </Button>
       )}
-      {!hasPermissionDirectories && rememberTarget && (
+      {canAllowMore && !hasPermissionDirectories && rememberTarget && (
         <Button
           size="sm"
           variant="outline"
@@ -860,7 +962,7 @@ export function ApprovalCard({
           Approve
         </Button>
       </KeyboardShortcutTooltip>
-      {execPolicyPrefix && codexCommand?.requestFingerprint && (
+      {canAllowMore && execPolicyPrefix && codexCommand?.requestFingerprint && (
         <CommandPrefixButton
           lead="Approve and remember commands starting with"
           prefix={execPolicyPrefix}
@@ -890,8 +992,14 @@ export function ApprovalCard({
   const waitingForEditor = (
     <span className="text-sm text-muted-foreground">Waiting for an editor.</span>
   );
-  const sendFailureText =
-    sendFailure?.reason === "offline" ? "Not sent. You're offline." : "Not sent. Couldn't send.";
+  const requestChanged = sendFailure?.reason === "changed";
+  const sendFailureText = requestChanged
+    ? `Not sent. ${sendFailure.detail ?? "This request changed. Check it before you answer."}`
+    : sendFailure?.reason === "offline"
+      ? "Not sent. You're offline."
+      : ownerOnlyRefused
+        ? "Not sent. Only the owner can allow more than this one request."
+        : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
       <div
@@ -899,9 +1007,11 @@ export function ApprovalCard({
         className="flex flex-wrap items-center gap-2 text-sm text-destructive"
       >
         <span>{sendFailureText}</span>
-        <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
-          Retry
-        </Button>
+        {!requestChanged && !ownerOnlyRefused && (
+          <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
+            Retry
+          </Button>
+        )}
       </div>
     ) : null;
 
@@ -1183,7 +1293,32 @@ export function ApprovalCard({
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-2">
         {requesterLine}
-        {isExitPlanMode ? (
+        {fullRequest && !formattedPreview && (
+          <pre
+            data-testid="approval-full-request"
+            className="max-h-96 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words"
+          >
+            {formatPreview(fullRequest.text)}
+          </pre>
+        )}
+        {mustOpen ? (
+          <>
+            <ElicitationMessage message={message} className="whitespace-pre-line" />
+            <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words">
+              {isCodexCommandApproval ? codexCommand.command : contentPreview}
+            </pre>
+            {readOnly ? (
+              waitingForEditor
+            ) : (
+              <OpenFullRequest
+                sessionId={requestSessionId ?? scopedConversationId ?? activeConversationId}
+                elicitationId={elicitationId}
+                onOpen={(full) => setOpened({ ...full, shownDigest: requestDigest })}
+                onReject={() => submitBinary("decline")}
+              />
+            )}
+          </>
+        ) : isExitPlanMode ? (
           <>
             <span>Claude finished planning and wants to proceed.</span>
             {readOnly ? (
@@ -1196,7 +1331,7 @@ export function ApprovalCard({
             ) : (
               <ExitPlanModeReview
                 plan={planMarkdown}
-                onAcceptAuto={submitAllowAllEdits}
+                onAcceptAuto={canAllowMore ? submitAllowAllEdits : undefined}
                 onAccept={() => submitBinary("accept")}
                 onReject={submitPlanRejection}
                 acceptKeys={approveKeys}
@@ -1243,7 +1378,7 @@ export function ApprovalCard({
             )}
             {agyPermission?.alwaysAllowPattern && (
               <span className="text-sm text-muted-foreground">
-                Always allow saves a rule for this Zof Neutral session. New sessions have separate
+                Always allow saves a rule for this Neutral session. New sessions have separate
                 rules.
               </span>
             )}
@@ -1341,6 +1476,10 @@ export function ElicitationCard({
       inChat
       elicitationId={item.elicitationId}
       nativeDelivery={item.nativeDelivery}
+      requestDigest={item.requestDigest}
+      requestShortened={item.requestShortened}
+      wholeFormDigest={item.wholeFormDigest}
+      requestSessionId={item.targetSessionId ?? conversationId}
       message={item.message}
       phase={item.phase}
       policyName={item.policyName}

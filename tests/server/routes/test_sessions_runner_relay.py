@@ -494,6 +494,51 @@ async def test_subagent_activity_uses_effective_harness_for_runner_completion(
 
 
 @pytest.mark.asyncio
+async def test_relay_drops_room_events_a_runner_sends(db_uri: str) -> None:
+    """Only the server sends room events, so a runner's stream can't show people another one."""
+    from zof_neutral.runtime import session_stream
+    from zof_neutral.server.routes import sessions as sessions_module
+
+    sessions_module._runner_relay_tasks.clear()
+    store = SqlAlchemyConversationStore(db_uri)
+    conv = store.create_conversation()
+    release = asyncio.Event()
+    item = {"id": "r1", "type": "resource_event", "resource_type": "room_request"}
+    posed = [
+        {"type": "response.output_item.done", "item": {**item, "event_type": event_type}}
+        for event_type in ("neutral.room.request", "neutral.room.request_decided")
+    ]
+    posed.append({"type": "room.land_ended", "outcome": "landed", "checked": True})
+    reported = {"id": "resp_1", "usage": {"model": "grok-4.6"}}
+    fake_runner = _ScriptedRunnerClient(
+        release, [*posed, {"type": "response.completed", "response": reported}]
+    )
+    collector = None
+    try:
+        handle = await sessions_module._ensure_runner_relay_ready(
+            conv.id,
+            "runner_room_events",
+            fake_runner,  # type: ignore[arg-type]
+            conversation_store=store,
+        )
+        assert handle is not None
+        collector = await start_session_stream_collector(conv.id)
+        release.set()
+        # The first thing viewers get is the turn's own event.
+        assert (await collector.next_event())["type"] == "session.model"
+    finally:
+        release.set()
+        if collector is not None:
+            await collector.stop()
+        handle = sessions_module._runner_relay_tasks.get(conv.id)
+        if handle is not None:
+            await asyncio.wait_for(handle.task, timeout=1.0)
+        sessions_module._runner_relay_tasks.clear()
+        session_stream.close(conv.id)
+    assert store.list_items(conv.id, order="asc", type="resource_event").data == []
+
+
+@pytest.mark.asyncio
 async def test_relay_persists_acp_reported_model(db_uri: str) -> None:
     """An ACP report lands on ``reported_model`` and leaves the user's pinned request alone.
 

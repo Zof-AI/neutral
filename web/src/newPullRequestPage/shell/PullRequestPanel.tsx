@@ -1432,7 +1432,7 @@ function PullRequestCommentsTab({
       )}
       {commentsPartial && (
         <p role="status" className="text-xs text-muted-foreground">
-          This pull request has more comments than Zof Neutral shows.{" "}
+          This pull request has more comments than Neutral shows.{" "}
           <a
             href={pullRequestUrl}
             target="_blank"
@@ -3763,7 +3763,7 @@ export function PullRequestPanelDetails({
         <PullRequestEmptyState
           icon={DownloadIcon}
           title="Update your host to use the Pull Requests tab"
-          hint="The Pull Requests tab needs the host running Zof Neutral 0.13.0 or later. Update the host, then reconnect the session."
+          hint="The Pull Requests tab needs the host running Neutral 0.13.0 or later. Update the host, then reconnect the session."
         >
           {emptyStateAction}
         </PullRequestEmptyState>
@@ -3797,8 +3797,8 @@ export function PullRequestPanelDetails({
             title={`This repository is on ${remote.label}`}
             hint={
               <>
-                Its pull requests are on <span className="font-mono">{remote.host}</span>. Zof
-                Neutral can’t show {remote.label} pull requests here yet.
+                Its pull requests are on <span className="font-mono">{remote.host}</span>. Neutral
+                can’t show {remote.label} pull requests here yet.
               </>
             }
           >
@@ -3813,11 +3813,11 @@ export function PullRequestPanelDetails({
           hint={
             panelState.remoteHost ? (
               <>
-                Zof Neutral couldn’t identify the git provider for{" "}
+                Neutral couldn’t identify the git provider for{" "}
                 <span className="font-mono">{panelState.remoteHost}</span>.
               </>
             ) : (
-              "Zof Neutral couldn’t identify this workspace’s git provider."
+              "Neutral couldn’t identify this workspace’s git provider."
             )
           }
           // A GitHub Enterprise host the user never signed in to lands here. Desktop

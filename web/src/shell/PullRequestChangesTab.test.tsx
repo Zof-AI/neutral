@@ -2065,7 +2065,7 @@ describe("PullRequestChangesTab commits", () => {
     expect(screen.queryByText("2 commits")).toBeNull();
     expect(isListed("a.ts")).toBe(true);
     expect(toast).toHaveBeenCalledWith(
-      "Commits need an updated Zof Neutral server.",
+      "Commits need an updated Neutral server.",
       expect.objectContaining({ id: "pr-commits-unsupported" }),
     );
 

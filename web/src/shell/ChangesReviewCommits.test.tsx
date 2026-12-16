@@ -124,7 +124,7 @@ describe("the Commits tab's list", () => {
     expect(retry).toHaveBeenCalledTimes(1);
     rerender({
       kind: "unavailable",
-      message: "Update Zof Neutral on this session's machine to list this branch's commits.",
+      message: "Update Neutral on this session's machine to list this branch's commits.",
       canRetry: false,
     });
     expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();

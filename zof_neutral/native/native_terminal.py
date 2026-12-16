@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import urllib.parse
 import warnings
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from typing import IO, Any
 
 import click
 import httpx
 
+from zof_neutral.cli_diagnostics import printable
 from zof_neutral.host.daemon_launch import error_text
 from zof_neutral.util.http_retry import bounded_retry_after_seconds
 
@@ -19,6 +21,26 @@ DAEMON_TERMINAL_READY_TIMEOUT_S = 60.0
 _HTTP_429_RETRY_DELAYS_S = (0.5, 1.0, 2.0, 4.0)
 _HTTP_429_MAX_RETRY_AFTER_S = 10.0
 _sleep = asyncio.sleep
+
+
+class RoomTypingClosed(click.ClickException):
+    """The session takes input only from its room, so a launcher says so and ends."""
+
+    def show(self, file: IO[Any] | None = None) -> None:
+        click.echo(self.message, file=file, err=file is None)
+
+
+def end_if_typing_closed(metadata: Mapping[str, object]) -> None:
+    """End a launcher whose terminal's *metadata* says why nobody types into it.
+
+    :raises RoomTypingClosed: With the server's reason and how to open the room.
+    """
+    reason = metadata.get("typing_closed")
+    if not isinstance(reason, str) or not reason:
+        return
+    room = metadata.get("room_session_id")
+    how = f"\nOpen the room: zof-neutral attach {printable(room)}" if isinstance(room, str) else ""
+    raise RoomTypingClosed(printable(reason) + how)
 
 
 async def request_with_429_retry(
@@ -204,28 +226,28 @@ async def bind_session_runner(
     except httpx.ConnectError as exc:
         # Connection refused/reset or DNS failure: the server was never reached.
         raise click.ClickException(
-            f"Couldn't reach the Zof Neutral server to bind session {session_id!r} ({exc!r}). "
+            f"Couldn't reach the Neutral server to bind session {session_id!r} ({exc!r}). "
             "Check the server URL and your connection."
         ) from exc
     except httpx.ConnectTimeout as exc:
         # Connect phase timed out: also never reached the server (down or wrong
         # host), so point at the URL/connection rather than server load.
         raise click.ClickException(
-            f"Couldn't reach the Zof Neutral server to bind session {session_id!r}: connection "
+            f"Couldn't reach the Neutral server to bind session {session_id!r}: connection "
             f"timed out ({exc!r}). Check the server URL and your connection."
         ) from exc
     except httpx.TimeoutException as exc:
         # Connected, but the server didn't respond in time: it's reachable and
         # likely slow rather than down.
         raise click.ClickException(
-            f"Timed out binding session {session_id!r}: the Zof Neutral server is responding too "
+            f"Timed out binding session {session_id!r}: the Neutral server is responding too "
             f"slowly ({exc!r}); retry shortly."
         ) from exc
     except httpx.TransportError as exc:
         # Any other transport failure (protocol error, etc.): no response, so
         # there is no status to report.
         raise click.ClickException(
-            f"Couldn't reach the Zof Neutral server to bind session {session_id!r} ({exc!r}). "
+            f"Couldn't reach the Neutral server to bind session {session_id!r} ({exc!r}). "
             "Check the server URL and your connection."
         ) from exc
     if resp.status_code >= 400:

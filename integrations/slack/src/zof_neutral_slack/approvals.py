@@ -238,6 +238,29 @@ def _binary_card_blocks(request: ElicitationRequest, owner_user_id: str) -> list
     return blocks
 
 
+def browser_answer_card_blocks(
+    request: ElicitationRequest, owner_user_id: str, link: str
+) -> list[dict[str, Any]]:
+    """The card once the server has said only a browser can approve it."""
+    prompt = truncate_for_slack(request.message, limit=2000)
+    text = f":lock: *Approval needed*\n{prompt}\n<{link}|Approve this in Neutral>"
+    return [
+        {"type": "section", "text": {"type": "mrkdwn", "text": text}},
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Decline"},
+                    "style": "danger",
+                    "action_id": ACTION_DENY,
+                    "value": _resolve_value(request, owner_user_id),
+                }
+            ],
+        },
+    ]
+
+
 def _form_card_blocks(request: ElicitationRequest, owner_user_id: str) -> list[dict[str, Any]]:
     value = _resolve_value(request, owner_user_id)
     prompt = truncate_for_slack(request.message, limit=2000)

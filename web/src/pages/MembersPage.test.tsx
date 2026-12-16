@@ -318,4 +318,18 @@ describe("MembersPage under OIDC (read-only)", () => {
     expect(within(bobRow).queryByRole("button", { name: /Remove/ })).toBeNull();
     expect(screen.getByText(/added on first sign-in/)).toBeInTheDocument();
   });
+
+  it("creates an invite where the server takes them, without an admin choice", async () => {
+    vi.mocked(accountsApi.listUsers).mockImplementation(async (onInvitesEnabled) => {
+      onInvitesEnabled?.(true);
+      return [user({ id: "admin", is_admin: true })];
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Invite member/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Create invite/ }));
+    expect(await screen.findByRole("textbox", { name: "Invite URL" })).toBeInTheDocument();
+    expect(accountsApi.createInvite).toHaveBeenCalledWith(false);
+  });
 });

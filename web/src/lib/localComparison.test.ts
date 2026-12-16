@@ -275,14 +275,14 @@ describe("presets, reset and retry", () => {
   it("offers the branch point and HEAD through the shared commands", () => {
     const { input, result } = view({
       intent: "head",
-      commands: commands("head", "Update Zof Neutral to compare with the branch point."),
+      commands: commands("head", "Update Neutral to compare with the branch point."),
     });
     expect(result.presets.map(({ id, label, selected }) => ({ id, label, selected }))).toEqual([
       { id: "branch-point", label: "Default branch (merge base)", selected: false },
       { id: "head", label: "HEAD", selected: true },
     ]);
     expect(result.presets[0].unavailableReason).toBe(
-      "Update Zof Neutral to compare with the branch point.",
+      "Update Neutral to compare with the branch point.",
     );
     result.presets[1].choose();
     expect(input.commands.find((command) => command.id === "compare-head")?.run).toHaveBeenCalled();

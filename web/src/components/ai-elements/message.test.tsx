@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskUserQuestionForm } from "@/components/blocks/AskUserQuestionForm";
-import { useApproveHotkey } from "@/hooks/useApproveHotkey";
+import { useApprovalPromptOnScreen, useApproveHotkey } from "@/hooks/useApproveHotkey";
 import type { AnyBlock } from "@/lib/blocks";
 import { CODE_BLOCK_WORD_WRAP_STORAGE_KEY, readCodeBlockWordWrap } from "@/lib/codeWrapPreferences";
 import { FALLBACK_SERVER_INFO } from "@/lib/capabilities";
@@ -287,7 +287,7 @@ describe("MessageResponse", () => {
     });
   });
 
-  describe("Zof Neutral session deep links", () => {
+  describe("Neutral session deep links", () => {
     const sessionLink = "zof-neutral://127.0.0.1:53694/c/e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9";
 
     it.each([
@@ -313,7 +313,7 @@ describe("MessageResponse", () => {
 
     it.each([
       ["another custom scheme", "vscode://file/tmp/x.py"],
-      ["another Zof Neutral path", "zof-neutral://127.0.0.1:53694/settings"],
+      ["another Neutral path", "zof-neutral://127.0.0.1:53694/settings"],
       ["the server root", "zof-neutral://127.0.0.1:53694/"],
       ["a nested chat path", "zof-neutral://127.0.0.1:53694/c/abc/files"],
       ["a query string", `${sessionLink}?desktop_ack=1:${"a".repeat(64)}`],
@@ -659,7 +659,10 @@ describe("MessageResponse table fullscreen", () => {
       submitApproval: submit,
     });
     try {
-      renderHook(() => useApproveHotkey());
+      renderHook(() => {
+        useApproveHotkey();
+        useApprovalPromptOnScreen("elic_1", true, { approvable: true });
+      });
       render(<MessageResponse>{tableMarkdown}</MessageResponse>);
       // Opening fullscreen leaves focus on the page, outside the overlay.
       fireEvent.click(await screen.findByRole("button", { name: "View fullscreen" }));

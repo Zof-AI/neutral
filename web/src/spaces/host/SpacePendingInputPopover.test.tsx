@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useApproveHotkey } from "@/hooks/useApproveHotkey";
+import { useApprovalPromptOnScreen, useApproveHotkey } from "@/hooks/useApproveHotkey";
 import type { Conversation } from "@/hooks/useConversations";
 import * as viewport from "@/hooks/useIsMobileViewport";
 import { useIOSNativeKeyboardInset } from "@/hooks/useIOSNativeKeyboardInset";
@@ -231,7 +231,10 @@ describe("SpacePendingInputPopover", () => {
       submitApproval,
     } as never);
     try {
-      renderHook(() => useApproveHotkey(false));
+      renderHook(() => {
+        useApproveHotkey(false);
+        useApprovalPromptOnScreen("e_chat", true, { approvable: true });
+      });
       renderPopover(items(conversation(), ["eli_1", "Deploy to staging?"]));
 
       fireEvent.keyDown(document.activeElement as Element, { key: "Enter", ctrlKey: true });

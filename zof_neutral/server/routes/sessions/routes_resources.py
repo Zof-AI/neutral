@@ -69,6 +69,7 @@ from zof_neutral.server.auth import (
 )
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
+from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.pull_request_viewers import (
     OWNER_ONLY_CHANGES_MESSAGE,
@@ -88,9 +89,12 @@ from zof_neutral.server.read_only_code_hosts import (
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_FILES_CLOSED,
+    ROOM_JOINING,
     ROOM_TERMINAL_CLOSED,
     room_closed_sentence,
     room_closed_to_direct_writes,
+    room_is_joining,
+    settle_sub_agent,
 )
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -105,6 +109,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_workspace_files as _require_workspace_files,
 )
+from zof_neutral.server.routes._browser_session import (
+    has_sign_in,
+    needs_browser_session,
+    require_browser_session,
+    session_page,
+)
 from zof_neutral.server.routes._content_type import (
     require_json_content_type,
     require_octet_stream_content_type,
@@ -113,6 +123,10 @@ from zof_neutral.server.routes._errors import session_not_found as _session_not_
 from zof_neutral.server.routes._gzip_route import GZipFileContentRoute, skip_gzip
 from zof_neutral.server.routes._host_launch import host_absent_error, resolve_host_owner
 from zof_neutral.server.routes._origin import require_trusted_origin
+from zof_neutral.server.routes._session_loosening import (
+    carry_session_policies,
+    moving_may_loosen,
+)
 from zof_neutral.server.routes._sessions.common import (
     _logger,
     get_server_runner_router,
@@ -522,12 +536,17 @@ def register_resources_routes(
             )
             # _require_access_and_level already fetched the conversation for
             # non-admin callers — reuse it to avoid a second DB round-trip.
-            if access.conversation is not None:
-                return access.conversation
-        # Fallback: no-auth path, admin caller, or permissions disabled.
-        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            conv = access.conversation
+        else:
+            conv = None
+        if conv is None:
+            # Fallback: no-auth path, admin caller, or permissions disabled.
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
         if conv is None:
             raise _session_not_found()
+        if request is not None and required_level > LEVEL_READ:
+            # A write into a sub-agent's folder may be a write into its room's.
+            conv = await settle_sub_agent(request.app.state, conversation_store, conv)
         return conv
 
     # Per-chunk read budget for a direct HTTP runner client; no total timeout,
@@ -1727,7 +1746,12 @@ def register_resources_routes(
     async def _hide_closed_address(request: Request, session_id: str, payload: Any) -> Any:
         """Where a terminal is stays with the room's own runner once typing into it is closed."""
         return await hide_closed_terminal_address(
-            request.app.state, conversation_store, session_id, payload, headers=request.headers
+            request.app.state,
+            conversation_store,
+            session_id,
+            payload,
+            headers=request.headers,
+            explain=True,
         )
 
     def _keep_workspace_access(request: Request, session_id: str, *, owner: bool) -> None:
@@ -2121,6 +2145,8 @@ def register_resources_routes(
                     room_closed_sentence(closed.labels, ROOM_TERMINAL_CLOSED),
                     code=ErrorCode.CONFLICT,
                 )
+            if room_is_joining(closed.id):
+                raise RetryLater(ROOM_JOINING)
 
         user_id = _get_user_id(request, auth_provider)
         # Sub-agents inherit their parent's host; check the host the terminal runs on.
@@ -2138,6 +2164,23 @@ def register_resources_routes(
                 host_id=source_host_id,
                 host_store=host_store,
             )
+
+        if has_sign_in(auth_provider):
+            # The harness goes on in the target, and removing a policy takes a person.
+            if needs_browser_session(request, auth_provider) and await asyncio.to_thread(
+                moving_may_loosen,
+                conv,
+                target,
+                conversation_store=conversation_store,
+                agent_store=agent_store,
+            ):
+                require_browser_session(
+                    request,
+                    auth_provider,
+                    "move this terminal to a session with other policies",
+                    session_page(target_session_id),
+                )
+            await asyncio.to_thread(carry_session_policies, conv, target)
 
         path = f"/v1/sessions/{session_id}/resources/terminals/{terminal_id}/transfer"
         status, payload = await _proxy_post_to_runner(

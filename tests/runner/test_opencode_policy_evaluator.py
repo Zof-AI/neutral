@@ -163,3 +163,17 @@ def test_evaluator_docstring_describes_v2_permission_flow() -> None:
     assert "permission.v2.asked" not in doc
     assert "always" not in doc
     assert "permission.asked" in doc
+
+
+async def test_evaluator_marks_calls_the_persons_config_asks_about() -> None:
+    client = _FakeServerClient(body={"result": "POLICY_ACTION_ALLOW"})
+    rules = [{"action": "webfetch", "resource": "*", "effect": "ask"}]
+    evaluate = _build_opencode_policy_evaluator(
+        server_client=client,  # type: ignore[arg-type]
+        conversation_id="conv_1",
+        user_rules=rules,
+    )
+    for action, resource in (("webfetch", "https://example.com"), ("read", "a.py")):
+        await evaluate({"action": action, "resources": [resource], "arguments": {}})
+    arguments = [body["event"]["data"]["arguments"] for _, body, _ in client.calls]
+    assert arguments == [{"opencode_rule": "ask"}, {}]

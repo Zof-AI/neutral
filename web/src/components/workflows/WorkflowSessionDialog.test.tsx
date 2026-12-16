@@ -418,7 +418,10 @@ describe("WorkflowSessionDialog", () => {
     function rememberAgents(workflowAgentId: string | null, lastAgentId: string) {
       setHosts([{ host_id: "host_1", name: "desk" }]);
       localStorage.setItem("zof-neutral:last-host-choice", "host_1");
-      localStorage.setItem("zof-neutral:recent-workspaces", JSON.stringify({ host_1: ["/srv/app"] }));
+      localStorage.setItem(
+        "zof-neutral:recent-workspaces",
+        JSON.stringify({ host_1: ["/srv/app"] }),
+      );
       localStorage.setItem("zof-neutral:last-agent-id", lastAgentId);
       if (workflowAgentId !== null) {
         localStorage.setItem(
@@ -737,6 +740,7 @@ describe("WorkflowSessionDialog", () => {
           content: [{ type: "input_text", text: runSavedWorkflowPrompt(WORKFLOW) }],
         },
       },
+      terminalLaunchArgs: ["--permission-mode", "default"],
       labels: nativeWrapperLabelsForAgent(CLAUDE_CODE),
     });
     expect(consumePendingInitialPrompt("conv_run")).toBeNull();
