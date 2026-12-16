@@ -218,7 +218,7 @@ async def test_a_harness_the_relay_cannot_serve_fails_with_the_unsupported_sente
 
     assert result.status == "failed"
     assert result.error == (
-        "This harness can't run while Zof Neutral's model relay is on; use Codex, OpenCode "
+        "This harness can't run while Neutral's model relay is on; use Codex, OpenCode "
         "or Pi on this host."
     )
     assert probes == []

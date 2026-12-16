@@ -310,6 +310,10 @@ def _parse_event(event_type: str, data: dict[str, Any]) -> StreamEvent | None:
             target_session_id=target_session_id
             if isinstance(target_session_id, str) and target_session_id
             else None,
+            request_digest=str(params["request_digest"])
+            if isinstance(params.get("request_digest"), str)
+            else None,
+            request_shortened=params.get("request_shortened") is True,
         )
 
     # Unknown event — skip gracefully for forward-compatibility

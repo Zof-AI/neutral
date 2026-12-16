@@ -6948,7 +6948,10 @@ async def _session_share_via_rest(
     if resp.status_code == 404:
         return json.dumps({"error": "session_not_found", "session_id": target})
     if resp.status_code in (401, 403):
-        return json.dumps({"error": "access_denied", "session_id": target})
+        # The message can name the page where a person shares it, for the agent to pass on.
+        denied = {"error": "access_denied", "session_id": target}
+        detail = _zof_neutral_error_message(resp)
+        return json.dumps({**denied, "message": detail} if detail is not None else denied)
     if resp.status_code >= 400:
         # Surface the server's own message when present — e.g. the 400
         # rejecting a __public__ grant above read level carries "Public

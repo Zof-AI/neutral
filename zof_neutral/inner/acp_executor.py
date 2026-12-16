@@ -118,7 +118,7 @@ _ElicitationHandler: TypeAlias = Callable[[str, _AcpJsonObject], Awaitable[bool]
 # Choice-aware elicitation: offers the agent's own permission options and returns
 # the chosen label (``None`` = declined). Optional; falls back to the yes/no form.
 _ElicitationChoiceHandler: TypeAlias = Callable[
-    [str, _AcpJsonObject, Sequence[str]], Awaitable[str | None]
+    [str, _AcpJsonObject, Sequence[str], Sequence[str]], Awaitable[str | None]
 ]
 _ToolExecutor: TypeAlias = Callable[[str, _AcpJsonObject], Awaitable[_AcpJsonObject]]
 
@@ -1241,7 +1241,15 @@ class AcpExecutor(Executor):
         choice_handler = self._elicitation_choice_handler
         labeled = self._scoped_options(params) if choice_handler is not None else None
         if choice_handler is not None and labeled is not None:
-            chosen = await choice_handler(tool_name, tool_input, [name for name, _ in labeled])
+            # Allowing beyond this call is the session owner's decision, so the card says which do.
+            one_time = [
+                name
+                for name, option in labeled
+                if option.get("kind") in ("allow_once", "reject_once", "reject_always")
+            ]
+            chosen = await choice_handler(
+                tool_name, tool_input, [name for name, _ in labeled], one_time
+            )
             if chosen is None:
                 return False, None
             picked = next((o for name, o in labeled if name == chosen), None)

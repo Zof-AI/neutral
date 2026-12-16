@@ -114,7 +114,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to claude-native sessions."
         ),
@@ -211,7 +211,7 @@ def register_native_commands(cli: click.Group) -> None:
         # :param smart_routing: When True, arm Smart Routing for the session so
         #     the first typed message picks the model.
         # :param claude_args: Pass-through args for ``claude``.
-        """Launch Claude Code with Zof Neutral.
+        """Launch Claude Code with Neutral.
 
         \b
         Examples:
@@ -339,7 +339,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to codex-native sessions."
         ),
@@ -389,7 +389,7 @@ def register_native_commands(cli: click.Group) -> None:
         # :param smart_routing: When True, arm Smart Routing for the session so
         #     the first typed message picks the model.
         # :param codex_args: Pass-through args for ``codex`` before ``resume``.
-        """Launch Codex with Zof Neutral.
+        """Launch Codex with Neutral.
 
         \b
         Examples:
@@ -485,7 +485,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to opencode-native sessions."
         ),
@@ -517,7 +517,7 @@ def register_native_commands(cli: click.Group) -> None:
         # (opencode-native resolves its binary on the runner side; if a spec/env
         # path to thread a client override through is added later, this stays
         # consistent with the other native commands' env/config override model.)
-        """Launch OpenCode with Zof Neutral.
+        """Launch OpenCode with Neutral.
 
         \b
         Examples:
@@ -589,7 +589,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to pi-native sessions."
         ),
@@ -609,7 +609,7 @@ def register_native_commands(cli: click.Group) -> None:
         session_id: str | None,
         pi_args: tuple[str, ...],
     ) -> None:
-        """Launch Pi with Zof Neutral.
+        """Launch Pi with Neutral.
 
         \b
         Examples:
@@ -678,7 +678,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to cursor-native sessions."
         ),
@@ -718,7 +718,7 @@ def register_native_commands(cli: click.Group) -> None:
     ) -> None:
         # Param docs live in comments — Click uses the docstring for --help.
         # :param model: Cursor model id passed to cursor-agent as ``--model``.
-        """Launch Cursor with Zof Neutral.
+        """Launch Cursor with Neutral.
 
         \b
         Examples:
@@ -795,7 +795,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to devin-native sessions."
         ),
@@ -858,7 +858,7 @@ def register_native_commands(cli: click.Group) -> None:
         prompt: str | None,
         devin_args: tuple[str, ...],
     ) -> None:
-        """Launch Devin with Zof Neutral.
+        """Launch Devin with Neutral.
 
         \b
         Examples:
@@ -934,7 +934,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to kiro-native sessions."
         ),
@@ -984,7 +984,7 @@ def register_native_commands(cli: click.Group) -> None:
         prompt: str | None,
         kiro_args: tuple[str, ...],
     ) -> None:
-        """Launch Kiro with Zof Neutral.
+        """Launch Kiro with Neutral.
 
         \b
         Examples:
@@ -1064,7 +1064,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to goose-native sessions."
         ),
@@ -1084,7 +1084,7 @@ def register_native_commands(cli: click.Group) -> None:
         session_id: str | None,
         goose_args: tuple[str, ...],
     ) -> None:
-        """Launch Goose with Zof Neutral.
+        """Launch Goose with Neutral.
 
         \b
         Examples:
@@ -1151,7 +1151,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to hermes-native sessions."
         ),
@@ -1171,7 +1171,7 @@ def register_native_commands(cli: click.Group) -> None:
         session_id: str | None,
         hermes_args: tuple[str, ...],
     ) -> None:
-        """Launch Hermes with Zof Neutral.
+        """Launch Hermes with Neutral.
 
         \b
         Examples:
@@ -1238,7 +1238,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to antigravity-native sessions."
         ),
@@ -1260,7 +1260,7 @@ def register_native_commands(cli: click.Group) -> None:
         model: str | None,
         antigravity_args: tuple[str, ...],
     ) -> None:
-        """Launch Antigravity (agy) with Zof Neutral.
+        """Launch Antigravity (agy) with Neutral.
 
         \b
         Examples:
@@ -1342,7 +1342,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to qwen-native sessions."
         ),
@@ -1362,7 +1362,7 @@ def register_native_commands(cli: click.Group) -> None:
         session_id: str | None,
         qwen_args: tuple[str, ...],
     ) -> None:
-        """Launch Qwen Code with Zof Neutral.
+        """Launch Qwen Code with Neutral.
 
         \b
         Examples:
@@ -1429,7 +1429,7 @@ def register_native_commands(cli: click.Group) -> None:
         flag_value=_RESUME_PICKER_SENTINEL,
         default=None,
         help=(
-            "Resume a prior Zof Neutral conversation. With a conversation id "
+            "Resume a prior Neutral conversation. With a conversation id "
             "(e.g. ``--resume conv_abc123``) attaches directly; with no value "
             "opens an interactive picker scoped to kimi-native sessions."
         ),
@@ -1449,15 +1449,15 @@ def register_native_commands(cli: click.Group) -> None:
         session_id: str | None,
         kimi_args: tuple[str, ...],
     ) -> None:
-        """Launch Kimi Code with Zof Neutral.
+        """Launch Kimi Code with Neutral.
 
         Boots Moonshot AI's interactive ``kimi`` TUI
         (https://github.com/MoonshotAI/Kimi-Code) in a runner-owned terminal and
-        attaches your TTY — the native experience, embedded in the Zof Neutral web
-        UI. No Zof Neutral provider config is needed: kimi authenticates against its
+        attaches your TTY — the native experience, embedded in the Neutral web
+        UI. No Neutral provider config is needed: kimi authenticates against its
         own backend (``kimi login`` for OAuth, or a Moonshot API key).
 
-        For the headless SDK harness (per-turn ``kimi -p`` behind the Zof Neutral
+        For the headless SDK harness (per-turn ``kimi -p`` behind the Neutral
         REPL) use ``zof-neutral run --harness kimi`` instead.
 
         \b

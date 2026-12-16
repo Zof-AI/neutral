@@ -55,7 +55,7 @@ def require_tcp_egress_support(
     if required and CAP_TCP_EGRESS not in capabilities:
         raise ZofNeutralError(
             f"The {component} does not advertise TCP egress support required by the sandbox. "
-            "Install a Zof Neutral build with TCP egress support on the execution host "
+            "Install a Neutral build with TCP egress support on the execution host "
             "(or update its sandbox image), then restart the host and session runner. "
             "Updating only the server is not sufficient.",
             code=ErrorCode.RUNNER_CAPABILITY_MISMATCH,
@@ -69,7 +69,7 @@ def require_registry_mcp_support(
     if services and CAP_MCP_REGISTRY not in capabilities:
         raise ZofNeutralError(
             f"The {component} does not advertise MCP registry support required by "
-            f"{', '.join(sorted(services))}. Install a Zof Neutral build with MCP registry "
+            f"{', '.join(sorted(services))}. Install a Neutral build with MCP registry "
             "support on the execution host (or update its sandbox image), then restart "
             "the host and session runner. Updating only the server is not sufficient.",
             code=ErrorCode.RUNNER_CAPABILITY_MISMATCH,

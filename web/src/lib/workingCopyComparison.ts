@@ -659,7 +659,7 @@ export function comparisonProblemMessage(problem: ComparisonProblem): string {
     case "not_served":
       return BRANCH_POINT_NOT_SERVED;
     case FOLDER_NOT_SERVED:
-      return "Update Zof Neutral on this session's machine to see Diffs for this folder.";
+      return "Update Neutral on this session's machine to see Diffs for this folder.";
     case FOLDER_REFUSED:
       return "Diffs can't show this folder. Choose a folder inside the workspace.";
     default:

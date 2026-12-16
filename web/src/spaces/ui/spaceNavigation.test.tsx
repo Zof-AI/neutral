@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { spaceOpenKeepsSidebar, useSpaceNavigate } from "./spaceNavigation";
 
 describe("whether opening a space full screen leaves the sidebar as it is", () => {
-  it("keeps it for an open from inside Zof Neutral", () => {
+  it("keeps it for an open from inside Neutral", () => {
     expect(spaceOpenKeepsSidebar({ key: "k1", state: null })).toBe(true);
   });
 
@@ -30,7 +30,7 @@ describe("opening pages from space code", () => {
     });
   }
 
-  it("opens another space as an open from inside Zof Neutral", () => {
+  it("opens another space as an open from inside Neutral", () => {
     const { result } = setup();
     act(() => result.current.navigate("/space/board?x=1"));
     expect(result.current.location.pathname).toBe("/space/board");

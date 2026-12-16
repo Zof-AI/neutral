@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AdminGeneralPage", () => {
-  it("shows the workspace Zof Neutral Advisor switch when the server offers it", () => {
+  it("shows the workspace Neutral Advisor switch when the server offers it", () => {
     mocks.nestedAgents = false;
     mocks.advisor = { can_manage_workspace: true };
     renderPage();
@@ -79,7 +79,7 @@ describe("AdminGeneralPage", () => {
     expect(screen.queryByRole("combobox", { name: "Nested agent destinations" })).toBeNull();
   });
 
-  it("hides the Zof Neutral Advisor switch from callers who cannot manage it", () => {
+  it("hides the Neutral Advisor switch from callers who cannot manage it", () => {
     mocks.advisor = { can_manage_workspace: false };
     renderPage();
     expect(screen.queryByTestId("advisor-control-workspace")).toBeNull();
@@ -87,7 +87,7 @@ describe("AdminGeneralPage", () => {
     expect(screen.queryByTestId("settings-group-admin-proactive-agent")).toBeNull();
   });
 
-  it("keeps the Zof Neutral Advisor group while its settings are loading or failed to load", () => {
+  it("keeps the Neutral Advisor group while its settings are loading or failed to load", () => {
     // The control itself shows the loading or failure state; the page must not
     // drop the group just because the settings are not in hand yet.
     mocks.nestedAgents = false;

@@ -351,7 +351,7 @@ def test_host_enable_subcommand_installs_user_service(
 
     assert result.exit_code == 0, result.output
     assert captured == [(None, {"HOME": str(tmp_path)})]
-    assert "Enabled the Zof Neutral host user service for local" in result.output
+    assert "Enabled the Neutral host user service for local" in result.output
 
 
 def _record_for(target: str) -> cli_module._HostDaemonRecord:
@@ -544,7 +544,7 @@ def test_host_disable_subcommand_removes_user_service(
 
     assert result.exit_code == 0, result.output
     assert removed == [True]
-    assert "Disabled the Zof Neutral host user service" in result.output
+    assert "Disabled the Neutral host user service" in result.output
 
 
 def test_host_rejects_unknown_plain_token_as_subcommand(
@@ -1095,7 +1095,7 @@ def test_host_background_rejects_chrome_browser(
                 body="ConnectError: [Errno 111] Connection refused",
                 unreachable=True,
             ),
-            "Could not reach the Zof Neutral server",
+            "Could not reach the Neutral server",
             [4242],
             id="server-unreachable-daemon-stopped",
         ),

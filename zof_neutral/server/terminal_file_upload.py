@@ -47,14 +47,14 @@ REFUSAL_MESSAGES = {
         "The terminal's computer didn't answer in time. If the file got there, "
         "it's removed when the terminal closes."
     ),
-    "runner_outdated": "Update Zof Neutral on the terminal's computer to add files to terminals.",
+    "runner_outdated": "Update Neutral on the terminal's computer to add files to terminals.",
     "agent_request": "Agents can't send files to terminals.",
     "sandbox_unsupported": "Files can't be added to this sandboxed terminal.",
     "unsupported_platform": "Files can only be added to terminals on macOS and Linux for now.",
     "terminal_quota": "This terminal holds too many added files. Close it to remove them.",
     "runner_quota": "The terminal's computer holds too many added files.",
     "unsafe_anchor": (
-        "The terminal's computer has no private place for the file. Zof Neutral's data folder "
+        "The terminal's computer has no private place for the file. Neutral's data folder "
         "there must belong to you and be writable only by you, for example with chmod 700."
     ),
     "changed": "The terminal's files changed while adding this one. Try again.",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -98,7 +99,17 @@ class RunnerSessionInitializer:
         file_store: FileStore | None = None,
         agent_store: AgentStore | None = None,
         agent_cache: AgentCache | None = None,
+        may_start_turns: Callable[[str], bool | None] | None = None,
+        confirm_recovery_turns: Callable[[], bool] | None = None,
     ) -> None:
+        """
+        :param may_start_turns: Blocking; whether this session's agent may start or resume a turn
+            as its runner comes back; anything but ``True`` stops it. ``None`` lets every session.
+        :param confirm_recovery_turns: Whether the runner asks that again just before such a turn,
+            as the answer can change while it starts.
+        """
+        self._may_start_turns = may_start_turns
+        self._confirm_recovery_turns = confirm_recovery_turns
         self._registry = registry
         self._server_version = server_version
         build_info = _read_build_info()
@@ -199,6 +210,14 @@ class RunnerSessionInitializer:
         agent_id = conversation.agent_id
         if runner_id is None or agent_id is None:
             raise ValueError("runner session initialization requires runner_id and agent_id")
+        if self._may_start_turns is not None and (
+            resume_interrupted_turn or not suppress_recovery_turn
+        ):
+            async with store_slots or nullcontext():
+                allowed = await asyncio.to_thread(self._may_start_turns, conversation.id)
+            if not allowed:
+                suppress_recovery_turn, resume_interrupted_turn = True, False
+                recovery_id = recovery_prompt = None
         if generation is None:
             generation = self.generation_for(runner_id, runner_client)
         self.require_generation(runner_id, runner_client, generation)
@@ -271,6 +290,9 @@ class RunnerSessionInitializer:
                 recovery_id=recovery_id,
                 recovery_prompt=recovery_prompt,
                 require_recovery_admission=trigger == "host_recovery",
+                confirm_recovery_turn=(
+                    self._confirm_recovery_turns is not None and self._confirm_recovery_turns()
+                ),
             )
 
             async def post_session_init() -> httpx.Response:

@@ -40,6 +40,7 @@ from zof_neutral.db.utils import (
     run_write_transaction,
     schema_options,
 )
+from zof_neutral.tools.connectors.policy import rule_would_loosen
 from zof_neutral.tools.connectors.types import (
     Connector,
     ConnectorKind,
@@ -72,6 +73,10 @@ class ConnectorExistsError(Exception):
 
 class ConnectorNotFoundError(Exception):
     """No connector with this id in the current workspace."""
+
+
+class RuleWouldLoosenError(Exception):
+    """A rule saved as stricter-only is looser than the stored one, or that one is unreadable."""
 
 
 def _to_connector(row: SqlConnector) -> Connector:
@@ -174,8 +179,10 @@ class ConnectorStore:
                 continue
         return run_write_transaction(self._write_session, name, callback)
 
-    def _row(self, session: Session, connector_id: str) -> SqlConnector:
-        row = session.get(SqlConnector, (current_workspace_id(), connector_id))
+    def _row(self, session: Session, connector_id: str, *, lock: bool = False) -> SqlConnector:
+        row = session.get(
+            SqlConnector, (current_workspace_id(), connector_id), with_for_update=lock or None
+        )
         if row is None:
             raise ConnectorNotFoundError(connector_id)
         return row
@@ -510,8 +517,14 @@ class ConnectorStore:
     def set_rule(self, row: RuleRow) -> None:
         self.set_rules([row])
 
-    def set_rules(self, rows: builtins.list[RuleRow]) -> None:
-        """Save several rules of one connector together: all of them, or none."""
+    def set_rules(self, rows: builtins.list[RuleRow], *, only_stricter: bool = False) -> None:
+        """Save several rules of one connector together: all of them, or none.
+
+        :param only_stricter: Refuse unless every rule is at least as strict as the stored one.
+            Such a write isn't a person's review, so a tool waiting for one keeps waiting.
+        :raises RuleWouldLoosenError: When *only_stricter* and a rule is looser, or the stored
+            one is missing or unreadable.
+        """
         if not rows or len({r.connector_id for r in rows}) != 1:
             raise ValueError("rules are saved for one connector at a time")
         for row in rows:
@@ -524,16 +537,27 @@ class ConnectorStore:
                 )
 
         def work(session: Session) -> None:
-            self._row(session, rows[0].connector_id)
+            # Locked so a rule someone else is saving can't change between check and write.
+            self._row(session, rows[0].connector_id, lock=True)
+            if only_stricter:
+                stored = self._latest_rules(session, rows[0].connector_id)
+                for row in rows:
+                    current = stored.get((row.tool, row.scope, row.user_id)) or stored.get(
+                        (row.tool, "workspace", None)
+                    )
+                    if current is None or rule_would_loosen(current.rule, row.rule):
+                        raise RuleWouldLoosenError(row.tool)
             next_id = _next_id(session, SqlConnectorRule.id)
             for offset, row in enumerate(rows):
-                self._add_rule(session, row, next_id + offset)
+                self._add_rule(session, row, next_id + offset, reviewed=not only_stricter)
 
         self._write("set_connector_rule", work)
 
-    def _add_rule(self, session: Session, row: RuleRow, row_id: int) -> None:
+    def _add_rule(
+        self, session: Session, row: RuleRow, row_id: int, *, reviewed: bool = True
+    ) -> None:
         session.add(_rule_row(row, row_id))
-        if row.scope == "workspace":
+        if row.scope == "workspace" and reviewed:
             # An admin's rule is the review a new or changed tool was waiting for.
             session.execute(
                 sql_update(SqlConnectorTool)
@@ -554,6 +578,17 @@ class ConnectorStore:
 
     def rules(self, connector_id: str, user_id: str | None) -> builtins.list[RuleRow]:
         """The newest rule per tool at workspace scope and, when given, for this user."""
+        with self._session("list_connector_rules") as session:
+            latest = self._latest_rules(session, connector_id)
+        return [
+            latest[key]
+            for key in sorted(latest, key=lambda k: (k[0], k[1], k[2] or ""))
+            if key[1] != "user" or key[2] == user_id
+        ]
+
+    def _latest_rules(
+        self, session: Session, connector_id: str
+    ) -> dict[tuple[str, str, str | None], RuleRow]:
         stmt = (
             select(SqlConnectorRule)
             .where(
@@ -563,12 +598,9 @@ class ConnectorStore:
             .order_by(SqlConnectorRule.set_at, SqlConnectorRule.id)
         )
         latest: dict[tuple[str, str, str | None], RuleRow] = {}
-        with self._session("list_connector_rules") as session:
-            for stored in session.execute(stmt).scalars():
-                if stored.scope == "user" and stored.user_id != user_id:
-                    continue
-                latest[(stored.tool, stored.scope, stored.user_id)] = _to_rule(stored)
-        return [latest[key] for key in sorted(latest, key=lambda k: (k[0], k[1], k[2] or ""))]
+        for stored in session.execute(stmt).scalars():
+            latest[(stored.tool, stored.scope, stored.user_id)] = _to_rule(stored)
+        return latest
 
     def record_health(
         self, connector_id: str, *, ok: bool, error_kind: str | None, at: int

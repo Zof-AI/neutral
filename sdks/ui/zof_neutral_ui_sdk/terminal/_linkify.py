@@ -96,7 +96,47 @@ _OSC_OPEN = "\x1b]8;;"
 _OSC_CLOSE = "\x1b\\"
 
 
-class LinkifyingConsole(Console):
+# Characters a name or message could drive the terminal or reorder a line with, each shown as
+# one visible mark so styles and widths stay right. Newline and tab are ordinary text.
+_VISIBLE_CONTROLS = {
+    **{code: 0x2400 + code for code in range(0x20) if chr(code) not in "\n\t"},
+    0x7F: 0x2421,
+    **dict.fromkeys(range(0x80, 0xA0), 0xFFFD),
+    **dict.fromkeys(
+        [0x061C, 0x200E, 0x200F, 0x2028, 0x2029, *range(0x202A, 0x202F), *range(0x2066, 0x206A)],
+        0xFFFD,
+    ),
+}
+
+
+def visible_controls(text: str, *, one_line: bool = False) -> str:
+    """*text* with each control or text-direction character shown as a mark.
+
+    :param one_line: Mark newlines and tabs too, for a name or label drawn on one row.
+    """
+    if text.isprintable():
+        return text
+    shown = text.translate(_VISIBLE_CONTROLS)
+    return shown.replace("\n", "\u240a").replace("\t", "\u2409") if one_line else shown
+
+
+class SafeConsole(Console):
+    """Print text as text: what people, agents and files wrote can't control the terminal."""
+
+    def render(
+        self, renderable: RenderableType, options: ConsoleOptions | None = None
+    ) -> Iterable[Segment]:
+        for segment in super().render(renderable, options):
+            if segment.control:
+                yield segment
+                continue
+            text, style, _ = segment
+            if style is not None and style.link and not style.link.isprintable():
+                style = style.update_link(visible_controls(style.link))
+            yield Segment(visible_controls(text), style)
+
+
+class LinkifyingConsole(SafeConsole):
     """Attach URL destinations before Rich splits text into terminal rows."""
 
     def render(

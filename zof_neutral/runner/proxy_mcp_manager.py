@@ -34,7 +34,7 @@ import httpx
 
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.mcp_selection import mcp_service_path
-from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+from zof_neutral.native.turn_identity import turn_params
 from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.mcp_execution_registry import (
     MCP_OPERATION_ID_PARAM,
@@ -170,6 +170,7 @@ class ProxyMcpManager:
         zof_workspace_diff: Callable[[], Awaitable[tuple[str, str]]] | None = None,
         turn_id: str | None = None,
         carried_turn_ids: tuple[str, ...] = (),
+        runner_named_turn: bool = False,
     ) -> None:
         """Create a proxy manager bound to one session.
 
@@ -191,6 +192,9 @@ class ProxyMcpManager:
             ``_zof_neutral_turn_id``; ``None`` sends nothing (an unknown turn).
         :param carried_turn_ids: Earlier turns whose untrusted results still apply, sent as
             ``_zof_neutral_carried_turn_ids``, e.g. ``("4f2a...",)``.
+        :param runner_named_turn: Whether the runner named that turn itself, as for a harness
+            that keeps none; it is then sent under ``_zof_neutral_runner_turn_id`` and
+            ``_zof_neutral_runner_carried_turn_ids``.
         """
         self._session_id = session_id
         self._zof_neutral_client = ap_client
@@ -202,10 +206,11 @@ class ProxyMcpManager:
         self._zof_delivery_attempt = zof_delivery_attempt
         self._zof_workspace_diff = zof_workspace_diff
         self._turn_param: dict[str, object] = {}
+        turn_param, carried_param = turn_params(runner_named_turn)
         if turn_id is not None:
-            self._turn_param[TURN_ID_PARAM] = turn_id
+            self._turn_param[turn_param] = turn_id
             if carried_turn_ids:
-                self._turn_param[CARRIED_TURN_IDS_PARAM] = list(carried_turn_ids)
+                self._turn_param[carried_param] = list(carried_turn_ids)
         self._registry_services: set[str] = set()
 
     @property

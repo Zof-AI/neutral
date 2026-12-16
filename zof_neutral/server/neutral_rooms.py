@@ -21,7 +21,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -37,17 +37,23 @@ from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
 )
+from zof_neutral.native.permission_modes import (
+    OPENCODE_NATIVE_HARNESS,
+    OPENCODE_NATIVE_MODE_LABEL_KEY,
+)
 from zof_neutral.runner.neutral_room_git import (
     COLLABORATION_OFF,
     COLLABORATION_STEPS,
     ROOMS_ON_HEADER,
+    TYPING_STEPS,
 )
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_OWNER, RESERVED_USER_PUBLIC
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.feature_flags import FeatureFlags
 from zof_neutral.server.neutral_room_folder import (
     FOLDER_LABEL,
     NOT_CONNECTED,
+    OUTDATED,
     UNREACHABLE,
     WAKING,
     RetryLater,
@@ -59,8 +65,10 @@ from zof_neutral.server.neutral_room_folder import (
     stored_folder,
     worktree_sentence,
 )
+from zof_neutral.server.neutral_room_requests import NEEDS_SIGN_IN, needs_ok, request_item
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.server.sharing_settings import rooms_enabled
 from zof_neutral.stores.conversation_store import (
     PENDING_INPUT_RESPONSE_ID,
     STARTUP_LABEL,
@@ -69,7 +77,11 @@ from zof_neutral.stores.conversation_store import (
 from zof_neutral.stores.file_store import FileStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
-from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_AGENT_RESPONSE_PREFIX
+from zof_neutral.zof import (
+    DIRECT_RESPONSE_PREFIX,
+    ROOM_AGENT_RESPONSE_PREFIX,
+    ROOM_REQUEST_RESPONSE_PREFIX,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -78,6 +90,8 @@ MEMBER_ROOM_LABEL = "neutral.room"
 MEMBER_KEY_LABEL = "neutral.room_agent"
 # On an agent's own session once it handed its work on: its successor's name.
 HANDED_OFF_LABEL = "neutral.handed_off"
+# On a sub-agent of the room's own agent, which works in the room's folder: that room.
+ROOM_SUB_AGENT_LABEL = "neutral.room.sub_agent"
 SEEN_LABEL_PREFIX = "neutral.seen."
 SNAPSHOT_LABEL = "neutral.snapshot"
 # On an agent's session: the landed commit its branch was last moved onto.
@@ -100,6 +114,13 @@ ISOLATION_NOTICE = (
 )
 
 
+def sub_agents_stopped(count: int) -> str:
+    """What the room is told when a join stops its agent's sub-agents mid-task."""
+    if count == 1:
+        return "A sub-agent stopped because another agent joined. Its changes are kept."
+    return f"{count} sub-agents stopped because another agent joined. Their changes are kept."
+
+
 def has_room_agents(labels: Mapping[str, str]) -> bool:
     """Whether the room has agents; any agent label counts, so a damaged one never reopens it."""
     return any(key.startswith(AGENT_LABEL_PREFIX) for key in labels)
@@ -115,6 +136,9 @@ def unsent_note(count: int) -> str:
     if count == 1:
         return "A message sent before another agent joined wasn't run. Send it again."
     return f"{count} messages sent before another agent joined weren't run. Send them again."
+
+
+REMOVED_NOTE = "This agent was removed from the room, so what the room last sent it wasn't run."
 
 
 # Room settings the room's owner or managers set, e.g. sharing through the remote.
@@ -166,6 +190,8 @@ _LAUNCH_TIMEOUT_S = 180
 # How long a first member waits for messages already on their way to the room's runner.
 _DISPATCH_DRAIN_S = 10.0
 _DISPATCH_POLL_S = 0.05
+# The runner waits longer than this before it checks whether a room it closed has agents.
+_CLOSE_TO_SAVE_S = 20.0
 DISPATCH_STILL_SENDING = (
     "A message to this room is still being sent. Add the agent again in a moment."
 )
@@ -578,6 +604,11 @@ def _aliases(agents: list[RoomAgent]) -> list[tuple[str, Turn]]:
     return sorted(aliases, key=lambda pair: -len(pair[0]))
 
 
+def tag_names(agents: list[RoomAgent]) -> list[str]:
+    """What to call each agent and Zof when suggesting a tag, e.g. ``"OpenCode"``."""
+    return [*(agent.name for agent in agents if not agent.idle), "Zof"]
+
+
 def _tags_clash(agents: list[RoomAgent]) -> bool:
     """Whether one tag would name two different agents in the room."""
     targets: dict[str, str] = {}
@@ -789,6 +820,7 @@ def unseen_context(
         if (
             (exclude and item.id in exclude)
             or item.response_id == PENDING_INPUT_RESPONSE_ID
+            or item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX)
             or not isinstance(data, MessageData)
             or data.is_meta
             or data.phase == "commentary"
@@ -935,10 +967,13 @@ class RoomService:
         start_posted_check: PostedCheckStarter | None = None,
         file_store: FileStore | None = None,
         features: FeatureFlags | None = None,
+        can_decide_requests: bool = False,
     ) -> None:
         self.store = store
+        # Off where nobody could prove they approved, so such messages are refused at once.
+        self.can_decide_requests = can_decide_requests
         # No flags given leaves collaboration off, the safe answer for tests and callers.
-        self.collaboration = (features or FeatureFlags()).enabled(Feature.ROOM_COLLABORATION)
+        self.features = features or FeatureFlags()
         self.file_store = file_store
         self.permissions = permissions
         self.start_posted_check = start_posted_check
@@ -967,6 +1002,11 @@ class RoomService:
         self._conflicts: dict[str, list[dict[str, Any]] | None] = {}
         # With sharing off, the last local combined check is the room's conflict state.
         self._local_conflicts: dict[str, list[dict[str, Any]] | None] = {}
+
+    @property
+    def collaboration(self) -> bool:
+        """Whether rooms are on now; an admin can turn them off while the server runs."""
+        return rooms_enabled(self.features)
 
     # -- membership -------------------------------------------------------
 
@@ -1238,9 +1278,15 @@ class RoomService:
                 with room_joining(fresh.id):
                     await self._wait_for_dispatches(app, fresh.id)
                     await self._stop_room_runner(app, fresh)
-                    await asyncio.to_thread(self._save_agent, fresh.id, agent)
+                    async with self._sub_agents_closed(app, fresh.id) as stopped:
+                        await self._save_first_agent(app, fresh.id, agent)
                 # Another replica's dispatch isn't counted here, so stop the runner once more.
                 await self._interrupt_room_runner(fresh.id)
+                with contextlib.suppress(ZofNeutralError):
+                    # One its agent was starting meanwhile, which takes no turns either way.
+                    stopped += await self._close_sub_agents(app, fresh.id)
+                if stopped:
+                    await self.post_zof(fresh.id, sub_agents_stopped(stopped))
             else:
                 await asyncio.to_thread(self._save_agent, fresh.id, agent)
             if self.collaboration:
@@ -1269,7 +1315,6 @@ class RoomService:
         Queued runner messages aren't marked interrupted, so each one cancelled shows as not sent.
         """
         from zof_neutral.server.routes._sessions.helpers import _session_status_from_cache
-        from zof_neutral.server.startup_inputs import session_inputs
 
         if await self._runner(conv.id) is None:
             if _session_status_from_cache(conv.id, conv.live_status) == "running":
@@ -1277,18 +1322,184 @@ class RoomService:
                 raise RetryLater(UNREACHABLE)
         elif not await self._interrupt_room_runner(conv.id):
             raise RetryLater(UNREACHABLE)
+        await self._drop_saved_inputs(app, conv.id)
+
+    async def _drop_saved_inputs(self, app: Any, session: str) -> None:
+        from zof_neutral.server.startup_inputs import session_inputs
+
         startup = session_inputs(app)
         if startup is not None:
             try:
                 await startup.drop_unclaimed(
-                    conv.id,
+                    session,
                     lambda _item: True,
                     note_id=f"room_members_{uuid4().hex}",
                     note=unsent_note,
                 )
             except Exception:
                 # Any input left is refused when delivered, with a visible error.
-                _logger.exception("Could not drop the saved inputs of room %s", conv.id)
+                _logger.exception("Could not drop the saved inputs of room %s", session)
+
+    @contextlib.asynccontextmanager
+    async def _sub_agents_closed(self, app: Any, room: str) -> AsyncIterator[int]:
+        """Close the room's sub-agents around its first join; a failed join opens them again."""
+        try:
+            yield await self._close_sub_agents(app, room)
+        except BaseException:
+            left = await asyncio.to_thread(self.store.get_conversation, room)
+            if left is not None and not has_room_agents(left.labels):
+                await self._reopen_sub_agents(room)
+            raise
+
+    def _sub_agents(self, room: str) -> list[Conversation]:
+        """Every sub-agent under the room's own agent, at any depth."""
+        found: dict[str, Conversation] = {}
+        parents = [room]
+        while parents:
+            children = self.store.list_child_conversation_ids_by_parent(parents)
+            parents = [each for ids in children.values() for each in ids if each not in found]
+            for session in parents:
+                conv = self.store.get_conversation(session)
+                if conv is not None:
+                    found[session] = conv
+        return list(found.values())
+
+    async def _close_sub_agents(self, app: Any, room: str) -> int:
+        """Stop the sub-agents that work in the room's folder; how many were at work.
+
+        Like the room's agent, each is stopped rather than waited for. What it changed stays.
+        """
+        from zof_neutral.server.room_direct_writes import room_joining
+
+        working = 0
+        for conv in await asyncio.to_thread(self._sub_agents, room):
+            if ROOM_SUB_AGENT_LABEL in conv.labels:
+                continue
+            with room_joining(conv.id):
+                await self._wait_for_dispatches(app, conv.id)
+                await asyncio.to_thread(
+                    self.store.set_labels, conv.id, {ROOM_SUB_AGENT_LABEL: room}
+                )
+                working += await self._stop_sub_agent(app, conv, room)
+        return working
+
+    async def _stop_sub_agent(self, app: Any, conv: Conversation, room: str) -> bool:
+        """Stop *conv* and end typing into its terminals; whether it was at work."""
+        from zof_neutral.server.routes._sessions.helpers import _session_status_from_cache
+
+        working = _session_status_from_cache(conv.id, conv.live_status) in ("running", "waiting")
+        connected = await self._runner(conv.id) is not None
+        if working or connected:
+            stopped = connected and await self._interrupt_room_runner(conv.id)
+            if working and not stopped:
+                raise RetryLater(UNREACHABLE)
+        if connected:
+            await self._close_room_typing(app, conv.id, write_in=room)
+        await self._drop_saved_inputs(app, conv.id)
+        return working
+
+    async def _reopen_sub_agents(self, room: str) -> None:
+        """Let the room's sub-agents work again: it has one agent, as before."""
+        for conv in await asyncio.to_thread(self._sub_agents, room):
+            if ROOM_SUB_AGENT_LABEL in conv.labels:
+                await asyncio.to_thread(self.store.delete_label, conv.id, ROOM_SUB_AGENT_LABEL)
+                await self._reopen_room_typing(conv.id)
+
+    async def _save_first_agent(self, app: Any, room: str, agent: RoomAgent) -> None:
+        """Save *agent* only once nobody can type into the room's own terminals."""
+        saving: asyncio.Future[None] | None = None
+        try:
+            started = time.monotonic()
+            await self._close_room_typing(app, room)
+            if time.monotonic() - started > _CLOSE_TO_SAVE_S:
+                # The runner may be about to check, and reopen a room that has no agent yet.
+                raise RetryLater(UNREACHABLE)
+            saving = asyncio.ensure_future(asyncio.to_thread(self._save_agent, room, agent))
+            await asyncio.shield(saving)
+            if time.monotonic() - started > _CLOSE_TO_SAVE_S and not await self._confirmed(
+                app, room, agent
+            ):
+                saving = None
+                raise RetryLater(UNREACHABLE)
+        except BaseException:
+            saved = False
+            if saving is not None:
+                # A save already running still lands after a cancel, so its outcome decides.
+                with contextlib.suppress(Exception):
+                    await saving
+                    saved = True
+            if not saved:
+                await self._reopen_room_typing(room)
+            raise
+
+    async def _confirmed(self, app: Any, room: str, agent: RoomAgent) -> bool:
+        """Close typing again after a save so slow that the runner may have checked before it.
+
+        ``False`` once the agent is taken back because that failed; if it can't be taken back
+        either, the agent stays and so does the error, with typing left closed.
+        """
+        try:
+            await self._close_room_typing(app, room)
+        except ZofNeutralError:
+            await asyncio.to_thread(self.store.delete_label, room, member_label(agent.key))
+            publish_members_changed(room)
+            return False
+        return True
+
+    async def _close_room_typing(
+        self, app: Any, room: str, *, write_in: str | None = None
+    ) -> None:
+        """End typing by hand into the room's own terminals; an agent joins only once it ended.
+
+        Raises unless the room's runner confirms, so a room never looks closed when it isn't.
+        *write_in* is the room to write in instead, when *room* is one of its sub-agents.
+        """
+        from zof_neutral.server.routes._sessions.helpers import (
+            _publish_and_persist_resource_event,
+        )
+
+        try:
+            answer = await self._runner_call(
+                room, "close_typing", {"room": write_in} if write_in else {}
+            )
+        except Exception as exc:
+            _logger.warning("room typing close failed room=%s", room, exc_info=True)
+            raise RetryLater(UNREACHABLE) from exc
+        if answer is None:
+            if await self._runner(room) is None:
+                if await self._start_wake(app, room):
+                    raise RetryLater(WAKING)
+                raise ZofNeutralError(NOT_CONNECTED, code=ErrorCode.CONFLICT)
+            raise RetryLater(UNREACHABLE)
+        if answer.get("missing_step") is True:
+            raise ZofNeutralError(OUTDATED, code=ErrorCode.CONFLICT)
+        if answer.get("refused"):
+            raise ZofNeutralError(str(answer.get("error")), code=ErrorCode.CONFLICT)
+        terminals = answer.get("terminals")
+        for terminal in terminals if isinstance(terminals, list) else []:
+            if isinstance(terminal, str):
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(
+                        _publish_and_persist_resource_event,
+                        room,
+                        "session.resource.deleted",
+                        terminal,
+                        "terminal",
+                        self.store,
+                    )
+        if answer.get("closed") is not True:
+            raise RetryLater(UNREACHABLE)
+        # It answered, so a later sleep starts a new wake.
+        self._wakes.pop(room, None)
+        self._woke_at.pop(room, None)
+
+    async def _reopen_room_typing(self, room: str) -> None:
+        """Let people type in the room's own terminals again: it has no agents.
+
+        If this is lost, the runner finds out by asking (see ``RoomTyping`` there).
+        """
+        with contextlib.suppress(Exception):
+            await self._runner_call(room, "reopen_typing", {})
 
     async def _interrupt_room_runner(self, room: str) -> bool:
         """Whether the room's own runner took an interrupt; with none, nothing needs stopping."""
@@ -1522,11 +1733,18 @@ class RoomService:
         if agent.session_id is not None and await self._genuine(conv.id, agent):
             # Its branch and worktree stay; past replies keep their bylines.
             self._cancel_idle(agent.session_id)
+            # Before the stop, so nothing the room sent it starts it again.
+            await self._withdraw(app, agent.session_id)
             await self._stop(app, agent)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
                     self.store.update_conversation, agent.session_id, archived=True
                 )
+        if self.collaboration:
+            left = await asyncio.to_thread(self.store.get_conversation, conv.id)
+            if left is not None and not has_room_agents(left.labels):
+                await self._reopen_room_typing(conv.id)
+                await self._reopen_sub_agents(conv.id)
         publish_members_changed(conv.id)
 
     # -- hidden room context -------------------------------------------------
@@ -1634,7 +1852,7 @@ class RoomService:
         previous = await asyncio.to_thread(self.store.get_item, room, source)
         if previous is not None:
             if previous.response_id.startswith(
-                ROOM_AGENT_RESPONSE_PREFIX
+                (ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX)
             ) and _stable_id_reuse_is_exact_retry(previous, user):
                 return {"queued": False, "item_id": source}
             raise ZofNeutralError(
@@ -1642,8 +1860,89 @@ class RoomService:
             )
         owner = await asyncio.to_thread(self.owner, room)
         members = room_members(conv.labels)
-        # Members are created here, inside the request, with the person who added
-        # each one as its owner: it runs on their host with their login.
+        typed = typed_message(body.data.get("content"))
+        files = typed[1] if typed else []
+        turns, held, rest = self._hold(conv, owner, members, turns, actor)
+        items = [user]
+        if held is not None:
+            if not self.can_decide_requests:
+                # Waiting for an answer nobody can give would be a silent dead end.
+                raise ZofNeutralError(NEEDS_SIGN_IN, code=ErrorCode.CONFLICT)
+            agent, turn = held
+            people = [person for person in (actor, agent.added_by) if person is not None]
+            names = await asyncio.to_thread(_display_names, self.permissions, people)
+            shown = await asyncio.to_thread(self._stored_names, room, files)
+            items.append(
+                request_item(
+                    room,
+                    source,
+                    agent,
+                    turn,
+                    typed[0] if typed else "",
+                    files,
+                    shown,
+                    actor,
+                    names,
+                )
+            )
+            items[0] = user.model_copy(
+                update={"response_id": ROOM_REQUEST_RESPONSE_PREFIX + uuid4().hex}
+            )
+        default, members = (
+            await self.start_agents(request, conv, turns)
+            if turns
+            else (default_agent(conv, owner, main_lane=self.collaboration), members)
+        )
+        # Saved together, so a message to someone else's agent never loses its request.
+        stored, *asked = await asyncio.to_thread(self.store.append, room, items)
+        if not stored.deduplicated:
+            _publish_input_consumed(room, stored, cleared_pending_id=source)
+            for item in asked:
+                _publish_item(room, item)
+        if held is not None and rest:
+            agents = {a.key: a for a in ([default] if default else []) + members}
+            reason = f"{held[0].name} is waiting for an OK"
+            await self.post_zof(room, skipped_notice(rest, agents, reason))
+        if turns:
+            self.run_turns(request.app, room, turns, actor, stored.id, default, members, files)
+        else:
+            await self._settle_room(room)
+        return {"queued": False, "item_id": stored.id}
+
+    def _hold(
+        self,
+        conv: Conversation,
+        owner: str | None,
+        members: list[RoomAgent],
+        turns: list[Turn],
+        actor: str,
+    ) -> tuple[list[Turn], tuple[RoomAgent, Turn] | None, list[Turn]]:
+        """*turns* that may run now, the first one that needs its agent's adder, and the rest.
+
+        Later steps build on earlier ones, so nothing after a held step runs.
+        """
+        if not self.collaboration or self.permissions is None:
+            # Without accounts there is one person, who added every agent.
+            return turns, None, []
+        default = default_agent(conv, owner, main_lane=True)
+        agents = {agent.key: agent for agent in ([default] if default else []) + members}
+        for index, turn in enumerate(turns):
+            agent = agents.get(turn.target) if turn.kind == "agent" else None
+            if agent is not None and not agent.idle and needs_ok(agent, actor):
+                return turns[:index], (agent, turn), turns[index + 1 :]
+        return turns, None, []
+
+    async def start_agents(
+        self, request: Any, conv: Conversation, turns: list[Turn]
+    ) -> tuple[RoomAgent | None, list[RoomAgent]]:
+        """The room's agents, with a session started for each one *turns* needs.
+
+        Members are created here, inside the request, with the person who added each one
+        as its owner: it runs on their host with their login.
+        """
+        room = conv.id
+        owner = await asyncio.to_thread(self.owner, room)
+        members = room_members(conv.labels)
         for turn in turns:
             if turn.kind != "agent":
                 continue
@@ -1659,7 +1958,11 @@ class RoomService:
                         ),
                         None,
                     )
-                    if now is None:
+                    # Someone else's new agent may have taken its name, and their account.
+                    if now is None or (now.added_by, now.added_at) != (
+                        agent.added_by,
+                        agent.added_at,
+                    ):
                         raise ZofNeutralError(
                             f"{agent.name} was removed from this room.", code=ErrorCode.CONFLICT
                         )
@@ -1667,20 +1970,26 @@ class RoomService:
                     if now.session_id is None:
                         created = await self._create_member(request, conv, now)
                 members = [created if a.key == created.key else a for a in members]
-        default = await self._main_lane_for(request, conv, owner, turns)
-        (stored,) = await asyncio.to_thread(self.store.append, room, [user])
-        if not stored.deduplicated:
-            _publish_input_consumed(room, stored, cleared_pending_id=source)
-        app = request.app
-        typed = typed_message(body.data.get("content"))
-        files = typed[1] if typed else []
+        return await self._main_lane_for(request, conv, owner, turns), members
+
+    def run_turns(
+        self,
+        app: Any,
+        room: str,
+        turns: list[Turn],
+        actor: str,
+        source: str,
+        default: RoomAgent | None,
+        members: list[RoomAgent],
+        files: list[dict[str, Any]],
+    ) -> None:
+        """Run *turns* in the background, after the turns this room already has."""
         task = asyncio.create_task(
-            self._run(app, room, turns, actor, stored.id, default, members, files),
+            self._run(app, room, turns, actor, source, default, members, files),
             name=f"neutral-room-{room}",
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
-        return {"queued": False, "item_id": stored.id}
 
     async def _main_lane_for(
         self, request: Any, conv: Conversation, owner: str | None, turns: list[Turn]
@@ -1741,6 +2050,12 @@ class RoomService:
             request, conv, replace(default, model=conv.model_override)
         )
         await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
+        if default.harness == OPENCODE_NATIVE_HARNESS:
+            # The room's composer shows the room's mode, so its agent runs in that one.
+            asks = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default"
+            await self._label_new_session(
+                session, session, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
+            )
         # Its first turn gets the room's last messages.
         await asyncio.to_thread(
             self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY
@@ -1867,10 +2182,11 @@ class RoomService:
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
     ) -> None:
+        was_on = self.collaboration
         try:
             async with self._turn_locks.setdefault(room, asyncio.Lock()):
                 await self._run_turns(
-                    app, room, turns, actor, source, default, members, files or []
+                    app, room, turns, actor, source, default, members, files or [], was_on=was_on
                 )
         finally:
             await self._settle_room(room)
@@ -1899,6 +2215,8 @@ class RoomService:
         default: RoomAgent | None,
         members: list[RoomAgent],
         files: list[dict[str, Any]] | None = None,
+        *,
+        was_on: bool = False,
     ) -> None:
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -1906,6 +2224,11 @@ class RoomService:
         for index, turn in enumerate(turns):
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
+                    return
+                if was_on and not self.collaboration:
+                    # A step already running finishes; the rest don't start.
+                    reason = "rooms were turned off on this server"
+                    await self.post_zof(room, skipped_notice(turns[index:], agents, reason))
                     return
                 handed = agents.get(turn.target) if turn.kind == "agent" else None
                 if handed is not None and handed.idle:
@@ -1951,20 +2274,26 @@ class RoomService:
 
     async def _member_of(self, room: str, key: str, session: str) -> bool:
         """Whether *room* lists *session* as its agent *key*, and its adder may still edit."""
+        return await self._listed(room, key, session) is not None
+
+    async def _listed(self, room: str, key: str, session: str) -> RoomAgent | None:
+        """Agent *key* as *room* lists it now, if it is *session* and its adder may still edit."""
         conv = await asyncio.to_thread(self.store.get_conversation, room)
         if conv is None:
-            return False
+            return None
         agents = room_members(conv.labels)
         if self.collaboration and conv.labels.get(MAIN_LABEL) == session:
             owner = await asyncio.to_thread(self.owner, room)
             agents = [a for a in [default_agent(conv, owner, main_lane=True)] if a is not None]
         agent = next((a for a in agents if a.key == key), None)
-        return (
-            agent is not None
-            and agent.session_id == session
-            and agent.added_by is not None
-            and await asyncio.to_thread(self._still_allowed, agent.added_by, room)
-        )
+        if (
+            agent is None
+            or agent.session_id != session
+            or agent.added_by is None
+            or not await asyncio.to_thread(self._still_allowed, agent.added_by, room)
+        ):
+            return None
+        return agent
 
     async def _genuine(self, room: str, agent: RoomAgent) -> bool:
         """Whether *agent*'s session points back to *room* and belongs to its adder."""
@@ -1992,6 +2321,54 @@ class RoomService:
         return check_session_access(
             actor, room, LEVEL_EDIT, self.permissions, self.store, conversation=conv
         )
+
+    async def _withdraw(self, app: Any, session: str) -> None:
+        """Drop what a removed agent was sent and hasn't taken yet."""
+        from zof_neutral.server.startup_inputs import session_inputs
+
+        startup = session_inputs(app)
+        if startup is None:
+            return
+        try:
+            await startup.drop_unclaimed(
+                session,
+                lambda _item: True,
+                note_id=f"room_removed_{uuid4().hex}",
+                note=lambda _count: REMOVED_NOTE,
+            )
+        except Exception:
+            # Its session is stopped and archived next, so nothing left there runs by itself.
+            _logger.exception("Could not drop the saved inputs of removed agent %s", session)
+
+    async def _left_room(self, room: str, agent: RoomAgent, *, ran: bool = False) -> str | None:
+        """Why *agent* takes no turn here: it was removed or handed off. ``None`` if it may.
+
+        :param ran: Its turn ended. A hand-off waits for that, so its reply still counts.
+        """
+        own_session = not agent.default or agent.main_lane
+        if not self.collaboration or not own_session:
+            return None
+        now = await self._listed(room, agent.key, agent.session_id or "")
+        if now is None:
+            return f"{agent.name} isn't in this room anymore"
+        return f"{agent.name} handed its work on" if now.idle and not ran else None
+
+    async def _stopped_if_left(
+        self, app: Any, room: str, agent: RoomAgent, *, ran: bool = False
+    ) -> str | None:
+        """Stop a turn already under way if *agent* left the room, maybe on another server."""
+        left = await self._left_room(room, agent, ran=ran)
+        if left is None:
+            return None
+        # The server that removed it may not reach its computer; this one gave it the turn.
+        stopped = await self._stop(app, agent)
+        what = (
+            "so its turn was stopped"
+            if stopped
+            else "but its turn couldn't be stopped. Stop it on its computer"
+        )
+        await self.post_zof(room, f"{left}, {what}.")
+        return left
 
     async def agent_turn(
         self,
@@ -2023,6 +2400,10 @@ class RoomService:
                     "has access to this room.",
                 )
                 return f"{agent.name} couldn't take its turn"
+            # Before anything touches its copy; asked again when the turn is handed over.
+            if (left := await self._left_room(room, agent)) is not None:
+                await self.post_zof(room, f"{left}, so this didn't run.")
+                return left
         session = agent.session_id
         self._cancel_idle(session)
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
@@ -2046,13 +2427,29 @@ class RoomService:
             # The room's own session gets the turn as the person who sent it; a member
             # runs as the person who added it, and the main lane as the room's owner.
             sender = agent.added_by if own_session else actor
-            sent = await startup.enqueue(
-                session, event, user_id=sender, headers=Headers({}), first=False
-            )
+            # Removing or handing off holds the same lock, so it stops this here or drops it.
+            async with self._member_locks.setdefault(room, asyncio.Lock()):
+                if (left := await self._left_room(room, agent)) is not None:
+                    await self.post_zof(room, f"{left}, so this didn't run.")
+                    return left
+                sent = await startup.enqueue(
+                    session, event, user_id=sender, headers=Headers({}), first=False
+                )
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
             woken = False
-            while not await startup.deliver_pending(app, session):
+            while True:
+                # Under that lock too, so a removal already asked for goes first.
+                async with self._member_locks.setdefault(room, asyncio.Lock()):
+                    if (left := await self._left_room(room, agent)) is not None:
+                        # Another server may have removed it without seeing what was saved here.
+                        await self._withdraw(app, session)
+                        # Its own computer's worker may have taken the turn since the last look.
+                        await self._stop(app, agent)
+                        await self.post_zof(room, f"{left}, so this didn't run.")
+                        return left
+                    if await startup.deliver_pending(app, session):
+                        break
                 if not woken:
                     woken = True
                     refused = await self._wake(app, session)
@@ -2065,7 +2462,12 @@ class RoomService:
                     )
                     return f"{agent.name} didn't start"
                 await asyncio.sleep(1)
+            if (left := await self._stopped_if_left(app, room, agent)) is not None:
+                return left
             items = await self._wait_turn(session, cursor, sent.id)
+            if (left := await self._stopped_if_left(app, room, agent, ran=True)) is not None:
+                # What it did until then stays in its own session.
+                return left
             if items is None:
                 await self.post_zof(
                     room,
@@ -2169,6 +2571,14 @@ class RoomService:
         await self.post_zof(room, _catch_up_refusal(agent.name, branch, answer))
         return False
 
+    def _stored_names(self, room: str, files: list[dict[str, Any]]) -> list[str]:
+        """Each file's name as it was uploaded, which the message can't misstate."""
+        if self.file_store is None:
+            return []
+        found = [self.file_store.get(block["file_id"], session_id=room) for block in files]
+        # An agent gets only the files that are stored, so only those are shown.
+        return [file.filename for file in found if file is not None]
+
     def _share_files(
         self, room: str, session: str, files: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
@@ -2178,8 +2588,6 @@ class RoomService:
         that shares the room's bytes, as a fork's copy does. The copy's ID comes from
         the pair, so sending the turn again reuses it.
         """
-        if session == room or not files:
-            return list(files)
         if self.file_store is None:
             return []
         shared = []
@@ -2187,8 +2595,13 @@ class RoomService:
             source = self.file_store.get(block["file_id"], session_id=room)
             if source is None:
                 continue
-            file_id = hashlib.sha256(f"{session}:{source.id}".encode()).hexdigest()[:32]
-            if self.file_store.get(file_id, session_id=session) is None:
+            own = session == room
+            file_id = (
+                source.id
+                if own
+                else hashlib.sha256(f"{session}:{source.id}".encode()).hexdigest()[:32]
+            )
+            if not own and self.file_store.get(file_id, session_id=session) is None:
                 self.file_store.create(
                     filename=source.filename,
                     bytes=source.bytes,
@@ -2198,7 +2611,8 @@ class RoomService:
                     blob_key=source.blob_key or source.id,
                     source_metadata=source.source_metadata,
                 )
-            shared.append({**block, "file_id": file_id})
+            # Never the block as it was sent: the card names the stored file only.
+            shared.append({"type": block["type"], "file_id": file_id, "filename": source.filename})
         return shared
 
     async def _wake(self, app: Any, session: str) -> bool | str:
@@ -2383,7 +2797,8 @@ class RoomService:
         if client is None:
             return None
         # The server's own switch goes with the step, so the computer needs no setting.
-        headers = {ROOMS_ON_HEADER: "on"} if step in COLLABORATION_STEPS else None
+        gated = step in COLLABORATION_STEPS | TYPING_STEPS
+        headers = {ROOMS_ON_HEADER: "on"} if gated else None
         try:
             response = await client.post(
                 f"/v1/sessions/{session}/neutral/{step}",

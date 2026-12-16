@@ -234,7 +234,7 @@ export function FactoryShareDialog({
         >
           {header}
           <p role="status" className="text-sm text-muted-foreground">
-            This server can’t share Factory projects yet. Update Zof Neutral to manage who has access
+            This server can’t share Factory projects yet. Update Neutral to manage who has access
             here.
           </p>
         </DialogContent>
@@ -440,7 +440,7 @@ function SelfChangeAlert({
   if (change.unknownCaller) {
     title = "Is this your own access?";
     detail =
-      "Zof Neutral couldn’t confirm who you’re signed in as. If this is your own access, you’ll stop managing this project’s team and who has access.";
+      "Neutral couldn’t confirm who you’re signed in as. If this is your own access, you’ll stop managing this project’s team and who has access.";
     confirm = removing ? "Remove access" : "Change access";
   }
   return (

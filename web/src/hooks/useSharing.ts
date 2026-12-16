@@ -28,6 +28,8 @@ export interface SharingState {
   default_public_sessions_options: DefaultPublicSessions[];
   peer_session_messaging_enabled?: boolean;
   peer_session_messaging_editable?: boolean;
+  rooms_enabled?: boolean;
+  rooms_editable?: boolean;
   sibling_session_destinations: SiblingSessionDestinations;
   sibling_session_destinations_editable: boolean;
   sibling_session_destinations_options: SiblingSessionDestinations[];
@@ -43,6 +45,7 @@ export interface SharingUpdate {
   public_sharing_max_level?: "read" | "edit";
   default_public_sessions?: DefaultPublicSessions;
   peer_session_messaging?: boolean;
+  rooms?: boolean;
   sibling_session_destinations?: SiblingSessionDestinations;
 }
 
