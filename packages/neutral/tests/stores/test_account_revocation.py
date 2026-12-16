@@ -1561,10 +1561,10 @@ def test_prompt_write_rechecks_the_admin_under_its_lock(db_uri: str) -> None:
 
 
 def _spaces(db_uri: str, tmp_path, accounts: SqlAlchemyAccountStore):
-    from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
-    from zof_neutral.spaces.service import SpaceService, SpaceViewer
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
+    from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
     store = LocalSpaceStore(str(tmp_path / "spaces"))
     permissions = SpaceGrantStore(db_uri)
@@ -1723,9 +1723,9 @@ def test_a_write_on_its_way_when_the_account_is_deleted_is_cleaned_up_after_it_l
 
 def _reopened_cleanup(db_uri: str, tmp_path):
     """The store and cleanup a restarted server would have, on the same files."""
-    from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     store = LocalSpaceStore(str(tmp_path / "spaces"))
     access = PermissionStoreSpaceAccess(store, SpaceGrantStore(db_uri))
@@ -1737,7 +1737,7 @@ def test_a_write_landing_after_the_cleanups_last_look_is_cleaned_up_too(
 ) -> None:
     """A create lands after the cleanup found nothing left but before it said so; the
     cleanup must look again rather than finish over it."""
-    from zof_neutral.spaces import accounts as cleanup_module
+    from zof_neutral.workspace.spaces import accounts as cleanup_module
 
     accounts = SqlAlchemyAccountStore(db_uri)
     store, _, service = _spaces(db_uri, tmp_path, accounts)
@@ -1774,7 +1774,7 @@ def test_a_key_left_without_its_note_never_keeps_a_later_cleanup_from_queueing(
 ) -> None:
     """A stop between removing a finished note and its key leaves the key alone; a write
     that lands later for the deleted registration still gets its cleanup queued."""
-    from zof_neutral.spaces import accounts as cleanup_module
+    from zof_neutral.workspace.spaces import accounts as cleanup_module
 
     accounts = SqlAlchemyAccountStore(db_uri)
     store, _, service = _spaces(db_uri, tmp_path, accounts)
@@ -1883,9 +1883,9 @@ def test_a_password_change_needs_nothing_from_the_space_store(
 def test_with_spaces_off_deleting_an_account_only_notes_its_spaces_cleanup(
     db_uri: str, tmp_path, monkeypatch
 ) -> None:
-    from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     accounts = SqlAlchemyAccountStore(db_uri)
     store = LocalSpaceStore(str(tmp_path / "spaces"), maintain=False)
@@ -1911,7 +1911,7 @@ def test_with_spaces_off_deleting_an_account_only_notes_its_spaces_cleanup(
 def test_a_cleanup_noted_while_spaces_were_off_finishes_once_they_are_on(
     db_uri: str, tmp_path
 ) -> None:
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     accounts = SqlAlchemyAccountStore(db_uri)
     permissions = SpaceGrantStore(db_uri)
@@ -2038,10 +2038,10 @@ def test_a_cleanup_that_resumes_after_reregistration_leaves_the_new_accounts_spa
 def test_a_username_registered_again_cannot_reach_a_copy_of_the_old_accounts_space(
     db_uri: str, tmp_path
 ) -> None:
-    from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-    from zof_neutral.spaces.service import SpaceService, SpaceViewer
     from zof_neutral.stores.space_store import NotFound as StoreNotFound
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+    from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
     accounts = SqlAlchemyAccountStore(db_uri)
     permissions = SpaceGrantStore(db_uri)
@@ -2077,7 +2077,7 @@ def test_a_name_registered_again_is_not_the_author_of_the_old_accounts_comments_
     db_uri: str, tmp_path, monkeypatch
 ) -> None:
     from tests.spaces.test_space_service import publish_actions_board
-    from zof_neutral.spaces.service import SpaceError
+    from zof_neutral.workspace.spaces.service import SpaceError
 
     accounts = SqlAlchemyAccountStore(db_uri)
     permissions = SpaceGrantStore(db_uri)
@@ -2168,7 +2168,7 @@ def test_a_password_change_keeps_the_accounts_comments_and_actions_its_own(
 def test_a_large_accounts_spaces_go_a_bounded_number_per_call_and_the_rest_later(
     db_uri: str, tmp_path, monkeypatch
 ) -> None:
-    from zof_neutral.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces import accounts as space_accounts
 
     monkeypatch.setattr(space_accounts, "SPACES_PER_CLEANUP", 2)
     accounts = SqlAlchemyAccountStore(db_uri)
@@ -2222,9 +2222,9 @@ def test_a_cleanup_resumed_from_another_workspace_removes_that_workspaces_grants
     db_uri: str, tmp_path, monkeypatch
 ) -> None:
     from zof_neutral.db.db_models import workspace_scope
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.access import workspace_registration
-    from zof_neutral.spaces.service import SpaceService, SpaceViewer
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.access import workspace_registration
+    from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
     monkeypatch.setattr(space_accounts, "SPACES_PER_CLEANUP", 1)
     accounts = SqlAlchemyAccountStore(db_uri)
@@ -2253,8 +2253,8 @@ def test_a_cleanup_resumed_from_another_workspace_removes_that_workspaces_grants
 def test_a_cleanup_that_keeps_failing_never_blocks_the_others(
     db_uri: str, tmp_path, monkeypatch
 ) -> None:
-    from zof_neutral.spaces import accounts as space_accounts
     from zof_neutral.stores.space_store import CorruptData
+    from zof_neutral.workspace.spaces import accounts as space_accounts
 
     monkeypatch.setattr(space_accounts, "SPACES_PER_CLEANUP", 1)
     accounts = SqlAlchemyAccountStore(db_uri)
@@ -2291,10 +2291,10 @@ def test_a_long_cleanup_backlog_is_read_a_bounded_part_at_a_time(tmp_path, monke
     each goes to the back, so every note gets its turn."""
     import os
 
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store import local as local_module
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class NoGrants:
         def forget(self, space_id: str) -> None:
@@ -2352,8 +2352,8 @@ def test_a_long_cleanup_backlog_is_read_a_bounded_part_at_a_time(tmp_path, monke
 def test_account_cleanup_refuses_a_store_whose_files_cannot_be_deleted(tmp_path) -> None:
     """The queue moves on only by removing finished notes, so on files it can't remove it
     would never reach the later ones: such a store is refused when the server starts."""
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class CreateOnly(LocalSpaceStore):
         def user_files(self, user_id, *, owner_registration=None):  # type: ignore[no-untyped-def]
@@ -2368,8 +2368,8 @@ def test_account_cleanup_refuses_a_store_whose_files_cannot_be_deleted(tmp_path)
 def test_account_cleanup_follows_an_empty_page_that_continues(tmp_path) -> None:
     """A store may answer a short or empty page that still continues: the next step, even
     from a cleanup made again (a restart), reads on from there instead of starting over."""
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class NoGrants:
         def forget(self, space_id: str) -> None:
@@ -2402,10 +2402,10 @@ def test_a_backlog_of_unqueued_intents_is_read_a_bounded_part_at_a_time(
     and a few numbered markers, however many intents wait, and every intent is queued."""
     import os
 
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store import local as local_module
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class NoGrants:
         def forget(self, space_id: str) -> None:
@@ -2452,9 +2452,9 @@ def test_a_backlog_of_unqueued_intents_is_read_a_bounded_part_at_a_time(
 def test_an_intent_written_as_its_segment_is_finished_is_recorded_again(tmp_path) -> None:
     """A writer that fills a slot after the reader marked its segment finished records the
     intent again in a later segment, so the reader's last pass can't miss it."""
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     store = LocalSpaceStore(str(tmp_path / "spaces"))
     files = DeletedAccountSpaces._files_of(store)
@@ -2477,10 +2477,10 @@ def test_a_fenced_segment_whose_last_transfer_failed_is_finished_later(
 ) -> None:
     """An intent written just before the reader fenced its segment, whose last transfer then
     finds the queue busy or stops: reopened, ordinary calls still queue it."""
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store import Conflict as StoreConflict
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     monkeypatch.setattr(space_accounts, "INTENT_SEGMENT_SIZE", 1)
     store = LocalSpaceStore(str(tmp_path / "spaces"))
@@ -2514,9 +2514,9 @@ def test_a_head_update_stopped_half_way_leaves_the_queue_readable(tmp_path, monk
     """A note sent to a later segment, then the queue's head update stops while retiring the
     emptied first segment: reopened, the queue still finds the note, and only its cleanup
     runs."""
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class NoGrants:
         def forget(self, space_id: str) -> None:
@@ -2557,9 +2557,9 @@ def test_a_deletion_whose_queueing_fails_is_cleaned_up_after_a_restart(
     """The queue is busy when the deletion tries to queue its cleanup: the intent it wrote
     first gets it queued later, so a restarted server finishes it without the name being
     registered again."""
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store import Conflict as StoreConflict
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     monkeypatch.setattr(space_accounts, "SPACES_PER_CLEANUP", 1)
     accounts = SqlAlchemyAccountStore(db_uri)
@@ -2594,9 +2594,9 @@ def test_an_account_named_like_the_cleanup_scope_keeps_the_others_cleanup_notes(
 ) -> None:
     """A user ID may be any string, even the cleanup notes' scope name; deleting that
     account's files must not delete the notes other deleted accounts' cleanups wait on."""
-    from zof_neutral.spaces import accounts as space_accounts
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces import accounts as space_accounts
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     class NoGrants:
         def forget(self, space_id: str) -> None:
@@ -2681,8 +2681,8 @@ def test_a_viewer_write_that_lands_after_deletion_and_then_fails_is_still_cleane
 ) -> None:
     """A viewer write on its way when the account was deleted recreates the account's files,
     commits its record, then fails; the cleanup is queued again regardless."""
-    from zof_neutral.spaces import service as service_module
     from zof_neutral.stores.space_store import NotFound as SpaceNotFound
+    from zof_neutral.workspace.spaces import service as service_module
 
     accounts = SqlAlchemyAccountStore(db_uri)
     permissions = SpaceGrantStore(db_uri)
@@ -2723,7 +2723,7 @@ def test_a_viewer_write_that_lands_after_deletion_and_then_fails_is_still_cleane
         )
     monkeypatch.undo()
 
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     DeletedAccountSpaces(store, access).resume()
     files = store.user_files("alice", owner_registration=old_alice.registration)
@@ -2737,10 +2737,10 @@ def test_a_late_draft_or_space_session_write_is_still_cleaned_up(
 ) -> None:
     """Drafts and space sessions are in the editor's own files too: a write on its way when
     the account was deleted recreates them, commits, then fails; the cleanup is queued again."""
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
     from zof_neutral.stores.space_store import NotFound as SpaceNotFound
     from zof_neutral.stores.space_store import PrefixedFiles
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     accounts = SqlAlchemyAccountStore(db_uri)
     permissions = SpaceGrantStore(db_uri)

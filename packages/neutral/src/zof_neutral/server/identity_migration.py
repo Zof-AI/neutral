@@ -175,10 +175,14 @@ def _holds_space_data(user: SqlUser, space_store: SpaceStore | None, *, prune: b
     if space_store is None:
         return False
     from zof_neutral.db.account_authority import account_registration
-    from zof_neutral.spaces.access import workspace_registration
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
-    from zof_neutral.spaces.service import _STATE_STORE_LIMITS, SHELF_ROOT, SPACE_FOLDERS_MARKER
     from zof_neutral.stores.space_store import NotFound as SpaceNotFound
+    from zof_neutral.workspace.spaces.access import workspace_registration
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.service import (
+        _STATE_STORE_LIMITS,
+        SHELF_ROOT,
+        SPACE_FOLDERS_MARKER,
+    )
 
     registration = workspace_registration(account_registration(user.created_at))
     if space_store.owns_any(user.id, owner_registration=registration):

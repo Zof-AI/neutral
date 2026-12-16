@@ -37,8 +37,6 @@ from zof_neutral.server.session_sharing import (
     is_reserved_grantee,
     require_sharing_mode_allows_grant,
 )
-from zof_neutral.spaces.access import SpaceAccess
-from zof_neutral.spaces.service import space_share_mode
 from zof_neutral.stores.permission_store import (
     MAX_GRANTS_PAGE_SIZE,
     PermissionStore,
@@ -47,6 +45,8 @@ from zof_neutral.stores.permission_store import (
 )
 from zof_neutral.stores.space_store import NotFound, Space, SpaceStore, is_space_id
 from zof_neutral.telemetry.debug_logging import add_audit_attrs
+from zof_neutral.workspace.spaces.access import SpaceAccess
+from zof_neutral.workspace.spaces.service import space_share_mode
 
 _logger = logging.getLogger(__name__)
 

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from tests.spaces.conftest import READ, Fixture, person
-from zof_neutral.spaces.access import TEMPLATE_ONLY
-from zof_neutral.spaces.service import SpaceError, SpaceService
 from zof_neutral.stores.space_store import CapacityExceeded, Conflict, InvalidInput, NotFound
+from zof_neutral.workspace.spaces.access import TEMPLATE_ONLY
+from zof_neutral.workspace.spaces.service import SpaceError, SpaceService
 
 COLLECTIONS = {
     "courses": {"type": "object", "properties": {"title": {"type": "string"}}},
@@ -148,7 +148,7 @@ def test_creating_from_a_template_copies_defaults_never_live_records(spaces: Fix
     assert ids(user, made, "courses") == ["c1"]
     assert ids(user, made, "lessons") == ["l1"]
     assert ids(user, made, "progress") == []
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     source = ImmutableDocumentStore(spaces.store.space_files(made["id"]), "code/state").get(
         "template", "source"
@@ -235,7 +235,7 @@ def test_using_a_template_without_sample_data_starts_with_no_records(spaces: Fix
 def test_a_grant_landing_while_a_template_is_created_removes_the_new_space(
     spaces: Fixture,
 ) -> None:
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     owner = spaces.service(1)
     real = service_module.SpaceService._save_settings
@@ -261,7 +261,7 @@ def test_a_grant_landing_while_a_template_is_created_removes_the_new_space(
 def test_a_failed_grant_check_removes_the_new_template_and_its_grants(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     owner = spaces.service(1)
     real = service_module.SpaceService._save_settings
@@ -312,7 +312,7 @@ def test_a_template_reports_the_viewers_newest_unpublished_draft(spaces: Fixture
 def test_a_pending_draft_write_that_loses_to_another_upload_is_retried(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     owner = spaces.service(1)
     app = owner.create("Synthetic course", as_template=True)
@@ -340,7 +340,7 @@ def test_a_pending_draft_write_that_loses_to_another_upload_is_retried(
 def test_an_ordinary_space_keeps_no_pending_draft(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     owner = spaces.service(1)
     app = owner.create("Synthetic board")
@@ -505,7 +505,7 @@ def test_defaults_must_fit_the_revision(spaces: Fixture, defaults: dict, match: 
 
 
 def test_defaults_are_bounded(spaces: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     monkeypatch.setattr(service_module, "MAX_DEFAULT_RECORDS", 1)
     owner = spaces.service(1)
@@ -587,7 +587,7 @@ def test_a_shelf_that_cant_be_written_never_fails_a_template_read(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.spaces.test_space_opened import UnlistedAccess
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     access = UnlistedAccess(spaces.store)
     access.grants = spaces.access.grants
@@ -613,7 +613,7 @@ def test_a_publish_whose_copy_fails_changes_nothing_for_template_users(
     """Publishing copies the revision into code/ before naming it, so a copy that fails (a
     full disk) leaves the template on its previous revision, listed and usable."""
     from tests.spaces.test_space_opened import UnlistedAccess
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     access = UnlistedAccess(spaces.store)
     access.grants = spaces.access.grants
@@ -640,7 +640,7 @@ def test_a_publish_that_fails_after_its_copy_keeps_the_draft_pending(
 ) -> None:
     """The copy is made before the publication is written: when the write then fails, the
     publication is unchanged and the draft the copy came from is still pending."""
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     owner = spaces.service(1)
     app = owner.create("Synthetic course", as_template=True)
@@ -671,7 +671,7 @@ def test_a_publish_before_or_after_a_template_is_created_leaves_no_agent_publish
     """A space is discoverable before its template mode is saved. An agent that publishes in
     that window (the space still reads as a space) must not leave a template it published: the
     new space is removed instead, and an agent's publish after the mode is saved is refused."""
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     owner = spaces.service(1)
     real_make = service_module.SpaceService._make_template
@@ -709,7 +709,7 @@ def test_a_publication_keeps_a_bounded_history_and_publishing_keeps_working(
 ) -> None:
     """The publication document has a size limit, so its list of published revisions is bounded;
     publishing many distinct revisions still works."""
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     owner = spaces.service(1)
     app = owner.create("Synthetic course", as_template=True)
@@ -731,7 +731,7 @@ def test_a_publish_that_fails_only_in_clearing_its_pending_draft_still_succeeds(
     """Clearing the pending draft is best effort. When it fails after the publication is
     written, the publish succeeds, and rolling back to an older revision doesn't bring the
     published draft back as pending."""
-    from zof_neutral.spaces.documents import ImmutableDocumentStore
+    from zof_neutral.workspace.spaces.documents import ImmutableDocumentStore
 
     owner = spaces.service(1)
     app = owner.create("Synthetic course", as_template=True)
@@ -767,7 +767,7 @@ def test_shared_templates_page_without_skipping_when_one_becomes_unavailable(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.spaces.test_space_opened import UnlistedAccess
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     access = UnlistedAccess(spaces.store)
     access.grants = spaces.access.grants
@@ -802,7 +802,7 @@ def test_shared_templates_page_without_skipping_when_one_becomes_unavailable(
 def test_a_rename_that_stops_between_its_writes_is_repaired_on_the_next_read(
     spaces: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zof_neutral.spaces import service as service_module
+    from zof_neutral.workspace.spaces import service as service_module
 
     owner = spaces.service(1)
     app = owner.create("First name", as_template=True)

@@ -30,7 +30,7 @@ from zof_neutral.host.workspace_git.runner import (
     UnreadableRepository,
 )
 from zof_neutral.host.workspace_git.working_copy import LISTING_DEADLINE_S
-from zof_neutral.workspace_fs import WorkspaceReader, WorkspaceReaderError
+from zof_neutral.workspace.fs import WorkspaceReader, WorkspaceReaderError
 
 
 @dataclass(frozen=True)

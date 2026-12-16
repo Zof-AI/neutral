@@ -32,7 +32,7 @@ from zof_neutral.runner import create_runner_app, pr_resource
 from zof_neutral.runner import github_resource as github
 from zof_neutral.runner.session_prs import PullRequestRef, SessionPrRegistry
 from zof_neutral.runner.slow_io import run_slow_io
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 A = "https://github.com/example/one/pull/42"
 B = "https://github.com/example/two/pull/42"

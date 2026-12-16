@@ -27,7 +27,7 @@ from zof_neutral.host.workspace_pull_requests import PULL_REQUEST_OPS
 from zof_neutral.host.workspace_service import start_workspace_socket
 from zof_neutral.host.workspace_tokens import mint_token
 from zof_neutral.server.workspace_access import METHOD_GATES, gate_for
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 _NOT_SERVED = sorted(DECLARED_NOT_SERVED)
 

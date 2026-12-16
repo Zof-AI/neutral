@@ -40,7 +40,7 @@ from zof_neutral.runner.environment_filesystem import (
     lstat_beneath,
     read_regular_file_beneath,
 )
-from zof_neutral.workspace_content_search import literal_glob
+from zof_neutral.workspace.content_search import literal_glob
 
 MAX_FOCUSED_FILES = 16
 MAX_CHANGED_DIRECTORIES = 16

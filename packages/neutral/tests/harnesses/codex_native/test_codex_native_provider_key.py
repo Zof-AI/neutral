@@ -45,7 +45,7 @@ from zof_neutral.mcp_disabled_servers import (
     plan_codex_launch,
     verify_workspace_mcp_servers_disabled,
 )
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 FAKE_KEY = "fake-provider-key-not-a-secret-7f3a91"
 _REAL_CODEX = pytest.mark.skipif(

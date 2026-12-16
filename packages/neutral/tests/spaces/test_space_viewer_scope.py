@@ -6,9 +6,9 @@ import pytest
 
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.spaces.conftest import READ, Fixture, person
-from zof_neutral.spaces.constraints import ConstraintViolation
-from zof_neutral.spaces.service import SpaceError, SpaceService
 from zof_neutral.stores.space_store import InvalidInput, NotFound
+from zof_neutral.workspace.spaces.constraints import ConstraintViolation
+from zof_neutral.workspace.spaces.service import SpaceError, SpaceService
 
 COLLECTIONS = {
     "catalog": {"type": "object", "properties": {"title": {"type": "string"}}},
@@ -183,7 +183,7 @@ def test_a_copy_never_takes_viewer_records(spaces: Fixture) -> None:
 
 def test_a_users_first_per_space_folder_marks_their_files(spaces: Fixture) -> None:
     from tests.spaces.conftest import DATA_EDIT
-    from zof_neutral.spaces.service import SPACE_FOLDERS_MARKER
+    from zof_neutral.workspace.spaces.service import SPACE_FOLDERS_MARKER
 
     app = publish(spaces.service(1))
     spaces.access.share(app, 2, DATA_EDIT)
@@ -235,7 +235,11 @@ def _previous_release_service():
     from pathlib import Path
 
     shown = subprocess.run(
-        ["git", "show", "origin/main:packages/neutral/src/zof_neutral/spaces/service.py"],
+        [
+            "git",
+            "show",
+            "origin/main:packages/neutral/src/zof_neutral/workspace/spaces/service.py",
+        ],
         capture_output=True,
         text=True,
         check=False,

@@ -1,7 +1,7 @@
 """Spaces for one viewer: metadata, revisions, records, comments, actions and the shelf.
 
 A :class:`SpaceService` is built per request for the calling user. It checks
-every operation against :class:`~zof_neutral.spaces.access.SpaceAccess` and
+every operation against :class:`~zof_neutral.workspace.spaces.access.SpaceAccess` and
 keeps everything a space holds in that space's
 :class:`~zof_neutral.stores.space_store.SpaceFiles`, laid out as::
 
@@ -46,48 +46,6 @@ from typing import Any, cast
 import jsonschema
 
 from zof_neutral.server.scheduled.rrule import RRuleValidationError, validate_rrule
-from zof_neutral.spaces.access import (
-    MAX_SHARED_SPACES,
-    NO_ACCESS,
-    SpaceAccess,
-    SpacePermissions,
-    owned_by,
-)
-from zof_neutral.spaces.accounts import DeletedAccountSpaces
-from zof_neutral.spaces.actions import (
-    validate_actions,
-    validate_automation,
-    validate_request,
-    validate_session_id,
-    validate_update,
-)
-from zof_neutral.spaces.changes import (
-    ChangeBatch,
-    ChangeLog,
-    decode_cursor,
-    encode_cursor,
-)
-from zof_neutral.spaces.constraints import ConstraintGuard, validate_constraints, validate_guide
-from zof_neutral.spaces.documents import (
-    CapacityExceeded,
-    Conflict,
-    CorruptData,
-    Document,
-    ImmutableDocumentStore,
-    InvalidInput,
-    NotFound,
-    StoreLimits,
-    WriteOutcome,
-)
-from zof_neutral.spaces.progress import (
-    OPEN_STATUSES,
-    ActionProgress,
-    SessionStateReader,
-    delivery_of,
-    derive_ledger_progress,
-    session_tree_status,
-)
-from zof_neutral.spaces.telemetry import html_size_bucket, note
 from zof_neutral.stores.space_store import (
     MAX_FILE_BYTES,
     MAX_OWNED_PAGE_SIZE,
@@ -99,6 +57,52 @@ from zof_neutral.stores.space_store import (
     StoreError,
     is_space_id,
 )
+from zof_neutral.workspace.spaces.access import (
+    MAX_SHARED_SPACES,
+    NO_ACCESS,
+    SpaceAccess,
+    SpacePermissions,
+    owned_by,
+)
+from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
+from zof_neutral.workspace.spaces.actions import (
+    validate_actions,
+    validate_automation,
+    validate_request,
+    validate_session_id,
+    validate_update,
+)
+from zof_neutral.workspace.spaces.changes import (
+    ChangeBatch,
+    ChangeLog,
+    decode_cursor,
+    encode_cursor,
+)
+from zof_neutral.workspace.spaces.constraints import (
+    ConstraintGuard,
+    validate_constraints,
+    validate_guide,
+)
+from zof_neutral.workspace.spaces.documents import (
+    CapacityExceeded,
+    Conflict,
+    CorruptData,
+    Document,
+    ImmutableDocumentStore,
+    InvalidInput,
+    NotFound,
+    StoreLimits,
+    WriteOutcome,
+)
+from zof_neutral.workspace.spaces.progress import (
+    OPEN_STATUSES,
+    ActionProgress,
+    SessionStateReader,
+    delivery_of,
+    derive_ledger_progress,
+    session_tree_status,
+)
+from zof_neutral.workspace.spaces.telemetry import html_size_bucket, note
 
 _log = logging.getLogger(__name__)
 

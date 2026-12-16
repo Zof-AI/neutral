@@ -286,7 +286,7 @@ if TYPE_CHECKING:
     from zof_neutral.host.mcp_tools import HostMcpTools
     from zof_neutral.host.workspace_binding import WorkspaceSocketBinding
     from zof_neutral.host.workspace_service import WorkspaceSocket
-    from zof_neutral.workspace_fs import WorkspaceReader
+    from zof_neutral.workspace.fs import WorkspaceReader
 
 # Workspaces whose fs reader (and change registry) stay warm between requests.
 _FS_READER_CACHE_SIZE = 8
@@ -3517,7 +3517,7 @@ class HostProcess:
         # Walk every entry, classifying by target type. Per-entry
         # OSError → skip (e.g. dangling symlink) so the listing
         # surfaces real entries instead of failing wholesale.
-        from zof_neutral.workspace_fs import is_utf8_encodable
+        from zof_neutral.workspace.fs import is_utf8_encodable
 
         entries: list[HostListDirEntry] = []
         for de in scanned:
@@ -4301,7 +4301,7 @@ class HostProcess:
         :returns: The workspace's reader.
         """
         from zof_neutral.runtime.filesystem_registry import detect_git_root
-        from zof_neutral.workspace_fs import WorkspaceReader
+        from zof_neutral.workspace.fs import WorkspaceReader
 
         # A workspace can gain or lose its .git while the host is running.
         repo_root = detect_git_root(Path(workspace))
@@ -4318,7 +4318,7 @@ class HostProcess:
     def _handle_fs_request(self, frame: HostFsRequestFrame) -> HostFsResultFrame:
         """Serve a read-only workspace filesystem request from the host.
 
-        Runs :class:`zof_neutral.workspace_fs.WorkspaceReader` against the
+        Runs :class:`zof_neutral.workspace.fs.WorkspaceReader` against the
         session's workspace so the web UI's file and GitHub panels keep
         working when the runner is offline but the host still holds the
         workspace on disk. Read-only and confined to the workspace root; it
@@ -4332,7 +4332,7 @@ class HostProcess:
         """
         from pathlib import Path
 
-        from zof_neutral.workspace_fs import WorkspaceReaderError, read_repository_branches
+        from zof_neutral.workspace.fs import WorkspaceReaderError, read_repository_branches
 
         try:
             expanded = expand_user_path(frame.workspace)

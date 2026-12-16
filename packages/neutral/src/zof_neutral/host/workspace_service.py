@@ -2,7 +2,7 @@
 
 This is the API's single implementation: the desktop app's direct socket and
 the server's route both reach this service. It reads through
-:class:`~zof_neutral.workspace_fs.WorkspaceReader`, so its answers match the REST
+:class:`~zof_neutral.workspace.fs.WorkspaceReader`, so its answers match the REST
 file routes. Which workspace a call reads comes from the caller-supplied
 ``reader_for``, which resolves it from the call's credentials. Its pull request
 methods are served only over the tunnel, for the session the server sends with
@@ -112,7 +112,7 @@ from zof_neutral.host.workspace_tokens import WorkspaceGrant, verify_token
 from zof_neutral.inner.async_utils import run_sync_on_thread
 from zof_neutral.inner.session_user import expand_user_path
 from zof_neutral.util.uvicorn_server import NoSignalServer
-from zof_neutral.workspace_fs import ListedEntry, WorkspaceReader, WorkspaceReaderError
+from zof_neutral.workspace.fs import ListedEntry, WorkspaceReader, WorkspaceReaderError
 
 _logger = logging.getLogger(__name__)
 

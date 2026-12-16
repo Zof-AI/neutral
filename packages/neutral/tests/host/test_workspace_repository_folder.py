@@ -36,7 +36,7 @@ from zof_neutral.host.workspace_git import runner
 from zof_neutral.host.workspace_git.repository_folder import repository_folder
 from zof_neutral.host.workspace_git.runner import OUTSIDE_ANY_REPOSITORY, GitError, GitProblem
 from zof_neutral.host.workspace_service import WorkspaceService
-from zof_neutral.workspace_fs import WorkspaceReader
+from zof_neutral.workspace.fs import WorkspaceReader
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the layout needs symlinks")
 

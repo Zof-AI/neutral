@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 from tests._helpers.repo_paths import REPO_ROOT
-from zof_neutral.spaces.constraints import MAX_GUARD_BYTES
-from zof_neutral.spaces.documents import DEFAULT_LIMITS
+from zof_neutral.workspace.spaces.constraints import MAX_GUARD_BYTES
+from zof_neutral.workspace.spaces.documents import DEFAULT_LIMITS
 
 _LIMITS_FILE = REPO_ROOT / "apps/web/src/spaces/templates/spaceServiceLimits.json"
 

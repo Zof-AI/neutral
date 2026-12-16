@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.spaces.access import (
+from zof_neutral.stores.space_store import Space, SpaceFiles
+from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.access import (
     FULL_ACCESS,
     NO_ACCESS,
     TEMPLATE_ONLY,
@@ -16,10 +18,8 @@ from zof_neutral.spaces.access import (
     SpaceAccess,
     SpacePermissions,
 )
-from zof_neutral.spaces.progress import SessionStateReader
-from zof_neutral.spaces.service import SpaceService, SpaceViewer
-from zof_neutral.stores.space_store import Space, SpaceFiles
-from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.progress import SessionStateReader
+from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
 READ = SpacePermissions(read=True)
 DATA_EDIT = SpacePermissions(read=True, write_data=True)

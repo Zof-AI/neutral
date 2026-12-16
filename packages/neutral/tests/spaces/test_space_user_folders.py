@@ -11,10 +11,10 @@ from tests.spaces.conftest import EDIT, READ, Fixture, person
 from tests.spaces.grant_store import SpaceGrantStore
 from zof_neutral.server.auth import LEVEL_READ
 from zof_neutral.server.session_sharing import LEVEL_SPACE_TEMPLATE
-from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-from zof_neutral.spaces.service import SpaceService
 from zof_neutral.stores.space_store import Conflict, NotFound
 from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+from zof_neutral.workspace.spaces.service import SpaceService
 
 CARDS = {"cards": {"type": "object"}, "progress": {"type": "object"}}
 

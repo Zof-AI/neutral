@@ -944,7 +944,7 @@ async def test_the_app_has_account_deletion_remove_spaces_only_with_the_feature(
     stores: SimpleNamespace, tmp_path: Path, features: str
 ) -> None:
     from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
-    from zof_neutral.spaces.accounts import DeletedAccountSpaces
+    from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
     accounts = SqlAlchemyAccountStore(stores.db_uri)
     artifacts = LocalArtifactStore(str(tmp_path / "artifacts"))
@@ -1360,9 +1360,9 @@ async def test_template_links_work_through_a_deployments_own_access_rules(
 ) -> None:
     """A store backed by folder permissions: its template IDs differ from space IDs, it keeps
     no grants in the permission store, and it decides template use itself."""
-    from zof_neutral.spaces.access import FULL_ACCESS, NO_ACCESS, SharedPage, SpaceAccess
     from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
     from zof_neutral.stores.space_store.local import LocalSpaceStore
+    from zof_neutral.workspace.spaces.access import FULL_ACCESS, NO_ACCESS, SharedPage, SpaceAccess
 
     class FolderStore(LocalSpaceStore):
         def template_id(self, space_id: str) -> str:

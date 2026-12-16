@@ -12448,7 +12448,7 @@ async def test_host_repository_branches_dispatch(
     def unexpected_registry(*_args: object) -> None:
         pytest.fail("Branch lookup must not initialize change tracking")
 
-    monkeypatch.setattr("zof_neutral.workspace_fs.create_filesystem_registry", unexpected_registry)
+    monkeypatch.setattr("zof_neutral.workspace.fs.create_filesystem_registry", unexpected_registry)
     host = _make_host_process()
     url = "https://github.com/org/repo"
     try:
@@ -13082,7 +13082,7 @@ def test_fs_search_reuses_the_changed_files_snapshot_across_requests(
     )
     (ws / "zzz").mkdir()
     (ws / "zzz" / "scratch.txt").write_text("untracked")
-    monkeypatch.setattr("zof_neutral.workspace_fs._SEARCH_SCAN_BUDGET", 10)
+    monkeypatch.setattr("zof_neutral.workspace.fs._SEARCH_SCAN_BUDGET", 10)
     host = _make_host_process()
     try:
         changes = host._handle_fs_request(
@@ -13120,7 +13120,7 @@ def test_fs_reader_picks_up_a_repo_created_after_first_request(
         (many / f"f{i:02d}.txt").write_text("x")
     (ws / "zzz").mkdir()
     (ws / "zzz" / "target.jsonnet").write_text("y")
-    monkeypatch.setattr("zof_neutral.workspace_fs._SEARCH_SCAN_BUDGET", 10)
+    monkeypatch.setattr("zof_neutral.workspace.fs._SEARCH_SCAN_BUDGET", 10)
     host = _make_host_process()
     try:
         first = host._handle_fs_request(

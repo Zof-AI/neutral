@@ -63,7 +63,7 @@ from zof_neutral.runtime.filesystem_registry import (
     GitStatusUnavailable,
     create_filesystem_registry,
 )
-from zof_neutral.workspace_file_search import walk_search
+from zof_neutral.workspace.file_search import walk_search
 
 # Match the runner's caps so a host-served read is truncated identically.
 _MAX_READ_BYTES = 10 * 1024 * 1024  # 10 MiB

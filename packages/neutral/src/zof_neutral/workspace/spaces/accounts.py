@@ -35,8 +35,8 @@ import re
 from collections.abc import Callable, Iterator
 
 from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, current_workspace_id, workspace_scope
-from zof_neutral.spaces.access import SpaceAccess
 from zof_neutral.stores.space_store import Conflict, CorruptData, NotFound, SpaceFiles, SpaceStore
+from zof_neutral.workspace.spaces.access import SpaceAccess
 
 _LOG = logging.getLogger(__name__)
 

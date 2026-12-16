@@ -11,7 +11,9 @@ from tests.spaces.grant_store import SpaceGrantStore
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ
 from zof_neutral.server.session_sharing import LEVEL_SPACE_TEMPLATE
-from zof_neutral.spaces.access import (
+from zof_neutral.stores.space_store import NotFound
+from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.access import (
     FULL_ACCESS,
     NO_ACCESS,
     PermissionStoreSpaceAccess,
@@ -19,10 +21,8 @@ from zof_neutral.spaces.access import (
     SpacePermissions,
     workspace_registrations,
 )
-from zof_neutral.spaces.accounts import DeletedAccountSpaces
-from zof_neutral.spaces.service import SpaceService, SpaceViewer
-from zof_neutral.stores.space_store import NotFound
-from zof_neutral.stores.space_store.local import LocalSpaceStore
+from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
+from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
 ALICE, BOB, CAROL = "alice@example.com", "bob@example.com", "carol@example.com"
 

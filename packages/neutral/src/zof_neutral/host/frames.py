@@ -1303,7 +1303,7 @@ class HostFsRequestFrame:
     Serves the web UI's file panel (directory browse, changed files,
     diffs, search, file content) from the host when the session's runner
     is offline but the host still holds the workspace on disk. The host
-    runs :class:`zof_neutral.workspace_fs.WorkspaceReader` against
+    runs :class:`zof_neutral.workspace.fs.WorkspaceReader` against
     ``workspace`` and returns the same JSON the runner's filesystem
     endpoints would.
 

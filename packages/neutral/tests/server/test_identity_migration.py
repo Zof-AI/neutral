@@ -109,8 +109,8 @@ def test_remap_moves_user_grant_and_admin(db_uri: str) -> None:
 
 def _space_service(db_uri: str, store, user: str):  # type: ignore[no-untyped-def]
     """*user*'s space service, with the viewer the space routes would resolve."""
-    from zof_neutral.spaces.access import PermissionStoreSpaceAccess
-    from zof_neutral.spaces.service import SpaceService, SpaceViewer
+    from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess
+    from zof_neutral.workspace.spaces.service import SpaceService, SpaceViewer
 
     permissions = SpaceGrantStore(db_uri)
     registration = permissions.account_registrations([user]).get(user)
@@ -874,8 +874,8 @@ def test_remap_refuses_a_user_with_records_in_another_users_space(
     """What they keep for other people's spaces (viewer-collection records, drafts, space
     sessions) is in their own files, under the old name; a marker their first such folder
     wrote says so in one read, without listing every space they worked on."""
-    from zof_neutral.spaces.service import _mark_space_folders
     from zof_neutral.stores.space_store.local import LocalSpaceFiles, LocalSpaceStore
+    from zof_neutral.workspace.spaces.service import _mark_space_folders
 
     store = LocalSpaceStore(str(tmp_path / "spaces"))
     accounts = SqlAlchemyAccountStore(db_uri)

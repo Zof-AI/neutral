@@ -86,7 +86,7 @@ from zof_neutral.host.workspace_service import (
 from zof_neutral.host.workspace_tokens import mint_token
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, deliver_workspace_reply
-from zof_neutral.workspace_fs import WorkspaceReader, single_child_chain
+from zof_neutral.workspace.fs import WorkspaceReader, single_child_chain
 
 pytestmark = pytest.mark.asyncio
 
@@ -622,7 +622,7 @@ def test_single_child_chains_stop_where_the_helper_stops(
     (tmp_path / "linked" / "a" / "to_src").symlink_to(tmp_path / "file_inside")
     (tmp_path / "link_to_chain").symlink_to(tmp_path / "file_inside")
     (tmp_path / "deep" / "1" / "2" / "3" / "4").mkdir(parents=True)
-    monkeypatch.setattr("zof_neutral.workspace_fs._MAX_DIRECTORY_CHAIN", 2)
+    monkeypatch.setattr("zof_neutral.workspace.fs._MAX_DIRECTORY_CHAIN", 2)
     reader = WorkspaceReader(tmp_path)
 
     page = reader.list_directory("", limit=100, after=None, collapse_single_child_directories=True)
@@ -653,7 +653,7 @@ async def test_read_file_flags_a_truncated_stream_like_rest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client_for: ClientFor
 ) -> None:
     """A cap that splits "é" keeps the text prefix, marked truncated, on every route."""
-    monkeypatch.setattr("zof_neutral.workspace_fs._MAX_READ_BYTES", 2)
+    monkeypatch.setattr("zof_neutral.workspace.fs._MAX_READ_BYTES", 2)
     reader = WorkspaceReader(_workspace(tmp_path))
     client = client_for(tmp_path)
 

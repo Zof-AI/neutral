@@ -778,7 +778,7 @@ def register_resources_routes(
         is still connected, the read is served from the workspace over
         the host tunnel instead — the file panel stays live without
         waking the agent. The host runs
-        :class:`zof_neutral.workspace_fs.WorkspaceReader` and returns the
+        :class:`zof_neutral.workspace.fs.WorkspaceReader` and returns the
         same JSON the runner would, so the response shape is identical.
 
         :param session_id: Session/conversation identifier.

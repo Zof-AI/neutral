@@ -6,7 +6,7 @@ import pytest
 
 from tests.spaces.conftest import READ, Fixture, GrantedAccess, person
 from tests.spaces.test_space_service import publish_board
-from zof_neutral.spaces import service as service_module
+from zof_neutral.workspace.spaces import service as service_module
 
 
 class UnlistedAccess(GrantedAccess):

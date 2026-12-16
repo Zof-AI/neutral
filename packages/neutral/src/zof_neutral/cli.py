@@ -1356,7 +1356,7 @@ def _space_location(cfg: dict[str, Any], config_path: str | None) -> str:  # typ
 
     :param cfg: The server config, as :func:`_load_config` reads it.
     :param config_path: The config file it came from, or ``None``.
-    :returns: e.g. ``"/srv/zof_neutral/spaces"``.
+    :returns: e.g. ``"/srv/zof_neutral/workspace/spaces"``.
     """
     _warn_retired_gadget_location(cfg)
     location = cfg.get("space_location") or _default_space_location()

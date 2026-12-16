@@ -2,7 +2,7 @@
 
 Every route answers 404 before reading its body unless the server enables the
 ``spaces`` release feature and has a space store. Each request builds a
-:class:`~zof_neutral.spaces.service.SpaceService` for the caller, who in
+:class:`~zof_neutral.workspace.spaces.service.SpaceService` for the caller, who in
 single-user mode is the local user. Agents reach these routes through the
 runner's ``sys_space_*`` tools as the session's owner; an agent's call, read or
 write, from a session shared with edit access is refused, as for memory.
@@ -44,17 +44,6 @@ from zof_neutral.server.session_orchestration import (
     require_named_source_private,
     require_owned_session,
 )
-from zof_neutral.spaces.access import (
-    SpaceAccess,
-    workspace_registration,
-)
-from zof_neutral.spaces.actions import ACTION_STATES
-from zof_neutral.spaces.constraints import ConstraintViolation
-from zof_neutral.spaces.documents import WriteOutcome
-from zof_neutral.spaces.frame_errors import ReportRateLimiter, frame_error_fields
-from zof_neutral.spaces.progress import SessionStateReader
-from zof_neutral.spaces.service import SpaceError, SpaceService, SpaceViewer, canonical_bytes
-from zof_neutral.spaces.telemetry import note
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.space_store import (
@@ -79,6 +68,19 @@ from zof_neutral.telemetry.events import (
 )
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 from zof_neutral.util.uuid import InvalidUuidError, uuid_to_bytes
+from zof_neutral.workspace.spaces.access import SpaceAccess, workspace_registration
+from zof_neutral.workspace.spaces.actions import ACTION_STATES
+from zof_neutral.workspace.spaces.constraints import ConstraintViolation
+from zof_neutral.workspace.spaces.documents import WriteOutcome
+from zof_neutral.workspace.spaces.frame_errors import ReportRateLimiter, frame_error_fields
+from zof_neutral.workspace.spaces.progress import SessionStateReader
+from zof_neutral.workspace.spaces.service import (
+    SpaceError,
+    SpaceService,
+    SpaceViewer,
+    canonical_bytes,
+)
+from zof_neutral.workspace.spaces.telemetry import note
 
 MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
 MAX_RPC_BYTES = 64 * 1024

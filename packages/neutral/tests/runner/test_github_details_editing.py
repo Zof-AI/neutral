@@ -672,7 +672,7 @@ async def test_review_pages_use_selected_pr_and_cursor(
         thread_data, comment_data = threads.json(), comments.json()
     else:
         from zof_neutral.host.connect import HostProcess
-        from zof_neutral.workspace_fs import WorkspaceReader
+        from zof_neutral.workspace.fs import WorkspaceReader
 
         reader = WorkspaceReader(Path(tracked))
         thread_data = HostProcess._dispatch_fs_op(
