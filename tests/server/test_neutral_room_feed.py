@@ -165,8 +165,8 @@ def test_a_path_outside_the_repository_is_dropped(rooms):
     assert [file.path for file in entry.files] == ["ok.py"]
 
 
-def test_feed_is_refused_while_collaboration_is_off(rooms):
-    rooms.collaboration = False
+def test_feed_is_refused_while_collaboration_is_off(rooms, monkeypatch):
+    monkeypatch.setattr(RoomService, "collaboration", property(lambda _self: False))
     with pytest.raises(ZofNeutralError):
         _feed(rooms)
 
@@ -174,7 +174,7 @@ def test_feed_is_refused_while_collaboration_is_off(rooms):
 def test_a_handoff_is_recorded_once_it_is_done(rooms, monkeypatch):
     created = RoomAgent("codex", "codex-native", "u-leila", "s9")
 
-    async def start(*_args):
+    async def start(*_args, **_kwargs):
         return created
 
     monkeypatch.setattr("zof_neutral.server.neutral_room_handoff.start_handoff", start)

@@ -346,6 +346,7 @@ export function RoomMembersButton({
             void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
           }
         />
+      )}
       {compact && (
         <RoomWorkDialog room={sessionId} open={showingWork} onOpenChange={setShowingWork} />
       )}
