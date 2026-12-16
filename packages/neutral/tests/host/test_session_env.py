@@ -11,7 +11,6 @@ from pathlib import Path
 import click
 import pytest
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.host.session_env import (
     SESSION_ENV_PASSTHROUGH_ENV_VAR,
     _handoff_path,
@@ -19,6 +18,7 @@ from zof_neutral.host.session_env import (
     requested_session_env,
     session_env_handoff,
 )
+from zof_neutral.util.platform import IS_WINDOWS
 
 _POSIX_ONLY = pytest.mark.skipif(
     IS_WINDOWS, reason="Forwarding relies on POSIX file ownership and modes"

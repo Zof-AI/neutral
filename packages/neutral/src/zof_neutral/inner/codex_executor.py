@@ -40,7 +40,6 @@ from typing import Any, Protocol, TypeAlias, cast
 
 from packaging.version import InvalidVersion, Version
 
-from zof_neutral._platform import resolve_cli_binary
 from zof_neutral.databricks_ai_gateway import (
     CLIENT_SURFACES_HEADER,
     CODEX_AGENT,
@@ -79,6 +78,7 @@ from zof_neutral.spec.repo_scope import repo_scope_dirs
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.telemetry.surface import harness_client_surface
 from zof_neutral.util.env_credentials import static_printf_secret
+from zof_neutral.util.platform import resolve_cli_binary
 from zof_neutral.util.reasoning_effort import CODEX_EFFORTS, EFFORT_ALIASES, validate_effort
 
 from . import _proc

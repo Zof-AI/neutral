@@ -29,7 +29,6 @@ from typing import Any, Literal, Protocol, TypeAlias, cast
 
 import httpx
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers
 from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.llms.errors import is_context_length_exceeded as _is_context_length_exceeded
@@ -38,6 +37,7 @@ from zof_neutral.models.model_override import is_databricks_model_id
 from zof_neutral.process_logging import redact_log_text
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.reasoning_effort import OPENAI_AGENTS_EFFORTS, validate_effort
 
 from .async_utils import run_sync_on_thread

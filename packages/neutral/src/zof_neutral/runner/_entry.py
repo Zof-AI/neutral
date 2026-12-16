@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING, cast
 import httpx
 from fastapi import FastAPI
 
-from zof_neutral._platform import IS_WINDOWS, normalize_interactive_shells
 from zof_neutral.debug_logging import debug_event, runner_primary_session_id
 from zof_neutral.inner import _proc
 from zof_neutral.runner.busy_check import RunnerBusyCheck
@@ -43,6 +42,7 @@ from zof_neutral.runner.transports.ws_tunnel.serve import (
     _reset_recoverable_decline,
 )
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
+from zof_neutral.util.platform import IS_WINDOWS, normalize_interactive_shells
 from zof_neutral.util.threaded_auth import ThreadedAuth
 from zof_neutral.version import VERSION
 

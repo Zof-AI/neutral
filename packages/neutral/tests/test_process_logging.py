@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 
 from zof_neutral import process_logging
-from zof_neutral._platform import IS_POSIX
 from zof_neutral.debug_logging import record_to_row
 from zof_neutral.process_logging import (
     DATA_DIR_ENV_VAR,
@@ -46,6 +45,7 @@ from zof_neutral.process_logging import (
     terminal_stream_handler,
     terminal_supports_color,
 )
+from zof_neutral.util.platform import IS_POSIX
 
 
 @pytest.fixture(autouse=True)

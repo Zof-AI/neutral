@@ -39,9 +39,9 @@ import uuid
 from pathlib import Path
 from typing import TypeAlias
 
-from zof_neutral._platform import stable_user_id
 from zof_neutral.harnesses.hermes_native.credentials import with_hermes_ci_request_tags
 from zof_neutral.native.input_ready import PaneSettledProbe
+from zof_neutral.util.platform import stable_user_id
 
 _logger = logging.getLogger(__name__)
 

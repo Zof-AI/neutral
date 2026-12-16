@@ -27,7 +27,7 @@ from pathlib import Path
 
 import click
 
-from zof_neutral._platform import IS_WINDOWS
+from zof_neutral.util.platform import IS_WINDOWS
 
 _logger = logging.getLogger(__name__)
 

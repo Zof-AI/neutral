@@ -159,7 +159,7 @@ def test_native_shell_terminal_specs_builds_runtime_specs(
 ) -> None:
     """A runner can replace the fallback with parsed host terminal specs."""
     monkeypatch.setattr(
-        "zof_neutral._platform._resolve_interactive_shell",
+        "zof_neutral.util.platform._resolve_interactive_shell",
         lambda shell: f"/resolved/{shell}",
     )
     spec = native_shell_terminal_specs(["zsh", "bash"])
@@ -185,7 +185,7 @@ def test_native_shell_terminal_specs_preserves_login_shell_path(
     fish.chmod(0o755)
     monkeypatch.setenv("SHELL", str(fish))
     monkeypatch.setattr("shutil.which", lambda _name: None)
-    monkeypatch.setattr("zof_neutral._platform._INTERACTIVE_SHELL_DIRS", ())
+    monkeypatch.setattr("zof_neutral.util.platform._INTERACTIVE_SHELL_DIRS", ())
 
     spec = native_shell_terminal_specs(["fish"])
 

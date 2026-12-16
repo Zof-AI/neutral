@@ -1,6 +1,6 @@
 """Tests for the cross-platform process/platform primitives and Windows backend.
 
-Covers zof_neutral._platform, zof_neutral.inner._proc, the harness IPC endpoint
+Covers zof_neutral.util.platform, zof_neutral.inner._proc, the harness IPC endpoint
 abstraction, and the windows_jobobject sandbox backend. The platform-specific
 assertions are gated with ``posix_only`` / ``windows_only`` markers so the
 file runs on both Linux CI and a Windows box.
@@ -20,8 +20,8 @@ from unittest.mock import Mock
 import psutil
 import pytest
 
-from zof_neutral import _platform
 from zof_neutral.inner import _proc
+from zof_neutral.util import platform as _platform
 
 
 def _spin_cmd() -> list[str]:

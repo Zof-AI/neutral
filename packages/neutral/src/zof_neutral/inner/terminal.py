@@ -30,13 +30,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.cli_invocation import cli_invocation
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native import owner_claim
 from zof_neutral.process_logging import redact_log_text
 from zof_neutral.runner.identity import strip_runner_auth_secrets
+from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
 if TYPE_CHECKING:

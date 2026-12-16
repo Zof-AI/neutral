@@ -26,7 +26,6 @@ import json
 import os
 from collections.abc import Iterable, Mapping
 
-from zof_neutral._platform import WINDOWS_ENV_PASSTHROUGH
 from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, ci_request_tags
 from zof_neutral.runner.identity import (
     EXECUTION_SOURCE_ENV_VAR,
@@ -34,6 +33,7 @@ from zof_neutral.runner.identity import (
     RUNNER_SESSION_ENV_NAMES_ENV_VAR,
     ZOF_NEUTRAL_SESSION_ENV_VAR,
 )
+from zof_neutral.util.platform import WINDOWS_ENV_PASSTHROUGH
 
 # Desktop access requires an explicit grant outside the sandbox.
 DESKTOP_SESSION_ENV_VARS: frozenset[str] = frozenset(
@@ -93,7 +93,7 @@ BASE_ALLOW_EXACT: frozenset[str] = frozenset(
         EXECUTION_SOURCE_ENV_VAR,  # server-derived provenance, set per launch
         # Windows system / profile constants (SYSTEMROOT is mandatory for
         # Winsock init, USERPROFILE for Path.home(), etc.); no-ops on POSIX
-        # because these names don't exist there. See zof_neutral._platform.
+        # because these names don't exist there. See zof_neutral.util.platform.
         *WINDOWS_ENV_PASSTHROUGH,
     }
 )

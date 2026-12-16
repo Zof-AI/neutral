@@ -2006,12 +2006,12 @@ def _build_acp_cli_spawn_env(
         ACP wrap consumes no bundle dir.
     :returns: A dict of ``HARNESS_ACP_*`` env-var overrides for the spawn.
     """
-    from zof_neutral._platform import resolve_cli_binary
     from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
     from zof_neutral.harness_startup_config import (
         config_harness_path_override,
         resolve_harness_path,
     )
+    from zof_neutral.util.platform import resolve_cli_binary
 
     row = ACP_CLI_HARNESSES[harness]
     executable = (

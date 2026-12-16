@@ -16,7 +16,7 @@ def config(monkeypatch, tmp_path):
     cfg = {"harness": {}}
     monkeypatch.setattr(startup, "load_global_config", lambda: cfg)
     monkeypatch.setattr("zof_neutral.onboarding.provider_config.load_config", dict)
-    monkeypatch.setattr("zof_neutral._platform._cli_fallback_dirs", lambda: [tmp_path])
+    monkeypatch.setattr("zof_neutral.util.platform._cli_fallback_dirs", lambda: [tmp_path])
     for key in (
         "ZOF_NEUTRAL_CLAUDE_PATH",
         "ZOF_NEUTRAL_CODEX_PATH",

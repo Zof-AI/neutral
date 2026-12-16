@@ -32,7 +32,6 @@ from typing import Any, Literal, Protocol, TypedDict
 
 from cachetools import TTLCache
 
-from zof_neutral._platform import normalize_interactive_shells
 from zof_neutral.db.account_authority import (
     AccountAuthority,
     account_generation,
@@ -58,6 +57,7 @@ from zof_neutral.host.frames import (
 from zof_neutral.host.harness_startup import HarnessStartup
 from zof_neutral.runner.transports.ws_tunnel.diagnostics import OutboundFrame, TunnelDiagnostics
 from zof_neutral.server.feature_flags import FeatureFlags, McpDisabledServersGate, active_harnesses
+from zof_neutral.util.platform import normalize_interactive_shells
 
 _logger = logging.getLogger(__name__)
 

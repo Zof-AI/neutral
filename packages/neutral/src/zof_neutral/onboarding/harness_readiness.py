@@ -37,7 +37,6 @@ from pathlib import Path
 from typing import Literal
 
 import zof_neutral.onboarding.kimi_auth as _kimi_auth
-from zof_neutral._platform import IS_WINDOWS, resolve_cli_binary
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.harness_aliases import HARNESS_ALIASES, NATIVE_HARNESSES, canonicalize_harness
 from zof_neutral.harness_availability import (
@@ -83,6 +82,7 @@ from zof_neutral.onboarding.provider_config import (
     load_config,
     load_model_relay_settings,
 )
+from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
 # In-process SDK harnesses: no CLI binary to gate on. The launch gate never

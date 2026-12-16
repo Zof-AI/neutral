@@ -19138,8 +19138,8 @@ def test_a_sandboxed_helper_accepts_the_bridge_under_its_read_only_pinned_tmpdir
 ) -> None:
     """A sandboxed relay may only read the ``TMPDIR`` its entry pins, so tempfile falls
     back elsewhere; the runner's bridge under that pinned root must still validate."""
-    from zof_neutral._platform import stable_user_id
     from zof_neutral.harnesses.claude_native import bridge
+    from zof_neutral.util.platform import stable_user_id
 
     pinned = tmp_path / "runner-tmp"
     bridge_dir = pinned / f"zof-neutral-{stable_user_id()}" / "acp-mcp" / "abc123"

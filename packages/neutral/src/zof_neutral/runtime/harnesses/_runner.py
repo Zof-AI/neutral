@@ -57,10 +57,10 @@ from typing import cast
 import uvicorn
 from fastapi import FastAPI
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.inner import _proc
 from zof_neutral.process_logging import env_truthy
 from zof_neutral.runner._zygote import ZYGOTE_HARNESS_FORKED_ENV_VAR
+from zof_neutral.util.platform import IS_WINDOWS
 
 # uvicorn log level for harness subprocesses. ``"warning"`` keeps
 # the per-process noise low (AP and the harness wrap both emit

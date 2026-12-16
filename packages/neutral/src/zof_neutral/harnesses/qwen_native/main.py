@@ -30,7 +30,6 @@ import click
 import httpx
 import yaml
 
-from zof_neutral._platform import resolve_cli_binary
 from zof_neutral._runner_startup import RunnerStartupProgress, runner_startup_progress
 from zof_neutral._wrapper_labels import QWEN_NATIVE_WRAPPER_VALUE as _WRAPPER_LABEL_VALUE
 from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY as _WRAPPER_LABEL_KEY
@@ -63,6 +62,7 @@ from zof_neutral.native.native_terminal import (
     normalize_extra_args as _normalize_extra_args,
 )
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import resolve_cli_binary
 
 _DEFAULT_QWEN_COMMAND = "qwen"
 _QWEN_PATH_ENV = "ZOF_NEUTRAL_QWEN_PATH"

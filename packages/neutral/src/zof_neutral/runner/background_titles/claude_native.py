@@ -21,7 +21,6 @@ _logger = logging.getLogger("zof_neutral.runner.background_titles.claude_native"
 
 async def generate_background_title(context: BackgroundTitleContext) -> str | None:
     """Generate a title with an isolated Claude Code print-mode process."""
-    from zof_neutral._platform import resolve_cli_binary
     from zof_neutral.claude_launcher import resolve_claude_launch
     from zof_neutral.harnesses.claude_native.bridge import (
         ClaudeNativeHookInterpreterMismatchError,
@@ -32,6 +31,7 @@ async def generate_background_title(context: BackgroundTitleContext) -> str | No
         resolve_native_claude_config,
     )
     from zof_neutral.runner.native.orchestration import _claude_terminal_env_unset
+    from zof_neutral.util.platform import resolve_cli_binary
 
     try:
         claude_config = await asyncio.to_thread(resolve_native_claude_config, spec=None)

@@ -12,10 +12,10 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zof_neutral._platform import resolve_cli_binary
 from zof_neutral.config import load_global_config
 from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.harness_startup_config import resolve_harness_config
+from zof_neutral.util.platform import resolve_cli_binary
 
 SUPPORTED_HARNESSES = {"claude-native", "codex-native"}
 

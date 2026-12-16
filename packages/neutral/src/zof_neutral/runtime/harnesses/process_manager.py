@@ -37,7 +37,6 @@ from typing import Any
 
 import httpx
 
-from zof_neutral._platform import IS_WINDOWS
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
 from zof_neutral.debug_logging import debug_event
 from zof_neutral.harness_aliases import canonicalize_harness
@@ -57,6 +56,7 @@ from zof_neutral.runtime.harnesses.paths import (
     harness_tmp_parent,
 )
 from zof_neutral.util.json_serialization import json_dumps_transport_safe
+from zof_neutral.util.platform import IS_WINDOWS
 
 _logger = logging.getLogger(__name__)
 _UNCONDITIONAL_RELEASE = object()

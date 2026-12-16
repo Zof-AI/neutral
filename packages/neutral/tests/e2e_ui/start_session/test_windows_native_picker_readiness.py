@@ -57,7 +57,7 @@ _BROKEN_PRECONDITION_REASONS = frozenset({"binary-missing", "needs-auth", "versi
 _READINESS_PROBE_SOURCE = """
 import json, os
 import platform as platform_mod
-import zof_neutral._platform as zof_neutral_platform
+import zof_neutral.util.platform as zof_neutral_platform
 
 if os.environ.get("SIMULATE_WINDOWS") == "1":
     zof_neutral_platform.IS_WINDOWS = True

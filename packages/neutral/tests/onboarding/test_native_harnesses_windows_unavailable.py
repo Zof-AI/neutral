@@ -23,7 +23,7 @@ def _isolate_credentials(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
 
     monkeypatch.setattr(_ca, "gh_cli_github_token", lambda host=None: None)
 
-    import zof_neutral._platform as _plat
+    import zof_neutral.util.platform as _plat
 
     monkeypatch.delenv("ZOF_NEUTRAL_CODEX_PATH", raising=False)
     monkeypatch.setattr(_plat, "_cli_fallback_dirs", lambda: ())
@@ -56,7 +56,7 @@ def test_native_terminal_harness_unavailable_on_windows(
     harness: str,
 ) -> None:
     _all_clis_installed(monkeypatch)
-    import zof_neutral._platform as _plat
+    import zof_neutral.util.platform as _plat
 
     monkeypatch.setattr(_plat, "IS_WINDOWS", True)
     monkeypatch.setattr(readiness, "IS_WINDOWS", True)
@@ -70,7 +70,7 @@ def test_sdk_harnesses_remain_available_on_windows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _all_clis_installed(monkeypatch)
-    import zof_neutral._platform as _plat
+    import zof_neutral.util.platform as _plat
 
     monkeypatch.setattr(_plat, "IS_WINDOWS", True)
     monkeypatch.setattr(readiness, "IS_WINDOWS", True)

@@ -233,9 +233,9 @@ def _codex_auth_json_has_available_credential(auth_path: Path) -> bool:
 
 def _find_codex_cli() -> str | None:
     """Return the resolved path to the Codex CLI binary, if any."""
-    from zof_neutral._platform import resolve_cli_binary
     from zof_neutral.onboarding.harness_install import harness_install_spec
     from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
+    from zof_neutral.util.platform import resolve_cli_binary
 
     spec = harness_install_spec(OPENAI_FAMILY)
     if spec is None:

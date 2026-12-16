@@ -42,8 +42,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from zof_neutral._platform import stable_user_id
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import stable_user_id
 
 if TYPE_CHECKING:
     from zof_neutral.inner.terminal import TerminalInstance

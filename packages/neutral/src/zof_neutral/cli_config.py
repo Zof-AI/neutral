@@ -1827,7 +1827,7 @@ def _manage_cursor_harness() -> None:
     from zof_neutral.onboarding.interactive import select
 
     while True:
-        from zof_neutral._platform import resolve_cli_binary
+        from zof_neutral.util.platform import resolve_cli_binary
 
         cli_installed = harness_cli_installed(CURSOR_KEY)
         install_spec = harness_install_spec(CURSOR_KEY)
@@ -2307,9 +2307,9 @@ def _show_acp_cli_harness(name: str) -> None:
 
     :param name: The :data:`ACP_CLI_HARNESSES` row key, e.g. ``"grok"``.
     """
-    from zof_neutral._platform import resolve_cli_binary
     from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
     from zof_neutral.onboarding.interactive import console
+    from zof_neutral.util.platform import resolve_cli_binary
 
     row = ACP_CLI_HARNESSES.get(name)
     if row is None:  # defensive: a stale key from a concurrent config change
@@ -3963,7 +3963,7 @@ def _run_configure_harnesses_interactive() -> None:
         CLI is installed but on an unsupported version; saying "Not installed"
         in that case is confusing for a user who knows they have the CLI.
         """
-        from zof_neutral._platform import resolve_cli_binary
+        from zof_neutral.util.platform import resolve_cli_binary
 
         spec = harness_install_spec(key)
         if spec is not None and resolve_cli_binary(spec.binary) is not None:
@@ -4269,9 +4269,9 @@ def _run_configure_harnesses_interactive() -> None:
         # surfaces it here too; without this they were addressable via
         # `--harness <name>` but invisible in setup, making a shipped harness less
         # discoverable than a user's own `acp:` entry.
-        from zof_neutral._platform import resolve_cli_binary
         from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
         from zof_neutral.onboarding.acp_auth import acp_agents, shadowed_builtin_acp_rows
+        from zof_neutral.util.platform import resolve_cli_binary
 
         # Skip a row a configured `acp:` agent already claims, so the list shows
         # one "Devin" (the user's, with its command) rather than two identically

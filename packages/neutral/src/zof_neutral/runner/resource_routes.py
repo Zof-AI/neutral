@@ -26,7 +26,6 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.responses import RangeNotSatisfiable
 
-from zof_neutral._platform import normalize_interactive_shells
 from zof_neutral.entities.session_resources import (
     DEFAULT_ENVIRONMENT_ID,
     SessionResourceView,
@@ -87,6 +86,7 @@ from zof_neutral.terminals.typing_closure import TYPING_CLOSED, typing_stopped
 from zof_neutral.terminals.ws_common import WS_CLOSE_TERMINAL_DETACHED, WS_CLOSE_TERMINAL_NOT_FOUND
 from zof_neutral.util.fresh_call_coalescer import FreshCallCoalescer
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.util.platform import normalize_interactive_shells
 
 if TYPE_CHECKING:
     from zof_neutral.entities.environment_filesystem import FilesystemEntry
