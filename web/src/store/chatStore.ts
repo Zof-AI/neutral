@@ -1722,9 +1722,17 @@ function sideChatSettingsPending(conversationId: string): boolean {
 const streamEventRevisions = new Map<string, number>();
 // Live turn edges only: a reopened stream's connect replay carries none.
 const streamTurnEdgeRevisions = new Map<string, number>();
+/** Status events alone: a stop's own "interrupted" isn't news about whether the turn ended. */
+const streamStatusRevisions = new Map<string, number>();
+
+/** Count a status the server gave, live or in a snapshot, so a failed stop can't undo it. */
+function noteServerStatus(id: string): void {
+  streamStatusRevisions.set(id, (streamStatusRevisions.get(id) ?? 0) + 1);
+}
 conversationRegistry.subscribeDisposed((id) => {
   streamEventRevisions.delete(id);
   streamTurnEdgeRevisions.delete(id);
+  streamStatusRevisions.delete(id);
 });
 
 // Reconnects share a binding; only one usage request may hydrate it at a time.
@@ -2150,6 +2158,7 @@ function publishUploads(sessionId: string, uploads: readonly OwnedUpload[]): voi
 const uploadedFileBlockCache = new WeakMap<File, Map<string, UploadedFileBlock>>();
 /** The error a stopped upload's send reports; a parked one shows it in place of a server reason. */
 const UPLOAD_CANCELLED_MESSAGE = "Upload cancelled";
+const STOP_FAILED_CODE = "stop_failed";
 
 /** The placeholder id an attachment carries until its upload returns the real one. */
 function pendingFileIdOf(file: File): string {
@@ -4062,10 +4071,39 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     // do NOT abort the local SSE stream — it remains open across
     // turns; switchTo or tab unload is the only thing that tears it
     // down.
-    void interruptSession(sessionId).catch(() => {
-      // Interrupt is best-effort. A network failure here means the
-      // user's cancel won't reach the server, but the local UI already
-      // reflects the user's stop request below.
+    const stopped = {
+      status: state.status,
+      sessionStatus: state.sessionStatus,
+      activeResponse: state.activeResponse,
+      backgroundTaskCount: state.backgroundTaskCount,
+      backgroundTasks: state.backgroundTasks,
+      backgroundAgents: state.backgroundAgents,
+      blockedOn: state.blockedOn,
+    };
+    const wasWorking = stopped.sessionStatus === "running" || stopped.sessionStatus === "waiting";
+    const statusesBefore = streamStatusRevisions.get(sessionId) ?? 0;
+    void interruptSession(sessionId).catch((err: unknown) => {
+      if (!wasWorking) return;
+      const heardSince = (streamStatusRevisions.get(sessionId) ?? 0) !== statusesBefore;
+      const now = setterForState(sessionId);
+      // The turn ended by itself while the stop was tried, so nothing is left to stop.
+      if (heardSince && now?.sessionStatus !== "running" && now?.sessionStatus !== "waiting")
+        return;
+      // The stop never landed: put the working state back, unless something newer replaced it.
+      const restore = !heardSince && now?.sendLatchedAt === state.sendLatchedAt;
+      setterFor(sessionId)((s) => ({
+        ...(restore ? stopped : {}),
+        blocks: [
+          ...s.blocks,
+          makeClientErrorBlock(
+            err instanceof ApiError
+              ? err.message
+              : "Couldn't reach the server, so the agent may still be working. Please try again.",
+            STOP_FAILED_CODE,
+          ),
+        ],
+      }));
+      if (restore) patchConversationStatusInCache(sessionId, "running");
     });
     setActive((s) => {
       if (s.conversationId !== sessionId) return {};
@@ -6855,6 +6893,7 @@ async function reconcileActiveSessionStatus(
     for (const pendingId of consumedPendingIds) recovery.revealedPendingIds.add(pendingId);
     return;
   }
+  noteServerStatus(id);
   set((s) => {
     const patch = reconnectStatusPatch(
       session,
@@ -7305,6 +7344,7 @@ async function reconcileOnReconnect(
   }
   if (stale()) return "skipped";
   // A live turn edge or send latch change during these reads owns the turn lifecycle.
+  if (settleStatus) noteServerStatus(id);
   const statusPatchFor = (s: ChatState): Partial<ChatState> =>
     settleStatus
       ? reconnectStatusPatch(
@@ -10228,6 +10268,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       emitBrowserActionRequest(event, sourceConversationId);
       return;
     case "session_status": {
+      if (!isConversationDisposed(event.conversationId)) noteServerStatus(event.conversationId);
       // Captured BEFORE the patch below adopts event.responseId, so a
       // running/waiting status carrying an unseen id marks a new turn.
       const prevResponseId = useChatStore.getState().activeResponse?.responseId;

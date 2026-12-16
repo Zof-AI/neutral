@@ -84,6 +84,7 @@ const FAILURE_CODE_DESCRIPTIONS: Record<string, string> = {
   session_recovery_failed: "Automatic resume failed. Please send a new message to continue.",
   runner_unavailable: "The session's runner isn't connected to the server.",
   server_unreachable: "Couldn't reach the server. Check this chat before sending again.",
+  stop_failed: "Couldn't stop the agent. It may still be working.",
   connection_error:
     "The connection to the agent dropped mid-turn; retrying usually continues the turn.",
   context_length_exceeded: "The conversation grew past the model's context window.",
