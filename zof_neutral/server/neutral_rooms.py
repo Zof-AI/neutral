@@ -37,10 +37,6 @@ from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
 )
-from zof_neutral.native.permission_modes import (
-    OPENCODE_NATIVE_HARNESS,
-    OPENCODE_NATIVE_MODE_LABEL_KEY,
-)
 from zof_neutral.runner.neutral_room_git import (
     COLLABORATION_OFF,
     COLLABORATION_STEPS,
@@ -2046,16 +2042,11 @@ class RoomService:
         default = default_agent(conv, owner)
         if default is None or owner is None:
             raise ZofNeutralError("This room has no owner.", code=ErrorCode.CONFLICT)
+        # The room's composer shows the room's mode, so its own agent runs in exactly that one.
         session = await self._create_session(
-            request, conv, replace(default, model=conv.model_override)
+            request, conv, replace(default, model=conv.model_override), exact_mode=True
         )
         await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
-        if default.harness == OPENCODE_NATIVE_HARNESS:
-            # The room's composer shows the room's mode, so its agent runs in that one.
-            asks = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default"
-            await self._label_new_session(
-                session, session, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
-            )
         # Its first turn gets the room's last messages.
         await asyncio.to_thread(
             self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY
@@ -2101,11 +2092,15 @@ class RoomService:
         *,
         git: Any = None,
         workspace: str | None = None,
+        exact_mode: bool = False,
     ) -> str:
         """Start *agent*'s session as its adder, in a worktree of the room folder; its id.
 
-        A hand-off passes *git* and *workspace* to bind the source agent's own worktree.
+        A hand-off passes *git* and *workspace* to bind the source agent's own worktree. It
+        starts in the room's mode, never a looser one (see :func:`member_start`).
         """
+        from zof_neutral.server.neutral_room_mode import member_start
+
         from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
@@ -2143,6 +2138,7 @@ class RoomService:
         if create is None:
             raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
         folder = workspace or await self.room_folder(app, conv)
+        launch_args, mode_labels = member_start(conv, agent.harness, exact=exact_mode)
         body = SessionCreateRequest(
             agent_id=registered.id,
             title=f"{agent.name} in {conv.title or 'a room'}",
@@ -2151,6 +2147,7 @@ class RoomService:
             git=git or self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
+            terminal_launch_args=launch_args,
         )
         try:
             session = await create(request, adder, body)
@@ -2165,7 +2162,9 @@ class RoomService:
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
         await self._label_new_session(
-            str(session.id), session.id, {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key}
+            str(session.id),
+            session.id,
+            {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key, **mode_labels},
         )
         return str(session.id)
 
