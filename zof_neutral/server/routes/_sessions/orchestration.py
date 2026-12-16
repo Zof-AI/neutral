@@ -102,6 +102,7 @@ from zof_neutral.native.native_coding_agents import (
     native_coding_agent_for_harness,
     native_coding_agent_for_wrapper_label,
 )
+from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
@@ -137,6 +138,7 @@ from zof_neutral.runtime.policies.approval import (
     resolve_ask_timeout,
 )
 from zof_neutral.runtime.policies.builder import (
+    OPENCODE_MODE_POLICY_NAME,
     _sum_subtree_usage,
     ancestor_ids_from_tree,
     load_session_tree,
@@ -528,6 +530,7 @@ from zof_neutral.util.session_lifecycle import (
     title_without_closed_marker,
 )
 from zof_neutral.util.tmux_compat import MIN_TMUX_VERSION_HINT
+from zof_neutral.zof import claims_server_event
 
 if TYPE_CHECKING:
     from zof_neutral.entities.workflow import Workflow
@@ -3356,13 +3359,25 @@ async def _hold_native_ask_gate_impl(
     """
     tool_name = data.get("name")
     tool_input = data.get("arguments")
+    message = result.reason or "Approval required"
+    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
+    if asks_for_opencode:
+        from zof_neutral.harnesses.opencode_native.permissions import approval_card
+
+        # The card already names OpenCode, so the policy's own name would only be noise.
+        message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
+        card |= (
+            approval_card(str(tool_name), tool_input if isinstance(tool_input, dict) else {}) or {}
+        )
+    card["content_preview"] = card["content_preview"][:1024]
     params = ElicitationRequestParams(
         mode="form",
-        message=result.reason or "Approval required",
+        message=message,
         requestedSchema={},
         phase=phase.value,
         policy_name=result.deciding_policy or "unknown",
-        content_preview=json.dumps(data, ensure_ascii=False),
+        **card,
     )
     # Per-policy ``ask_timeout`` override wins over the spec-level default.
     timeout_s = float(resolve_ask_timeout(engine, result))
@@ -3371,9 +3386,11 @@ async def _hold_native_ask_gate_impl(
     # this ASK in the native terminal before parking on the web verdict.
     if elicitation_id is None:
         elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    _spawn_native_approval_popup_forward(
-        session_id, elicitation_id, params.message, result.deciding_policy
-    )
+    # OpenCode's terminal already shows its own question for these.
+    if not asks_for_opencode:
+        _spawn_native_approval_popup_forward(
+            session_id, elicitation_id, params.message, result.deciding_policy
+        )
     verdict = await _publish_and_wait_for_harness_elicitation(
         request,
         session_id=session_id,
@@ -7532,6 +7549,7 @@ async def _ensure_runner_session_initialized(
     suppress_recovery_turn: bool = False,
     require_success: bool = False,
     trigger: str = "session_ensure",
+    confirm_recovery_turn: bool = False,
 ) -> bool:
     """
     Drive — and wait for — the runner's session-init handshake.
@@ -7582,6 +7600,8 @@ async def _ensure_runner_session_initialized(
         finishes.
     :param require_success: Raise ``runner_unavailable`` when the handshake
         fails instead of using the message path's best-effort fallback.
+    :param confirm_recovery_turn: Without an *initializer*, which decides this itself: whether
+        the runner asks the server once more before it resumes a turn.
     :returns: ``True`` when a current runner explicitly confirmed its native
         terminal is ready; ``False`` for legacy or non-native responses.
     """
@@ -7605,6 +7625,7 @@ async def _ensure_runner_session_initialized(
                             conv,
                             server_version=VERSION,
                             suppress_recovery_turn=suppress_recovery_turn,
+                            confirm_recovery_turn=confirm_recovery_turn,
                         ),
                         conv,
                     ),
@@ -11253,6 +11274,9 @@ async def _relay_runner_stream_once(
                         event = json.loads(payload)
                     except json.JSONDecodeError:
                         continue
+                    if claims_server_event(event):
+                        _logger.warning("Relay: dropped a room event session=%s", session_id)
+                        continue
                     evt_type = event.get("type", "")
                     status_intake = _next_status_intake() if evt_type == "session.status" else None
                     status_at_intake = _session_status_cache.get(session_id)
@@ -12695,6 +12719,7 @@ async def _wake_parent_for_blocked_child(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> bool:
     """
     Deliver a parent-wake notice when a sub-agent blocks on an approval.
@@ -12719,7 +12744,10 @@ async def _wake_parent_for_blocked_child(
         consulted as a fallback).
     :param agent_store: Resolves the parent agent's current bundle, so a
         reinstall since the parent's last turn reaches this wake turn too.
-    :returns: ``True`` when the notice was dispatched to the parent's runner;
+    :param may_start_turns: Blocking; whether the parent may start a turn nobody sent, e.g.
+        not in a room whose agents work in their own copies. ``None`` lets every parent.
+    :returns: ``True`` when the notice was dispatched to the parent's runner, or the
+        parent takes no turns, so trying again would change nothing;
         ``False`` when delivery could not happen (parent gone, no runner bound,
         or the forward raised a transport error).
     """
@@ -12732,6 +12760,10 @@ async def _wake_parent_for_blocked_child(
             child.id,
         )
         return False
+    if may_start_turns is not None:
+        allowed = await asyncio.to_thread(may_start_turns, parent_id)
+        if not allowed:
+            return allowed is False
     runner_client = await _get_runner_client(parent_id, runner_router)
     if runner_client is None:
         # WARNING (not DEBUG): an unbound parent is the transient-miss case the
@@ -12795,6 +12827,7 @@ def configure_subagent_block_notifier(
     conversation_store: ConversationStore,
     runner_router: RunnerRouter | None,
     agent_store: AgentStore | None = None,
+    may_start_turns: Callable[[str], bool | None] | None = None,
 ) -> Callable[[], None]:
     """
     Install the parent-wake notifier on the elicitation publish path.
@@ -12814,6 +12847,7 @@ def configure_subagent_block_notifier(
     :param runner_router: Router used by the wake to reach the parent's
         bound runner. ``None`` in in-process setups.
     :param agent_store: Lets each wake name the parent agent's current bundle.
+    :param may_start_turns: See :func:`_wake_parent_for_blocked_child`.
     :returns: A callable that uninstalls the observer and cancels any
         in-flight wake futures. Call from the lifespan teardown.
     """
@@ -12840,6 +12874,7 @@ def configure_subagent_block_notifier(
             conversation_store=conversation_store,
             runner_router=runner_router,
             agent_store=agent_store,
+            may_start_turns=may_start_turns,
         )
 
     notifier = SubagentBlockNotifier(
@@ -14760,6 +14795,15 @@ async def _create_session_from_existing_agent(
     initial_labels.update(automation_permission_labels)
     initial_labels.update(creator_permission_labels)
     initial_labels.update(inherited_mcp_labels)
+    # Nobody watches an automation, so its sessions ask only when the automation says so.
+    if launched_by_scheduled_task_id is None and created_by_scheduled_task_id is None:
+        initial_labels.update(
+            opencode_mode_labels(
+                selected_harness,
+                validated_launch_args,
+                *(s.labels for s in (_parent_for_routing, created_by) if s is not None),
+            )
+        )
     if created_worktree_path is not None:
         from zof_neutral.server.routes._host_worktree import (
             WORKTREE_ROOT_LABEL_KEY,
@@ -15306,6 +15350,13 @@ def _create_session_from_bundle(
         if terminal_launch_args is not None:
             metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
 
+    if mode_labels := opencode_mode_labels(
+        _spec_harness(spec),
+        metadata.terminal_launch_args,
+        parent.labels if parent is not None else None,
+    ):
+        metadata = metadata.model_copy(update={"labels": {**metadata.labels, **mode_labels}})
+
     if agent_store is not None and metadata.parent_session_id is None:
         agent = uploaded_agent_for(
             agent_store,
@@ -15465,16 +15516,11 @@ async def _handle_mcp_tools_call(
         unavailable, or the underlying MCP call fails.
     """
 
-    from zof_neutral.native.turn_identity import CARRIED_TURN_IDS_PARAM, TURN_ID_PARAM
+    from zof_neutral.native.turn_identity import TURN_PARAMS, requested_turn
 
-    raw_turn_id = params.get(TURN_ID_PARAM)
-    raw_carried_turn_ids = params.get(CARRIED_TURN_IDS_PARAM)
+    raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {
-        key: value
-        for key, value in params.items()
-        if key not in (TURN_ID_PARAM, CARRIED_TURN_IDS_PARAM)
-    }
+    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")

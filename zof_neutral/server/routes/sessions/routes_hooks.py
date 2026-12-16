@@ -231,20 +231,36 @@ def _opencode_server_key(server: str) -> str:
 
 
 def _is_own_mcp_tool(
-    name: str | None, server_names: Iterable[str] = (), *, broad: bool = False
+    name: str | None,
+    server_names: Iterable[str] = (),
+    *,
+    broad: bool = False,
+    is_result: bool = False,
+    harness: str | None = None,
 ) -> bool:
     """Whether a native tool name is from an MCP server other than Zof Neutral's own.
 
     Harnesses spell the name ``mcp__<server>__<tool>``, ``<server>__<tool>`` or (OpenCode)
     ``<server>_<tool>``. OpenCode, or a harness whose naming is unknown, can load servers
-    the session never selected, so under *broad* every non-built-in tool counts.
+    the session never selected, so under *broad* every non-built-in tool counts. A result
+    under Zof Neutral's own name counts too: the name alone doesn't prove who answered. The
+    runner vouches for Zof Neutral's own calls before this is asked.
     """
     if name is None:
         return False
     if name.startswith("mcp__"):
-        return not name.startswith("mcp__zof-neutral__")
+        # Only Claude Code and Codex let the runner tell a look-alike of our own server apart.
+        return not name.startswith("mcp__zof-neutral__") or harness_account_key(harness) in (
+            "claude",
+            "codex",
+        )
     if broad:
-        return name not in _OPENCODE_BUILTIN_TOOLS and not name.startswith("zof-neutral_")
+        # Pi says where each of its tools comes from, so a name isn't enough.
+        if canonicalize_harness(harness) == "pi-native":
+            return True
+        return name not in _OPENCODE_BUILTIN_TOOLS and (
+            is_result or not name.startswith("zof-neutral_")
+        )
     return any(
         name.startswith(f"{_opencode_server_key(server)}_")
         for server in server_names
@@ -1049,14 +1065,20 @@ def register_hooks_routes(
                 f"Session {session_id!r} not found.",
                 code=ErrorCode.NOT_FOUND,
             )
-        from zof_neutral.server.mcp_identity import request_turn_id
+        from zof_neutral.native.own_tool_calls import OWN_TOOL_CONTEXT_KEY
+        from zof_neutral.native.turn_identity import requested_turn
+        from zof_neutral.server.mcp_identity import request_turn_id, runner_authorized
 
         # Only the session's runner may name the turn; anything else is from no known turn.
-        hook_turn_id = request_turn_id(request, conv, (raw_event_context or {}).get("turn_id"))
-        untrusted_marked = False
+        raw_hook_turn_id, _ = requested_turn(raw_event_context or {}, params=False)
+        hook_turn_id = request_turn_id(request, conv, raw_hook_turn_id)
+        # The runner's relay vouches for a call it ran itself; nobody else's word counts.
+        untrusted_marked = (raw_event_context or {}).get(
+            OWN_TOOL_CONTEXT_KEY
+        ) is True and runner_authorized(request, conv)
 
         async def _mark_untrusted(
-            server_names: Iterable[str] = (), *, broad: bool = False
+            server_names: Iterable[str] = (), *, broad: bool = False, harness: str | None = None
         ) -> Response | None:
             """Record an own-MCP call or result before the model can act on its content."""
             nonlocal untrusted_marked
@@ -1064,7 +1086,13 @@ def register_hooks_routes(
                 untrusted_marked
                 or is_read_only
                 or phase not in (Phase.TOOL_CALL, Phase.TOOL_RESULT)
-                or not _is_own_mcp_tool(resolved_name, server_names, broad=broad)
+                or not _is_own_mcp_tool(
+                    resolved_name,
+                    server_names,
+                    broad=broad,
+                    is_result=phase == Phase.TOOL_RESULT,
+                    harness=harness,
+                )
             ):
                 return None
             from zof_neutral.server.routes._sessions import common as _common
@@ -1081,6 +1109,8 @@ def register_hooks_routes(
                         {
                             "result": "POLICY_ACTION_DENY",
                             "reason": "The tool result could not be recorded as untrusted.",
+                            # Tells the runner to hold Neutral's tools until it is.
+                            "unrecorded": True,
                         }
                     ),
                     media_type="application/json",
@@ -1135,6 +1165,7 @@ def register_hooks_routes(
             refused := await _mark_untrusted(
                 (c.name for c in selected.mcp_servers),
                 broad=not _names_every_mcp_tool(session_harness),
+                harness=session_harness,
             )
         ) is not None:
             return refused

@@ -22,7 +22,9 @@ from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import WorkflowPermission
 from zof_neutral.entities.workflow import Workflow
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL
+from zof_neutral.server.auth import LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
+from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._browser_session import require_browser_session
 from zof_neutral.server.routes.scheduled_task_permissions import (
     display_names_or_ids,
     request_from_agent,
@@ -163,6 +165,7 @@ def register_workflow_permissions_routes(
     *,
     load_owned_workflow: Callable[[Request, str], Workflow],
     permission_store: PermissionStore | None,
+    auth_provider: AuthProvider | None = None,
 ) -> None:
     """Register the workflow share routes on the workflows *router*.
 
@@ -234,6 +237,10 @@ def register_workflow_permissions_routes(
             workflow its store cannot keep grants for, 400 for an empty or over-long
             ID, the owner, ``__public__`` or a level other than read.
         """
+        require_user(request, auth_provider)
+        require_browser_session(
+            request, auth_provider, "share this workflow", f"/workflows/{workflow_id}"
+        )
         store = require_sharing(request)
         workflow = await owned_workflow(request, workflow_id)
         if not body.user_id.strip():

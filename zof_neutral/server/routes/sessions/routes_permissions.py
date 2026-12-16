@@ -17,6 +17,7 @@ from zof_neutral.db.account_authority import target_account_scope
 from zof_neutral.debug_logging import add_audit_attrs
 from zof_neutral.entities import (
     Agent,
+    SessionPermission,
 )
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.native_coding_agents import native_coding_agent_for_agent_name
@@ -47,6 +48,11 @@ from zof_neutral.server.routes._auth_helpers import (
 )
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
+)
+from zof_neutral.server.routes._browser_session import (
+    needs_person,
+    require_person,
+    session_page,
 )
 from zof_neutral.server.routes._sessions.common import (
     _logger,
@@ -190,6 +196,8 @@ def register_permissions_routes(
                 )
             require_public_grant_allowed(request.app.state, level=body.level)
         target = await asyncio.to_thread(permission_store.get_user, grantee)
+        # Read before the grantee's account is pinned below, since it reads the caller's.
+        by_token = needs_person(request, auth_provider)
         with target_account_scope(grantee, target.account_generation if target else None):
             existing = await asyncio.to_thread(permission_store.get, grantee, session_id)
             if existing is not None and existing.level == LEVEL_OWNER:
@@ -197,14 +205,34 @@ def register_permissions_routes(
                     "Cannot modify owner permissions",
                     code=ErrorCode.FORBIDDEN,
                 )
-            await asyncio.to_thread(permission_store.ensure_user, grantee)
-            perm = await asyncio.to_thread(
-                permission_store.grant,
-                grantee,
-                session_id,
-                body.level,
-                ensure_minimum=body.ensure_minimum,
-            )
+            if by_token:
+                # A token may lower access someone has, never give or raise it.
+                level = (
+                    existing.level if existing is not None and body.ensure_minimum else body.level
+                )
+                if (
+                    existing is None
+                    or existing.level < body.level
+                    or (
+                        level < existing.level
+                        and not await asyncio.to_thread(
+                            permission_store.lower_grant, grantee, session_id, level
+                        )
+                    )
+                ):
+                    require_person(
+                        request, auth_provider, "share this session", session_page(session_id)
+                    )
+                perm = SessionPermission(grantee, session_id, level)
+            else:
+                await asyncio.to_thread(permission_store.ensure_user, grantee)
+                perm = await asyncio.to_thread(
+                    permission_store.grant,
+                    grantee,
+                    session_id,
+                    body.level,
+                    ensure_minimum=body.ensure_minimum,
+                )
         # Push the now-shared session to the GRANTEE's open tabs so it
         # appears in their sidebar without a list poll.
         _announce_session_added(grantee, session_id)

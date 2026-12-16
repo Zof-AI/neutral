@@ -123,6 +123,10 @@ import {
 import { zofCheckItemKey } from "@/lib/zofVerification";
 import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
+import {
+  recordRoomRequestDecision,
+  recordRoomRequestDecisionsFromItems,
+} from "@/store/roomRequestStore";
 import { isRetryableRequestError, queryRetryDelay } from "@/lib/queryRetry";
 import { conversationRegistry, type ConversationEntry } from "./conversationRegistry";
 import {
@@ -217,6 +221,7 @@ import { fetchHarnessCatalog, type HarnessCatalog } from "@/lib/agentLabels";
 import { claudePermissionModeFromSession } from "@/lib/claudePermissionMode";
 import { codexApprovalModeFromSession } from "@/lib/codexApprovalMode";
 import { codexPlanModeFromSession, isCodexNativeSession } from "@/lib/codexPlanMode";
+import { isOpenCodeNativeSession, openCodeModeFromSession } from "@/lib/openCodeMode";
 import {
   getCurrentAuthorId,
   getCurrentUserId,
@@ -4664,7 +4669,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     patchSet({ codexApprovalMode: mode });
     try {
       const session = await updateSession(conversationId, { codexApprovalMode: mode });
-      patchSet({ codexApprovalMode: codexApprovalModeFromSession(session) ?? "" });
+      patchSet({ codexApprovalMode: approvalModeFromSession(session) });
     } catch (err) {
       patchSet({ codexApprovalMode: previous });
       throw err;
@@ -4701,6 +4706,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       });
       if (stale()) return;
       recordRoomLandEndsFromItems(conversationId, items);
+      recordRoomRequestDecisionsFromItems(items);
       const newBlocks = itemsToBlocks(items, conversationId);
       pageSet((state) => {
         // Rebind hydration resets the cursor to the fresh window's top while
@@ -5150,6 +5156,12 @@ async function settledSessionSetting(
   } catch {
     return pick.confirmed();
   }
+}
+
+/** The approval mode a Codex or OpenCode session is in; empty when unknown or another agent's. */
+function approvalModeFromSession(session: Session): string {
+  if (isOpenCodeNativeSession(session)) return openCodeModeFromSession(session);
+  return isCodexNativeSession(session) ? (codexApprovalModeFromSession(session) ?? "") : "";
 }
 
 /**
@@ -5748,9 +5760,7 @@ function sessionBindingPatch(
     claudePermissionMode: isNativeTerminalSessionFn(session)
       ? (claudePermissionModeFromSession(session) ?? "")
       : "",
-    codexApprovalMode: isCodexNativeSession(session)
-      ? (codexApprovalModeFromSession(session) ?? "")
-      : "",
+    codexApprovalMode: approvalModeFromSession(session),
     contextWindow: session.contextWindow ?? null,
     gitBranch: session.gitBranch ?? null,
     codexModelOptions: session.codexModelOptions ?? [],
@@ -6097,6 +6107,7 @@ async function bindStream(
     const effectiveEffort = canApplyEffort ? (session.reasoningEffort ?? null) : null;
 
     recordRoomLandEndsFromItems(id, items);
+    recordRoomRequestDecisionsFromItems(items);
     const snapshotBlocks = itemsToBlocks(items, id);
     // Replay outstanding elicitation prompts from the snapshot.
     // The live SSE stream has no buffer, so a prompt that fired
@@ -7084,6 +7095,7 @@ async function rehydrateWindowOnReconnect(
   const snapshotNativeMessageIds = nativeCompletedMessageIds(fresh.items);
   snapshotNativeMessageIds.forEach((messageId) => ignoredNativeMessageIds.add(messageId));
   recordRoomLandEndsFromItems(id, fresh.items);
+  recordRoomRequestDecisionsFromItems(fresh.items);
   const freshBlocks = itemsToBlocks(fresh.items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const freshItemIds = new Set(fresh.items.map((it) => it.id));
@@ -7325,6 +7337,7 @@ async function reconcileOnReconnect(
 
   // A Land end sent while the stream was down only comes back as an item.
   recordRoomLandEndsFromItems(id, items);
+  recordRoomRequestDecisionsFromItems(items);
   const snapshotBlocks = itemsToBlocks(items, id);
   const snapshotPending = pendingElicitationBlocksFromSnapshot(session);
   const snapshotItemIds = new Set(items.map((it) => it.id));
@@ -10082,6 +10095,9 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       if (room) recordRoomLandEnd(room, event);
       return;
     }
+    case "room_request_decided":
+      recordRoomRequestDecision(event.decision);
+      return;
     case "room_members_changed":
       if (event.conversationId === sourceConversationId && queryClient)
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });

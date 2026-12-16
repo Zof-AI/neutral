@@ -696,6 +696,27 @@ async def test_a_bearer_token_never_becomes_a_browser_session(
     assert is_browser(await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD), _ADMIN_USERNAME)
 
 
+async def test_only_a_person_can_stop_opencode_asking(
+    client: httpx.AsyncClient, accounts_app: FastAPI
+) -> None:
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.server.routes.sessions.routes_core import _require_person_to_stop_asking
+
+    provider = accounts_app.state.mcp_registry_auth
+
+    def switch(headers: dict[str, str], mode: str) -> None:
+        raw = [(key.encode(), value.encode()) for key, value in headers.items()]
+        request = Request({"type": "http", "headers": raw})
+        _require_person_to_stop_asking(request, _ADMIN_USERNAME, provider, mode)
+
+    cookies = await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD)
+    bearer = {"authorization": "Bearer token"}
+    switch(_cookie_header(cookies), "skip")
+    switch(bearer, "default")
+    with pytest.raises(ZofNeutralError, match="in the browser"):
+        switch(bearer, "skip")
+
+
 # ── 6. Password change ───────────────────────────────────
 
 

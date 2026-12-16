@@ -1,0 +1,342 @@
+"""Messages to someone else's agent in a room: each waits for the OK of the person who added it.
+
+Two append-only room events hold a request: the request as it was sent, and at most one
+decision. Their ids are derived, so a message makes one request and a request runs once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import re
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Literal
+from uuid import NAMESPACE_OID, uuid5
+
+from zof_neutral.entities.conversation import (
+    ConversationItem,
+    NewConversationItem,
+    ResourceEventData,
+)
+from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.server.shown_requests import (
+    DIGEST_KEY,
+    REQUEST_CHANGED,
+    REQUEST_NOT_NAMED,
+    request_digest,
+)
+from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
+
+if TYPE_CHECKING:
+    from zof_neutral.entities.conversation import Conversation
+    from zof_neutral.server.neutral_rooms import RoomAgent, RoomService, Turn
+    from zof_neutral.stores import ConversationStore
+
+REQUEST_EVENT = "neutral.room.request"
+REQUEST_RESOURCE = "room_request"
+DECISION_EVENT = "neutral.room.request_decided"
+DECISION_RESOURCE = "room_request_decision"
+EXPIRES_AFTER = timedelta(hours=24)
+EXPIRED = "This request expired after 24 hours. Ask for a new one."
+APPROVE_IN_BROWSER = "Only a person signed in to Neutral in a browser can decide a request."
+NEEDS_SIGN_IN = (
+    "Change requests need Neutral's own sign-in. Ask the person who added this agent to send it."
+)
+# Sign-in modes that can prove a person answered in a browser.
+BROWSER_SIGN_IN = frozenset({"accounts", "oidc"})
+HIDDEN_TEXT = (
+    "This message has hidden characters, so the person approving it couldn't see all of it. "
+    "The first is U+{code:04X}, at position {at}. Remove it and send the message again."
+)
+UNDECIDABLE = "This request can't be decided. Ask for a new one."
+ROOMS_WERE_OFF = (
+    "Rooms were turned off on this server, so this request expired. "
+    "Once they are on, ask for a new one."
+)
+NOT_FOUND = "This request isn't in this room."
+
+Decision = Literal["approve", "decline"]
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(at: datetime) -> str:
+    return at.isoformat().replace("+00:00", "Z")
+
+
+def needs_ok(agent: RoomAgent, actor: str) -> bool:
+    """Whether *actor*'s message to *agent* waits: it runs and spends as its adder."""
+    return agent.added_by != actor
+
+
+# Characters a reader can't see but a model can: controls, direction changes, tags, fillers,
+# and the selectors and joiners emoji need only when they pile up.
+_HIDDEN = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f"
+    "\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ud800-\uf8ff\ufe00-\ufe0d\ufeff"
+    "\uffa0\ufff0-\uffff\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U0010ffff]"
+    "|[\u200c\u200d]{2}|[\ufe0e\ufe0f]{2}|[\u200c\u200d\ufe0e\ufe0f]{3}"
+)
+
+
+def has_hidden_text(text: str) -> bool:
+    """Whether *text* holds characters the person approving it couldn't see."""
+    return _HIDDEN.search(text) is not None
+
+
+def _request_id(room: str, source: str) -> str:
+    return uuid5(NAMESPACE_OID, f"neutral-room-request:{room}:{source}").hex
+
+
+def approved_text(store: ConversationStore, room: str, source: str, agent_key: str) -> str | None:
+    """What was approved of the waiting message *source* as *agent_key*'s turn; blocking.
+
+    Never the whole message: its other steps were not part of the approval.
+    """
+    ident = _request_id(room, source)
+    found = []
+    for item in (store.get_item(room, ident), store.get_item(room, _decision_id(ident))):
+        data = item.data if item is not None else None
+        found.append(data if isinstance(data, ResourceEventData) else None)
+    asked, decided = found
+    if (
+        asked is None
+        or asked.event_type != REQUEST_EVENT
+        or (asked.resource or {}).get("agent") != agent_key
+        or decided is None
+        or decided.event_type != DECISION_EVENT
+        or (decided.resource or {}).get("status") != "approved"
+    ):
+        return None
+    text = (asked.resource or {}).get("text")
+    return text if isinstance(text, str) else None
+
+
+def _decision_id(request: str) -> str:
+    return uuid5(NAMESPACE_OID, f"neutral-room-request-decision:{request}").hex
+
+
+def request_item(
+    room: str,
+    source: str,
+    agent: RoomAgent,
+    turn: Turn,
+    message: str,
+    files: list[dict[str, Any]],
+    file_names: list[str],
+    actor: str,
+    names: dict[str, str],
+) -> NewConversationItem:
+    """The room event asking *agent*'s adder to run *turn*, saved with the message itself.
+
+    :param message: The whole message, whose other steps may not hide anything either.
+    """
+    adder = agent.added_by
+    if adder is None:
+        raise ZofNeutralError(
+            f"{agent.name} has no owner who can OK this message.", code=ErrorCode.CONFLICT
+        )
+    for shown in (message, turn.text, *file_names):
+        if (hidden := _HIDDEN.search(shown)) is not None:
+            raise ZofNeutralError(
+                HIDDEN_TEXT.format(code=ord(hidden[0][0]), at=hidden.start() + 1),
+                code=ErrorCode.INVALID_INPUT,
+            )
+    if not turn.text.strip() and not file_names:
+        raise ZofNeutralError(
+            "This message's files aren't in the room anymore. Attach them again.",
+            code=ErrorCode.CONFLICT,
+        )
+    ident = _request_id(room, source)
+    now = _now()
+    resource: dict[str, Any] = {
+        "id": ident,
+        "source": source,
+        "agent": agent.key,
+        "agent_name": agent.name,
+        "agent_added_at": agent.added_at,
+        "adder": adder,
+        "adder_name": names.get(adder, adder),
+        "from": actor,
+        "from_name": names.get(actor, actor),
+        "text": turn.text,
+        "files": files,
+        "file_names": file_names,
+        "created_at": _iso(now),
+        "expires_at": _iso(now + EXPIRES_AFTER),
+    }
+    return NewConversationItem(
+        response_id=DIRECT_RESPONSE_PREFIX + ident,
+        type="resource_event",
+        stable_id=ident,
+        data=ResourceEventData(
+            event_type=REQUEST_EVENT,
+            resource_type=REQUEST_RESOURCE,
+            resource_id=ident,
+            resource={**resource, DIGEST_KEY: _digest(room, resource)},
+        ),
+    )
+
+
+def _digest(room: str, asked: dict[str, Any]) -> str:
+    """Names everything the card shows and the server acts on, so an answer fits only this."""
+    request = {key: value for key, value in asked.items() if key != DIGEST_KEY}
+    return request_digest({"session_id": room, "source": REQUEST_EVENT, "request": request})
+
+
+class RoomRequests:
+    """Approve or decline a request, once, as the person who added the agent."""
+
+    def __init__(self, rooms: RoomService) -> None:
+        self.rooms = rooms
+
+    async def decide(
+        self,
+        request: Any,
+        conv: Conversation,
+        ident: str,
+        decision: Decision,
+        actor: str,
+        shown: str | None,
+    ) -> dict[str, Any]:
+        """Record *actor*'s decision; an approval runs the stored text as their agent's turn.
+
+        :param shown: The digest on the card they answered; it must name the stored request.
+        """
+        asked = await self._event(conv.id, ident, REQUEST_EVENT)
+        if asked is None:
+            raise ZofNeutralError(NOT_FOUND, code=ErrorCode.NOT_FOUND)
+        if actor != asked["adder"]:
+            raise ZofNeutralError(
+                f"Only {asked['adder_name']}, who added {asked['agent_name']}, can decide this.",
+                code=ErrorCode.FORBIDDEN,
+            )
+        if not shown:
+            raise ZofNeutralError(REQUEST_NOT_NAMED, code=ErrorCode.CONFLICT)
+        # Worked out again from what would run, never read back from the record.
+        if not hmac.compare_digest(
+            shown.encode("utf-8", "surrogatepass"), _digest(conv.id, asked).encode()
+        ):
+            raise ZofNeutralError(REQUEST_CHANGED, code=ErrorCode.CONFLICT)
+        wanted = "approved" if decision == "approve" else "declined"
+        decided = await self._event(conv.id, _decision_id(ident), DECISION_EVENT)
+        if decided is not None:
+            return _same(decided, wanted)
+        if await self._rooms_went_off(asked):
+            await self._record(conv.id, asked, "expired", None, ROOMS_WERE_OFF)
+            raise ZofNeutralError(ROOMS_WERE_OFF, code=ErrorCode.CONFLICT)
+        if _now() >= datetime.fromisoformat(asked["expires_at"]):
+            await self._record(conv.id, asked, "expired", None, EXPIRED)
+            raise ZofNeutralError(EXPIRED, code=ErrorCode.CONFLICT)
+        if decision == "decline":
+            stored, _ = await self._record(conv.id, asked, wanted, actor, None)
+            return _same(stored, wanted)
+        agent, why = await self._runnable(conv.id, asked)
+        if agent is None:
+            await self._record(conv.id, asked, "void", None, why)
+            raise ZofNeutralError(why, code=ErrorCode.CONFLICT)
+        from zof_neutral.server.neutral_rooms import Turn
+
+        turn = Turn("agent", agent.key, asked["text"])
+        # Started first: if its computer is offline the request stays open to approve again.
+        default, members = await self.rooms.start_agents(request, conv, [turn])
+        stored, fresh = await self._record(conv.id, asked, wanted, actor, None)
+        if fresh:
+            self.rooms.run_turns(
+                request.app,
+                conv.id,
+                [turn],
+                asked["from"],
+                asked["source"],
+                default,
+                members,
+                asked["files"],
+            )
+        return _same(stored, wanted)
+
+    async def _rooms_went_off(self, asked: dict[str, Any]) -> bool:
+        """Whether rooms are off, or were since this was asked: either way it has expired."""
+        from zof_neutral.server.neutral_room_switch import rooms_off_since
+
+        if not self.rooms.collaboration:
+            return True
+        then = datetime.fromisoformat(asked["created_at"])
+        return await asyncio.to_thread(rooms_off_since, self.rooms.store, then)
+
+    async def _runnable(self, room: str, asked: dict[str, Any]) -> tuple[RoomAgent | None, str]:
+        """The agent as it is now, or why this approval can no longer run anything."""
+        rooms = self.rooms
+        name = asked["agent_name"]
+        conv = await asyncio.to_thread(rooms.store.get_conversation, room)
+        found = await asyncio.to_thread(rooms.room_agents, conv) if conv is not None else []
+        agent = next((a for a in found if a.key == asked["agent"]), None)
+        if (
+            agent is None
+            # A later agent may have taken a removed agent's name.
+            or agent.added_at != asked["agent_added_at"]
+        ):
+            return None, f"{name} was removed from this room, so this request can't run."
+        if agent.added_by != asked["adder"]:
+            return None, f"{name} runs on someone else's account now, so this request can't run."
+        if agent.idle:
+            return None, f"{name} handed its work on, so this request can't run."
+        if not await asyncio.to_thread(rooms._still_allowed, asked["from"], room):
+            return (
+                None,
+                f"{asked['from_name']} can't edit this room anymore, so this request can't run.",
+            )
+        return agent, ""
+
+    async def _event(self, room: str, ident: str, kind: str) -> dict[str, Any] | None:
+        item = await asyncio.to_thread(self.rooms.store.get_item, room, ident)
+        data = item.data if item is not None else None
+        if not isinstance(data, ResourceEventData) or data.event_type != kind:
+            return None
+        return data.resource
+
+    async def _record(
+        self, room: str, asked: dict[str, Any], status: str, by: str | None, reason: str | None
+    ) -> tuple[dict[str, Any], bool]:
+        """Append the one decision; returns the one that counts and whether it is this one."""
+        from zof_neutral.server.neutral_rooms import _publish_item
+
+        item = NewConversationItem(
+            response_id=DIRECT_RESPONSE_PREFIX + asked["id"],
+            type="resource_event",
+            stable_id=_decision_id(asked["id"]),
+            data=ResourceEventData(
+                event_type=DECISION_EVENT,
+                resource_type=DECISION_RESOURCE,
+                resource_id=asked["id"],
+                resource={
+                    "id": asked["id"],
+                    "status": status,
+                    "by": by,
+                    "by_name": asked["adder_name"] if by is not None else None,
+                    "reason": reason,
+                    "decided_at": _iso(_now()),
+                },
+            ),
+        )
+        stored: ConversationItem
+        (stored,) = await asyncio.to_thread(self.rooms.store.append, room, [item])
+        if (
+            not isinstance(stored.data, ResourceEventData)
+            or stored.data.event_type != DECISION_EVENT
+            or stored.data.resource is None
+        ):
+            # Something else holds this id, so there is no decision to act on.
+            raise ZofNeutralError(UNDECIDABLE, code=ErrorCode.CONFLICT)
+        _publish_item(room, stored)
+        return stored.data.resource, not stored.deduplicated
+
+
+def _same(decided: dict[str, Any], wanted: str) -> dict[str, Any]:
+    """The decision on record, or a refusal when it isn't the one asked for."""
+    status = decided["status"]
+    if status != wanted:
+        said = decided.get("reason") or f"This request was already {status}."
+        raise ZofNeutralError(said, code=ErrorCode.CONFLICT)
+    return {"id": decided["id"], "status": status}

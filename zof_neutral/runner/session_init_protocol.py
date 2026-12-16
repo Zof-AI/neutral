@@ -80,6 +80,9 @@ class RunnerSessionInitEnvelope(BaseModel):  # type: ignore[explicit-any]  # Pyd
     recovery_prompt: str | None = None
     # Admit host recovery against durable input after local setup finishes.
     require_recovery_admission: bool = False
+    # Ask the server once more just before starting a turn nobody sent. Set while its rooms
+    # are on, as an agent may join one after this was sent.
+    confirm_recovery_turn: bool = False
     # The relay lets a pane-inferred status only annotate a running turn; an older
     # server would let it reopen one a hook just closed.
     accepts_inferred_status: bool = False
@@ -116,6 +119,7 @@ def build_runner_session_init_payload(
     recovery_id: str | None = None,
     recovery_prompt: str | None = None,
     require_recovery_admission: bool = False,
+    confirm_recovery_turn: bool = False,
     smart_routing_available: bool | None = None,
 ) -> dict[str, object]:
     """Build the versioned initialization fields appended to the legacy body.
@@ -145,6 +149,7 @@ def build_runner_session_init_payload(
         recovery_id=(recovery_id or uuid4().hex) if resume_interrupted_turn else None,
         recovery_prompt=recovery_prompt,
         require_recovery_admission=require_recovery_admission,
+        confirm_recovery_turn=confirm_recovery_turn,
         accepts_inferred_status=True,
         accepts_input_only_failures=True,
         smart_routing_available=smart_routing_available,

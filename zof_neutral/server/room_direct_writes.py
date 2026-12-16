@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +23,8 @@ from zof_neutral.server.neutral_rooms import (
 
 if TYPE_CHECKING:
     from zof_neutral.stores import ConversationStore
+
+_logger = logging.getLogger(__name__)
 
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
@@ -117,6 +120,35 @@ def handed_off_sentence(labels: Mapping[str, str]) -> str:
 def room_closed_sentence(labels: Mapping[str, str], closed: str) -> str:
     """The refusal for a closed session: the hand-off one, else the room's *closed* sentence."""
     return handed_off_sentence(labels) if handed_off(labels) else closed
+
+
+def room_may_start_turns(app_state: object, store: Any, session_id: str) -> bool | None:
+    """Whether *session_id*'s agent may start a turn by itself, e.g. as its runner comes back.
+
+    A closed room's agent may not, nor may its sub-agents, which work in the same folder. The
+    session is read now. ``None``: not while it can't be read or an agent is joining.
+    """
+    if not collaboration_on(app_state):
+        return True
+    seen: set[str] = set()
+    current: str | None = session_id
+    try:
+        while current is not None and current not in seen:
+            seen.add(current)
+            if room_is_joining(current):
+                return None
+            stored = store.get_conversation(current)
+            if (
+                stored is None
+                or handed_off_here(current) is not None
+                or room_closed_to_direct_writes(app_state, stored.labels)
+            ):
+                return False
+            current = stored.parent_conversation_id
+    except Exception:
+        _logger.warning("Could not read room state before a turn", exc_info=True)
+        return None
+    return True
 
 
 async def refuse_closed_settings(
