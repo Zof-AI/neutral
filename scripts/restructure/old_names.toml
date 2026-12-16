@@ -1,0 +1,217 @@
+# Old names from the forked project and the cloud devbox tools it wrapped. `old_names.py` derives
+# each new name by swapping the old part (Arca -> Devbox, Isaac -> Wrapper); see `rename` overrides.
+
+# Bare words name the external tools the desktop app runs (`arca ssh`, `isaac omni`); they stay.
+bare = ["arca", "Arca", "ARCA", "arcas", "Arcas", "isaac", "Isaac", "isaacs", "Isaac-named", "omni", "Omni"]
+
+# Names other programs or stored data depend on: renaming them would break an upgrade or a
+# web page served by a different version of the server than the desktop app.
+keep = [
+  # Desktop bridge methods and options the web page calls across versions.
+  "connectArcaHost", "extendArca", "canExtendArca", "arcaPreviewRecovery", "rememberedArcaHostId",
+  "sourceIsArcaHost", "skipArcaSync",
+  # Saved settings, browser storage, environment variables.
+  "arca_auto_connect", "ZOF_NEUTRAL_ARCA_AUTO_CONNECT", "arca-host-id", "DBCERT_SKIP_ARCA_SYNC",
+  # Values the server, the external tools or the remote terminal send or expect.
+  "arca_type", "narca_type", "arca-devbox", "databricks-arca", "isaac-arca", "arca-auth", "sync-arca",
+  "arca-client", "arca-review", "slash-menu-item-arca-review", "isaac-databricks-codex",
+  "Isaac-Databricks-Codex", "isaac-style", "isaac-configured", "ARCATERM_CAPABILITY", "ARCATERM_EMPTY",
+  "ARCATERM_PANE_TITLE", "ARCATERM_PROJECTS_ROOT", "arcaterm_body", "arcaterm_env", "conv_arcaterm",
+  "arca-binary", "arca-looking-hostname",
+  # Database tables, headers and endpoint paths.
+  "omnigent", "Omnigent", "OMNIGENT", "omnigents", "omnigent_conversation_metadata", "omni_project",
+  "X-Databricks-Omnigent-Slice-Key", "x-databricks-omnigent-slice-key",
+  "http_x_databricks_omnigent_slice_key", "omnigent_slice_key", "arg_omnigent_slice_key",
+  "2Fomnigents", "omnigent-ai", "OMNIGENT_DB_URL", "OMNIGENT_FEATURES", "omnigent_preferences_sql_mode",
+  "__omnigent_migrated_offline_runner__",
+  # Not old names.
+  "omnibox", "OmniBox", "wgARCAAEAAQDASIA", "test_arclet_first_prompt_uses_connected_arca_skills",
+]
+
+# Hyphenated names are renamed only when listed: most are data, not code.
+kebab = [
+  "arca-connect", "arca-extend", "arca-onboarding-", "zof-neutral-arca-onboarding-", "arca-fixture",
+  "new-chat-landing-arca-error", "new-chat-landing-arca-error-retry", "new-chat-landing-arca-subtitle",
+  "new-chat-landing-run-on-arca", "reconnect-session-arca",
+  "reconnect-session-arca-error",
+]
+
+# Files and folders never edited: attribution, the earlier rename's record, applied migrations.
+skip = [
+  "NOTICE", "LICENSE", "**/LICENSE*", "**/NOTICE*", "pnpm-lock.yaml", "uv.lock",
+  "**/migrations/versions/**", "scripts/rename_to_zof_neutral.py", "scripts/restructure/old_names.*",
+  "**/spec/legacy_names.py", "**/tests/db/_pre_rename.py", "**/test_migration_rename_to_zof_neutral.py",
+  "**/CHANGELOG*", "**/tests/cli/test_upgrade_old_address.py",
+]
+
+# Every name `apply` renames, reviewed; a new old name stops `apply` until it is added here or to `keep`.
+reviewed = [
+  "ARCA_AUTH_RE",
+  "ARCA_EXTEND_MODES",
+  "ARCA_HOST_ID_STORAGE_KEY",
+  "ARCA_PATH_RETRY_MS",
+  "ARCA_PREVIEW_DECLINE_COOLDOWN_MS",
+  "ArcaConnectResult",
+  "ArcaErrorKind",
+  "ArcaExtendMode",
+  "ArcaExtendResult",
+  "ArcaStatus",
+  "DBCERT_ARCA_SYNC_TIMEOUT_MS",
+  "HOST_OWNER_ARCA_DESCRIPTION",
+  "IsaacCommand",
+  "_ARCA_HOST_ID",
+  "_ISAAC_CLAUDE_SETTINGS",
+  "_ISAAC_STYLE_CODEX_CONFIG",
+  "_ISAAC_STYLE_DETECTION",
+  "_IsaacLauncher",
+  "__ZOF_NEUTRAL_ARCA_IDENTITY_END__",
+  "__ZOF_NEUTRAL_ARCA_IDENTITY_START__",
+  "__connectArcaCalls",
+  "__finishArcaReconnect",
+  "_open_offline_arca_chat",
+  "_patch_offline_arca_host",
+  "arca-connect",
+  "arca-extend",
+  "arca-fixture",
+  "arca-onboarding-",
+  "arcaAutoConnect",
+  "arcaAutoConnectFeatureEnabled",
+  "arcaCases",
+  "arcaConnect",
+  "arcaConnectFlow",
+  "arcaConnects",
+  "arcaConsentResult",
+  "arcaConsentRuns",
+  "arcaEnabled",
+  "arcaExtendInFlight",
+  "arcaExtendResult",
+  "arcaExtends",
+  "arcaHost",
+  "arcaHostId",
+  "arcaHostOnline",
+  "arcaIdentities",
+  "arcaIdentity",
+  "arcaLoginCancels",
+  "arcaLoginResult",
+  "arcaLogins",
+  "arcaOnboarding",
+  "arcaPath",
+  "arcaPreviewDeclinedUntil",
+  "arcaPreviewRecoveryContextForEvent",
+  "arcaProbe",
+  "arcaResult",
+  "arcaServerUrl",
+  "arcaSetupCancels",
+  "arcaSetupResult",
+  "arcaSetups",
+  "arcaTarget",
+  "arca_autoconnect",
+  "arca_connect_preload",
+  "arca_connect_window",
+  "arca_onboarding",
+  "buildArcaArgs",
+  "cachedArcaBinary",
+  "cachedArcaPath",
+  "chooseArca",
+  "connectArca",
+  "connectOnboardingArca",
+  "createArcaAutoConnect",
+  "createArcaConnectFlow",
+  "createArcaIdentityStore",
+  "describeArcaCliFailure",
+  "desktop_arca_onboarding",
+  "expectNoArcaError",
+  "findConnectedArcaHost",
+  "fixtureArca",
+  "hasArcaExtendBridge",
+  "holdCommandForArca",
+  "host_arca",
+  "isArca",
+  "isArcaAgentContext",
+  "isArcaHost",
+  "isSessionArcaHost",
+  "isaacPath",
+  "isaacSupported",
+  "isaac_available",
+  "n__ZOF_NEUTRAL_ARCA_IDENTITY_END__",
+  "n__ZOF_NEUTRAL_ARCA_IDENTITY_START__",
+  "new-chat-landing-arca-error",
+  "new-chat-landing-arca-error-retry",
+  "new-chat-landing-arca-subtitle",
+  "new-chat-landing-run-on-arca",
+  "onboardingArcaOptIn",
+  "onboardingArcaSetups",
+  "parseArcaStatus",
+  "parseArcaTypeLabel",
+  "pendingArcaConnectRef",
+  "readArcaHostId",
+  "readArcaIdentity",
+  "readArcaStatus",
+  "reconnect-session-arca",
+  "reconnect-session-arca-error",
+  "reconnectArca",
+  "reconnectsArca",
+  "refreshArcaBinary",
+  "resolveArcaPath",
+  "resolveArcaPathAsync",
+  "resolveIsaacPath",
+  "runArca",
+  "runArcaExtend",
+  "runDbcertArcaSync",
+  "runsArcaConnect",
+  "sendReconnectsArca",
+  "setArcaEnabled",
+  "setArcaPreviewRecovery",
+  "showArcaOption",
+  "startArcaCommand",
+  "startArcaConnect",
+  "startArcaHostConnect",
+  "startArcaLogin",
+  "startArcaPreviewConsentRecovery",
+  "startArcaSetup",
+  "storedArcaHostId",
+  "supportsArcaConnect",
+  "test_desktop_arca_reconnect_failure_offers_retry",
+  "test_desktop_reconnects_arca_from_current_chat",
+  "test_desktop_send_reconnects_offline_arca_then_sends",
+  "test_detect_adoptable_credentials_reports_isaac_cli",
+  "test_isaac_wrap_shape_claude_native",
+  "test_isaac_wrap_shape_codex_native",
+  "test_reconnect_arca_from_app",
+  "useIsaac",
+  "whichArca",
+  "whichIsaac",
+  "windowArcaServerUrl",
+  "writeArcaHostId",
+  "zof-neutral-arca-onboarding-",
+]
+
+[rename]
+# Overrides where the swapped name reads badly.
+_IsaacLauncher = "_WrapperCommand"
+test_isaac_wrap_shape_claude_native = "test_wrapper_shape_claude_native"
+test_isaac_wrap_shape_codex_native = "test_wrapper_shape_codex_native"
+test_detect_adoptable_credentials_reports_isaac_cli = "test_detect_adoptable_credentials_reports_wrapper_cli"
+
+# The repository moved to Zof-AI/neutral; GitHub redirects the old address, so installed copies keep
+# updating. A clone now lands in `neutral/`. The root README's install steps are edited by hand.
+[[text]]
+pattern = 'Zof-AI/zof-neutral\.git && cd zof-neutral\b'
+replace = "Zof-AI/neutral.git && cd neutral"
+skip = ["README.md"]
+
+[[text]]
+pattern = '(?<![\w-])Zof-AI/zof-neutral(?![\w-])'
+replace = "Zof-AI/neutral"
+skip = ["README.md"]
+
+# The same address inside a test's regular expression.
+[[text]]
+pattern = 'Zof-AI\\/zof-neutral(?![\w-])'
+replace = 'Zof-AI\\/neutral'
+skip = ["README.md"]
+
+[[text]]
+pattern = '(Zof-AI/neutral(?:\.git)?\n)cd zof-neutral\b'
+replace = '\1cd neutral'
+skip = ["README.md"]
