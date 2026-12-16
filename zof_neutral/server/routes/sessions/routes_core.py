@@ -510,6 +510,33 @@ def _require_person_to_stop_asking(
         )
 
 
+def _require_person_to_loosen_new_session(
+    request: Request,
+    auth_provider: AuthProvider | None,
+    *,
+    launch_args: Sequence[str] | None,
+    permission_mode: str | None = None,
+    labels: Mapping[str, str] | None = None,
+    source: Conversation | None = None,
+    bypass_sandbox: bool = False,
+    page: str = "/",
+) -> None:
+    """Refuse a program starting a session whose agent may do more than its source's, or
+    than the default mode; it may start one that asks for the same or more."""
+    from zof_neutral.server.routes._session_loosening import new_session_loosens
+
+    if needs_browser_session(request, auth_provider) and new_session_loosens(
+        launch_args=launch_args,
+        permission_mode=permission_mode,
+        labels=labels,
+        source=source,
+        bypass_sandbox=bypass_sandbox,
+    ):
+        require_browser_session(
+            request, auth_provider, "start a session that asks for less approval", page
+        )
+
+
 async def _validate_factory_role_edit(
     session_id: str,
     conversation_store: ConversationStore,
@@ -2027,6 +2054,14 @@ def register_core_routes(
             conversation_store=conversation_store,
             permission_store=permission_store,
         )
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=body.terminal_launch_args,
+            permission_mode=body.permission_mode,
+            labels=body.labels,
+            source=continuation,
+        )
         # A verified native replacement retains its source, including an unfiled source.
         if continuation is None or not has_level_cap(continuation.labels):
             await scope_session_create(request, body)
@@ -2662,6 +2697,12 @@ def register_core_routes(
         if not isinstance(bundle, StarletteUploadFile):
             raise HTTPException(status_code=422, detail=[_multipart_missing_detail("bundle")])
         parsed_metadata = _parse_session_create_metadata(metadata)
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=parsed_metadata.terminal_launch_args,
+            labels=parsed_metadata.labels,
+        )
         await scope_session_create(request, parsed_metadata)
         if parsed_metadata.sibling_source_id is not None:
             from zof_neutral.server.session_families import authorize_sibling_source
@@ -6419,6 +6460,14 @@ def register_core_routes(
                     f"invalid terminal_launch_args: {exc}",
                     code=ErrorCode.INVALID_INPUT,
                 ) from exc
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=override_launch_args,
+            source=source,
+            bypass_sandbox=body.codex_bypass_sandbox,
+            page=session_page(source.id),
+        )
 
         # Permission mode lives BOTH in launch args (``--permission-mode``) and
         # as a copied label — and the label wins when both are present. So when

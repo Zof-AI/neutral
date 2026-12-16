@@ -450,6 +450,77 @@ async def test_launch_options_of_a_running_session_need_the_browser(person, toke
     assert (await token.patch(path, json=same)).status_code == 200
 
 
+SKIP = ["--permission-mode", "bypassPermissions"]
+
+
+@pytest.mark.parametrize(
+    "copy",
+    [
+        {"terminal_launch_args": SKIP},
+        {"terminal_launch_args": ["--dangerously-skip-permissions"]},
+        {"terminal_launch_args": ["--permission-mode", "auto"]},
+        {"terminal_launch_args": []},
+        {"codex_bypass_sandbox": True},
+    ],
+)
+async def test_a_copy_that_asks_for_less_needs_the_browser(person, token, copy):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "default"])
+    path = f"/v1/sessions/{session_id}/fork"
+    _refused(await token.post(path, json=copy), f"/c/{session_id}")
+    if "codex_bypass_sandbox" not in copy:
+        made = await person.post(path, json=copy)
+        assert made.status_code == 201, made.text
+        assert ((await _state(person, made.json()["id"]))[1] or []) == copy["terminal_launch_args"]
+
+
+async def test_a_token_may_copy_a_session_as_it_is(person, token):
+    session_id = await _native(person, CLAUDE, ["--permission-mode", "default"])
+    path = f"/v1/sessions/{session_id}/fork"
+    for copy in ({}, {"terminal_launch_args": ["--permission-mode", "default"]}):
+        made = await token.post(path, json=copy)
+        assert made.status_code == 201, made.text
+        assert (await _state(person, made.json()["id"]))[1] == ["--permission-mode", "default"]
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        {"terminal_launch_args": SKIP},
+        {"terminal_launch_args": ["--dangerously-skip-permissions"]},
+        {"terminal_launch_args": ["--permission-mode=auto"]},
+        {"terminal_launch_args": ["--model", "m", "--permission-mode", "acceptEdits"]},
+        {"terminal_launch_args": ["--sandbox", "danger-full-access"]},
+        {"terminal_launch_args": ["-c", "approval_policy=never"]},
+        {"permission_mode": "bypassPermissions"},
+        {"labels": {**CLAUDE, CLAUDE_MODE: "auto"}},
+        {"labels": {**CODEX, "zof_neutral.codex_native.bypass_sandbox": "1"}},
+    ],
+)
+async def test_a_new_session_that_asks_for_less_needs_the_browser(person, token, start):
+    agent_id = (await create_test_session(person))["agent_id"]
+    body = {"agent_id": agent_id, "labels": CLAUDE, **start}
+    _refused(await token.post("/v1/sessions", json=body), "/")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        None,
+        [],
+        ["--model", "m"],
+        ["--permission-mode", "plan"],
+        ["--permission-mode", "default"],
+    ],
+)
+async def test_a_token_may_start_a_session_in_the_default_mode_or_stricter(person, token, args):
+    agent_id = (await create_test_session(person))["agent_id"]
+    made = await token.post(
+        "/v1/sessions",
+        json={"agent_id": agent_id, "labels": CLAUDE, "terminal_launch_args": args},
+    )
+    assert made.status_code == 201, made.text
+
+
 async def test_a_report_never_opens_a_mode_to_a_token(person, token, harness):
     session_id = await _native(person, CLAUDE, ["--permission-mode", "auto"])
     path, kind = f"/v1/sessions/{session_id}", "external_permission_mode_change"
@@ -816,11 +887,11 @@ async def test_an_agent_in_use_is_reinstalled_only_in_the_browser(person, token)
 
 
 async def test_a_session_started_without_prompts_still_asks_for_connector_writes(
-    token, store, upstream
+    person, token, store, upstream
 ):
     _add_notes(store, {"write_note": "ask"})
     agent_id = (await create_test_session(token))["agent_id"]
-    made = await token.post(
+    made = await person.post(
         "/v1/sessions",
         json={
             "agent_id": agent_id,

@@ -1896,6 +1896,13 @@ def register_events_routes(
                 or body.type == _SLASH_COMMAND_TYPE
             )
         )
+        if human_input:
+            from zof_neutral.server.permissions import session_written_by
+
+            # A message from anyone but the owner, an admin's too, makes the chat shared.
+            await asyncio.to_thread(
+                session_written_by, conversation_store, permission_store, conv, user_id
+            )
         zof_human_actor = None
         if isinstance(request, StartupInputContext) and request.zof_human_input:
             zof_human_actor = user_id

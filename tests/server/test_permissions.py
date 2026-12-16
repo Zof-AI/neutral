@@ -1087,3 +1087,62 @@ def test_unreadable_grants_count_as_shared():
 
     perms.list_for_session = boom  # type: ignore[method-assign]
     assert shared(convs, perms, root) is True
+
+
+class _ProjectInput:
+    """Project access whose project lets others add input to the listed sessions."""
+
+    def __init__(self, shared: set[str]) -> None:
+        self._shared = shared
+
+    def session_levels(self, user_id, sessions):
+        return {}
+
+    def shares_input(self, user_id, session):
+        return session.id in self._shared
+
+
+def test_a_project_share_with_editors_is_shared():
+    from zof_neutral.server.permissions import project_session_access_scope
+
+    perms, convs, root, shared = _shared_setup()
+    with project_session_access_scope(_ProjectInput({"root1"})):
+        assert shared(convs, perms, root) is True
+    with project_session_access_scope(_ProjectInput(set())):
+        assert shared(convs, perms, root) is False
+
+
+class _LabelledConversationStore(_OwnedConversationStore):
+    """Stub that also keeps labels."""
+
+    def get_labels(self, conversation_id, keys):
+        conv = self._conversations[conversation_id]
+        return {k: v for k, v in conv.labels.items() if k in keys}
+
+    def set_labels(self, conversation_id, updates, updated_at=None):
+        self._conversations[conversation_id].labels.update(updates)
+
+
+def test_a_message_from_anyone_but_the_owner_makes_the_chat_shared():
+    from zof_neutral.server.permissions import session_written_by
+
+    perms, _, _, shared = _shared_setup()
+    convs = _LabelledConversationStore()
+    root = _make_conversation("root1")
+    convs.add(root)
+    convs._owners["root1"] = "owner@example.com"
+    session_written_by(convs, perms, root, "owner@example.com")
+    assert shared(convs, perms, root) is False
+    # An admin is not the owner, whatever it may see.
+    session_written_by(convs, perms, root, "admin@example.com")
+    assert shared(convs, perms, root) is True
+
+
+def test_only_the_owner_is_the_owner_not_an_admin():
+    from zof_neutral.server.permissions import is_session_owner
+
+    perms, convs, root, _ = _shared_setup()
+    perms.add_admin("admin@example.com")
+    assert is_session_owner(convs, perms, root, "owner@example.com") is True
+    assert is_session_owner(convs, perms, root, "admin@example.com") is False
+    assert is_session_owner(convs, None, root, "owner@example.com") is False

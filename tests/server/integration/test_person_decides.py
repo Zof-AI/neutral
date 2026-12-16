@@ -601,3 +601,15 @@ async def test_behind_a_proxy_an_agent_cant_import_into_its_shared_project(
             "/v1/imports", headers=person, json={**IMPORTED, "project_id": project}
         )
         assert imported.status_code == 201, imported.text
+
+
+async def test_an_automation_that_asks_for_less_needs_a_person(server):
+    body = {**_create_body(host_id=None, workspace=None), "permission_mode": "bypassPermissions"}
+    await server.refuses("POST", "/v1/scheduled-tasks", "/", body)
+    task = await _automation(server)
+    edit = f"/v1/scheduled-tasks/{task}"
+    await server.refuses("PATCH", edit, "/", {"permission_mode": "bypassPermissions"})
+    stricter = await server.client.patch(
+        edit, headers=server.token, json={"permission_mode": "plan"}
+    )
+    assert stricter.status_code != 403, stricter.text

@@ -178,3 +178,34 @@ async def test_shared_chat_asks_and_only_the_owner_can_answer(client, db_uri, up
     )
     assert ran["result"]["content"][0]["text"] == "search ran", ran
     assert upstream == [("notes", "search")]
+
+
+ADMIN = "admin@example.com"
+
+
+async def test_an_admin_is_not_the_owner_who_answers(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=True)
+    asked = await _call(client, session_id, "notes__search")
+    elicitation_id = json.loads(asked["result"]["requestState"])["elicitation_id"]
+    refused = await _answer(client, session_id, elicitation_id, ADMIN)
+    assert refused.status_code == 403, refused.text
+    assert upstream == []
+
+
+async def test_a_message_from_an_admin_makes_the_chat_shared(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=False)
+    await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": ADMIN},
+        json={
+            "type": "message",
+            "data": {"role": "user", "content": [{"type": "input_text", "text": "run it"}]},
+        },
+    )
+    asked = await _call(client, session_id, "notes__search")
+    assert "requestState" in asked.get("result", {}), asked
+    assert upstream == []
