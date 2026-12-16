@@ -50,6 +50,9 @@ Unreleased until it ships to `main`.
   fresh install shows.
 - Once a room has agents, only Land can write to the room's own folder (with
   room collaboration on).
+- Only a session's owner can allow more than one request — switch to auto
+  mode, allow all edits or directories, or answer "always allow" for later
+  requests. Everyone else can still approve each request once.
 - Creating an invite or resetting a member's password needs a browser sign-in.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.
