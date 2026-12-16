@@ -14,10 +14,10 @@ cd "$(git rev-parse --show-toplevel)"
 map=(python3 scripts/restructure/move_map.py)
 commit() { git commit -q --no-verify -s -m "$1" && git log -1 --format='%h %s'; }
 format_changed() {
-  git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs "$VENV_BIN/ruff" check --force-exclude --select I --fix -q || true
-  git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs "$VENV_BIN/ruff" format --force-exclude -q
+  git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs -r "$VENV_BIN/ruff" check --force-exclude --select I --fix -q || true
+  git diff --cached --name-only --diff-filter=AMR -- '*.py' '*.pyi' | xargs -r "$VENV_BIN/ruff" format --force-exclude -q
   # Longer paths push strings and comments past the limit, where the formatter can't wrap.
-  git diff --cached --name-only --diff-filter=AMR -- '*.py' | xargs "$VENV_BIN/ruff" check --force-exclude --select E501 --add-noqa -q
+  git diff --cached --name-only --diff-filter=AMR -- '*.py' | xargs -r "$VENV_BIN/ruff" check --force-exclude --select E501 --add-noqa -q
   git add -u
 }
 
