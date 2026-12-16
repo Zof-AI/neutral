@@ -35,13 +35,14 @@ Windows and Linux, signs only what is configured, and keeps the installers as
 workflow artifacts for 14 days. It never publishes. (An older unsigned-only
 workflow is kept as `ci/desktop-build-workflow.patch`; it is not installed.)
 
-## Opening an unsigned build
+## Unsigned preview
 
-- **macOS:** Gatekeeper blocks an unsigned, un-notarised app. Right-click the
-  app and choose Open, or allow it in System Settings → Privacy & Security.
-- **Windows:** SmartScreen warns about an unknown publisher. Choose
-  More info → Run anyway.
-- **Linux:** `chmod +x` the AppImage, or install the deb.
+Run **Actions → Desktop unsigned preview → Run workflow**. It builds installers
+named `…-<version>-preview.<run>-…-unsigned`, with `SHA256SUMS.txt`, as the
+`desktop-preview` artifact (the checksums are also in the run summary). Tick
+**draft** to also put them on a draft pre-release, which a person checks and
+publishes; nothing reaches the update feed. What users see and do on each
+system: [docs/desktop-preview.md](../../docs/desktop-preview.md).
 
 ## Icons
 

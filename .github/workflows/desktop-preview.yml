@@ -1,11 +1,16 @@
 # Unsigned desktop preview, by hand only. It builds installers that carry no
-# signature and puts them, with SHA256SUMS.txt, on a DRAFT GitHub pre-release.
-# A person publishes the draft. Nothing here reaches the update feed; signed
+# signature, with SHA256SUMS.txt, as a run artifact; when asked, it also puts
+# them on a DRAFT GitHub pre-release that a person publishes. Nothing here reaches the update feed; signed
 # releases are desktop-release.yml. Steps: web/electron/RELEASING.md.
 name: Desktop unsigned preview
 
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Also put the installers on a draft pre-release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,14 +88,12 @@ jobs:
           retention-days: 14
           path: web/electron/dist/*-unsigned.*
 
-  # The only job that can write to the repository; it runs no dependency code.
-  draft:
-    name: Draft pre-release
+  # Read-only: collects the installers and writes their checksums.
+  checksums:
+    name: Checksums
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,7 +111,33 @@ jobs:
           set -euo pipefail
           version="$(node -p 'require("./web/electron/package.json").version')-preview.$GITHUB_RUN_NUMBER"
           node web/electron/scripts/stage-preview.js builds preview "$version"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cat preview/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-preview
+          if-no-files-found: error
+          retention-days: 14
+          path: preview/
+
+  # The only job that can write to the repository; it runs no dependency code.
+  draft:
+    name: Draft pre-release
+    needs: checksums
+    if: inputs.draft == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-preview
+          path: preview
 
       - name: Create the draft
         shell: bash
@@ -116,8 +145,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          VERSION="$(node -p 'require("./web/electron/package.json").version')-preview.$GITHUB_RUN_NUMBER"
           gh release create "desktop-preview-v$VERSION" preview/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false \
             --title "Neutral desktop $VERSION (unsigned preview)" \
-            --notes-file web/electron/docs/preview-release-notes.md
+            --notes-file docs/desktop-preview.md

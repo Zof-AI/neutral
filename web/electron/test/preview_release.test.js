@@ -71,7 +71,31 @@ describe("unsigned preview config", () => {
 describe("unsigned preview workflow", () => {
   it("runs only by hand", () => {
     const triggers = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\npermissions:"));
-    assert.equal(triggers.trim(), "on:\n  workflow_dispatch:");
+    assert.match(triggers.trim(), /^on:\n  workflow_dispatch:(\n    .*)*$/);
+  });
+
+  it("drafts a pre-release only when the person running it asks", () => {
+    assert.match(workflow, /draft:\n\s+description: .*\n\s+type: boolean\n\s+default: false/);
+    const draft = workflow.split("\n  draft:\n")[1];
+    assert.match(draft, /\n    if: inputs\.draft == true\n/);
+  });
+
+  it("writes SHA256SUMS.txt without write access and keeps it with the installers", () => {
+    const [before] = workflow.split("\n  draft:\n");
+    const stage = before.split("\n  checksums:\n")[1];
+    assert.ok(stage, "a checksums job");
+    assert.match(stage, /stage-preview\.js builds preview/);
+    assert.match(stage, /upload-artifact@[0-9a-f]{40}/);
+    assert.match(stage, /name: desktop-preview\n/);
+    assert.doesNotMatch(stage, /contents: write|pnpm|npm /);
+  });
+
+  it("publishes the notes the install page describes", () => {
+    const notes = workflow.match(/--notes-file (\S+)/)[1];
+    const text = fs.readFileSync(path.join(ROOT, "..", "..", notes), "utf8");
+    for (const words of ["Gatekeeper", "SmartScreen", "More info", "Run anyway", "Open Anyway", "SHA256SUMS.txt", "shasum -a 256", "Get-FileHash", "sha256sum"]) {
+      assert.ok(text.includes(words), words);
+    }
   });
 
   it("only drafts a pre-release that is never the latest; a person publishes it", () => {
