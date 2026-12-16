@@ -5176,7 +5176,7 @@ def resolve_native_codex_launch(
     """
     if relay is not None:
         return relay_codex_launch(relay, model=model, spec=spec)
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         load_runtime_inference_config,
         require_binding_model,
         resolve_bound_model,

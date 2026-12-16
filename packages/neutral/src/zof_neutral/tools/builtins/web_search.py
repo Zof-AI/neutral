@@ -65,7 +65,7 @@ class WebSearchTool(Tool):
     :param config: Spec-level config from config.yaml, e.g.
         ``{"search_provider": "perplexity", "api_key": "pplx-..."}``.
     :param llm_provider: Provider string returned by
-        :func:`~zof_neutral.llms.routing.web_search_native_passthrough_provider`;
+        :func:`~zof_neutral.models.llms.routing.web_search_native_passthrough_provider`;
         ``None`` means function-tool mode (non-OpenAI harness).
     """
 

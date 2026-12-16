@@ -526,7 +526,9 @@ def test_denied_transcript_read_is_not_cached_as_zero_cost(
     """
     # The test environment has no provider pricing table, so price the model explicitly.
     monkeypatch.setattr(bridge, "_transcript_model_pricing", lambda *a, **k: object())
-    monkeypatch.setattr("zof_neutral.llms.context_window.compute_llm_cost", lambda *a, **k: 0.25)
+    monkeypatch.setattr(
+        "zof_neutral.models.llms.context_window.compute_llm_cost", lambda *a, **k: 0.25
+    )
     transcript_path = tmp_path / "parent.jsonl"
     transcript_path.write_text(_priced_assistant_line("a1") + "\n", encoding="utf-8")
     expected = forwarder.compute_transcript_cumulative_cost(

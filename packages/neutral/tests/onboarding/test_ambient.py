@@ -642,7 +642,8 @@ def test_codex_config_rejects_incompatible_gateway(
     clean_env: Path, endpoint: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "zof_neutral.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES", (".example.test",)
+        "zof_neutral.models.databricks_ai_gateway.DATABRICKS_TRUSTED_HOST_SUFFIXES",
+        (".example.test",),
     )
     _write_codex_config(
         clean_env,

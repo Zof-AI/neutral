@@ -1649,7 +1649,7 @@ def _classify_openai_exception(exception: BaseException) -> str | None:
         return "connection_error"
     if isinstance(exception, openai.InternalServerError):
         return "server_error"
-    from zof_neutral.llms.errors import is_context_length_exceeded
+    from zof_neutral.models.llms.errors import is_context_length_exceeded
 
     if is_context_length_exceeded(exception):
         return "context_length_exceeded"
@@ -1724,7 +1724,7 @@ def classify_inner_exception(exception: BaseException) -> str | None:
         code = classifier(exception)
         if code is not None:
             return code
-    from zof_neutral.llms.errors import is_context_length_exceeded
+    from zof_neutral.models.llms.errors import is_context_length_exceeded
 
     if is_context_length_exceeded(exception):
         return "context_length_exceeded"

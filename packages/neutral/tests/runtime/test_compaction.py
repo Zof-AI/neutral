@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.llms.context_window import resolve_effective_context_window
-from zof_neutral.llms.errors import RetryableLLMError
-from zof_neutral.llms.types import MessageOutput, OutputText, Response
+from zof_neutral.models.llms.context_window import resolve_effective_context_window
+from zof_neutral.models.llms.errors import RetryableLLMError
+from zof_neutral.models.llms.types import MessageOutput, OutputText, Response
 from zof_neutral.runtime.compaction import (
     _BINARY_CONTENT_CLEARED,
     _TOOL_RESULT_CLEARED,
@@ -1991,7 +1991,7 @@ def test_route_bare_model_prefixes_anthropic_claude() -> None:
     to ``api.openai.com`` (routing.py defaults prefix-less ids to OpenAI), so the
     summarization LLM call 500'd. It must be nudged to ``anthropic/…``.
     """
-    from zof_neutral.llms.routing import parse_model_string
+    from zof_neutral.models.llms.routing import parse_model_string
 
     out = _route_bare_model_for_compaction(LLMConfig(model="claude-haiku-4-5-20251001"))
     assert out.model == "anthropic/claude-haiku-4-5-20251001"

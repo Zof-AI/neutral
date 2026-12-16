@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from zof_neutral.llms.errors import detect_request_size_overflow, is_request_size_rejection
+from zof_neutral.models.llms.errors import detect_request_size_overflow, is_request_size_rejection
 
 # Enough repeated request fields that a backtracking parser takes many seconds;
 # the linear scanner needs milliseconds. The budget is deliberately generous so

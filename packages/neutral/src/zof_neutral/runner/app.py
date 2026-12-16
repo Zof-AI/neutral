@@ -65,8 +65,8 @@ from zof_neutral.harness_plugins import (
 )
 from zof_neutral.inner.databricks_executor import DatabricksAuthError
 from zof_neutral.inner.executor import NativeTurnAcceptance
-from zof_neutral.llms.errors import detect_request_size_overflow
 from zof_neutral.model_relay.codes import status_for
+from zof_neutral.models.llms.errors import detect_request_size_overflow
 from zof_neutral.native.failure_telemetry import failure_log_attributes, normalize_failure_context
 from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.native.native_coding_agents import (
@@ -11149,7 +11149,10 @@ def _build_spawn_env_from_spec(
     except ValueError as exc:
         raise _CopyOnWriteSetupError(str(exc)) from exc
     effective_spec = spec
-    from zof_neutral.inference_config import load_runtime_inference_config, parse_inference_config
+    from zof_neutral.models.inference_config import (
+        load_runtime_inference_config,
+        parse_inference_config,
+    )
 
     has_inference_bindings = bool(parse_inference_config(load_runtime_inference_config()))
     if has_inference_bindings and dataclasses.is_dataclass(spec):

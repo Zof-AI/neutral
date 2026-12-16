@@ -1555,7 +1555,7 @@ def _get_openai_client(profile: str | None = None) -> OpenAI:
 
     # Direct OpenAI-compatible config takes precedence
     if os.environ.get("OPENAI_BASE_URL"):
-        from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers
+        from zof_neutral.models.databricks_ai_gateway import gateway_request_tag_headers
 
         from .open_responses_sdk import _OPENAI_KEY_PLACEHOLDER
 

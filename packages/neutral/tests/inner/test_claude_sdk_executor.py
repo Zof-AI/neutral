@@ -8503,7 +8503,7 @@ async def test_fresh_client_replays_history_within_the_turn_models_window(
     with (
         patch("zof_neutral.inner.claude_sdk_executor._ensure_sdk", return_value=fake_sdk),
         patch(
-            "zof_neutral.llms.context_window.get_model_context_window", return_value=4_200
+            "zof_neutral.models.llms.context_window.get_model_context_window", return_value=4_200
         ) as catalog_lookup,
     ):
         events = [
@@ -8545,7 +8545,7 @@ async def test_unpinned_databricks_session_replays_within_its_default_models_win
             return_value="system.ai.claude-opus-5",
         ) as resolve_default,
         patch(
-            "zof_neutral.llms.context_window.get_model_context_window", return_value=4_200
+            "zof_neutral.models.llms.context_window.get_model_context_window", return_value=4_200
         ) as catalog_lookup,
     ):
         events = [event async for event in executor.run_turn(messages, [], "")]
@@ -8565,7 +8565,7 @@ async def test_invalid_window_override_replays_within_the_default_window(
     monkeypatch: pytest.MonkeyPatch, override: str
 ) -> None:
     from zof_neutral.inner.claude_sdk_executor import ClaudeSDKExecutor
-    from zof_neutral.llms.context_window import DEFAULT_CONTEXT_WINDOW
+    from zof_neutral.models.llms.context_window import DEFAULT_CONTEXT_WINDOW
 
     monkeypatch.setenv("AP_CONTEXT_WINDOW_OVERRIDE", override)
     fake_sdk = _make_recovery_fake_sdk()

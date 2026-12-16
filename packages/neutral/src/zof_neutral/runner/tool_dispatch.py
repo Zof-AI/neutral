@@ -2534,7 +2534,7 @@ def _subagent_allowed_harnesses(
 def _dispatch_model_mismatch(harness: str, model: str) -> str | None:
     """Treat configured model IDs as opaque; legacy sessions retain family checks."""
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,
@@ -2562,7 +2562,10 @@ def _harness_has_inference_binding(harness: str) -> bool:
     :param harness: The child's resolved harness, e.g. ``"opencode-native"``.
     :returns: ``True`` when a binding is configured for the harness.
     """
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
 
     return binding_for_harness(load_runtime_inference_config(), harness) is not None
 
@@ -2646,7 +2649,10 @@ def _normalize_subagent_model(
     :param harness: The child's declared harness, e.g. ``"claude-native"``.
     :returns: The id to persist as ``model_override``.
     """
-    from zof_neutral.inference_config import binding_for_harness, load_runtime_inference_config
+    from zof_neutral.models.inference_config import (
+        binding_for_harness,
+        load_runtime_inference_config,
+    )
     from zof_neutral.models.model_catalog import resolve_model_provider
 
     # ACP commands own their model namespace, even when provider credentials are shared.
@@ -4688,7 +4694,7 @@ async def _execute_web_search_tool(
     blocking HTTP call).
 
     ``llm_provider`` comes from the same helper session setup uses
-    (:func:`~zof_neutral.llms.routing.web_search_native_passthrough_provider`),
+    (:func:`~zof_neutral.models.llms.routing.web_search_native_passthrough_provider`),
     so dispatch preserves the session-setup invariants: on OpenAI
     Responses-compatible harnesses the native ``web_search_preview``
     passthrough is kept (``invoke()`` raises its fence if a function call
@@ -4708,7 +4714,7 @@ async def _execute_web_search_tool(
     config = _web_search_config_from_spec(agent_spec)
     # Same helper as ToolManager._create_web_search, so dispatch and
     # session-setup advertisement cannot drift.
-    from zof_neutral.llms.routing import web_search_native_passthrough_provider
+    from zof_neutral.models.llms.routing import web_search_native_passthrough_provider
 
     executor = getattr(agent_spec, "executor", None)
     llm_provider = web_search_native_passthrough_provider(

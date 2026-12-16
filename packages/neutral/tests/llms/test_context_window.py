@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.llms import context_window
-from zof_neutral.llms.context_window import (
+from zof_neutral.models.llms import context_window
+from zof_neutral.models.llms.context_window import (
     ModelPricing,
     _catalog_context_window,
     _encoded_context_window,

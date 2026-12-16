@@ -90,6 +90,7 @@ zof_neutral.devin_native.subagent_agent_id
 zof_neutral.devin_native.subagent_title
 zof_neutral.diagnostics
 zof_neutral.does_not_exist
+zof_neutral.entities
 zof_neutral.error
 zof_neutral.example
 zof_neutral.executor.ExecutorConfig.extra
@@ -149,6 +150,7 @@ zof_neutral.localtest.me
 zof_neutral.loop_timer.reserved
 zof_neutral.mcp_disabled_servers
 zof_neutral.mcp_inheritance
+zof_neutral.mcp_selection
 zof_neutral.mcp_service.github
 zof_neutral.mcp_service.jira
 zof_neutral.mcp_service.linear
@@ -176,6 +178,8 @@ zof_neutral.pinned
 zof_neutral.pinned.someone
 zof_neutral.policy_store
 zof_neutral.preference_store
+zof_neutral.preference_sync
+zof_neutral.preferences
 zof_neutral.proactive_agent_settings
 zof_neutral.proc_log
 zof_neutral.proc_log.X

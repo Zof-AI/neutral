@@ -40,7 +40,7 @@ from zof_neutral.inner.kimi_native_executor import (
     _latest_user_text,
 )
 from zof_neutral.inner.native_attachments import attachment_cache_dir
-from zof_neutral.llms.errors import RetryableLLMError
+from zof_neutral.models.llms.errors import RetryableLLMError
 
 _FIXTURE_DIR = Path(__file__).parents[1] / "fixtures" / "kimi_native"
 

@@ -5273,7 +5273,7 @@ def _model_readout_harness(active_model: str | None) -> str:
     credential readout is per-family (anthropic vs openai). We infer the
     family from the active model string (the in-session override if set,
     else the agent's spec model) via
-    :func:`zof_neutral.llms.routing.infer_harness_from_model`, falling back
+    :func:`zof_neutral.models.llms.routing.infer_harness_from_model`, falling back
     to ``"claude-sdk"`` (the anthropic surface) when the model is
     unrecognised — that yields the anthropic-family default, the most
     common single-key setup, rather than guessing the openai surface.
@@ -5284,7 +5284,7 @@ def _model_readout_harness(active_model: str | None) -> str:
     :returns: A canonical harness name, e.g. ``"claude-sdk"`` or
         ``"openai-agents"``.
     """
-    from zof_neutral.llms.routing import infer_harness_from_model
+    from zof_neutral.models.llms.routing import infer_harness_from_model
 
     if active_model:
         inferred = infer_harness_from_model(active_model)
@@ -5524,7 +5524,7 @@ def _model_validation_warning(model: str) -> str | None:
         anyway)."``, or ``None`` when it validates.
     """
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.routing import parse_model_string
+    from zof_neutral.models.llms.routing import parse_model_string
     from zof_neutral.onboarding.providers import get_chat_models
 
     try:

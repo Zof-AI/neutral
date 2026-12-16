@@ -1102,7 +1102,7 @@ async def test_runner_launch_error_is_logged_before_cancellable_diagnostic_drain
         "zof_neutral.harnesses.claude_native.bridge.ensure_claude_workspace_trusted",
         lambda *_args, **_kwargs: None,
     )
-    monkeypatch.setattr("zof_neutral.inference_config.load_runtime_inference_config", dict)
+    monkeypatch.setattr("zof_neutral.models.inference_config.load_runtime_inference_config", dict)
     monkeypatch.setattr("zof_neutral.config.load_effective_config", dict)
     monkeypatch.setattr(orchestration, "resolve_cli_binary", lambda _: None)
     # Keep application traceback renderers out of this synchronization test.
@@ -1522,7 +1522,7 @@ async def _auto_create_claude_terminal_for_test(
     from zof_neutral.harnesses.claude_native import diagnostics
     from zof_neutral.runner.native import orchestration
 
-    monkeypatch.setattr("zof_neutral.inference_config.load_runtime_inference_config", dict)
+    monkeypatch.setattr("zof_neutral.models.inference_config.load_runtime_inference_config", dict)
     monkeypatch.setattr("zof_neutral.config.load_effective_config", dict)
     monkeypatch.setattr(orchestration, "resolve_cli_binary", lambda _: None)
     monkeypatch.setattr(diagnostics, "ClaudeDebugLogFollower", lambda _: Mock())

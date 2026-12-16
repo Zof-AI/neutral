@@ -48,7 +48,7 @@ class _FakeMessageOutput:
 
 @dataclass
 class _FakeResponse:
-    """Minimal stub matching zof_neutral.llms.types.Response."""
+    """Minimal stub matching zof_neutral.models.llms.types.Response."""
 
     output: list[_FakeMessageOutput]
 

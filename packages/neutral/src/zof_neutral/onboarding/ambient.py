@@ -415,7 +415,7 @@ def codex_config_provider_transport(
 
 def codex_config_uses_databricks_gateway(config_path: Path, provider_id: str) -> bool:
     """Whether the named CLI provider uses a supported Databricks Codex endpoint."""
-    from zof_neutral.databricks_ai_gateway import is_databricks_ai_gateway_url
+    from zof_neutral.models.databricks_ai_gateway import is_databricks_ai_gateway_url
 
     if provider_id in codex_auth_readiness.CODEX_BUILTIN_PROVIDERS:
         return False
@@ -730,7 +730,7 @@ def claude_managed_gateway_display_name(paths: tuple[Path, ...] | None = None) -
         return "Claude Code gateway"
     # Lazy: the gateway-URL allowlist lives in its own module and is only
     # needed once a base URL is actually present.
-    from zof_neutral.databricks_ai_gateway import is_databricks_ai_gateway_url
+    from zof_neutral.models.databricks_ai_gateway import is_databricks_ai_gateway_url
 
     if is_databricks_ai_gateway_url(base_url):
         return "Databricks Unity Gateway"

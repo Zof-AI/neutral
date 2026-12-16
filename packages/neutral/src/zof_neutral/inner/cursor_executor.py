@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TypeAlias, TypedDict
 
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 from .datamodel import OSEnvSpec

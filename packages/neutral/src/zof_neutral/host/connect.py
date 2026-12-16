@@ -47,7 +47,6 @@ from zof_neutral.errors import (
     category_for_code,
     phase_for_code,
 )
-from zof_neutral.gateway_inference import gateway_inference_map
 from zof_neutral.harness_accounts import HarnessAccount, HarnessAccounts
 from zof_neutral.harness_aliases import (
     canonicalize_harness,
@@ -166,6 +165,7 @@ from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc, Zygo
 from zof_neutral.host.session_env import consume_session_env_handoff
 from zof_neutral.inner import _proc
 from zof_neutral.inner.session_user import expand_user_path
+from zof_neutral.models.gateway_inference import gateway_inference_map
 from zof_neutral.onboarding.harness_accounts import (
     HARNESS_ACCOUNT_KEYS,
     probe_harness_account,
@@ -2258,7 +2258,7 @@ class HostProcess:
         #
         # Off the loop: the check runs ``<cli> --version``, up to 10s on a hung
         # CLI, which inline would stall the keepalive pong and every other frame.
-        from zof_neutral.inference_config import binding_for_harness
+        from zof_neutral.models.inference_config import binding_for_harness
 
         has_binding = (
             frame.harness is not None
@@ -6989,8 +6989,8 @@ def _generate_ucode_configs() -> None:
         HOST_DATABRICKS_PROFILE,
         broker_token_command,
     )
-    from zof_neutral.inference_config import binding_for_harness
     from zof_neutral.inner.databricks_executor import _read_databrickscfg_host
+    from zof_neutral.models.inference_config import binding_for_harness
     from zof_neutral.onboarding.provider_config import load_config
     from zof_neutral.onboarding.ucode_setup import configure_ucode_for_sandbox
 

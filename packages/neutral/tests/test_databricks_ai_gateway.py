@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.models.databricks_ai_gateway import (
     CI_CONTEXT_ENV,
     REQUEST_TAGS_HEADER,
     ci_gateway_base_url,
@@ -209,7 +209,7 @@ def test_optional_headers_do_not_validate_malformed_urls(monkeypatch, caplog, op
         monkeypatch.setenv("ZOF_NEUTRAL_CI_PIPELINE", "polly-review")
     else:
         monkeypatch.setattr(
-            "zof_neutral.databricks_ai_gateway.urlparse",
+            "zof_neutral.models.databricks_ai_gateway.urlparse",
             lambda _: pytest.fail("Disabled telemetry must not parse URLs"),
         )
     assert gateway_request_tag_headers(base_url) == {}
@@ -486,7 +486,7 @@ def test_ug_configured_workspace_marks_a_provider_without_a_ug_user_agent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """ug's state names the workspace even when only managed config carries ug's User-Agent."""
-    from zof_neutral.databricks_ai_gateway import is_ug_route
+    from zof_neutral.models.databricks_ai_gateway import is_ug_route
 
     configured = {"https://dbc-1.cloud.databricks.com"}
     monkeypatch.setattr(

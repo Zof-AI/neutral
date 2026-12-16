@@ -24,9 +24,9 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 import pydantic
 
-from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers
-from zof_neutral.llms.adapters._content import redact_inline_data_uris
 from zof_neutral.models import model_catalog
+from zof_neutral.models.databricks_ai_gateway import gateway_request_tag_headers
+from zof_neutral.models.llms.adapters._content import redact_inline_data_uris
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.util.json_types import JsonValue
 

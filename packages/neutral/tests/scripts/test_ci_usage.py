@@ -12,7 +12,7 @@ import yaml
 from scripts.dev.ci_usage import chat_request, main, ocr_request_headers, probe
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import harness_model_base_url, model_base_url
-from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
+from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
 
 ROOT = REPO_ROOT
 INVENTORY = json.loads((ROOT / ".github/model-usage.json").read_text())
@@ -151,7 +151,7 @@ def test_live_fixture_selects_the_harness_wire_protocol(monkeypatch, harness, pr
 def test_native_reconnect_setup_preserves_ci_context(monkeypatch, tmp_path, ci):
     from tests._helpers.live_server import isolated_process_env, local_server_env
     from tests.e2e import test_native_host_reconnect_e2e as reconnect
-    from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers
+    from zof_neutral.models.databricks_ai_gateway import gateway_request_tag_headers
 
     tags = {
         "pipeline": "flake-stress-e2e",
@@ -269,7 +269,7 @@ def test_flake_reproduction_can_run_historical_revisions(monkeypatch, capsys, ru
     )
     validation = script.split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
     if runtime == "historical":
-        monkeypatch.setitem(sys.modules, "zof_neutral.databricks_ai_gateway", None)
+        monkeypatch.setitem(sys.modules, "zof_neutral.models.databricks_ai_gateway", None)
     elif runtime == "current":
         monkeypatch.setenv("ZOF_NEUTRAL_CI_PIPELINE", "flake-stress-e2e")
     if runtime == "invalid":

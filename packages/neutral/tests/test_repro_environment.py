@@ -277,7 +277,7 @@ def test_generated_provider_config_disables_runner_idle_shutdown(monkeypatch, tm
 def test_generated_codex_provider_prices_sessions_like_the_e2e_fixture(monkeypatch, tmp_path):
     from scripts.dev.repro_env.runtime import write_model_config
     from tests.helpers.ui_configuration import _CODEX_MOCK_PRICING_PER_MILLION
-    from zof_neutral.llms.context_window import fetch_model_pricing_with_provider
+    from zof_neutral.models.llms.context_window import fetch_model_pricing_with_provider
     from zof_neutral.onboarding.provider_config import load_config
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))

@@ -1,10 +1,10 @@
-"""Unit tests for ``zof_neutral.llms.summarize`` helpers."""
+"""Unit tests for ``zof_neutral.models.llms.summarize`` helpers."""
 
 from __future__ import annotations
 
 import pytest
 
-from zof_neutral.llms.summarize import build_summarization_input
+from zof_neutral.models.llms.summarize import build_summarization_input
 
 
 @pytest.mark.parametrize("last_role", ["user", "assistant"])

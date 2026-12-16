@@ -39,7 +39,7 @@ from urllib.parse import urlsplit
 import httpx
 import uvicorn
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.models.databricks_ai_gateway import (
     CLAUDE_CODE_AGENT,
     is_databricks_ai_gateway_url,
     is_ug_route,

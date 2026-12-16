@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Protocol, TypeVar
 from urllib.parse import urlsplit
 
-from zof_neutral.databricks_ai_gateway import (
+from zof_neutral.models.databricks_ai_gateway import (
     CODEX_AGENT,
     gateway_attribution_headers,
     is_databricks_ai_gateway_url,

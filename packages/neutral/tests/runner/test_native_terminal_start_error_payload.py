@@ -23,8 +23,8 @@ from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.codex_native.app_server import CodexModelProviderMissingError
 from zof_neutral.harnesses.codex_native.launch_args import CodexTransportArgsError
-from zof_neutral.inference_config import ModelNotAllowedError, inference_config_scope
 from zof_neutral.inner.terminal import TerminalInstance, TmuxUnavailableError
+from zof_neutral.models.inference_config import ModelNotAllowedError, inference_config_scope
 from zof_neutral.runner.native import orchestration
 from zof_neutral.runner.native.orchestration import (
     _NATIVE_TERMINAL_START_FAILED_CODE,

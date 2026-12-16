@@ -1166,7 +1166,7 @@ def _relay_harness_availability(canonical: str) -> HarnessAvailability:
 
 def _relay_cache_key(spelling: str) -> tuple[str, ...] | None:
     """The relay probe for *spelling*, or ``None`` when launch would refuse it outright."""
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
     from zof_neutral.runner.model_relay_session import RELAY_HARNESSES
 
     relay_harness = normalize_inference_harness(spelling)

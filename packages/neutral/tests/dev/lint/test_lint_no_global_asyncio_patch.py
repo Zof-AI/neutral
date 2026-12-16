@@ -21,7 +21,7 @@ from scripts.dev.lint.lint_no_global_asyncio_patch import main, scan
     [
         'patch("zof_neutral.tools.mcp.asyncio.sleep")',
         'mock.patch("zof_neutral.tools.mcp.asyncio.sleep", new_callable=AsyncMock)',
-        'monkeypatch.setattr("zof_neutral.llms.client.asyncio.sleep", _fake)',
+        'monkeypatch.setattr("zof_neutral.models.llms.client.asyncio.sleep", _fake)',
     ],
 )
 def test_scan_flags_global_asyncio_patch(tmp_path: Path, line: str) -> None:

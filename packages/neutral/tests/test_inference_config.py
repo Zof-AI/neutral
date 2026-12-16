@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.inference_config import (
+from zof_neutral.models.inference_config import (
     ModelNotAllowedError,
     binding_for_harness,
     inference_config_scope,

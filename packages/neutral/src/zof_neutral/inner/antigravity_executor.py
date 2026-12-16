@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any, TypeAlias
 
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.spec.types import RetryPolicy
 
 from .executor import (

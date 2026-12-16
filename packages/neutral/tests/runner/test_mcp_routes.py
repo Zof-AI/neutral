@@ -888,7 +888,7 @@ def test_runner_llm_client_is_created_once(monkeypatch: pytest.MonkeyPatch) -> N
         def __init__(self) -> None:
             created.append(self)
 
-    monkeypatch.setattr("zof_neutral.llms.Client", _Client)
+    monkeypatch.setattr("zof_neutral.models.llms.Client", _Client)
     monkeypatch.setattr(mcp_routes, "_runner_llm_client", None)
     first = mcp_routes._get_runner_llm_client()
     assert mcp_routes._get_runner_llm_client() is first

@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Any
 
-from zof_neutral.llms.types import (
+from zof_neutral.models.llms.types import (
     FunctionCallOutput,
     MessageOutput,
     NativeToolOutput,

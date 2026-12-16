@@ -75,7 +75,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeAlias
 
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 from zof_neutral.runtime.mcp_tool_result import decode_mcp_image_result
 from zof_neutral.util.reasoning_effort import COPILOT_EFFORTS, validate_effort
 
@@ -177,7 +177,7 @@ def gateway_provider_config(
     :param bearer_token: A freshly minted workspace bearer token.
     :returns: A ``ProviderConfig`` mapping for ``create_session(provider=...)``.
     """
-    from zof_neutral.databricks_ai_gateway import (
+    from zof_neutral.models.databricks_ai_gateway import (
         COPILOT_AGENT,
         gateway_attribution_headers,
         is_ug_route,

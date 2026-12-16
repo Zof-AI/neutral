@@ -11,24 +11,17 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any, TypeVar
 
-from zof_neutral.llms._responses_to_chat import (
+from zof_neutral.models.llms._responses_to_chat import (
     chat_response_to_response,
     chat_stream_to_response_events,
     responses_input_to_chat_messages,
 )
-from zof_neutral.llms._usage_observer import notify as _notify_usage
-from zof_neutral.llms.adapters import get_adapter
-from zof_neutral.llms.adapters.openai import OpenAIAdapter
-from zof_neutral.llms.errors import (
-    PermanentLLMError,
-    RetryableLLMError,
-)
-from zof_neutral.llms.routing import parse_model_string
-from zof_neutral.llms.types import (
-    Response,
-    ResponseCompletedEvent,
-    ResponseStreamEvent,
-)
+from zof_neutral.models.llms._usage_observer import notify as _notify_usage
+from zof_neutral.models.llms.adapters import get_adapter
+from zof_neutral.models.llms.adapters.openai import OpenAIAdapter
+from zof_neutral.models.llms.errors import PermanentLLMError, RetryableLLMError
+from zof_neutral.models.llms.routing import parse_model_string
+from zof_neutral.models.llms.types import Response, ResponseCompletedEvent, ResponseStreamEvent
 from zof_neutral.runtime.llm_retry import classify_llm_error
 from zof_neutral.spec.types import RetryPolicy
 from zof_neutral.util.reasoning_effort import OPENAI_EFFORTS, validate_effort_or_llm_error
@@ -328,7 +321,7 @@ async def _sleep(seconds: float) -> None:
     Indirection point for the LLM retry backoff sleep.
 
     Exists so tests can stub the retry delay without patching
-    ``asyncio.sleep`` globally (patching ``zof_neutral.llms.client.asyncio.sleep``
+    ``asyncio.sleep`` globally (patching ``zof_neutral.models.llms.client.asyncio.sleep``
     walks the dotted path into the real ``asyncio`` module singleton
     and leaks the mock into every other test in the process).
 

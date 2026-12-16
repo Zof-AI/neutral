@@ -528,7 +528,7 @@ async def test_forward_session_cost_prices_saved_inference_binding(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Saved bindings price child spend; invalid bindings still forward known cost."""
-    from zof_neutral.llms.context_window import ModelPricing
+    from zof_neutral.models.llms.context_window import ModelPricing
 
     def provider(rate: float, *, default: bool) -> dict[str, Any]:
         return {
@@ -564,7 +564,7 @@ async def test_forward_session_cost_prices_saved_inference_binding(
     monkeypatch.setenv("ZOF_NEUTRAL_INFERENCE_CONFIG", str(saved_path))
     monkeypatch.setattr(bridge, "_TRANSCRIPT_PRICING_CACHE", {})
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda _model: pytest.fail("Static provider rates must not query the catalog"),
     )
     bridge_dir = tmp_path / "bridge"
@@ -624,7 +624,7 @@ async def test_forward_session_cost_prices_saved_inference_binding(
             "harnesses": {"claude-native": {"provider": "removed-provider"}}
         }
         monkeypatch.setattr(
-            "zof_neutral.llms.context_window.fetch_model_pricing",
+            "zof_neutral.models.llms.context_window.fetch_model_pricing",
             lambda _: ModelPricing(input_per_token=3.0 / 1_000_000, output_per_token=0.0),
         )
         await poll()

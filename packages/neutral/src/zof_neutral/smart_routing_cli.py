@@ -88,7 +88,7 @@ def local_gateway_inference() -> dict[str, bool]:
         ``{"claude-native": True, "codex-native": False}``; ``{}`` when the
         check could not run at all.
     """
-    from zof_neutral.gateway_inference import gateway_inference_map
+    from zof_neutral.models.gateway_inference import gateway_inference_map
 
     try:
         return gateway_inference_map()

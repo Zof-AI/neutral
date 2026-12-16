@@ -18,7 +18,7 @@ from typing import Any
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.host.databricks_credential import https_url_on_workspace_host
-from zof_neutral.llms.adapters.openai import OpenAICompatibleAdapter
+from zof_neutral.models.llms.adapters.openai import OpenAICompatibleAdapter
 from zof_neutral.runtime.credentials.databricks import resolve_databricks_workspace
 
 

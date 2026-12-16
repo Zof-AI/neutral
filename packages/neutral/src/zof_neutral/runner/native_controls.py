@@ -1435,17 +1435,17 @@ def build_native_controls(
             stored_claude_catalog_rows,
             stored_claude_picker_values,
         )
-        from zof_neutral.inference_config import (
-            binding_for_harness,
-            load_runtime_inference_config,
-            resolve_bound_model,
-        )
         from zof_neutral.models.claude_model_vocabulary import (
             alias_pins,
             canonical_claude_id,
             claude_model_command_arg,
             normalized_model_id,
             picker_command_values,
+        )
+        from zof_neutral.models.inference_config import (
+            binding_for_harness,
+            load_runtime_inference_config,
+            resolve_bound_model,
         )
 
         if model is None or not model.strip():
@@ -2051,7 +2051,7 @@ def build_native_controls(
             update_model_override,
         )
         from zof_neutral.harnesses.opencode_native.client import OpenCodeClientError
-        from zof_neutral.inference_config import (
+        from zof_neutral.models.inference_config import (
             binding_for_harness,
             load_runtime_inference_config,
             resolve_bound_model,

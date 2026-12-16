@@ -177,7 +177,7 @@ def test_ci_headers_survive_kimi_private_home(
     tmp_path, monkeypatch, caplog, context, provider_config
 ) -> None:
     """Native setup adds CI headers without changing provider settings or user files."""
-    from zof_neutral.databricks_ai_gateway import REQUEST_TAGS_HEADER
+    from zof_neutral.models.databricks_ai_gateway import REQUEST_TAGS_HEADER
 
     monkeypatch.delenv("ZOF_NEUTRAL_CI_PIPELINE", raising=False)
     monkeypatch.delenv("ZOF_NEUTRAL_CI_CONTEXT", raising=False)
@@ -185,7 +185,7 @@ def test_ci_headers_survive_kimi_private_home(
         monkeypatch.setenv("ZOF_NEUTRAL_CI_CONTEXT", context)
     if context in (None, "invalid"):
         monkeypatch.setattr(
-            "zof_neutral.databricks_ai_gateway.urlparse",
+            "zof_neutral.models.databricks_ai_gateway.urlparse",
             lambda _: pytest.fail("Disabled telemetry must not parse URLs"),
         )
     user_home = _fake_user_home(tmp_path, monkeypatch)

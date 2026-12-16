@@ -1,4 +1,4 @@
-"""Unit tests for :mod:`zof_neutral.llms._usage_observer`.
+"""Unit tests for :mod:`zof_neutral.models.llms._usage_observer`.
 
 Covers the observer registry contract (add/remove/exception-isolation)
 and the auto-recorder that activates when ``ZOF_NEUTRAL_TOKEN_USAGE_JSON``
@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.llms import _usage_observer
+from zof_neutral.models.llms import _usage_observer
 
 
 @pytest.fixture(autouse=True)
@@ -207,7 +207,7 @@ def test_records_survive_sigkill(tmp_path: Path) -> None:
     target = tmp_path / "tokens.json"
     script = (
         "import os, signal\n"
-        "from zof_neutral.llms import _usage_observer\n"
+        "from zof_neutral.models.llms import _usage_observer\n"
         "_usage_observer.notify(model='m', input_tokens=7, output_tokens=3, total_tokens=10)\n"
         "os.kill(os.getpid(), signal.SIGKILL)\n"
     )
@@ -302,7 +302,7 @@ def test_subprocess_attributes_usage_to_parent_test_via_sidecar(tmp_path: Path) 
         "packages/neutral/tests/e2e/test_x.py::test_y"
     )
     script = (
-        "from zof_neutral.llms import _usage_observer\n"
+        "from zof_neutral.models.llms import _usage_observer\n"
         "_usage_observer.notify(model='m', input_tokens=7, output_tokens=3, total_tokens=10)\n"
     )
     env = {**os.environ, _usage_observer._ENV_VAR: str(target)}
@@ -381,8 +381,8 @@ async def test_client_notify_records_with_active_test(
 ) -> None:
     """``Client().responses.create()`` runs through :func:`notify` and
     lands in the auto-recorder when the env var is set."""
-    from zof_neutral.llms.client import Client, _ResponsesNamespace
-    from zof_neutral.llms.types import MessageOutput, OutputText, Response, Usage
+    from zof_neutral.models.llms.client import Client, _ResponsesNamespace
+    from zof_neutral.models.llms.types import MessageOutput, OutputText, Response, Usage
 
     monkeypatch.setenv(_usage_observer._ENV_VAR, str(tmp_path / "tokens.json"))
     fake = Response(

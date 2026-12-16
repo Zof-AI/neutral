@@ -2833,7 +2833,7 @@ async def _persist_external_model_change(
         )
     model = concrete_reported_model(raw_model)
     if model is not None and conv.inference_snapshot is not None:
-        from zof_neutral.inference_config import binding_for_harness
+        from zof_neutral.models.inference_config import binding_for_harness
 
         snapshot = conv.inference_snapshot
         binding = binding_for_harness(snapshot["runtime_config"], snapshot["harness"])
@@ -12108,7 +12108,7 @@ def _spec_harness(spec: AgentSpec) -> str:
 def _session_model_and_context_window(
     conv: Conversation, spec: AgentSpec | None
 ) -> tuple[str | None, int | None]:
-    from zof_neutral.llms.context_window import resolve_effective_context_window
+    from zof_neutral.models.llms.context_window import resolve_effective_context_window
     from zof_neutral.onboarding.provider_config import harness_owns_its_credential
 
     owns_model = spec is not None and harness_owns_its_credential(

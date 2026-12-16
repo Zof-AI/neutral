@@ -2249,7 +2249,7 @@ async def test_events_managed_glm_switch_confirms_the_terminal_model(
 async def test_bound_claude_switch_preserves_private_model_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
 
     selected = "private/model-b[large]"
     config = {
@@ -2283,7 +2283,7 @@ async def test_bound_claude_1m_pick_is_confirmed_by_the_unmarked_status_name(
     and after. The unmarked name confirms the pick, as it does for a session
     whose model is not bound.
     """
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
 
     plain = "system.ai.claude-fable-5-1"
     selected = f"{plain}[1m]"
@@ -2312,7 +2312,7 @@ async def test_bound_claude_1m_pick_is_confirmed_by_the_unmarked_status_name(
 async def test_bound_claude_switch_does_not_fold_private_model_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
 
     selected = "private/claude-opus-4-7"
     config = {

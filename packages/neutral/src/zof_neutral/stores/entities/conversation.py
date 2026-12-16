@@ -16,7 +16,7 @@ from zof_neutral.inner.native_attachments import (
     UNRESOLVED_ATTACHMENT_MARKER_PATTERN,
     reject_authored_framework_notices,
 )
-from zof_neutral.llms.adapters._content import redact_binary_payloads
+from zof_neutral.models.llms.adapters._content import redact_binary_payloads
 from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
 from zof_neutral.util.uuid import parse_uuid
 

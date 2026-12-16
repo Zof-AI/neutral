@@ -460,7 +460,7 @@ def test_host_daemon_does_not_forward_session_profile_credentials(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A transient session profile must not change a reusable host's credentials."""
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
 
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH", raising=False)

@@ -7730,7 +7730,7 @@ async def test_auto_create_claude_terminal_launch_gate_folds_a_canonical_overrid
     spellings, launches on its own default instead and resets the pick to Default.
     """
     from zof_neutral.harnesses.claude_native.main import ClaudeNativeUcodeConfig
-    from zof_neutral.inference_config import inference_config_scope
+    from zof_neutral.models.inference_config import inference_config_scope
 
     monkeypatch.setattr(claude_native_bridge, "_TRUSTED_PARENT", tmp_path)
     monkeypatch.setattr(claude_native_bridge, "_BRIDGE_ROOT", tmp_path / "root")

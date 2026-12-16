@@ -84,7 +84,7 @@ from zof_neutral.inner.executor import (
     TurnComplete,
     describe_exception,
 )
-from zof_neutral.llms.errors import PermanentLLMError
+from zof_neutral.models.llms.errors import PermanentLLMError
 from zof_neutral.util.reasoning_effort import ANTIGRAVITY_EFFORTS, validate_effort_or_llm_error
 
 _logger = logging.getLogger(__name__)

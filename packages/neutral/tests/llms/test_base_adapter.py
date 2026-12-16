@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from zof_neutral.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.adapters.base import BaseAdapter
 
 
 def test_cannot_instantiate_base_adapter() -> None:

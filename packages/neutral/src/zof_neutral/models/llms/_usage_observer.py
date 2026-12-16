@@ -21,7 +21,7 @@ parallel writers never collide.
 
 Wired from:
 
-- :meth:`zof_neutral.llms.client._ResponsesNamespace.create` (in-process
+- :meth:`zof_neutral.models.llms.client._ResponsesNamespace.create` (in-process
   LLM client).
 - the harness HTTP executor
   when a ``response.completed`` SSE event carries usage forwarded from

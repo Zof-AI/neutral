@@ -53,7 +53,7 @@ from zof_neutral.inner.executor import (
     describe_exception,
 )
 from zof_neutral.inner.os_env import OSEnvironment, create_os_environment
-from zof_neutral.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
+from zof_neutral.models.llms._usage_observer import notify_from_dict as _notify_usage_from_dict
 
 from .sandbox import (
     HarnessSandboxPreparationError,

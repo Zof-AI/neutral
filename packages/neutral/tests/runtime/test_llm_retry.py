@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from zof_neutral.errors import ErrorCategory, ErrorImpact, ErrorPhase
-from zof_neutral.llms.errors import (
+from zof_neutral.models.llms.errors import (
     ContextWindowExceededError,
     LLMErrorDetail,
     PermanentLLMError,

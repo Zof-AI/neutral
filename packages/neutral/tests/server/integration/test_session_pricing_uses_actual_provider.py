@@ -2,7 +2,7 @@
 harness DEFAULT provider.
 
 Custom pricing is resolved through
-``zof_neutral.llms.context_window.fetch_model_pricing_with_provider``. In the relay
+``zof_neutral.models.llms.context_window.fetch_model_pricing_with_provider``. In the relay
 accounting path (``_accumulate_session_usage``), the rate must come from the
 provider the session was actually launched with (a named provider selected via
 ``executor.auth: {type: provider, name: ...}``), not the family DEFAULT.
@@ -126,7 +126,7 @@ async def test_named_provider_session_priced_at_named_rate_not_default(
     # The catalog must not supply a competing price — provider-config custom
     # pricing is the only source under test.
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,
     )
     # Both the create-time provider resolution and the accounting path read the
@@ -222,7 +222,9 @@ def test_accounting_uses_saved_inference_provider_and_harness(
     )
     monkeypatch.setattr(orchestration, "_record_daily_cost", lambda *args: None)
     monkeypatch.setattr("zof_neutral.onboarding.provider_config.load_config", lambda: config)
-    monkeypatch.setattr("zof_neutral.llms.context_window.fetch_model_pricing", lambda _: None)
+    monkeypatch.setattr(
+        "zof_neutral.models.llms.context_window.fetch_model_pricing", lambda _: None
+    )
     model = "pricing-fixture-model"
 
     if usage_path == "relay":
@@ -395,7 +397,7 @@ async def test_native_cumulative_usage_priced_at_named_provider_rate(
     )
 
     monkeypatch.setattr(
-        "zof_neutral.llms.context_window.fetch_model_pricing",
+        "zof_neutral.models.llms.context_window.fetch_model_pricing",
         lambda model: None,
     )
     monkeypatch.setattr(

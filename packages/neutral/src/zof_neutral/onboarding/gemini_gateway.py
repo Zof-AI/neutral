@@ -2,8 +2,8 @@
 
 from urllib.parse import urlsplit
 
-from zof_neutral.databricks_ai_gateway import _under_trusted_domain
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.models.databricks_ai_gateway import _under_trusted_domain
 
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com"
 GEMINI_BASE_URL_ENV = "GOOGLE_GEMINI_BASE_URL"

@@ -7494,7 +7494,7 @@ _IMPORT_TRIMMED_NOTE = (
 
 def _import_rejected_as_too_large(response: httpx.Response) -> bool:
     """Whether the server, or a proxy in front of it, refused an import body as too large."""
-    from zof_neutral.llms.errors import detect_request_size_overflow
+    from zof_neutral.models.llms.errors import detect_request_size_overflow
 
     return response.status_code == 413 or detect_request_size_overflow(response.text) is not None
 

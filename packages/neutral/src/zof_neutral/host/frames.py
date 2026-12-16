@@ -361,7 +361,7 @@ class HostHelloFrame:
     :param gateway_inference: Per-harness flag for whether that family's
         launch on this host resolves AI-Gateway-backed inference, e.g.
         ``{"claude-native": True, "codex": False}`` (see
-        ``zof_neutral.gateway_inference``). A family that could not be evaluated
+        ``zof_neutral.models.gateway_inference``). A family that could not be evaluated
         is omitted. ``None`` means unknown (an older host, or a startup probe
         that failed) — never treat it as "nothing is gateway-backed".
     :param interactive_shells: Ordered interactive shells installed on this
@@ -428,7 +428,7 @@ class HostHarnessReadinessFrame:
     :param gateway_inference: Per-harness flag for whether that family's
         launch on this host resolves AI-Gateway-backed inference, e.g.
         ``{"claude-native": True, "codex": False}`` (see
-        ``zof_neutral.gateway_inference``). A family that could not be evaluated
+        ``zof_neutral.models.gateway_inference``). A family that could not be evaluated
         is omitted. ``None`` means unknown (an older host that doesn't report
         it) — never treat it as "nothing is gateway-backed".
     """
@@ -1065,7 +1065,7 @@ class HostInstallHarnessResultFrame:
     :param gateway_inference: Per-harness flag for whether that family's
         launch on this host resolves AI-Gateway-backed inference, e.g.
         ``{"claude-native": True, "codex": False}`` (see
-        ``zof_neutral.gateway_inference``). A family that could not be evaluated
+        ``zof_neutral.models.gateway_inference``). A family that could not be evaluated
         is omitted. ``None`` means unknown (an older host that doesn't report
         it) — never treat it as "nothing is gateway-backed".
     :param error: Why the install failed, e.g. ``"npm not found"`` or
@@ -1249,7 +1249,7 @@ class HostStoreSecretResultFrame:
     :param gateway_inference: Per-harness flag for whether that family's
         launch on this host resolves AI-Gateway-backed inference, e.g.
         ``{"claude-native": True, "codex": False}`` (see
-        ``zof_neutral.gateway_inference``). A family that could not be evaluated
+        ``zof_neutral.models.gateway_inference``). A family that could not be evaluated
         is omitted. ``None`` means unknown (an older host that doesn't report
         it) — never treat it as "nothing is gateway-backed".
     :param error: Non-secret failure reason, e.g. ``"a gateway requires a

@@ -32,13 +32,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypeAlias, TypedDict, TypeGuard
 from urllib.parse import urlparse
 
-from zof_neutral.databricks_ai_gateway import (
-    DATABRICKS_AI_GATEWAY_LABEL,
-    DATABRICKS_TRUSTED_HOST_SUFFIXES,
-    PI_AGENT,
-    is_databricks_ai_gateway_url,
-    with_gateway_attribution,
-)
 from zof_neutral.harnesses.pi_native.auth_command import (
     AUTH_DIR_ENV,
     AUTH_DIR_NAME,
@@ -47,6 +40,13 @@ from zof_neutral.harnesses.pi_native.auth_command import (
 from zof_neutral.harnesses.pi_native.model_scope import ScopableModel, scope_models
 from zof_neutral.inner._proc import kill_tree, spawn_kwargs
 from zof_neutral.models import model_catalog
+from zof_neutral.models.databricks_ai_gateway import (
+    DATABRICKS_AI_GATEWAY_LABEL,
+    DATABRICKS_TRUSTED_HOST_SUFFIXES,
+    PI_AGENT,
+    is_databricks_ai_gateway_url,
+    with_gateway_attribution,
+)
 from zof_neutral.models.databricks_model_discovery import preferred_served_claude_model
 from zof_neutral.models.model_metadata import ModelWireAPI
 from zof_neutral.models.model_override import normalize_model_for_provider
@@ -137,7 +137,7 @@ _DATABRICKS_GATEWAY_CODEX_SUFFIX = "/codex/v1"
 _DATABRICKS_GATEWAY_ANTHROPIC_SUFFIX = "/anthropic"
 
 # Aliases for the canonical Databricks Unity Gateway predicate and its constants,
-# which live in :mod:`zof_neutral.databricks_ai_gateway` so every surface that must
+# which live in :mod:`zof_neutral.models.databricks_ai_gateway` so every surface that must
 # recognize the gateway agrees.
 _DATABRICKS_TRUSTED_HOST_SUFFIXES = DATABRICKS_TRUSTED_HOST_SUFFIXES
 _DATABRICKS_AI_GATEWAY_LABEL = DATABRICKS_AI_GATEWAY_LABEL
@@ -1737,7 +1737,7 @@ def resolve_pi_native_provider(
     :returns: The resolved provider config, or ``None`` to fall back to Pi's
         own credentials.
     """
-    from zof_neutral.inference_config import (
+    from zof_neutral.models.inference_config import (
         binding_for_harness,
         load_runtime_inference_config,
         resolve_bound_model,

@@ -19,7 +19,7 @@ from tests.e2e.zof_neutral.conftest import configure_mock_llm
 # 1. ``databricks-`` exempts ``llm.connection`` from
 #    ``zof_neutral.spec.validator._validate_executor_llm``; any other prefix
 #    rejects the YAML before any FM API call happens.
-# 2. ``databricks-gpt-`` routes through ``zof_neutral.llms.routing.infer_
+# 2. ``databricks-gpt-`` routes through ``zof_neutral.models.llms.routing.infer_
 #    harness_from_model`` to ``openai-agents``; a bare ``databricks-`` prefix
 #    leaves ``executor.harness=""`` and the runtime wedges (no validator
 #    catches the empty harness when ``llm.model`` is set).

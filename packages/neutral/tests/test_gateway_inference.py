@@ -5,17 +5,6 @@ from typing import Any
 
 import pytest
 
-from zof_neutral import gateway_inference
-from zof_neutral.databricks_ai_gateway import is_databricks_ai_gateway_url
-from zof_neutral.gateway_inference import (
-    CLAUDE_GATEWAY_HARNESSES,
-    CODEX_GATEWAY_HARNESSES,
-    claude_gateway_inference_backed,
-    codex_gateway_inference_backed,
-    gateway_inference_map,
-    gateway_inference_state,
-    not_gateway_backed,
-)
 from zof_neutral.harnesses.claude_native import main as claude_native
 from zof_neutral.harnesses.claude_native.main import ClaudeNativeUcodeConfig
 from zof_neutral.harnesses.codex_native import app_server as codex_native_app_server
@@ -24,6 +13,17 @@ from zof_neutral.harnesses.codex_native.app_server import (
     native_codex_launch_base_url,
 )
 from zof_neutral.inner import codex_executor
+from zof_neutral.models import gateway_inference
+from zof_neutral.models.databricks_ai_gateway import is_databricks_ai_gateway_url
+from zof_neutral.models.gateway_inference import (
+    CLAUDE_GATEWAY_HARNESSES,
+    CODEX_GATEWAY_HARNESSES,
+    claude_gateway_inference_backed,
+    codex_gateway_inference_backed,
+    gateway_inference_map,
+    gateway_inference_state,
+    not_gateway_backed,
+)
 
 _GATEWAY_CODEX_URL = "https://example.cloud.databricks.com/ai-gateway/codex/v1"
 _GATEWAY_ANTHROPIC_URL = "https://example.cloud.databricks.com/ai-gateway/anthropic"

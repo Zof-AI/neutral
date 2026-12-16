@@ -14,9 +14,9 @@ import httpx
 import pytest
 
 from tests.runner.helpers import NullServerClient
-from zof_neutral.inference_config import inference_config_scope
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import CallerProcessOSEnvironment
+from zof_neutral.models.inference_config import inference_config_scope
 from zof_neutral.runner import create_runner_app
 from zof_neutral.runner.app import _build_spawn_env_from_spec
 from zof_neutral.runner.resource_registry import SessionResourceRegistry

@@ -40,8 +40,8 @@ def test_ci_custom_provider_reaches_goose_spawn(
     tmp_path, monkeypatch, caplog, context, base_path, base_url
 ) -> None:
     """Custom-provider JSON preserves comma-bearing tag values and the Responses path."""
-    from zof_neutral.databricks_ai_gateway import REQUEST_TAGS_HEADER
     from zof_neutral.harnesses.goose_native.credentials import with_goose_ci_request_tags
+    from zof_neutral.models.databricks_ai_gateway import REQUEST_TAGS_HEADER
 
     monkeypatch.delenv("ZOF_NEUTRAL_CI_PIPELINE", raising=False)
     monkeypatch.delenv("ZOF_NEUTRAL_CI_CONTEXT", raising=False)
@@ -53,7 +53,7 @@ def test_ci_custom_provider_reaches_goose_spawn(
             lambda _: pytest.fail("Disabled telemetry must not parse URLs"),
         )
         monkeypatch.setattr(
-            "zof_neutral.databricks_ai_gateway.urlparse",
+            "zof_neutral.models.databricks_ai_gateway.urlparse",
             lambda _: pytest.fail("Disabled telemetry must not parse URLs"),
         )
     original = {

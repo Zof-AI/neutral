@@ -76,7 +76,7 @@ def _extract_response_text(response: object) -> str:
 
     - ``output_text`` property (OpenAI SDK ``Response``).
     - ``output[0].content[0].text`` (zof_neutral
-      :class:`~zof_neutral.llms.types.Response`).
+      :class:`~zof_neutral.models.llms.types.Response`).
 
     :param response: The response object from
         ``PolicyLLMClient.create()``.

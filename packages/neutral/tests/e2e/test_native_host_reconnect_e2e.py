@@ -33,7 +33,7 @@ from tests._helpers.live_server import local_server_env, terminate_process
 from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests.e2e.helpers import model_base_url
-from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, ci_request_tags
+from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, ci_request_tags
 from zof_neutral.native.native_coding_agents import CODEX_NATIVE_AGENT_NAME
 
 _REPO_ROOT = REPO_ROOT

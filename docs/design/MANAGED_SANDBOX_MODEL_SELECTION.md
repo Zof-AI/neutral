@@ -264,7 +264,7 @@ policy. Model reset chooses the saved default. Rejected native model changes
 restore the previous stored selection. Native adapters retain their actual
 harness identity and translate only their own framework provider prefixes.
 
-The shared code is in `zof_neutral/inference_config.py`; server discovery and
+The shared code is in `zof_neutral/models/inference_config.py`; server discovery and
 materialization are in `zof_neutral/server/inference_catalog.py`. The route boundary
 is `zof_neutral/server/routes/sandbox_inference.py`.
 

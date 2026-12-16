@@ -1151,7 +1151,7 @@ def load_config() -> dict[str, object]:
         ``{"providers": {"openrouter": {"kind": "gateway", ...}}}``, or
         ``{}`` when the config file is missing, empty, or unreadable.
     """
-    from zof_neutral.inference_config import load_runtime_inference_config
+    from zof_neutral.models.inference_config import load_runtime_inference_config
 
     return load_runtime_inference_config()
 

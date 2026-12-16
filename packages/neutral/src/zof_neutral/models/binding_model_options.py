@@ -20,7 +20,7 @@ _BINDING_PICKER_HARNESSES: Final = frozenset({"codex-native"})
 
 def binding_model_rows(harness: str, models: Sequence[str]) -> list[dict[str, object]]:
     """Rows in the shape each harness's picker already reads; the first model is the default."""
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
 
     harness = normalize_inference_harness(harness)
     rows: list[dict[str, object]] = []
@@ -45,7 +45,7 @@ def binding_model_rows(harness: str, models: Sequence[str]) -> list[dict[str, ob
 
 
 def _configured_binding_rows(harness: str) -> list[dict[str, object]] | None:
-    from zof_neutral.inference_config import binding_models, load_runtime_inference_config
+    from zof_neutral.models.inference_config import binding_models, load_runtime_inference_config
 
     try:
         models = binding_models(load_runtime_inference_config(), harness)
@@ -61,7 +61,7 @@ async def bound_model_options(harness: str) -> list[dict[str, object]] | None:
     :returns: ``None`` when the harness's own catalog should answer.
     :raises ModelRelayLaunchRefused: When the relay is on and can't serve this harness.
     """
-    from zof_neutral.inference_config import normalize_inference_harness
+    from zof_neutral.models.inference_config import normalize_inference_harness
     from zof_neutral.runner.model_relay_session import relay_model_options
 
     rows = await relay_model_options(harness)

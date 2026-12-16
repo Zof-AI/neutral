@@ -15,10 +15,13 @@ from typing import Any
 
 import httpx
 
-from zof_neutral.databricks_ai_gateway import gateway_request_tag_headers, with_ci_request_tags
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.llms.adapters.base import BaseAdapter
-from zof_neutral.llms.types import (
+from zof_neutral.models.databricks_ai_gateway import (
+    gateway_request_tag_headers,
+    with_ci_request_tags,
+)
+from zof_neutral.models.llms.adapters.base import BaseAdapter
+from zof_neutral.models.llms.types import (
     NATIVE_TOOL_OUTPUT_TYPES,
     FunctionCallOutput,
     MessageOutput,

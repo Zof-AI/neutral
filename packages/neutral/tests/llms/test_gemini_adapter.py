@@ -7,8 +7,8 @@ import json
 import httpx
 import pytest
 
-from zof_neutral.llms._responses_to_chat import chat_stream_to_response_events
-from zof_neutral.llms.adapters.gemini import (
+from zof_neutral.models.llms._responses_to_chat import chat_stream_to_response_events
+from zof_neutral.models.llms.adapters.gemini import (
     GeminiAdapter,
     _chat_to_gemini,
     _convert_tools,
@@ -19,8 +19,8 @@ from zof_neutral.llms.adapters.gemini import (
     _tool_call_id,
     _translate_part_to_gemini,
 )
-from zof_neutral.llms.errors import ContextWindowExceededError
-from zof_neutral.llms.types import FunctionCallOutput
+from zof_neutral.models.llms.errors import ContextWindowExceededError
+from zof_neutral.models.llms.types import FunctionCallOutput
 from zof_neutral.runtime.llm_retry import classify_llm_error
 
 # ── Request translation ──────────────────────────────────
@@ -418,7 +418,7 @@ async def test_stream_parallel_function_calls_survive_accumulation() -> None:
 
 def test_gemini_stream_text_chunk() -> None:
     """A streaming chunk with text produces a Chat Completions text delta."""
-    from zof_neutral.llms.adapters.gemini import _gemini_stream_chunk_to_chat
+    from zof_neutral.models.llms.adapters.gemini import _gemini_stream_chunk_to_chat
 
     data = {
         "candidates": [
@@ -435,7 +435,7 @@ def test_gemini_stream_text_chunk() -> None:
 
 def test_gemini_stream_function_call_chunk() -> None:
     """A streaming chunk with functionCall produces a tool_calls delta."""
-    from zof_neutral.llms.adapters.gemini import _gemini_stream_chunk_to_chat
+    from zof_neutral.models.llms.adapters.gemini import _gemini_stream_chunk_to_chat
 
     data = {
         "candidates": [
@@ -463,7 +463,7 @@ def test_gemini_stream_function_call_chunk() -> None:
 
 def test_gemini_stream_finish_reason_chunk() -> None:
     """A streaming chunk with finishReason emits a separate finish chunk."""
-    from zof_neutral.llms.adapters.gemini import _gemini_stream_chunk_to_chat
+    from zof_neutral.models.llms.adapters.gemini import _gemini_stream_chunk_to_chat
 
     data = {
         "candidates": [
@@ -481,7 +481,7 @@ def test_gemini_stream_finish_reason_chunk() -> None:
 
 def test_gemini_stream_usage_only_chunk() -> None:
     """A streaming chunk with no candidates but usageMetadata yields usage."""
-    from zof_neutral.llms.adapters.gemini import _gemini_stream_chunk_to_chat
+    from zof_neutral.models.llms.adapters.gemini import _gemini_stream_chunk_to_chat
 
     data = {
         "usageMetadata": {
@@ -498,7 +498,7 @@ def test_gemini_stream_usage_only_chunk() -> None:
 
 def test_gemini_stream_empty_candidates_no_usage() -> None:
     """A streaming chunk with empty candidates and no usage yields nothing."""
-    from zof_neutral.llms.adapters.gemini import _gemini_stream_chunk_to_chat
+    from zof_neutral.models.llms.adapters.gemini import _gemini_stream_chunk_to_chat
 
     chunks = list(_gemini_stream_chunk_to_chat({"candidates": []}))
     assert chunks == []
@@ -509,7 +509,7 @@ def test_gemini_stream_empty_candidates_no_usage() -> None:
 
 def test_empty_chat_response_structure() -> None:
     """_empty_chat_response returns a well-formed empty response."""
-    from zof_neutral.llms.adapters.gemini import _empty_chat_response
+    from zof_neutral.models.llms.adapters.gemini import _empty_chat_response
 
     resp = _empty_chat_response("gemini-test")
     assert resp["model"] == "gemini-test"
@@ -523,7 +523,7 @@ def test_empty_chat_response_structure() -> None:
 
 def test_none_content_becomes_empty_parts() -> None:
     """None content (e.g. assistant with tool_calls only) yields empty parts."""
-    from zof_neutral.llms.adapters.gemini import _content_to_gemini_parts
+    from zof_neutral.models.llms.adapters.gemini import _content_to_gemini_parts
 
     assert _content_to_gemini_parts(None) == []
 
@@ -534,7 +534,7 @@ def test_none_content_becomes_empty_parts() -> None:
 @pytest.mark.asyncio
 async def test_get_headers_with_api_key() -> None:
     """API key is set in x-goog-api-key header."""
-    from zof_neutral.llms.adapters.gemini import GeminiAdapter
+    from zof_neutral.models.llms.adapters.gemini import GeminiAdapter
 
     adapter = GeminiAdapter()
     headers = await adapter._get_headers(api_key_override="test-key")
@@ -546,7 +546,7 @@ async def test_get_headers_with_api_key() -> None:
 async def test_get_headers_raises_without_api_key() -> None:
     """Missing API key raises ZofNeutralError."""
     from zof_neutral.errors import ZofNeutralError
-    from zof_neutral.llms.adapters.gemini import GeminiAdapter
+    from zof_neutral.models.llms.adapters.gemini import GeminiAdapter
 
     adapter = GeminiAdapter()
     with pytest.raises(ZofNeutralError, match="api_key"):
