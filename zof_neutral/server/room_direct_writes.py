@@ -197,7 +197,7 @@ async def settle_sub_agent(
     A lost step can leave it wrong, and so can agents that joined or a sub-agent that started
     while rooms were off.
     """
-    if conv.parent_conversation_id is None or not collaboration_on(app_state):
+    if getattr(conv, "parent_conversation_id", None) is None or not collaboration_on(app_state):
         return conv
     return await asyncio.to_thread(settled_sub_agent, app_state, store, conv)
 
@@ -206,7 +206,7 @@ def settled_sub_agent(
     app_state: object, store: ConversationStore, conv: Conversation
 ) -> Conversation:
     """As :func:`settle_sub_agent`, for a caller already off the event loop."""
-    if conv.parent_conversation_id is None or not collaboration_on(app_state):
+    if getattr(conv, "parent_conversation_id", None) is None or not collaboration_on(app_state):
         return conv
     marked = conv.labels.get(ROOM_SUB_AGENT_LABEL)
     if marked is not None and (room_is_joining(marked) or store.get_conversation(marked) is None):
@@ -224,7 +224,7 @@ def settled_sub_agent(
 def _room_with_agents_above(store: ConversationStore, conv: Conversation) -> str | None:
     """The room whose own agent started *conv*, at any depth, if other agents joined it."""
     seen = {conv.id}
-    current = conv.parent_conversation_id
+    current = getattr(conv, "parent_conversation_id", None)
     while current is not None and current not in seen:
         seen.add(current)
         above = store.get_conversation(current)
@@ -233,7 +233,7 @@ def _room_with_agents_above(store: ConversationStore, conv: Conversation) -> str
             return None
         if has_room_agents(above.labels):
             return above.id
-        current = above.parent_conversation_id
+        current = getattr(above, "parent_conversation_id", None)
     return None
 
 
