@@ -355,7 +355,8 @@ async def test_with_rooms_off_no_message_waits(collaboration, room, monkeypatch)
     accept = RoomService.accept
 
     async def rooms_off(self, *args):
-        monkeypatch.setattr(self, "collaboration", False)
+        # Rooms are read live, so turn them off where the service reads the setting.
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
         return await accept(self, *args)
 
     monkeypatch.setattr(RoomService, "accept", rooms_off)
@@ -514,7 +515,7 @@ async def test_turning_rooms_off_expires_a_waiting_request_for_good(
 
     def switched_off(self, rooms):
         init(self, rooms)
-        monkeypatch.setattr(rooms, "collaboration", False)
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
 
     with monkeypatch.context() as off:
         off.setattr(RoomRequests, "__init__", switched_off)
