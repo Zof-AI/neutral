@@ -120,7 +120,8 @@ def upper_rule(label: str, detail: str, columns: int) -> RuleParts:
     label = fit(clean(label), max(1, room))
     detail = clean(detail)
     left = room - width(label)
-    detail = fit(detail, left - 2) if detail and left > 4 else ""
+    # The detail shows whole or not at all; the name matters more.
+    detail = detail if detail and width(detail) <= left - 2 else ""
     used = width(label) + (2 + width(detail) if detail else 0)
     tail_len = max(0, total - 2 - used - 1)
     tail = " " + line * tail_len if tail_len else ""

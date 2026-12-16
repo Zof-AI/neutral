@@ -80,7 +80,8 @@ def test_needs_you_takes_the_typing_area(cols) -> None:  # type: ignore[no-untyp
     assert to_plain_text(host.build_toolbar()).startswith("  ! needs you")
 
 
-def test_shell_line_says_where_it_runs(cols) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.asyncio
+async def test_shell_line_says_where_it_runs(cols) -> None:  # type: ignore[no-untyped-def]
     cols(80)
     host = TerminalHost(model_name="Claude Code")
     host._prompt.default_buffer.text = "!ls"
@@ -161,7 +162,7 @@ def test_agent_name_has_its_colour_in_name_line_and_to_line(cols) -> None:  # ty
     assert "38;2;157;238;247" in console.export_text(styles=True)
     host = TerminalHost(model_name="Claude Code", theme="light")
     assert ("class:agent-name", "Claude Code") in list(host.build_prompt())
-    assert host._style.get_attrs_for_style_str("class:agent-name").color == "0871c1"
+    assert host._style.get_attrs_for_style_str("class:agent-name").color.lower() == "0871c1"
 
 
 def test_you_stays_pink_and_people_neutral() -> None:
@@ -190,14 +191,16 @@ def _press_question_mark(host: TerminalHost, text: str) -> list[str]:
     return submitted
 
 
-def test_question_mark_opens_help_only_on_an_empty_line() -> None:
+@pytest.mark.asyncio
+async def test_question_mark_opens_help_only_on_an_empty_line() -> None:
     host = TerminalHost(model_name="Claude Code")
     assert _press_question_mark(host, "") == ["/help"]
     assert _press_question_mark(host, "why") == []
     assert host._prompt.default_buffer.text == "why?"
 
 
-def test_question_mark_never_answers_a_waiting_question(cols) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.asyncio
+async def test_question_mark_never_answers_a_waiting_question(cols) -> None:  # type: ignore[no-untyped-def]
     cols(80)
     host = TerminalHost(model_name="Claude Code")
     host.needs_you_getter = lambda: True

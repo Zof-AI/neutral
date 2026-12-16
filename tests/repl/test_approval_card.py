@@ -60,7 +60,7 @@ async def test_no_is_first_and_selected() -> None:
     host, card, _state, _future = _setup()
     assert _rows(host)[0] == "  › n  No"
     assert [k for k, _ in card.choices] == ["n", "t", "y", "a"]
-    assert "Yes, and don't ask again for ask before commands in this chat" in _rows(host)[3]
+    assert "Yes, and don't ask again for commands in this chat" in _rows(host)[3]
 
 
 @pytest.mark.asyncio
@@ -269,3 +269,70 @@ def test_a_link_off_our_server_is_never_opened_and_yes_is_not_offered() -> None:
     assert [k for k, _ in card.choices] == ["n"]
     lines = [t.plain for t in _repl._approval_card_lines(ctx, fmt, None, browser=True)]
     assert not any("evil" in line for line in lines)
+
+
+def _card_for(
+    allow_more: bool,
+) -> tuple[TerminalHost, Any, _repl._ApprovalState, asyncio.Future[bool]]:
+    host = TerminalHost(model_name="Claude Code")
+    fmt = RichBlockFormatter()
+    state = _repl._ApprovalState()
+    future = state.begin("ask before commands", "tool_call", elicitation_id="e1")
+    card = _repl._approval_card(_ctx(), fmt, state, host, None, allow_more=allow_more)
+    host.open_card(card)
+    return host, card, state, future
+
+
+@pytest.mark.asyncio
+async def test_only_the_owner_is_offered_dont_ask_again(settled: None) -> None:
+    host, card, state, future = _card_for(allow_more=False)
+    assert [k for k, _ in card.choices] == ["n", "t", "y"]
+    assert host._card_enter("always") is True
+    assert state.pending and not future.done()
+    assert "Only the owner can allow more than this one request" in "\n".join(_rows(host))
+    assert host._card_enter("y") and future.result() is True
+    assert not state.is_pre_approved("ask before commands", "tool_call")
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_always_doesnt_apply_where_you_arent_the_owner() -> None:
+    host = TerminalHost(model_name="Claude Code")
+    state = _repl._ApprovalState()
+    state.remember_always("ask before commands", "tool_call")
+
+    async def not_owner() -> bool:
+        return False
+
+    ask = _repl._make_elicitation_prompt(
+        host, RichBlockFormatter(), state, can_allow_more=not_owner
+    )
+    task = asyncio.create_task(ask(_ctx()))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert state.pending and host.card is not None
+    assert [k for k, _ in host.card.choices] == ["n", "t", "y"]
+    state.resolve_verdict(_repl._ApprovalVerdict.REFUSE)
+    assert await task is False
+
+
+@pytest.mark.asyncio
+async def test_unknown_ownership_offers_one_request_only() -> None:
+    host = TerminalHost(model_name="Claude Code")
+    state = _repl._ApprovalState()
+
+    async def broken() -> bool:
+        raise RuntimeError("down")
+
+    ask = _repl._make_elicitation_prompt(host, RichBlockFormatter(), state, can_allow_more=broken)
+    task = asyncio.create_task(ask(_ctx()))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert host.card is not None and "a" not in [k for k, _ in host.card.choices]
+    state.resolve_verdict(_repl._ApprovalVerdict.REFUSE)
+    assert await task is False
+
+
+def test_rule_scope_in_words() -> None:
+    assert _repl._rule_scope("ask before commands") == "commands"
+    assert _repl._rule_scope("gatekeeper") == "gatekeeper"
+    assert _repl._rule_scope("") == "this rule"

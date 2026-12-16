@@ -40,7 +40,7 @@ def test_host_status_bar_style_uses_selected_theme_background() -> None:
     # The shared look never paints the background, in either theme.
     assert dark._style.get_attrs_for_style_str("class:bottom-toolbar").bgcolor == ""
     assert light._style.get_attrs_for_style_str("class:bottom-toolbar").bgcolor == ""
-    assert light._style.get_attrs_for_style_str("class:model-name").color == "67645b"
+    assert light._style.get_attrs_for_style_str("class:model-name").color.lower() == "67645b"
 
 
 def test_host_set_theme_updates_prompt_style() -> None:
