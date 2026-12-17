@@ -96,9 +96,8 @@ def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
 
 
 def test_a_codex_room_in_its_flag_free_default_never_leaves_codex_to_its_own_config(store):
-    # Codex's flag-free default can't be told from bypass, so it reads as unknown.
     room = _room(store, {CODEX_MODE: "default"}, agent=CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
 
 
 def test_the_rooms_own_agent_keeps_the_rooms_exact_mode_in_its_own_copy(store):
@@ -116,11 +115,11 @@ def test_an_opencode_room_that_asks_starts_claude_asking(store):
     assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
 
 
-def _started(store, room_labels, harness="claude-native"):
+def _started(store, room_labels, harness="claude-native", args=None):
     conv = _folder_room(store)
     store.set_labels(conv.id, room_labels)
-    if room_labels:
-        store.update_conversation(conv.id, terminal_launch_args=CODEX_ASKS)
+    if room_labels or args:
+        store.update_conversation(conv.id, terminal_launch_args=args or CODEX_ASKS)
     conv = store.get_conversation(conv.id)
     service = _FolderRoom(store, [_FOLDER])
     made: list = []
@@ -139,7 +138,8 @@ def test_an_added_agent_starts_in_the_rooms_manual_mode(store):
 
 
 def test_an_added_agent_never_starts_in_its_own_config_when_the_mode_is_unknown(store):
-    body, session = _started(store, {})
+    # Flags that name no Codex mode: what the room runs in can't be told.
+    body, session = _started(store, {}, args=["--yolo"])
     assert body.terminal_launch_args == ["--permission-mode", "plan"]
     assert session.labels[CLAUDE_MODE] == "plan"
 
@@ -196,5 +196,38 @@ def test_a_member_follows_the_rooms_new_mode_at_its_next_turn(store):
 
 def test_the_own_copy_of_a_room_whose_mode_cant_be_told_takes_the_rooms_own_flags(store):
     # Never None: that would let the agent's own spec choose its mode.
+    room = _room(store, {}, ["--yolo"], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native", exact=True) == (["--yolo"], {})
+
+
+def test_a_codex_room_created_in_its_default_mode_lets_agents_work_asking_first(store):
+    # The room's picker sends no flags for Codex's Default; agents still edit, after asking.
     room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native", exact=True) == ([], {})
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
+    assert member_start(room, "codex-native", exact=True) == ([], {CODEX_MODE: "default"})
+
+
+def test_a_codex_room_set_to_bypass_never_passes_it_on(store):
+    from zof_neutral.stores.conversation_store import CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY
+
+    room = _room(
+        store, {CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY: "1"}, [], CODEX_NATIVE_CODING_AGENT
+    )
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+
+
+def test_an_opencode_label_never_looser_than_the_rooms_mode(store):
+    # A stale "skip" label on a room that was set to ask.
+    room = _room(store, {OPENCODE_NATIVE_MODE_LABEL_KEY: "skip"}, [], OPENCODE_NATIVE_CODING_AGENT)
+    assert member_start(room, "opencode-native", exact=True) == (
+        [],
+        {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"},
+    )
+
+
+def test_a_stricter_codex_label_on_a_default_room_is_kept(store):
+    # Without sign-in a picker switch only sets the label.
+    room = _room(store, {CODEX_MODE: "read-only"}, [], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
+    assert member_start(room, "claude-native")[1] == {CLAUDE_MODE: "plan"}
