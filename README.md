@@ -130,7 +130,7 @@ To change the web app itself, run its dev server with hot reload: `pnpm install 
 
 In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
 
-A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
+A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. When the agent asks, a card titled "Approval required" appears in the chat: choose **Approve** to let it go ahead, or **Reject**. The same question may also show in the agent's terminal, in the **Terminal** view (the `>_` button at the top right of the chat). To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
 <p align="center">
   <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />
