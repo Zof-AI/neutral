@@ -54,7 +54,6 @@ function bindWithCards(
 ) {
   return renderHook(() => {
     for (const block of blocks) {
-      // eslint-disable-next-line react-hooks/rules-of-hooks -- the list doesn't change here
       useApprovalPromptOnScreen(block.elicitationId as string, block.status === "pending", shown);
     }
     useApproveHotkey(isMac);

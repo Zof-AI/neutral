@@ -159,7 +159,11 @@ describe("useMcpRegistrySelection", () => {
 
   it("holds the launch until it knows which apps are connected", async () => {
     let finish!: (value: unknown) => void;
-    vi.mocked(registryRequest).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    vi.mocked(registryRequest).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     const { result } = renderHook(() => useMcpRegistrySelection(undefined, true));
     expect(result.current.selectionError).not.toBeNull();
     await act(async () => finish({ data: [linear] }));
@@ -176,7 +180,9 @@ describe("useMcpRegistrySelection", () => {
     expect(first.result.current.choice).toEqual(["notion"]);
     first.unmount();
     const next = renderHook(() => useMcpRegistrySelection(undefined, true));
-    await waitFor(() => expect(next.result.current.servicesForLaunch).toEqual(["linear", "notion"]));
+    await waitFor(() =>
+      expect(next.result.current.servicesForLaunch).toEqual(["linear", "notion"]),
+    );
   });
 
   it("keeps a restored chat's own choice", async () => {
