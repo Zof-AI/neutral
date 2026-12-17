@@ -199,11 +199,6 @@ def test_the_own_copy_of_a_room_whose_mode_cant_be_told_takes_the_rooms_own_flag
     assert member_start(room, "codex-native", exact=True) == (["--yolo"], {})
 
 
-def _unused_own_copy_case(store):
-    room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native", exact=True) == ([], {})
-
-
 def test_a_codex_room_created_in_its_default_mode_lets_agents_work_asking_first(store):
     # The room's picker sends no flags for Codex's Default; agents still edit, after asking.
     room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
