@@ -23,7 +23,9 @@ from pathlib import Path
 
 import pytest
 
-_RUN_PY = Path(__file__).resolve().parents[2] / "dev" / "loadtest" / "run.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_RUN_PY = REPO_ROOT / "dev" / "loadtest" / "run.py"
 
 
 def _load_run_module():

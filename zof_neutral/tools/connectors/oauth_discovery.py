@@ -81,6 +81,8 @@ class AuthServerInfo:
     scopes_supported: list[str]
     resource: str
     token_auth_methods: tuple[str, ...]
+    #: RFC 7009 endpoint, kept only when it is HTTPS; ``None`` means disconnect cannot revoke.
+    revocation_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +228,7 @@ def _server_info(meta: dict[str, Any], issuer: str, resource: str) -> AuthServer
     authorize = meta.get("authorization_endpoint")
     token = meta.get("token_endpoint")
     registration = meta.get("registration_endpoint")
+    revocation = meta.get("revocation_endpoint")
     challenge = meta.get("code_challenge_methods_supported")
     scopes = meta.get("scopes_supported", [])
     methods = meta.get("token_endpoint_auth_methods_supported", [])
@@ -251,6 +254,7 @@ def _server_info(meta: dict[str, Any], issuer: str, resource: str) -> AuthServer
         scopes_supported=[s for s in scopes if isinstance(s, str)],
         resource=resource,
         token_auth_methods=tuple(m for m in methods if isinstance(m, str)),
+        revocation_url=revocation if _https(revocation) else None,
     )
 
 
@@ -495,6 +499,28 @@ async def token_request(
     ):
         raise OAuthFlowError("token_rejected")
     return tokens
+
+
+async def revoke_tokens(
+    revocation_url: str, client: OAuthClient, tokens: dict[str, Any], upstream: Upstream
+) -> bool:
+    """RFC 7009: revoke the refresh token (which ends its access tokens), else the access token.
+
+    Best effort: any failure returns ``False`` so the caller still deletes its own copy.
+    """
+    for hint in ("refresh_token", "access_token"):
+        token = tokens.get(hint)
+        if not isinstance(token, str) or not token:
+            continue
+        form, headers = client_form(client, {"token": token, "token_type_hint": hint})
+        try:
+            status, _ = await post_form(revocation_url, form, headers, upstream)
+        except OAuthFlowError:
+            return False
+        if status != 200:
+            _logger.info("OAuth token revocation refused http_status=%s", status)
+        return status == 200
+    return False
 
 
 def _valid_expiry(value: Any) -> bool:

@@ -5,11 +5,12 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".github" / "scripts" / "changelog" / "generate.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / ".github" / "scripts" / "changelog" / "generate.py"
 spec = importlib.util.spec_from_file_location("changelog_generate", SCRIPT)
 assert spec and spec.loader
 gen = importlib.util.module_from_spec(spec)

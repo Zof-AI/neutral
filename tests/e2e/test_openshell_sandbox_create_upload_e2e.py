@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.onboarding.sandboxes.bootstrap import DEFAULT_WHEELS_TGZ
 
 pexpect = pytest.importorskip("pexpect")
@@ -39,7 +40,7 @@ from openshell._proto import (  # noqa: E402
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _WORKSPACE = "default"
 _GATEWAY_NAME = "local"
 _GATEWAY_MAX_MESSAGE_BYTES = 1 << 20

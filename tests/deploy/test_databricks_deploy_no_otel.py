@@ -24,14 +24,15 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
 import yaml
 
-_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ROOT = REPO_ROOT
 _DEPLOY_PY = _ROOT / "deploy" / "databricks" / "deploy.py"
 _BUNDLE_YML = _ROOT / "deploy" / "databricks" / "databricks.yml"
 

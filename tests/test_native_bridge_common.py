@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests._helpers.native_bridge import write_dead_owner_marker
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner.native_attachments import (
     attachment_cache_dir,
     materialize_attachment,
@@ -396,7 +397,7 @@ def _run_python(
     :param home: Home directory for the child, or ``None`` to inherit it.
     :returns: The child's stripped stdout.
     """
-    repo_root = Path(__file__).resolve().parents[1]
+    repo_root = REPO_ROOT
     pythonpath = os.pathsep.join(filter(None, [str(repo_root), os.environ.get("PYTHONPATH")]))
     env = {**os.environ, "PYTHONPATH": pythonpath}
     env.pop("ZOF_NEUTRAL_DATA_DIR", None)

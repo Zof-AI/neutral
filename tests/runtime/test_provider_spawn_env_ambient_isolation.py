@@ -53,6 +53,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # The module whose ambient leakage we are pinning, addressed relative to the
 # repo root so the subprocess pytest resolves it regardless of rootdir.
 _AFFECTED_MODULE = "tests/runtime/test_provider_spawn_env.py"
@@ -71,7 +73,7 @@ _CLAUDE_SHADOWED_TESTS = ("test_claude_sdk_falls_back_to_first_available_anthrop
 _OLLAMA_HOST = "127.0.0.1"
 _OLLAMA_PORT = 11434
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Inline pytest plugin injected into the subprocess runs. It patches the same
 # ambient detection helpers a fully-isolated test suite must neutralize, driven

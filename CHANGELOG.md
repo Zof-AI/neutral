@@ -36,6 +36,9 @@ Unreleased until it ships to `main`.
   asked before, without a restart. Removing an agent from a room needs a person
   in the browser, as adding one does. Only a room's owner can ask Zof to test
   its agents' work together, or restart the room's own agent once it has agents.
+- A copy of a room with agents leaves out requests nobody approved, and Zof's
+  answers don't see them either. Agents never read them: a session's history
+  read by anything but a person's signed-in browser leaves them out.
 
 ### Changed
 

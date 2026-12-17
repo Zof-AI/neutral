@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.cli_invocation import (
     DEFAULT_CLI_NAME,
     WRAPPER_COMMAND_ENV,
@@ -65,9 +66,8 @@ def test_a_copied_command_names_uv_run_only_under_uv_run() -> None:
 def test_zof_neutral_entry_point_resolves_to_cli_main() -> None:
     # `zof-neutral` is the only console script.
     import tomllib
-    from pathlib import Path
 
-    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    pyproject = REPO_ROOT / "pyproject.toml"
     scripts = tomllib.loads(pyproject.read_text())["project"]["scripts"]
     assert scripts == {"zof-neutral": "zof_neutral.cli:main"}
 

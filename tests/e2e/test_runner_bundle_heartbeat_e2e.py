@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e.conftest import (
@@ -20,7 +21,7 @@ from tests.e2e.conftest import (
 )
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _SERVER_BOOTSTRAP = """
 import os
 import sys

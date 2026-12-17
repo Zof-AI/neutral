@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.cli import (
     _bundled_agent_brain_harness,
     _load_existing_host_id,
@@ -24,7 +25,7 @@ from zof_neutral.cli import (
     _read_daemon_record,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Bytes that are not valid UTF-8 at any offset (0xFF never appears in UTF-8).
 _UNDECODABLE_YAML = b"# \xff\xfe broken header\nexecutor:\n  harness: claude-sdk\n"

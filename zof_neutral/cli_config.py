@@ -322,7 +322,7 @@ def _run_configure_databricks() -> None:
             "see the command output above for details."
         )
 
-    click.echo("ucode configuration complete. Neutral will use state.json for harness setup.")
+    click.echo("Harness configuration complete. Neutral will use state.json for harness setup.")
 
 
 def _warn_missing_harness_dependencies() -> None:

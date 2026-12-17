@@ -13,6 +13,8 @@ from unittest import mock
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 
 def _load_setup_module() -> ModuleType:
     """Load repo-root ``setup.py`` without running the real ``setup()``.
@@ -21,7 +23,7 @@ def _load_setup_module() -> ModuleType:
     setuptools off pytest's argv; patch it to a no-op during load so we
     can exercise the module's helpers in isolation.
     """
-    path = Path(__file__).resolve().parents[1] / "setup.py"
+    path = REPO_ROOT / "setup.py"
     spec = importlib.util.spec_from_file_location("_zof_neutral_setup_under_test", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -168,7 +170,7 @@ def test_real_node_floor_matches_pinned_pnpm() -> None:
         )
     assert all(node_paths.values()), "both real Node boundary binaries are required"
 
-    root = Path(__file__).resolve().parents[1]
+    root = REPO_ROOT
     package_manager = json.loads((root / "package.json").read_text())["packageManager"]
     assert package_manager == "pnpm@11.15.1"
     module = _load_setup_module()

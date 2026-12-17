@@ -47,8 +47,9 @@ from pathlib import Path
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _PROFILE = "oss"
 
 # ── Fixture agent bundle (materialized into a tmp dir by ``agent_dir``) ──

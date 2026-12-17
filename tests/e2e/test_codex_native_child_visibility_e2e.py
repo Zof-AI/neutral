@@ -26,6 +26,7 @@ import pytest
 import tomlkit
 
 from tests._helpers.live_server import find_free_port, isolated_local_server
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 pytestmark = pytest.mark.posix_only
@@ -75,7 +76,7 @@ class CodexNativeChildVisibilityE2ETest(unittest.TestCase):
         source_home_value = os.environ.get("ZOF_NEUTRAL_NATIVE_E2E_CODEX_HOME")
         if not source_home_value:
             self.skipTest("Set ZOF_NEUTRAL_NATIVE_E2E_CODEX_HOME to opt into real Codex inference")
-        self.repository = Path(__file__).resolve().parents[2]
+        self.repository = REPO_ROOT
         source_home = Path(source_home_value)
         for executable in ("codex", "tmux", "agent-browser", "node", "google-chrome"):
             self.assertIsNotNone(

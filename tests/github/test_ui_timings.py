@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytest_plugins = ["pytester"]
 
 
 def _configure(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> Path:
-    root = str(Path(__file__).resolve().parents[2])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("GITHUB_RUN_ID", "123")

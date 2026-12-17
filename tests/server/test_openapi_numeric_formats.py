@@ -35,9 +35,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Repo-root artifact under test (same layout convention as
 # tests/server/test_openapi_drift.py).
-_REPO_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+_REPO_ROOT: Path = REPO_ROOT
 _OPENAPI_JSON_PATH: Path = _REPO_ROOT / "openapi.json"
 
 # Keys whose values are data payloads, not schema nodes. A default or

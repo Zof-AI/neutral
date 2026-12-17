@@ -2,16 +2,16 @@
 
 import json
 import re
-from pathlib import Path
 from uuid import uuid4
 
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.runner.tool_dispatch import execute_tool
 
 _HOST_ID = re.compile(r"[0-9a-f]{32}")
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 @pytest.mark.asyncio

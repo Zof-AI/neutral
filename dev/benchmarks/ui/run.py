@@ -24,7 +24,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+        )
+    ),
+)
 
 from playwright.async_api import (
     Browser,
@@ -47,7 +56,11 @@ from dev.benchmarks.zof_neutral.environment import BenchEnvironment
 from dev.benchmarks.zof_neutral.measure import RunResult, aggregate
 from dev.benchmarks.zof_neutral.schema import build_report, git_sha
 
-_ROOT = Path(__file__).resolve().parents[3]
+_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 _DIST = _ROOT / "zof_neutral/server/static/web-ui"
 _PROBE = Path(__file__).with_name("probe.js").read_text()
 _MODES = ("browser", "mac_css")

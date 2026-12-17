@@ -15,6 +15,7 @@ import pytest
 
 from dev.repro_env.runtime import write_model_config
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests.e2e._gateway_preview_server import MODEL
 from tests.e2e.conftest import get_mock_requests, set_fallback_mock_llm
@@ -107,7 +108,7 @@ def test_gateway_choice_reaches_managed_codex_first_turn(
             server_bootstrap="from tests.e2e._gateway_preview_server import main; main()",
             server_env=env,
             base_env=base_env,
-            server_cwd=Path(__file__).resolve().parents[2],
+            server_cwd=REPO_ROOT,
         ) as stack,
         httpx.Client(
             base_url=stack.base_url,

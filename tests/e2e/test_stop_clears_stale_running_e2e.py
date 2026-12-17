@@ -26,6 +26,7 @@ import pytest
 import yaml
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import (
     bind_session_runner,
@@ -36,7 +37,7 @@ from tests._helpers.session import (
 from tests.e2e.conftest import configure_mock_llm
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _MODEL = "mock-stop-stale-running"
 _REPLY = "STOP_STALE_RUNNING_REPLY"
 

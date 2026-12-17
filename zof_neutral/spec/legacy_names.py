@@ -38,11 +38,20 @@ def executor_type(value: str) -> str:
     return value
 
 
+# Old module path -> new module path for modules moved inside ``zof_neutral``; the layout
+# grouping PRs fill it so stored dotted paths keep loading.
+MOVED_MODULES: dict[str, str] = {}
+
+
 def module_path(path: str) -> str:
-    """Return *path* with a pre-rename package prefix pointed at ``zof_neutral``."""
+    """Return *path* with a pre-rename prefix and any moved module mapped to its home."""
     if path.startswith(LEGACY_MODULE_PREFIX):
         _record(path)
-        return _MODULE_PREFIX + path[len(LEGACY_MODULE_PREFIX) :]
+        path = _MODULE_PREFIX + path[len(LEGACY_MODULE_PREFIX) :]
+    for old in sorted(MOVED_MODULES, key=len, reverse=True):
+        if path == old or path.startswith((old + ".", old + ":")):
+            _record(path)
+            return MOVED_MODULES[old] + path[len(old) :]
     return path
 
 

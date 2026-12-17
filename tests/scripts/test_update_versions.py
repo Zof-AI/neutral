@@ -15,7 +15,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # ``scripts`` is a namespace package (no ``__init__.py``), so a bare
 # ``from scripts import update_versions`` is shadowed by the regular

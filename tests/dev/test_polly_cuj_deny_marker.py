@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from pathlib import Path
 
-_PATH = Path(__file__).resolve().parents[2] / ".claude/skills/polly-e2e-dev/polly_cuj.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_PATH = REPO_ROOT / ".claude/skills/polly-e2e-dev/polly_cuj.py"
 _spec = importlib.util.spec_from_file_location("polly_cuj_under_test", _PATH)
 assert _spec is not None and _spec.loader is not None
 polly_cuj = importlib.util.module_from_spec(_spec)
