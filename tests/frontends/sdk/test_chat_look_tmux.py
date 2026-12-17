@@ -127,3 +127,35 @@ def test_room_in_a_narrow_window_folds_the_list() -> None:
     rows = [r for r in _rows(_capture("room", 50, 30)) if r]
     assert "    Agents: 1 working, 2 not" in rows
     assert all(len(r) <= 50 for r in rows)
+
+
+APPROVE_80_TAIL = """\
+! Claude Code asks before it goes on
+  Runs a command in your project.
+
+    npm test -- login --repeat 20
+    rule: ask before commands
+
+  › n  No
+    t  No, and tell Claude Code what to do
+    y  Yes, once
+    a  Yes, and don't ask again for commands in this chat
+
+  ─ Your answer ──────────────────────────────────────────────────────────────
+  ›
+
+  ────────────────────────────────────────────────────────────────────────────
+  ! needs you                                        ↑↓ choose   Enter confirm"""
+
+
+def test_approval_card_at_80_columns() -> None:
+    screen = "\n".join(_rows(_capture("approve", 80, 40))).strip("\n")
+    assert screen.endswith(APPROVE_80_TAIL), screen
+
+
+def test_browser_approval_shows_the_link_and_no_yes() -> None:
+    screen = _capture("approve-browser", 80, 40)
+    assert "  https://neutral.example/approve/e1" in screen
+    assert "› o  Open the page" in screen
+    assert "    n  No" in screen
+    assert "Yes" not in screen

@@ -71,6 +71,8 @@ from zof_neutral_ui_sdk.terminal import StreamLive
 # ``from zof_neutral_ui_sdk import FormattedItem``.
 from zof_neutral_ui_sdk.terminal._completer import FileMentionCompleter
 from zof_neutral_ui_sdk.terminal._formatter import FormattedItem
+from zof_neutral_ui_sdk.terminal._host import Card
+from zof_neutral_ui_sdk.terminal._linkify import visible_controls
 from zof_neutral_ui_sdk.terminal._theme import LIGHT_THEME, get_theme
 
 from zof_neutral.cli_diagnostics import printable
@@ -1093,11 +1095,130 @@ def _build_elicitation_content_from_schema(
     return build_accept_content_from_schema(schema)
 
 
+_APPROVAL_WORDS: dict[str, str] = {
+    **dict.fromkeys(_APPROVE_ONCE_TOKENS, "y"),
+    **dict.fromkeys(_APPROVE_ALWAYS_TOKENS, "a"),
+    "no": "n",
+    "refuse": "n",
+}
+
+
+def _rule_scope(policy_name: str | None) -> str:
+    """What "don't ask again" covers, in words: ``ask before commands`` reads ``commands``."""
+    name = visible_controls(policy_name or "", one_line=True).strip()
+    if name.lower().startswith("ask before "):
+        name = name[len("ask before ") :].strip()
+    return name or "this rule"
+
+
+def _approval_card_lines(
+    ctx: ElicitationRequestCtx,
+    fmt: RichBlockFormatter,
+    full_url: str | None,
+    *,
+    browser: bool = False,
+) -> list[Text]:
+    """The question printed into history: heading, one-line reason, the whole request, the rule."""
+    agent = fmt.agent_name or "The agent"
+    heading = Text("\n")
+    heading.append("! ", style=f"bold {fmt.warning}")
+    heading.append(
+        f"{visible_controls(agent, one_line=True)} asks before it goes on", style="bold"
+    )
+    lines = [heading]
+    if ctx.message:
+        lines.append(Text("  " + visible_controls(ctx.message, one_line=True), style=fmt.muted))
+    if ctx.content_preview:
+        # Whole and literal: the answer covers all of it.
+        lines.append(Text(""))
+        for row in visible_controls(ctx.content_preview).split("\n"):
+            lines.append(Text("    " + row))
+    facts = [f"rule: {ctx.policy_name}"] if ctx.policy_name else []
+    if facts:
+        lines.append(
+            Text("    " + visible_controls(" · ".join(facts), one_line=True), style=fmt.muted)
+        )
+    if full_url is not None:
+        lines.append(Text(""))
+        lines.append(Text("  This needs your browser, so the terminal can't say yes. Open:"))
+        lines.append(Text("  " + visible_controls(full_url, one_line=True)))
+    elif browser:
+        lines.append(Text(""))
+        lines.append(Text("  This needs your browser, so the terminal can't say yes."))
+        lines.append(Text("  Answer it in Neutral on the web."))
+    return lines
+
+
+def _approval_card(
+    ctx: ElicitationRequestCtx,
+    fmt: RichBlockFormatter,
+    state: _ApprovalState,
+    host: TerminalHost,
+    full_url: str | None,
+    *,
+    browser: bool | None = None,
+    allow_more: bool = True,
+) -> Card:
+    """The choices, No first and selected; a browser-only request offers its page, not Yes."""
+    agent = visible_controls(fmt.agent_name or "the agent", one_line=True)
+    rule = _rule_scope(ctx.policy_name)
+    needs_browser = full_url is not None if browser is None else browser
+
+    def answer(verdict: _ApprovalVerdict, said: str) -> None:
+        if state.resolve_verdict(verdict):
+            host.output(Text("  " + said, style=fmt.muted))
+
+    def choose(letter: str) -> None:
+        if letter == "o" and full_url is not None:
+            import webbrowser
+
+            opened = False
+            with contextlib.suppress(Exception):
+                opened = webbrowser.open(full_url)
+            host.card_note(
+                "Opened. This closes when the server has your answer."
+                if opened
+                else "Open the link above. This closes when the server has your answer."
+            )
+        elif letter == "n":
+            answer(_ApprovalVerdict.REFUSE, "✗ Declined")
+        elif letter == "t":
+            answer(_ApprovalVerdict.REFUSE, f"✗ Declined. Tell {agent} what to do instead:")
+        elif letter == "y" and not needs_browser:
+            answer(_ApprovalVerdict.APPROVE_ONCE, "✓ Yes, once: sent")
+        elif letter == "a" and not needs_browser and allow_more:
+            answer(
+                _ApprovalVerdict.APPROVE_ALWAYS,
+                f"✓ Yes, and not again for {rule} in this chat: sent",
+            )
+
+    if needs_browser:
+        browser_only = "Nothing was approved. It needs your browser."
+        return Card(
+            choices=[("o", "Open the page"), ("n", "No")] if full_url else [("n", "No")],
+            on_choose=choose,
+            words={"no": "n", "refuse": "n", "open": "o"},
+            blocked=dict.fromkeys([*_APPROVE_ONCE_TOKENS, *_APPROVE_ALWAYS_TOKENS], browser_only),
+        )
+    choices = [("n", "No"), ("t", f"No, and tell {agent} what to do"), ("y", "Yes, once")]
+    blocked: dict[str, str] = {}
+    if allow_more:
+        choices.append(("a", f"Yes, and don't ask again for {rule} in this chat"))
+    else:
+        # Since only the owner may allow more than one request, others aren't offered it.
+        owner_only = (
+            "Only the owner can allow more than this one request. You can still say yes once."
+        )
+        blocked = dict.fromkeys(_APPROVE_ALWAYS_TOKENS, owner_only)
+    return Card(choices=choices, on_choose=choose, words=_APPROVAL_WORDS, blocked=blocked)
+
+
 def _make_elicitation_prompt(
     host: TerminalHost,
     fmt: RichBlockFormatter,
     state: _ApprovalState,
     server_url: str | None = None,
+    can_allow_more: Callable[[], Awaitable[bool]] | None = None,
 ) -> Callable[[ElicitationRequestCtx], Awaitable[bool]]:
     """
     Build the ``on_elicitation_request`` hook for the REPL.
@@ -1155,7 +1276,13 @@ def _make_elicitation_prompt(
         :returns: ``True`` on user accept (one or always);
             ``False`` otherwise.
         """
-        if state.is_pre_approved(ctx.policy_name, ctx.phase):
+        allow_more = True
+        if can_allow_more is not None:
+            try:
+                allow_more = await can_allow_more()
+            except Exception:  # noqa: BLE001 — unknown means not the owner: offer one request only
+                allow_more = False
+        if allow_more and state.is_pre_approved(ctx.policy_name, ctx.phase):
             # Audit line — don't be silent when auto-approving,
             # the user might have forgotten they flipped it on.
             host.output(
@@ -1166,60 +1293,35 @@ def _make_elicitation_prompt(
             )
             return True
 
-        host.output(
-            Text.from_markup(
-                f"\n [{fmt.warning}]⚠ approval required · {ctx.phase}[/{fmt.warning}]",
-            ),
-        )
-        host.output(
-            Text.from_markup(
-                f"   [{fmt.muted}]policy: {ctx.policy_name}[/{fmt.muted}]",
-            ),
-        )
-        if ctx.message:
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.muted}]reason: {escape(ctx.message)}[/{fmt.muted}]",
-                ),
-            )
-        if ctx.content_preview:
-            # Whole and literal: the answer covers all of it, and markup in it could hide text.
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.muted}]request:[/{fmt.muted}] {escape(ctx.content_preview)}",
-                ),
-            )
         _is_external_url = (
             ctx.mode == "url"
             and isinstance(ctx.url, str)
             and not ctx.url.startswith("/approve/")
             and server_url is not None
         )
-        if _is_external_url:
-            assert server_url is not None
-            assert isinstance(ctx.url, str)
-            # External URL (OAuth, MCP server, etc.) — show the link,
-            # block keyboard approval.
-            full_url = f"{server_url.rstrip('/')}{ctx.url}"
-            host.output(
-                Text.from_markup(f"   [{fmt.accent}]approve:[/{fmt.accent}]"),
-            )
-            host.output(Text(full_url))
-        else:
-            # Our own URL or form mode — use keyboard y/a/n.
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.accent}]y = approve once, "
-                    f"a = approve always (this session), "
-                    f"n = refuse[/{fmt.accent}]",
-                ),
-            )
+        # Only a path on our own server may be opened or shown as the place to answer.
+        on_our_server = (
+            isinstance(ctx.url, str) and ctx.url.startswith("/") and not ctx.url.startswith("//")
+        )
+        full_url = (
+            f"{server_url.rstrip('/')}{ctx.url}"
+            if _is_external_url and on_our_server and server_url is not None
+            else None
+        )
+        for line in _approval_card_lines(ctx, fmt, full_url, browser=bool(_is_external_url)):
+            host.output(line)
         future = state.begin(
             ctx.policy_name,
             ctx.phase,
             elicitation_id=ctx.elicitation_id,
             url_mode=bool(_is_external_url),
         )
+        card = _approval_card(
+            ctx, fmt, state, host, full_url, browser=bool(_is_external_url), allow_more=allow_more
+        )
+        host.open_card(card)
+        # Only this question's card: a replaced question must not close the next one.
+        future.add_done_callback(lambda _f: host.close_card() if host.card is card else None)
         return await future
 
     return _on_elicitation_request
@@ -3588,9 +3690,21 @@ async def run_repl(
     field_input_state = _FieldInputState()
     # Approvals and form fields both take the next line as an answer, never a message.
     host.needs_you_getter = lambda: approval_state.pending or field_input_state.pending
+
+    async def _can_allow_more() -> bool:
+        """Whether this person may allow more than one request: the owner, or no sign-in."""
+        sid = session.session_id
+        if not sid:
+            return True
+        resp = await client._http.get(f"{client._base_url}/v1/sessions/{sid}", timeout=5.0)
+        if resp.status_code != 200:
+            return False
+        level = resp.json().get("permission_level")
+        return level is None or (isinstance(level, int) and level >= _LEVEL_OWNER)
+
     hooks = StreamHooks(
         on_elicitation_request=_make_elicitation_prompt(
-            host, fmt, approval_state, server_url=server_url
+            host, fmt, approval_state, server_url=server_url, can_allow_more=_can_allow_more
         ),
     )
     # Build the tool_callables map from the legacy ToolHandler
@@ -5177,6 +5291,10 @@ def _cmd(
 
     return _register
 
+
+# The server's owner level (zof_neutral.server.auth.LEVEL_OWNER); only the owner may allow
+# more than one request in a shared chat.
+_LEVEL_OWNER = 4
 
 # How often a room's agent list is refreshed while the chat is open.
 _ROOM_REFRESH_SECONDS = 5.0
