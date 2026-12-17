@@ -447,14 +447,48 @@ _CLAUDE_MODE_LABEL = "zof_neutral.claude_native.permission_mode"
 @pytest.mark.parametrize(
     ("parent_harness", "parent_labels", "parent_launch_args", "child_harness", "expected"),
     [
-        # A Codex parent's recorded mode can go stale, so it passes nothing on.
+        # A Codex parent's mode is read from the flags a person set; a label only tightens it.
         pytest.param(
             "codex-native",
-            {"zof_neutral.codex_native.approval_mode": "approve-for-me"},
+            {"zof_neutral.codex_native.approval_mode": "full-access"},
             PERMISSION_LAUNCH_ARGS["codex-native"]["approve-for-me"],
             "claude-native",
+            ["--permission-mode", "auto"],
+            id="codex-parent-by-its-flags",
+        ),
+        # Manual in Codex or OpenCode starts a Codex child that asks before every edit.
+        pytest.param(
+            "codex-native",
+            {},
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            "codex-native",
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="codex-manual-parent",
+        ),
+        pytest.param(
+            "opencode-native",
+            {},
+            [],
+            "codex-native",
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="opencode-manual-parent",
+        ),
+        # A parent whose mode can't be read never leaves a Codex child to its own config.
+        pytest.param(
+            "codex-native",
+            {},
+            ["--yolo"],
+            "codex-native",
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="codex-unreadable-parent",
+        ),
+        pytest.param(
+            "claude-native",
+            {},
             None,
-            id="codex-parent-passes-nothing",
+            "codex-native",
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="claude-unreadable-parent",
         ),
         # The launch flags stand in until the parent's runtime reports its mode.
         pytest.param(
@@ -520,3 +554,8 @@ def test_opencode_worker_runs_unasked_unless_its_spec_says_so(
 ) -> None:
     spec = _spec_with_config({"harness": "opencode-native", **config})
     assert _derive_terminal_launch_args_from_spec(spec, headless_defaults=headless) == expected
+
+
+def test_codex_manual_never_lets_codex_own_reviewer_approve() -> None:
+    """Manual asks the person: Codex's auto reviewer, set in a user's config, can't stand in."""
+    assert 'approvals_reviewer="user"' in PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]

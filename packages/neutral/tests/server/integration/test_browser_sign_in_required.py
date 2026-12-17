@@ -1020,3 +1020,24 @@ async def test_a_token_turns_an_mcp_server_on_a_computer_off_but_not_on(db_uri, 
     # Past the check, the computer is simply offline.
     for answer in (await put(False, by_person=False), await put(True, by_person=True)):
         assert answer.status_code == 409, answer.text
+
+
+async def test_a_token_starts_codex_only_in_a_mode_that_asks(person, token, harness):
+    """Codex's ask-for-approval edits without asking, so only a person in the browser picks it."""
+    from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+    modes = PERMISSION_LAUNCH_ARGS["codex-native"]
+    agent_id = (await create_test_session(person))["agent_id"]
+
+    async def start(body):
+        return await token.post(
+            "/v1/sessions", json={"agent_id": agent_id, "labels": CODEX, **body}
+        )
+
+    for looser in (
+        {"terminal_launch_args": modes["ask-for-approval"]},
+        {"permission_mode": "ask-for-approval"},
+    ):
+        assert (await start(looser)).status_code == 403, looser
+    asks = await start({"terminal_launch_args": modes["read-only"]})
+    assert asks.status_code == 201, asks.text
