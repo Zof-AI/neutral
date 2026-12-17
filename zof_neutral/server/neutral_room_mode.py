@@ -36,11 +36,18 @@ def _labels() -> dict[str, str]:
     }
 
 
-def _mode_of_args(harness: str, args: list[str]) -> str | None:
+def _mode_of_args(harness: str, args: list[str], labels: dict[str, str]) -> str | None:
     from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
+    from zof_neutral.stores.conversation_store import CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY
 
     if harness == _CLAUDE:
         return claude_launch_permission_mode(args)
+    if harness == _CODEX:
+        # Bypass is set by a person as its own switch; without it, no flags is Default.
+        if labels.get(CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY) == "1":
+            return "bypass"
+        if not args:
+            return "default"
     # Only flags that name one mode: Codex's flag-free default and bypass look alike.
     named = [
         name for name, flags in PERMISSION_LAUNCH_ARGS.get(harness, {}).items() if flags == args
@@ -60,7 +67,7 @@ def room_mode(conv: Conversation) -> tuple[str, str] | None:
     if native is None:
         return None
     harness = native.harness
-    mode = _mode_of_args(harness, list(conv.terminal_launch_args or []))
+    mode = _mode_of_args(harness, list(conv.terminal_launch_args or []), conv.labels)
     if mode is None:
         return None
     label = conv.labels.get(_labels().get(harness, ""))
@@ -120,8 +127,10 @@ def member_start(
 
     room = room_mode(conv)
     if exact and room is None:
-        # The room's own agent in its own copy: the very flags the room runs with.
-        return list(conv.terminal_launch_args or []), {}
+        # The room's own agent in its own copy: the very flags the room runs with, and
+        # OpenCode (which asks by its label) in its asking mode.
+        strict = {_labels()[harness]: "default"} if harness == OPENCODE_NATIVE_HARNESS else {}
+        return list(conv.terminal_launch_args or []), strict
     mode = member_mode(room, harness, exact=exact)
     if mode is None:
         raise ZofNeutralError(
