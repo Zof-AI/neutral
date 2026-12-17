@@ -7,9 +7,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytestmark = pytest.mark.posix_only
 
-_WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/polly-review.yml"
+_WORKFLOW = REPO_ROOT / ".github/workflows/polly-review.yml"
 
 
 def test_review_identity_is_recorded_before_the_model_starts() -> None:

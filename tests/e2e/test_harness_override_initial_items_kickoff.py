@@ -43,9 +43,10 @@ import yaml
 
 from tests._helpers.live_server import find_free_port
 from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.runner.identity import token_bound_runner_id
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = REPO_ROOT
 
 CLAUDE_MODEL = "claude-sonnet-4-20250514"
 CLAUDE_MARKER = "KICKOFF-ANSWERED-BY-SPEC-CLAUDE-SDK-BRAIN"

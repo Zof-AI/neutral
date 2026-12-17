@@ -72,10 +72,11 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from zof_neutral.harnesses.pi_native.bridge import enqueue_user_message
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _EXTENSION_PATH = (
     _REPO_ROOT / "zof_neutral" / "resources" / "pi_native" / "zof_neutral_pi_native_extension.js"

@@ -115,7 +115,7 @@ const {
 } = require("./hostIdentity");
 const { isDeveloperModeEnabled } = require("./developer_mode");
 const { getDevUserDefault } = require("./dev_preferences");
-const { appDisplayName, appIdFor, userDataDir } = require("./branding");
+const { RELEASES_URL, appDisplayName, appIdFor, userDataDir } = require("./branding");
 const {
   excludingManagedServers,
   getDatabricksInternalFeaturesEnabled,
@@ -1917,7 +1917,6 @@ const currentDesktopVersion = configureDesktopVersion();
 // before-quit install handoff). Dependencies passed here are function
 // declarations (hoisted) or already-initialized bindings, so constructing at
 // module load is safe — the module never calls into them until a seam fires.
-const DOWNLOAD_PAGE = "https://github.com/Zof-AI/zof-neutral/releases";
 const updater = createDesktopUpdater({
   app,
   BrowserWindow,
@@ -1942,7 +1941,7 @@ const updater = createDesktopUpdater({
   // macOS only replaces an app in place when both versions carry our signature.
   canSelfInstall:
     !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
-  openDownloadPage: () => shell.openExternal(DOWNLOAD_PAGE),
+  openDownloadPage: () => shell.openExternal(RELEASES_URL),
 });
 
 /** What each system-wide shortcut does, as its consent dialog names it. */

@@ -73,6 +73,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.harnesses.pi_native.credentials import (
@@ -85,7 +86,7 @@ from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 # tests/e2e/<this file> -> parents[2] is the worktree root; threaded onto the
 # CLI + runner subprocess PYTHONPATH so they import THIS worktree's code.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # A Claude-family model the gateway serves only on its Anthropic surface.
 _CLAUDE_MODEL = "claude-fable-5-1"

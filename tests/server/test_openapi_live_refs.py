@@ -11,13 +11,14 @@ import importlib.util
 import json
 import re
 import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _REF = re.compile(r'"#/components/schemas/([^"]+)"')
 
 

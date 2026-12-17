@@ -12,7 +12,9 @@ import threading
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 SIDECAR_MANIFEST = ROOT / "tests" / "codex_parity" / "sidecar" / "Cargo.toml"
 SIDECAR_TARGET_DIR = ROOT / ".tmp-codex-parity-target"
 

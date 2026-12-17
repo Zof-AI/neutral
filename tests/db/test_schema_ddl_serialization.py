@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 from filelock import FileLock, Timeout
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.db import conftest as schema_fixtures
 
 pytest_plugins = ["pytester"]
@@ -83,7 +84,7 @@ def test_fixture_teardown_sees_whether_the_test_passed(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    monkeypatch.setenv("PYTHONPATH", str(REPO_ROOT))
     pytester.makeini("[pytest]\n")
     pytester.makeconftest("""
 from pathlib import Path
@@ -125,7 +126,7 @@ def test_schema_lock_wraps_timeout_timer(
 ) -> None:
     monkeypatch.setenv("ZOF_NEUTRAL_TEST_DB_URI", "cockroachdb://localhost/database")
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    monkeypatch.setenv("PYTHONPATH", str(REPO_ROOT))
     pytester.makeini("[pytest]\n")
     pytester.makeconftest("""
 from pathlib import Path

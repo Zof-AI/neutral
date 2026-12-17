@@ -31,11 +31,12 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import _find_free_port, configure_mock_llm, set_fallback_mock_llm
 from tests.e2e_ui.start_session._managed_replica_server import terminate
 from tests.e2e_ui.start_session.test_managed_first_message_routing import _persisted_messages
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 _AGENT = "reminder_probe"
 _APPROVAL_CARD = '[data-testid="approval-card"][data-state="pending"]'
 _TURN_TIMEOUT_MS = 90_000

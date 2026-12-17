@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-_SCRIPT = Path(__file__).parents[2] / ".github" / "scripts" / "pr-template" / "format_body.py"
-_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "autoformat-pr.yml"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_SCRIPT = REPO_ROOT / ".github" / "scripts" / "pr-template" / "format_body.py"
+_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "autoformat-pr.yml"
 sys.path.insert(0, str(_SCRIPT.parent))
 _SPEC = importlib.util.spec_from_file_location("pr_autoformat", _SCRIPT)
 assert _SPEC is not None and _SPEC.loader is not None

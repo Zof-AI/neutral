@@ -1,8 +1,16 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 
-const { PRODUCT_NAME, APP_ID, appDisplayName, appIdFor, userDataDir } = require("../src/branding");
+const {
+  PRODUCT_NAME,
+  APP_ID,
+  RELEASES_URL,
+  appDisplayName,
+  appIdFor,
+  userDataDir,
+} = require("../src/branding");
 const pkg = require("../package.json");
 
 // The upstream name, built from fragments so the repo-wide rename leaves it alone.
@@ -52,5 +60,17 @@ describe("branding", () => {
   it("rejects a missing appData path", () => {
     assert.throws(() => userDataDir("", false), /appData/);
     assert.throws(() => userDataDir(undefined, true), /appData/);
+  });
+});
+
+describe("download page", () => {
+  it("points at the repository's current releases page", () => {
+    assert.equal(RELEASES_URL, "https://github.com/Zof-AI/neutral/releases");
+  });
+
+  it("is the only releases link the app opens", () => {
+    const main = fs.readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
+    assert.doesNotMatch(main, /github\.com\/[^"'\s]+\/releases/);
+    assert.match(main, /shell\.openExternal\(RELEASES_URL\)/);
   });
 });

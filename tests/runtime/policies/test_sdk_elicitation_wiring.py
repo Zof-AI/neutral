@@ -29,18 +29,17 @@ import asyncio
 import importlib.util
 import json
 import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests._helpers.repo_paths import REPO_ROOT
 
 # The editable-install of ``zof_neutral_client`` points at the
 # sibling worktree. Load this worktree's copy under a distinct
 # module name so we're actually testing the code we just
 # edited. Same pattern the e2e suite uses via PYTHONPATH.
-_SDK_ROOT = (
-    Path(__file__).resolve().parents[2].parent / "sdks" / "python-client" / "zof_neutral_client"
-)
+_SDK_ROOT = REPO_ROOT / "sdks" / "python-client" / "zof_neutral_client"
 
 
 def _load_sdk_module(name: str) -> Any:
@@ -556,6 +555,15 @@ class _FakeHost:
         """
         self.outputs.append(item)
 
+    def open_card(self, card: Any) -> None:
+        self.card = card
+
+    def close_card(self) -> None:
+        self.card = None
+
+    def card_note(self, text: str) -> None:
+        self.note = text
+
 
 class _FakeFmt:
     """Formatter stub — the hook reads style names off it."""
@@ -563,6 +571,7 @@ class _FakeFmt:
     warning = "yellow"
     muted = "dim"
     accent = "cyan"
+    agent_name = "Claude Code"
 
 
 def _make_ctx(
@@ -830,7 +839,7 @@ async def test_repl_always_caches_and_auto_approves() -> None:
     assert state.pending is True
     # Find the banner in the first-elicitation outputs.
     first_texts = [getattr(o, "plain", str(o)) for o in host.outputs]
-    assert any("approval required" in t for t in first_texts), (
+    assert any("asks before it goes on" in t for t in first_texts), (
         "First elicitation must render the banner"
     )
     outputs_before_always = len(host.outputs)
@@ -862,7 +871,7 @@ async def test_repl_always_caches_and_auto_approves() -> None:
     # second elicitation.
     second_outputs = host.outputs[outputs_before_always:]
     second_texts = [getattr(o, "plain", str(o)) for o in second_outputs]
-    assert all("approval required" not in t for t in second_texts), (
+    assert all("asks before it goes on" not in t for t in second_texts), (
         f"Second elicitation rendered a banner despite auto-approval cache:\n{second_texts}"
     )
     assert any("auto-approved" in t for t in second_texts), (

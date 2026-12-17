@@ -89,21 +89,18 @@ def test_find_repo_root_ignores_unrelated_ancestor_git(
     assert mod._find_repo_root() is None
 
 
-def test_find_repo_root_requires_pyproject_alongside_git(
+def test_find_repo_root_requires_checkout_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``.git/`` next to ``zof_neutral/`` without ``pyproject.toml`` → None.
+    """``.git/`` and ``pyproject.toml`` next to ``zof_neutral/`` without the markers → None.
 
-    Defense in depth against a hypothetical layout where someone
-    has a directory tree like ``some_repo/zof_neutral/`` (e.g. a
-    monorepo subdir, or an accidentally-named folder) but no
-    ``pyproject.toml`` in the candidate. The pyproject check
-    confirms we found OUR repo, not just any directory that
-    happens to contain a folder called ``zof_neutral/``.
+    Defense in depth against a directory tree like ``some_repo/zof_neutral/``
+    that is not this repo: ``NOTICE`` and ``pnpm-workspace.yaml`` confirm we
+    found OUR checkout, not just any directory holding a ``zof_neutral/``.
     """
     repo_like = tmp_path
     (repo_like / ".git").mkdir()
-    # Deliberately NO pyproject.toml here.
+    (repo_like / "pyproject.toml").write_text('[project]\nname = "x"\n')
     pkg_dir = repo_like / "zof_neutral"
     pkg_dir.mkdir()
     fake_file = pkg_dir / "update_check.py"
@@ -115,14 +112,15 @@ def test_find_repo_root_requires_pyproject_alongside_git(
     assert mod._find_repo_root() is None
 
 
-def test_find_repo_root_accepts_git_plus_pyproject(
+def test_find_repo_root_accepts_checkout_markers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``.git/`` AND ``pyproject.toml`` directly above ``zof_neutral/`` → repo root."""
+    """``.git``, ``NOTICE`` and ``pnpm-workspace.yaml`` above ``zof_neutral/`` → repo root."""
     repo = tmp_path / "zof-neutral"
     repo.mkdir()
     (repo / ".git").mkdir()
-    (repo / "pyproject.toml").write_text('[project]\nname = "zof-neutral"\n')
+    (repo / "NOTICE").write_text("notice\n")
+    (repo / "pnpm-workspace.yaml").write_text("packages: []\n")
     pkg_dir = repo / "zof_neutral"
     pkg_dir.mkdir()
     fake_file = pkg_dir / "update_check.py"

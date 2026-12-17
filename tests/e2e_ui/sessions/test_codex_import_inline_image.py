@@ -26,7 +26,9 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # Codex thread ids are hyphenated hex (see _CODEX_THREAD_ID_RE).
 _SOURCE_SESSION_ID = "019e96aa-0be2-7343-8d3b-6f914d65753a"

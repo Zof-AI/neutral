@@ -13,7 +13,7 @@ import cachetools
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
-from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.feature_flags import FeatureFlags
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_rooms import (
     AGENT_LABEL_PREFIX,

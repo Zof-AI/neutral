@@ -21,7 +21,9 @@ from types import ModuleType
 import pytest
 from packaging.version import Version
 
-_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ROOT = REPO_ROOT
 _DEPLOY_PY = _ROOT / "deploy" / "databricks" / "deploy.py"
 
 

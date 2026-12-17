@@ -29,7 +29,7 @@ from tests.e2e.zof_neutral.conftest import configure_mock_llm
 
 # Visible turn-synchronization markers (see test_repl_smoke).
 _RUNNING_MARKER = r"working"
-_COMPLETION_MARKER = r"❯ "
+_COMPLETION_MARKER = r"› "
 
 _MODEL = "mock-model"
 _HARNESS = "openai-agents"

@@ -11441,6 +11441,29 @@ async def _evaluate_output_policy(
     }
 
 
+_INPUT_CONSUMED = "session.input.consumed"
+
+
+def hidden_from_agents(
+    store: ConversationStore | None, session_id: str, event_type: str, data: dict[str, Any]
+) -> bool:
+    """Whether a live event shows a room request or its card; blocking.
+
+    An accepted message's event carries no turn id, so its stored row decides; unknown hides it.
+    """
+    from zof_neutral.server.neutral_room_requests import is_request_item
+
+    item = data.get("item")
+    if isinstance(item, dict):
+        return is_request_item(item)
+    if event_type != _INPUT_CONSUMED:
+        return False
+    consumed = data.get("data")
+    ident = consumed.get("item_id") if isinstance(consumed, dict) else None
+    stored = store.get_item(session_id, ident) if store is not None and ident else None
+    return stored is None or is_request_item(stored.to_api_dict())
+
+
 async def _stream_live_events(
     request: Request,
     session_id: str,
@@ -11450,9 +11473,13 @@ async def _stream_live_events(
     presence_root_id: str | None = None,
     *,
     conversation_store: ConversationStore | None = None,
+    without_requests: bool = False,
 ) -> AsyncIterator[str]:
     """
     Yield SSE-formatted events from the conversation's live stream.
+
+    *without_requests* leaves out room requests and their cards, for a reader that isn't a
+    person's browser.
 
     Events are delivered live from the moment :func:`session_stream.subscribe`
     is invoked forward — there is no buffer and no replay. Events
@@ -11565,6 +11592,14 @@ async def _stream_live_events(
                             continue
                         raise
                 data = validated.model_dump()
+                if (
+                    without_requests
+                    and (isinstance(data.get("item"), dict) or event_type == _INPUT_CONSUMED)
+                    and await asyncio.to_thread(
+                        hidden_from_agents, conversation_store, session_id, event_type, data
+                    )
+                ):
+                    continue
                 if (app := getattr(request, "app", None)) is not None:
                     data = await hide_closed_terminal_address(
                         app.state, conversation_store, session_id, data, headers=request.headers

@@ -37,11 +37,13 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytestmark = pytest.mark.skipif(
     os.name != "posix", reason="boots POSIX server/host daemons with fake CLIs"
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _SERVER_HEALTH_TIMEOUT_S = 90.0
 _HOST_ONLINE_TIMEOUT_S = 90.0

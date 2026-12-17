@@ -11,7 +11,6 @@ import json
 import os
 import shutil
 import tempfile
-from pathlib import Path
 
 import httpx
 import pytest
@@ -20,12 +19,13 @@ import yaml
 from dev.repro_env.runtime import write_model_config
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle, send_user_text
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests, set_fallback_mock_llm
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _CLAUDE_MODE_LABEL_KEY = "zof_neutral.claude_native.permission_mode"
 # The second marker extends the first, so the mock routes the resent
 # conversation to the newer turn.

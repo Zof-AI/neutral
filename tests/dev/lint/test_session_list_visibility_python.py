@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import textwrap
-from pathlib import Path
 
 import pytest
 
 from dev.lint._session_list_visibility_python import scan
+from tests._helpers.repo_paths import REPO_ROOT
 
 
 @pytest.mark.parametrize(
@@ -229,7 +229,7 @@ def test_specializes_generic_helper_for_sessions_path() -> None:
 )
 def test_current_request_builders_and_removing_visibility(relative: str, assignment: str) -> None:
     """Check real indirect callers, then prove removing their query field is rejected."""
-    root = Path(__file__).resolve().parents[3]
+    root = REPO_ROOT
     source = (root / relative).read_text()
     assert assignment in source
     assert scan(source) == []

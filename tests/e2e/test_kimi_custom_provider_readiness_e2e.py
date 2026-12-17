@@ -40,8 +40,9 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The exact Kimi Code config from the bug report: the default provider is a
 # custom OpenAI-compatible endpoint (OpenRouter) with a valid API key.

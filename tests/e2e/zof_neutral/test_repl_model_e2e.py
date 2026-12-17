@@ -78,7 +78,7 @@ def test_repl_model_command_show_set_reset(
         # toolbar state text: under pexpect the prompt-toolkit CPR
         # handshake can suppress ``state: sleeping`` even when the
         # REPL is ready.
-        child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+        child.expect(r"› ", timeout=_BOOT_TIMEOUT)
 
         # No-arg /model renders the active-credential readout:
         #   "Active:  <model | (no model pinned …)>  ·  <provider>  ·  <source>"
@@ -98,7 +98,7 @@ def test_repl_model_command_show_set_reset(
         # Nudge a fresh prompt to confirm the input buffer is clear before
         # the next slash command.
         child.send("\r")
-        child.expect(r"❯ ", timeout=10)
+        child.expect(r"› ", timeout=10)
 
         # After the set, the readout's model slot shows the override (prior
         # occurrences — the set confirmation — are already consumed, so the

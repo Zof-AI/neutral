@@ -28,6 +28,19 @@ def _find_free_port() -> int:
         return s.getsockname()[1]
 
 
+# The CLI's place in a checkout, before and after the layout move; this SDK ships on its own.
+_CLI_PATHS = (
+    ("zof_neutral", "cli.py"),
+    ("zof_neutral", "cli", "__init__.py"),
+    ("packages", "neutral", "src", "zof_neutral", "cli.py"),
+    ("packages", "neutral", "src", "zof_neutral", "cli", "__init__.py"),
+)
+
+
+def _holds_zof_neutral_cli(directory: pathlib.Path) -> bool:
+    return any(directory.joinpath(*parts).exists() for parts in _CLI_PATHS)
+
+
 class LocalServer:
     """Context manager that starts a local zof-neutral server.
 
@@ -121,22 +134,15 @@ class LocalServer:
         self._wait_for_ready()
 
     def _find_project_root(self) -> str:
-        """Find the zof-neutral project root directory.
+        """Find the zof-neutral checkout root, in either repository layout.
 
-        Walks up from the agent path looking for a directory that
-        contains ``zof_neutral/cli.py``.
+        Walks up from the agent path, then from this file, looking for a
+        directory that holds the ``zof_neutral`` CLI.
         """
-        # Try from agent path first.
-        candidate = pathlib.Path(self._agent_path).resolve()
-        for parent in [candidate, *list(candidate.parents)]:
-            if (parent / "zof_neutral" / "cli.py").exists():
-                return str(parent)
-
-        # Try from this file's location (inside frontends/clients/python/).
-        candidate = pathlib.Path(__file__).resolve()
-        for parent in candidate.parents:
-            if (parent / "zof_neutral" / "cli.py").exists():
-                return str(parent)
+        for start in (pathlib.Path(self._agent_path).resolve(), pathlib.Path(__file__).resolve()):
+            for parent in [start, *start.parents]:
+                if _holds_zof_neutral_cli(parent):
+                    return str(parent)
 
         # Fallback to cwd.
         return os.getcwd()

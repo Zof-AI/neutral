@@ -7,6 +7,8 @@ infra / timeout -> SKIPPED) is asserted without a live server.
 
 from __future__ import annotations
 
+import httpx
+
 from tests.harness_bench.driver import TurnResult
 from tests.harness_bench.probes.policy_allow import PolicyAllowProbe
 from tests.harness_bench.probes.policy_ask import PolicyAskProbe
@@ -101,6 +103,9 @@ def test_resolve_elicitation_nests_id_in_data() -> None:
     posted: dict[str, object] = {}
 
     class _Client:
+        def get(self, url, params):
+            return httpx.Response(200, json={"request_digest": "digest-of-shown-card"})
+
         def post(self, url, json):
             posted["url"] = url
             posted["json"] = json
@@ -114,4 +119,9 @@ def test_resolve_elicitation_nests_id_in_data() -> None:
     body = posted["json"]
     assert body["type"] == "approval"
     assert "elicitation_id" not in body, "id must not be top-level (server ignores it there)"
-    assert body["data"] == {"elicitation_id": "elicit_abc", "action": "accept"}
+    # The answer names the card it read, which the server checks before applying it.
+    assert body["data"] == {
+        "elicitation_id": "elicit_abc",
+        "action": "accept",
+        "request_digest": "digest-of-shown-card",
+    }

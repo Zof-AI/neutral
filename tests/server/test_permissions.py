@@ -1067,7 +1067,7 @@ def test_public_edit_grant_is_shared():
 
 
 def test_sub_agent_uses_root_grants():
-    perms, convs, root, shared = _shared_setup()
+    perms, convs, _root, shared = _shared_setup()
     perms.add_grant("guest@example.com", "root1", LEVEL_MANAGE)
     child = _make_conversation("child1", kind="sub_agent", parent_conversation_id="root1")
     convs.add(child)

@@ -44,6 +44,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
 from zof_neutral.native.native_coding_agents import OPENCODE_NATIVE_AGENT_NAME
@@ -273,7 +274,7 @@ def _spawn_host_daemon(
     *, tmp_path: Path, server_url: str, data_dir: Path
 ) -> subprocess.Popen[bytes]:
     """Spawn a ``zof-neutral host`` daemon pointed at *server_url* (the proxy)."""
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     # Absolute entries only: the runner's cwd is the session workspace, so a
     # relative sdks/python-client entry (zof_neutral_client) would stop resolving.

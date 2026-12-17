@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._fake_github_https import FakeGitHub, make_bare_repo
 from tests.e2e._k8s_stub_sdk import CAPTURE_ENV_VAR as _CAPTURE_ENV_VAR
 from tests.e2e._k8s_stub_sdk import STUB_FILES as _STUB_FILES
@@ -29,7 +30,7 @@ from zof_neutral.host.identity import (
 )
 from zof_neutral.onboarding.sandboxes.kubernetes import _HOME_DIR as _POD_HOME_DIR
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _HEALTH_TIMEOUT_S = 180.0
 _CAPTURE_TIMEOUT_S = 120.0

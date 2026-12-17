@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     find_free_port,
@@ -33,7 +34,7 @@ from tests.e2e.conftest import (
     wait_for_server,
 )
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _SERVER_BOOT_TIMEOUT_SEC = 30.0
 _RUN_TIMEOUT_SEC = 120.0
 

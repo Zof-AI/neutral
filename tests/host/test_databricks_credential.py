@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.host import databricks_credential as dc
 from zof_neutral.host.identity import HOST_TOKEN_ENV_VAR
 
@@ -43,7 +44,7 @@ def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture
 def _credential_env(tmp_path: Path) -> dict[str, str]:
-    source = Path(__file__).resolve().parents[2]
+    source = REPO_ROOT
     credential_home = tmp_path / "home"
     credential_home.mkdir()
     return {

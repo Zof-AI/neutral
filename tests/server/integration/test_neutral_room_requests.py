@@ -15,6 +15,9 @@ from tests.server.integration.test_neutral_room_routes import (
     message,
 )
 from tests.server.integration.test_neutral_room_routes import (
+    _rooms_off as _rooms_off,
+)
+from tests.server.integration.test_neutral_room_routes import (
     collaboration as collaboration,
 )
 from zof_neutral.entities.conversation import ResourceEventData
@@ -61,6 +64,13 @@ class _Room:
         )
 
 
+@pytest.fixture(autouse=True)
+def _typing_closes(monkeypatch):
+    # Joining closes the room's terminals on its runner, which these tests don't have.
+    if hasattr(RoomService, "_close_room_typing"):
+        monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
+
+
 @pytest.fixture
 async def room(accounts_app, db_uri, monkeypatch):
     runs, made = [], []
@@ -81,6 +91,8 @@ async def room(accounts_app, db_uri, monkeypatch):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", lane)
     monkeypatch.setattr(RoomService, "_run", run)
+    # These rooms have no runner to confirm that typing by hand has ended.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -261,7 +273,7 @@ async def _removes_agent(room):
     gone = await room.client.delete(f"{room.base}/agents/codex", headers=room.cookies[LEILA])
     assert gone.status_code == 204
     # A new agent with the same name isn't the one that was asked.
-    await asyncio.sleep(1.1)
+    await asyncio.sleep(1.1)  # custom-lint: disable=sleep-then-assert -- next whole second
     back = await room.client.post(
         f"{room.base}/agents", headers=room.cookies[LEILA], json={"harness": "codex-native"}
     )
@@ -350,7 +362,8 @@ async def test_with_rooms_off_no_message_waits(collaboration, room, monkeypatch)
     accept = RoomService.accept
 
     async def rooms_off(self, *args):
-        monkeypatch.setattr(self, "collaboration", False)
+        # Rooms are read live, so turn them off where the service reads the setting.
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
         return await accept(self, *args)
 
     monkeypatch.setattr(RoomService, "accept", rooms_off)
@@ -489,7 +502,7 @@ async def test_a_waiting_message_isnt_background_for_the_agent(collaboration, ro
 async def test_an_id_taken_by_something_else_answers_plainly(collaboration, room):
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]
-    taken = neutral_room_requests._decision_id(ident)
+    taken = neutral_room_requests.decision_id(ident)
     assert (await room.say(THEO, "@Claude Code, hi", stable_id=taken)).status_code == 202
     for decision in ("approve", "decline"):
         refused = await room.decide(LEILA, ident, decision)
@@ -509,7 +522,7 @@ async def test_turning_rooms_off_expires_a_waiting_request_for_good(
 
     def switched_off(self, rooms):
         init(self, rooms)
-        monkeypatch.setattr(rooms, "collaboration", False)
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
 
     with monkeypatch.context() as off:
         off.setattr(RoomRequests, "__init__", switched_off)
@@ -604,3 +617,82 @@ async def test_a_server_records_that_it_started_with_rooms_on(
     collaboration, accounts_app, monkeypatch
 ):
     assert await _started(accounts_app.app, monkeypatch) == [True]
+
+
+async def _read_as_agent(room, token):
+    items = await room.client.get(
+        f"{room.base}/items", headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert items.status_code == 200, items.text
+    return items.json()["data"]
+
+
+def _said(items):
+    return "\n".join(
+        str(block.get("text", ""))
+        for item in items
+        for block in item.get("content") or []
+        if isinstance(block, dict)
+    )
+
+
+async def test_an_agent_reading_the_room_never_sees_a_waiting_request(collaboration, room):
+    await room.say(THEO, ASKED)
+    asked = await room.request()
+    token = await _adders_token(room.client)
+    read = await _read_as_agent(room, token)
+    # Nothing an agent rebuilds its history from carries the request or its card.
+    assert ASKED not in _said(read)
+    assert not [
+        item
+        for item in read
+        if item.get("type") == "resource_event"
+        and str(item.get("event_type", "")).startswith("neutral.room.request")
+    ]
+    # The people in the room still see it, and the card.
+    shown = await room.client.get(f"{room.base}/items", headers=room.cookies["admin"])
+    assert ASKED in _said(shown.json()["data"])
+    assert (await room.decide(LEILA, asked["id"], "decline")).status_code == 200
+    assert ASKED not in _said(await _read_as_agent(room, await _adders_token(room.client)))
+
+
+async def test_an_agent_reads_a_request_once_all_of_it_was_approved(collaboration, room):
+    await room.say(THEO, ASKED)
+    asked = await room.request()
+    assert (await room.decide(LEILA, asked["id"])).status_code == 200
+    assert ASKED in _said(await _read_as_agent(room, await _adders_token(room.client)))
+
+
+async def test_an_agent_reading_the_session_snapshot_never_sees_a_waiting_request(
+    collaboration, room
+):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    snapshot = await room.client.get(
+        room.base, headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    assert ASKED not in _said_in_snapshot(snapshot.json()["items"])
+    shown = await room.client.get(room.base, headers=room.cookies["admin"])
+    assert ASKED in _said_in_snapshot(shown.json()["items"])
+
+
+def _said_in_snapshot(items):
+    # A snapshot's items keep their content under ``data``.
+    return _said([item.get("data") or {} for item in items])
+
+
+async def test_an_agent_paging_past_a_waiting_request_still_gets_a_page(collaboration, room):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    # The newest items are the request and its card; a one-item page reads on past them.
+    page = await room.client.get(
+        f"{room.base}/items",
+        params={"limit": "1", "order": "desc"},
+        headers={"Authorization": f"Bearer {token}", **AGENT_HEADER},
+    )
+    assert page.status_code == 200, page.text
+    assert page.json()["data"], page.json()
+    assert ASKED not in _said(page.json()["data"])

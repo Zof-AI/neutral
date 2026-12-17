@@ -15,6 +15,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.opencode_native.main import (
     LaunchedOpenCodeTerminal,
     PreparedOpenCodeTerminal,
@@ -687,7 +688,7 @@ def test_run_with_remote_server_records_launch_after_create(
 
 
 def test_opencode_cli_and_host_e2e_have_no_v1_attach_wording() -> None:
-    repo = Path(__file__).resolve().parents[1]
+    repo = REPO_ROOT
     for relative in (
         "zof_neutral/harnesses/opencode_native/main.py",
         "zof_neutral/cli_native.py",

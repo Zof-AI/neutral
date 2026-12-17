@@ -22,6 +22,7 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import terminate_process
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle, send_user_text
 from tests.e2e._harness_probes import cli_unavailable_reason
@@ -36,7 +37,7 @@ from zof_neutral._wrapper_labels import (
 from zof_neutral.harnesses.claude_native.main import _materialize_claude_agent_spec
 from zof_neutral.harnesses.pi_native.main import _materialize_pi_agent_spec
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _MODEL = "claude-sonnet-4-5"
 _T = TypeVar("_T")
 

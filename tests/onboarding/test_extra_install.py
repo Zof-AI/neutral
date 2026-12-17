@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import tomllib
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.onboarding import extra_install
 from zof_neutral.onboarding.antigravity_auth import ANTIGRAVITY_EXTRA
 from zof_neutral.onboarding.copilot_auth import COPILOT_EXTRA
@@ -175,7 +175,7 @@ def test_harness_extra_is_a_real_pyproject_extra(extra: str) -> None:
     typo or a rename in ``pyproject.toml`` would silently produce a command that
     installs a nonexistent extra. This ties the code's name to the packaging.
     """
-    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    pyproject = REPO_ROOT / "pyproject.toml"
     if not pyproject.is_file():
         # Installed wheel with no source tree — nothing to check.
         return
