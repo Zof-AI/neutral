@@ -13775,7 +13775,8 @@ def _asking_parent_overrides_headless(
         return args
     mode = _codex_mode_of_args(args)
     if mode is None:
-        return cap_args
+        # The spec asked to keep prompting; read-only asks at least as much as any cap.
+        return list(PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"])
     if loosens_permission_mode("codex-native", cap, mode):
         raise ZofNeutralError(
             f"This sub-agent's spec asks for Codex {mode!r}, which allows more than its "
@@ -13812,6 +13813,9 @@ def _codex_child_mode_cap(parent: Conversation | None) -> tuple[str | None, bool
         return "read-only", False
     harness, mode = live
     concept = PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode, "")
+    # Claude Code's dontAsk refuses what isn't pre-allowed; its child never bypasses.
+    if concept == "deny":
+        return "read-only", True
     if mode in APPROVAL_SKIPPING_PERMISSION_MODES or concept == "full-access":
         return None, True
     return _CODEX_CHILD_CAP_BY_PARENT_CONCEPT.get(concept, "read-only"), True

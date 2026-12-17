@@ -95,3 +95,13 @@ def test_spec_mode_under_unreadable_parent_keeps_its_choice(
     parent = _parent(monkeypatch, None, [])
     spec = _spec(yolo=True)
     assert _asking_parent_overrides_headless(parent, spec, list(_HEADLESS)) == _HEADLESS
+
+
+def test_dont_ask_parent_starts_child_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    parent = _parent(monkeypatch, "claude-native", ["--permission-mode", "dontAsk"])
+    assert _asking_parent_overrides_headless(parent, _spec(), list(_HEADLESS)) == _READ_ONLY
+
+
+def test_spec_that_keeps_prompting_starts_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    parent = _parent(monkeypatch, "claude-native", ["--permission-mode", "auto"])
+    assert _asking_parent_overrides_headless(parent, _spec(yolo=False), None) == _READ_ONLY
