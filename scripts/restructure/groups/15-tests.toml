@@ -1,0 +1,32 @@
+# Tests that name a path or a module the move changed. No code.
+
+[[edit]]
+file = "packages/neutral/tests/dev/test_dev_supervisor_path.py"
+old = 'SUPERVISOR_PATH = re.compile(r"\bdev/zof[-_]neutral[-_]dev\b")'
+new = 'SUPERVISOR_PATH = re.compile(r"\b(?:scripts|dev)/zof[-_]neutral[-_]dev\b")'
+
+[[edit]]
+file = "packages/neutral/tests/util/test_thread_pool_watchdog.py"
+old = 'assert location == "packages/neutral/src/zof_neutral/runtime/inner.py:2 in inner_zof_neutral"'
+new = 'assert location == "zof_neutral/runtime/inner.py:2 in inner_zof_neutral"'
+
+# Importing zof_neutral loads the old-path table, which uses only the standard library.
+[[edit]]
+file = "packages/neutral/tests/git_providers/test_code_host_instances.py"
+old = '        and name != "zof_neutral"'
+new = '        and name not in ("zof_neutral", "zof_neutral._moved_modules")'
+
+[[edit]]
+file = "packages/neutral/tests/git_providers/test_stdlib_imports.py"
+old = '        or name == "zof_neutral"'
+new = '        or name in ("zof_neutral", "zof_neutral._moved_modules")'
+
+[[edit]]
+file = "packages/neutral/tests/inner/test_credential_lifecycle_module.py"
+old = '    own = {"zof_neutral", "zof_neutral.inner", "zof_neutral.inner.credential_lifecycle"}'
+new = """    own = {
+        "zof_neutral",
+        "zof_neutral._moved_modules",
+        "zof_neutral.inner",
+        "zof_neutral.inner.credential_lifecycle",
+    }"""
