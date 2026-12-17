@@ -112,7 +112,7 @@ describe("ServerSelectStep", () => {
     expect(onCheckServer).toHaveBeenCalledWith(normalized);
     expect(screen.getByRole("button", { name: /open zof neutral/i })).toBeEnabled();
     // The probe result surfaces on the card.
-    await waitFor(() => expect(screen.getByText("Zof Neutral server")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Neutral server")).toBeInTheDocument());
   });
 
   it("Add shows an error for an invalid URL and adds nothing", () => {
