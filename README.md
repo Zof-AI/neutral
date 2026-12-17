@@ -1,31 +1,17 @@
 <div align="center">
 
-<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
+# <img src="docs/images/zip-wave.webp" alt="Zip, Neutral's mascot, waving" width="64" align="center" /> Meet Neutral
 
-# Meet Neutral
+### Bring every coding agent into one room.
 
-### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
-
-<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
+Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor, OpenCode and your own agents into one room, see who changed what, and approve what they do, from the browser, the terminal, your phone or the desktop app. **Zof**, the third eye, checks the work with a test and evidence before you ship.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
-<p align="center">
-  <b>⬇️ Download the desktop app:</b>
-  <a href="https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.24.0-preview.2/Zof-Neutral-0.24.0-preview.2-arm64-unsigned.dmg">macOS (Apple silicon)</a> ·
-  <a href="https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.24.0-preview.2/Zof-Neutral-0.24.0-preview.2-x64-unsigned.dmg">macOS (Intel)</a> ·
-  <a href="https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.24.0-preview.2/Zof-Neutral-Setup-0.24.0-preview.2-unsigned.exe">Windows</a> ·
-  <a href="https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.24.0-preview.2/Zof-Neutral-0.24.0-preview.2-x86_64-unsigned.AppImage">Linux</a> ·
-  <a href="https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.24.0-preview.2/Zof-Neutral-0.24.0-preview.2-amd64-unsigned.deb">Debian/Ubuntu</a>
-</p>
-<p align="center">
-  <sub>Unsigned preview · <a href="docs/desktop-preview.md">checksums and install steps</a></sub>
-</p>
+⬇️ **[Download the desktop app](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.2)** for macOS, Windows and Linux · <sub>unsigned preview, see the <a href="docs/desktop-preview.md">install steps</a></sub>
 
 </div>
-
-Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
