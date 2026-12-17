@@ -20,6 +20,7 @@ from zof_neutral.server.mcp_registry import SHARED_ACCOUNT_USER, McpRegistry, Mc
 from zof_neutral.server.routes.connections_base import ConnectionError
 from zof_neutral.server.routes.connector_oauth import STATE_AUDIENCE
 from zof_neutral.server.routes.connectors import create_connectors_router
+from zof_neutral.server.routes.mcp_registry import create_mcp_registry_router
 from zof_neutral.stores.connector_store import ConnectorNotFoundError, ConnectorStore
 from zof_neutral.stores.credential_store.sqlalchemy_store import CredentialStore
 from zof_neutral.tools.connectors import oauth_discovery
@@ -89,6 +90,8 @@ class Upstreams:
             }
             if registers:
                 metadata["registration_endpoint"] = f"https://{auth_host}/register"
+                metadata["revocation_endpoint"] = f"https://{auth_host}/revoke"
+                self.routes[("POST", f"https://{auth_host}/revoke")] = self.json({})
             self.routes[("GET", f"https://{auth_host}/.well-known/oauth-authorization-server")] = (
                 self.json(metadata)
             )
@@ -195,6 +198,7 @@ async def client(
     app = FastAPI()
     app.state.mcp_registry = registry
     app.include_router(create_connectors_router(registry, auth, _Permissions()), prefix="/v1")
+    app.include_router(create_mcp_registry_router(registry, None), prefix="/v1")
     transport = httpx.ASGITransport(app=_WorkspaceFromHeader(app), raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://neutral.test") as c:
         yield c
@@ -890,3 +894,96 @@ async def test_only_an_admin_can_check_an_app_and_nothing_is_saved_or_echoed(
         assert (await client.post(url, json=bad, headers=who(ADMIN))).status_code == 400
     missing = await client.post(url, json={**body, "template_id": "nope"}, headers=who(ADMIN))
     assert missing.status_code == 404
+
+
+REVOKE = "https://auth.example.com/revoke"
+
+
+async def disconnect(client: httpx.AsyncClient, user: str = MEMBER) -> httpx.Response:
+    return await client.delete("/v1/mcp-registry/services/notes/connection", headers=who(user))
+
+
+async def test_disconnect_revokes_the_grant_at_the_provider(
+    client: httpx.AsyncClient, registry: McpRegistry, upstreams: Upstreams
+) -> None:
+    await add(client)
+    await sign_in(client, "a", user=RESERVED_USER_LOCAL)
+    response = await disconnect(client)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"disconnected": True, "revoked": True}
+    assert stored(registry, RESERVED_USER_LOCAL, "mcp:notes") is None
+    sent = [r for r in upstreams.requests if str(r.url) == REVOKE]
+    assert len(sent) == 1
+    assert dict(httpx.QueryParams(sent[0].content.decode())) == {
+        "token": "refresh-a",
+        "token_type_hint": "refresh_token",
+        "client_id": "client-1",
+        "client_secret": CLIENT_SECRET,
+    }
+
+
+@pytest.mark.parametrize("answer", [500, None])
+async def test_disconnect_still_removes_the_grant_when_revocation_fails(
+    client: httpx.AsyncClient, registry: McpRegistry, upstreams: Upstreams, answer: int | None
+) -> None:
+    await add(client)
+    await sign_in(client, "a", user=RESERVED_USER_LOCAL)
+
+    def refuse(_request: httpx.Request) -> httpx.Response:
+        if answer is None:
+            raise httpx.ConnectError("unreachable")
+        return httpx.Response(answer)
+
+    upstreams.routes[("POST", REVOKE)] = refuse
+    response = await disconnect(client)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"disconnected": True, "revoked": False}
+    assert stored(registry, RESERVED_USER_LOCAL, "mcp:notes") is None
+
+
+async def test_disconnect_without_a_revocation_endpoint_only_removes_the_grant(
+    client: httpx.AsyncClient, registry: McpRegistry, upstreams: Upstreams
+) -> None:
+    metadata_url = "https://auth.example.com/.well-known/oauth-authorization-server"
+    metadata = upstreams.routes[("GET", metadata_url)](httpx.Request("GET", metadata_url)).json()
+    del metadata["revocation_endpoint"]
+    upstreams.routes[("GET", metadata_url)] = Upstreams.json(metadata)
+    await add(client)
+    await sign_in(client, "a", user=RESERVED_USER_LOCAL)
+    response = await disconnect(client)
+    assert response.json() == {"disconnected": True, "revoked": False}
+    assert stored(registry, RESERVED_USER_LOCAL, "mcp:notes") is None
+    assert upstreams.count("POST", REVOKE) == 0
+
+
+async def test_a_plain_http_revocation_endpoint_is_never_called(
+    client: httpx.AsyncClient, registry: McpRegistry, upstreams: Upstreams
+) -> None:
+    metadata_url = "https://auth.example.com/.well-known/oauth-authorization-server"
+    metadata = upstreams.routes[("GET", metadata_url)](httpx.Request("GET", metadata_url)).json()
+    metadata["revocation_endpoint"] = "http://auth.example.com/revoke"
+    upstreams.routes[("GET", metadata_url)] = Upstreams.json(metadata)
+    await add(client)
+    assert landed(await sign_in(client, "a", user=RESERVED_USER_LOCAL))
+    response = await disconnect(client)
+    assert response.json() == {"disconnected": True, "revoked": False}
+    assert not any(r.url.path == "/revoke" for r in upstreams.requests)
+
+
+async def test_a_refresh_keeps_the_revocation_endpoint(
+    client: httpx.AsyncClient, registry: McpRegistry, upstreams: Upstreams
+) -> None:
+    await add(client)
+    await sign_in(client, "a", user=RESERVED_USER_LOCAL)
+    assert registry.store is not None
+    row = stored(registry, RESERVED_USER_LOCAL, "mcp:notes")
+    registry.store.update_secret(
+        RESERVED_USER_LOCAL,
+        "mcp:notes",
+        secret=row.secret,
+        metadata={**row.metadata, "expires_at": time.time()},
+    )
+    service = registry.service("notes", RESERVED_USER_LOCAL)
+    assert await registry.token(service, RESERVED_USER_LOCAL, None) == "tok-refreshed"
+    response = await disconnect(client)
+    assert response.json() == {"disconnected": True, "revoked": True}
