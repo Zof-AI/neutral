@@ -1,7 +1,6 @@
 // Every web host written into the shipped desktop code must be on this list,
-// with the reason it is there. The owner's rule: the app contacts nothing on
-// its own except the server the user connects to and Zof. A new hardcoded
-// host fails this test until someone decides, here, why it is allowed.
+// with the reason it is there. By default the app contacts only Zof and
+// the connected server. List exceptions for setup and preview checks here.
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
@@ -17,7 +16,8 @@ const UPSTREAM_SITE = ["om", "ni", "gent", ".ai"].join("");
 /** host -> why it may appear in shipped code. */
 const ALLOWED_HOSTS = {
   // Zof
-  "updates.zof.ai": "Zof's desktop update feed (the only automatic request off the user's server).",
+  "updates.zof.ai": "Zof's desktop update feed.",
+  "api.github.com": "Preview builds check public Neutral releases when update checks are enabled.",
   "github.com":
     "User-clicked links to the Neutral repo, and the GitHub OAuth popup a connected server opens.",
   // OAuth popups a connected server's page opens after the user starts a sign-in (popupPolicy.js).

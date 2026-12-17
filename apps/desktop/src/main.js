@@ -1939,9 +1939,9 @@ const updater = createDesktopUpdater({
   updatesEnabled: !app.isPackaged || !isDevBuild,
   preview: zofNeutralPreview === true,
   // macOS only replaces an app in place when both versions carry our signature.
-  canSelfInstall:
-    !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
-  openDownloadPage: () => shell.openExternal(RELEASES_URL),
+  canSelfInstall: !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
+  openDownloadPage: (tag) =>
+    tag ? shell.openExternal(`${RELEASES_URL}/tag/${tag}`) : shell.openExternal(RELEASES_URL),
 });
 
 /** What each system-wide shortcut does, as its consent dialog names it. */
@@ -6027,7 +6027,8 @@ function registerIpc() {
       customizationDisabled: databricksInternalFeaturesEnabled(),
       // In-app install runs `uv tool install zof-neutral`, so offer it only once
       // PyPI has the package; until then every platform uses the manual screen.
-      installSupported: status.installed !== true && (await cliInstall.packageOnPyPI({ timeoutMs: 3000 })),
+      installSupported:
+        status.installed !== true && (await cliInstall.packageOnPyPI({ timeoutMs: 3000 })),
       // start-local's own reuse test, so "Open" vs "Start Zof Neutral" matches it.
       localServerRunning: localUrl !== null,
     };
