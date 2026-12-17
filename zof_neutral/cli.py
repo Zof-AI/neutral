@@ -4922,6 +4922,10 @@ def server(
     child_transport = supervisor.consume_child_transport(supervised=plane_child)
     if child_transport is not None:
         supervisor.watch_parent(child_transport.parent_fd)
+        if child_transport.browser_session_key is not None:
+            from zof_neutral.server import browser_session_key
+
+            browser_session_key.install(child_transport.browser_session_key)
         database_uri = child_transport.database_uri or database_uri
         conversation_database_uri = (
             child_transport.conversation_database_uri or conversation_database_uri
@@ -5106,7 +5110,7 @@ def server(
     import uvicorn.server
 
     from zof_neutral.server.app import _ensure_default_agents, create_app
-    from zof_neutral.server.auth import create_auth_provider
+    from zof_neutral.server.auth import create_server_auth_provider
     from zof_neutral.server.server_config import config_str_list
     from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
     from zof_neutral.stores.comment_store.sqlalchemy_store import SqlAlchemyCommentStore
@@ -5379,8 +5383,10 @@ def server(
     # — the env-unset default — and an OIDC deploy don't mint accounts
     # secrets they never read.
     #
-    # COOKIE_SECRET: persist in the artifact dir so sessions survive
-    # restart. Operator-set value still wins for HA deploys.
+    # COOKIE_SECRET: persist in the artifact dir so CLI logins and
+    # refresh tokens survive a restart (browser sessions end on restart:
+    # see zof_neutral.server.browser_session_key). Operator-set value
+    # still wins for HA deploys.
     # BASE_URL: default to the CLI's bind+port so local dev "just
     # works". Docker / remote deploys behind a public domain still
     # set this explicitly.
@@ -5397,7 +5403,7 @@ def server(
             "ZOF_NEUTRAL_ACCOUNTS_BASE_URL", f"http://{format_host_port(host, port)}"
         )
 
-    auth_provider = create_auth_provider()
+    auth_provider = create_server_auth_provider()
 
     # Accounts mode: construct the AccountStore (sibling to PermissionStore)
     # here and pass it to create_app explicitly. Any deploy that doesn't run
