@@ -1,170 +1,48 @@
-# Signed desktop release. On a desktop-v<version> tag it builds, signs and
-# publishes to the update feed; a manual run on a branch builds and signs what
-# it can and publishes nothing.
-# Setup, variable names and rollback: apps/desktop/RELEASING.md.
+# Unsigned desktop preview, by hand only. It builds installers that carry no
+# signature, with SHA256SUMS.txt, as a run artifact; when asked, it also puts
+# them on a DRAFT GitHub pre-release that a person publishes. Nothing here reaches the update feed; signed
+# releases are desktop-release.yml. Steps: apps/desktop/RELEASING.md.
 name: Desktop release
 
 on:
-  push:
-    tags: ["desktop-v*"]
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Also put the installers on a draft pre-release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-release
+  group: desktop-preview
   cancel-in-progress: false
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      publish: ${{ steps.plan.outputs.publish }}
-      version: ${{ steps.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: plan
-        working-directory: apps/desktop
-        run: node scripts/release-preflight.js --plan --ref "$GITHUB_REF"
-
-  # macOS and Linux: no OIDC token. Apple secrets reach only the build step,
-  # after dependencies are installed.
   build:
     name: ${{ matrix.name }}
-    needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    environment: desktop-release
-    permissions:
-      contents: read
     strategy:
-      fail-fast: true
       matrix:
         include:
           - name: macOS
             os: macos-15
             platform: mac
-            target: --mac
-            # The app needs the Keychain binding for both CPUs (build/afterPack.js).
             install_flags: --cpu x64 --cpu arm64
+          - name: Windows
+            os: windows-2025
+            platform: win
+            install_flags: ""
           - name: Linux
             os: ubuntu-24.04
             platform: linux
-            target: --linux
             install_flags: ""
     env:
       ELECTRON_BUILDER_PUBLISH: never
-      # A publishing run refuses to build an unsigned macOS app.
-      PUBLISH: ${{ needs.plan.outputs.publish }}
-      PLATFORM: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # No dependency cache in release jobs: a restored cache could be poisoned.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
-      - name: Install dependencies (lockfile only, before any secret is loaded)
-        shell: bash
-        run: pnpm install --frozen-lockfile --filter ./apps/web --filter ./apps/desktop ${{ matrix.install_flags }}
-
-      - name: Release config tests
-        working-directory: apps/desktop
-        run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
-
-      - name: Build overlays from the web app
-        working-directory: apps/desktop
-        run: pnpm run build:overlay
-
-      # Presence only: the gate sees "set" or "", never a value.
-      - name: Check signing (names only)
-        id: preflight
-        working-directory: apps/desktop
-        shell: bash
-        run: |
-          flags=()
-          if [ "$PUBLISH" = "true" ]; then flags+=(--require-signing); fi
-          node scripts/release-preflight.js --platform "$PLATFORM" --ref "$GITHUB_REF" "${flags[@]}"
-        env:
-          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK != '' && 'set' || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD != '' && 'set' || '' }}
-          APPLE_API_KEY: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_P8 != '' && 'set' || '' }}
-          APPLE_API_KEY_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_ID != '' && 'set' || '' }}
-          APPLE_API_ISSUER: ${{ matrix.platform == 'mac' && secrets.APPLE_API_ISSUER != '' && 'set' || '' }}
-
-      - name: Build installers
-        working-directory: apps/desktop
-        shell: bash
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.preflight.outputs.signed }}
-          ZOF_NEUTRAL_NOTARIZE_DMG: ${{ steps.preflight.outputs.signed }}
-          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
-          APPLE_API_KEY_P8: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_P8 || '' }}
-          APPLE_API_KEY_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ matrix.platform == 'mac' && secrets.APPLE_API_ISSUER || '' }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          if [ -n "$APPLE_API_KEY_P8" ]; then
-            export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
-            printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
-            trap 'rm -f "$APPLE_API_KEY"' EXIT
-          fi
-          unset APPLE_API_KEY_P8
-          pnpm exec electron-builder "$TARGET" --config build/release.config.js --publish never
-
-      - name: Verify the macOS signature and notarisation
-        if: matrix.platform == 'mac' && steps.preflight.outputs.signed == 'true'
-        working-directory: apps/desktop/dist
-        shell: bash
-        run: |
-          set -euo pipefail
-          for app in mac/*.app mac-arm64/*.app; do
-            codesign --verify --deep --strict --verbose=2 "$app"
-            spctl --assess --type execute --verbose=2 "$app"
-            xcrun stapler validate "$app"
-          done
-          for dmg in *.dmg; do xcrun stapler validate "$dmg"; done
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-${{ matrix.platform }}-${{ steps.preflight.outputs.signed == 'true' && 'signed' || 'unsigned' }}
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            apps/desktop/dist/*.dmg
-            apps/desktop/dist/*-mac.zip
-            apps/desktop/dist/*.AppImage
-            apps/desktop/dist/*.deb
-            apps/desktop/dist/*.blockmap
-            apps/desktop/dist/latest*.yml
-
-  # Windows signs through Azure OIDC, so this job alone among the builds can
-  # mint a token; install scripts are off and the login comes just before the build.
-  build-windows:
-    name: Windows
-    needs: plan
-    runs-on: windows-2025
-    timeout-minutes: 90
-    environment: desktop-release
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      ELECTRON_BUILDER_PUBLISH: never
-      # A publishing run refuses to build an unsigned Windows app.
-      PUBLISH: ${{ needs.plan.outputs.publish }}
-      PLATFORM: win
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      PREVIEW_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,178 +58,96 @@ jobs:
       # electron-builder downloads its own Electron, so no install script is needed.
       - name: Install dependencies (lockfile only, no install scripts)
         shell: bash
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web --filter ./apps/desktop
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web --filter ./apps/desktop ${{ matrix.install_flags }}
 
       - name: Release config tests
         working-directory: apps/desktop
-        run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
+        run: node --test test/release_config.test.js test/branding.test.js test/shipped_hosts.test.js
 
       - name: Build overlays from the web app
         working-directory: apps/desktop
         run: pnpm run build:overlay
 
-      - name: Check signing (names only)
-        id: preflight
+      - name: Build unsigned installers
         working-directory: apps/desktop
-        shell: bash
-        run: |
-          flags=()
-          if [ "$PUBLISH" = "true" ]; then flags+=(--require-signing); fi
-          node scripts/release-preflight.js --platform "$PLATFORM" --ref "$GITHUB_REF" "${flags[@]}"
-        env:
-          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
-          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
-          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
-          AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ vars.AZURE_TRUSTED_SIGNING_PUBLISHER }}
+        run: pnpm exec electron-builder --${{ matrix.platform }} --config build/preview.config.js --publish never
 
-      - name: Sign in to Azure for Trusted Signing (OIDC)
-        if: steps.preflight.outputs.signed == 'true'
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Build installers
-        working-directory: apps/desktop
-        shell: bash
-        env:
-          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
-          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
-          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
-          AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ vars.AZURE_TRUSTED_SIGNING_PUBLISHER }}
-        run: pnpm exec electron-builder --win --config build/release.config.js --publish never
-
-      - name: Sign out of Azure
-        if: always() && steps.preflight.outputs.signed == 'true'
-        shell: bash
-        run: az logout || true
-
-      - name: Verify the Windows signature
-        if: steps.preflight.outputs.signed == 'true'
+      # A broken seal makes macOS call a downloaded app "damaged", with no way to open it.
+      - name: Check the macOS ad-hoc signature
+        if: matrix.platform == 'mac'
         working-directory: apps/desktop/dist
-        shell: pwsh
+        shell: bash
         run: |
-          $files = @(Get-ChildItem -Path *.exe, win-unpacked/*.exe)
-          if ($files.Count -eq 0) { throw "No Windows executables were built." }
-          foreach ($file in $files) {
-            $sig = Get-AuthenticodeSignature -FilePath $file.FullName
-            if ($sig.Status -ne 'Valid') { throw "$($file.Name) is not validly signed ($($sig.Status))." }
-          }
+          set -euo pipefail
+          for app in mac/*.app mac-arm64/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-win-${{ steps.preflight.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          name: desktop-preview-${{ matrix.platform }}
           if-no-files-found: error
           retention-days: 14
-          path: |
-            apps/desktop/dist/*.exe
-            apps/desktop/dist/*.blockmap
-            apps/desktop/dist/latest*.yml
+          path: apps/desktop/dist/*-unsigned.*
 
-  publish:
-    needs: [plan, build, build-windows]
-    if: needs.plan.outputs.publish == 'true'
+  # Read-only: collects the installers and writes their checksums.
+  checksums:
+    name: Checksums
+    needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: desktop-release
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      UPDATE_FEED_STORAGE_ACCOUNT: ${{ vars.UPDATE_FEED_STORAGE_ACCOUNT }}
-      UPDATE_FEED_CONTAINER: ${{ vars.UPDATE_FEED_CONTAINER }}
-      UPDATE_FEED_PATH: ${{ vars.UPDATE_FEED_PATH }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check the feed settings (names only)
-        working-directory: apps/desktop
-        run: node scripts/release-preflight.js --feed
-
-      # No dependency cache in release jobs: a restored cache could be poisoned.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 22
+          pattern: desktop-preview-*
+          merge-multiple: true
+          path: builds
 
-      - name: Install the feed script's dependencies (no install scripts)
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/desktop
-
-      # By name: an unsigned macOS or Windows build has another name and fails here.
-      - name: Download the signed macOS build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-mac-signed
-          path: release
-
-      - name: Download the signed Windows build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-win-signed
-          path: release
-
-      - name: Download the Linux build (no signing on Linux)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-linux-unsigned
-          path: release
-
-      - name: Check and stage the feed
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: node apps/desktop/scripts/stage-feed.js release feed "$VERSION"
-
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      # A published version is never replaced: release a higher version instead.
-      - name: Upload installers and archived manifests
-        shell: bash
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          set -euo pipefail
-          dest=()
-          prefix=""
-          if [ -n "$UPDATE_FEED_PATH" ]; then
-            dest=(--destination-path "$UPDATE_FEED_PATH")
-            prefix="${UPDATE_FEED_PATH%/}/"
-          fi
-          exists=$(az storage blob exists --auth-mode login --only-show-errors \
-            --account-name "$UPDATE_FEED_STORAGE_ACCOUNT" --container-name "$UPDATE_FEED_CONTAINER" \
-            --name "${prefix}releases/$VERSION/latest.yml" --query exists --output tsv)
-          if [ "$exists" != "false" ]; then
-            echo "::error::Version $VERSION is already on the feed; bump the version to release again."
-            exit 1
-          fi
-          az storage blob upload-batch --auth-mode login --only-show-errors \
-            --account-name "$UPDATE_FEED_STORAGE_ACCOUNT" --destination "$UPDATE_FEED_CONTAINER" "${dest[@]}" \
-            --source feed/files --overwrite false
-
-      # Last, so clients never see a manifest before the files it names.
-      - name: Upload latest*.yml (makes the release live)
+      - name: Collect the installers and write SHA256SUMS.txt
         shell: bash
         run: |
           set -euo pipefail
-          dest=()
-          [ -n "$UPDATE_FEED_PATH" ] && dest=(--destination-path "$UPDATE_FEED_PATH")
-          az storage blob upload-batch --auth-mode login --only-show-errors \
-            --account-name "$UPDATE_FEED_STORAGE_ACCOUNT" --destination "$UPDATE_FEED_CONTAINER" "${dest[@]}" \
-            --source feed/manifests --overwrite true \
-            --content-type "text/yaml" --content-cache-control "no-cache, max-age=0"
+          version="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          node apps/desktop/scripts/stage-preview.js builds preview "$version"
+          cat preview/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-preview
+          if-no-files-found: error
+          retention-days: 14
+          path: preview/
+
+  # The only job that can write to the repository; it runs no dependency code.
+  draft:
+    name: Draft pre-release
+    needs: checksums
+    if: inputs.draft == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-preview
+          path: preview
+
+      - name: Create the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          gh release create "desktop-preview-v$VERSION" preview/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false \
+            --title "Neutral desktop $VERSION (unsigned preview)" \
+            --notes-file docs/desktop-preview.md
