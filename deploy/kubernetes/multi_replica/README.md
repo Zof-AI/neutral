@@ -107,11 +107,11 @@ differently; this example depends on F5's reload behavior.
 
 Install Git, Docker, kind, kubectl, and uv. The automated check uses Docker host
 networking, so it requires Linux or Docker Desktop with host networking
-enabled. Clone the main branch of the Zof Neutral repository, then run:
+enabled. Clone the main branch of the Neutral repository, then run:
 
 ```bash
-git clone --branch main https://github.com/Zof-AI/zof-neutral.git
-cd zof-neutral
+git clone --branch main https://github.com/Zof-AI/neutral.git
+cd neutral
 uv sync --frozen
 deploy/kubernetes/multi_replica/run.sh up
 deploy/kubernetes/multi_replica/run.sh verify
