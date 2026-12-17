@@ -851,6 +851,27 @@ def mark_seen(store: ConversationStore, room: str, key: str, item_id: str | None
         store.set_labels(room, {SEEN_LABEL_PREFIX + key: item_id})
 
 
+def _turn_record(
+    cursor: str | None, sent: str, start: dict[str, Any] | None, failed_at: str | None
+) -> str:
+    """The room's record of a running turn: only short ids, so it's always stored whole."""
+    commit = start.get("commit") if start else None
+    record = json.dumps(
+        {
+            "cursor": cursor,
+            "sent": sent,
+            "start": commit if isinstance(commit, str) else None,
+            "failed_at": failed_at,
+        },
+        sort_keys=True,
+    )
+    from zof_neutral.db.db_models import LABEL_VALUE_MAX_LEN
+
+    if len(record) > LABEL_VALUE_MAX_LEN:
+        raise ValueError("a room turn record must fit in one label")
+    return record
+
+
 def _turn_id(kind: str, sent: str) -> str:
     """The id of the room's *kind* item ("reply" or "card") for the turn started by *sent*."""
     return uuid5(NAMESPACE_URL, f"neutral-room-{kind}:{sent}").hex
@@ -2503,14 +2524,8 @@ class RoomService:
                     session, event, user_id=sender, headers=Headers({}), first=False
                 )
             if own_session:
-                pending = json.dumps(
-                    {
-                        "cursor": cursor,
-                        "sent": sent.id,
-                        "start": before,
-                        "failed_at": failed_before.get(_LAST_TASK_ERROR_AT_LABEL_KEY),
-                    },
-                    sort_keys=True,
+                pending = _turn_record(
+                    cursor, sent.id, before, failed_before.get(_LAST_TASK_ERROR_AT_LABEL_KEY)
                 )
                 await asyncio.to_thread(
                     self.store.set_labels, room, {TURN_LABEL_PREFIX + agent.key: pending}
@@ -2892,7 +2907,7 @@ class RoomService:
         await self._mirror_reply(room, agent, items, turn_error(items, failure), turn=sent)
         start = pending.get("start")
         snap = await self._post_changes(
-            room, agent, start if isinstance(start, dict) else None, turn=sent
+            room, agent, {"commit": start} if isinstance(start, str) else None, turn=sent
         )
         # Only the server that removes the record shares the work, so it's pushed once.
         if await asyncio.to_thread(self._forget_turn, room, key, value) and snap is not None:
