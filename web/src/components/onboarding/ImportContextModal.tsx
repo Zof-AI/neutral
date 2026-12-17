@@ -4,7 +4,6 @@
 
 import type { ReactNode } from "react";
 import { ArrowRight, Check, XIcon } from "lucide-react";
-import { ZofMarkIcon } from "@/components/icons/ZofMarkIcon";
 import BlobGraphic from "@/components/onboarding/BlobGraphic";
 import {
   BRAND_HARNESSES,
@@ -23,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Zip } from "@/components/zip/Zip";
 import {
   INVENTORY_HARNESS_IDS,
   type HarnessInventoryContext,
@@ -51,7 +51,7 @@ function ImportBand() {
         </div>
         <ArrowRight className="size-4 text-muted-foreground" />
         <HarnessIconTile>
-          <ZofMarkIcon className="size-8" />
+          <Zip scene="connect" size={40} pointAngle={180} />
         </HarnessIconTile>
       </div>
     </div>
