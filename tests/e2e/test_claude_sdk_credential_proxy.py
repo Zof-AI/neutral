@@ -18,6 +18,7 @@ import pytest
 
 from tests._helpers.https_server import enable_https
 from tests._helpers.operator_agents import operator_agent_store
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -180,7 +181,7 @@ def test_claude_sdk_credential_proxy_survives_transport_and_renews(
                 "cwd": str(workspace),
                 "sandbox": {
                     "type": "linux_bwrap",
-                    "read_paths": [str(Path(__file__).resolve().parents[2]), sys.prefix],
+                    "read_paths": [str(REPO_ROOT), sys.prefix],
                     "write_paths": ["."],
                     "egress_rules": ["* localhost/**", "* 127.0.0.1/**"],
                     "egress_allow_private_destinations": True,

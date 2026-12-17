@@ -55,6 +55,7 @@ import yaml
 
 from tests._helpers.live_server import terminate_process
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import ServerRunner, server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e.conftest import (
@@ -64,7 +65,7 @@ from tests.e2e.conftest import (
 )
 from tests.e2e.helpers import HEALTH_TIMEOUT_S, POLL_INTERVAL_S
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _WORKSPACE_WRITER_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "workspace-file-writer"
 
 # The default environment ID used by all runner resource endpoints.

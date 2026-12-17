@@ -144,16 +144,36 @@ async function openSessionRail(window, serverUrl, sessionId) {
   }
 }
 
-/** Open a session and add a Browser tab from the workspace rail's "Open new" menu. */
+/** The workspace shows tabs by default: "+" opens a New tab page that lists Browser. */
+async function openNewBrowserTab(window) {
+  await window.getByRole("button", { name: "New tab", exact: true }).click();
+  await window.getByRole("option", { name: /^Browser/ }).click();
+}
+
+/** Open a session and add a Browser tab from the workspace strip's "New tab" page. */
 async function openSessionBrowserTab(window, serverUrl, sessionId) {
   await openSessionRail(window, serverUrl, sessionId);
-  await window.getByRole("button", { name: "Open new", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Browser", exact: true }).click();
+  try {
+    await openNewBrowserTab(window);
+  } catch (error) {
+    // Name what the page offered instead, so a renamed control is obvious from the log.
+    const offered = await window
+      .evaluate(() => ({
+        url: location.href,
+        buttons: [...document.querySelectorAll("button,[role=menuitem]")]
+          .map((el) => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 40))
+          .filter(Boolean),
+      }))
+      .catch((e) => String(e));
+    error.message += `\nPage offered: ${JSON.stringify(offered)}`;
+    throw error;
+  }
 }
 
 module.exports = {
   THIS_MACHINE_HOST_ID,
   launchThisMachineDesktop,
+  openNewBrowserTab,
   openSessionBrowserTab,
   openSessionRail,
 };

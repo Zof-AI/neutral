@@ -9,16 +9,16 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import find_free_port
 from zof_neutral.runner.identity import token_bound_runner_id
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _PINNED_MODEL = "gpt-4o-mini"
 _REPORTED_MODEL = "grok-4.6"
 

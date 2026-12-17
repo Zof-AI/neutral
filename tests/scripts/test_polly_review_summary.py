@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytestmark = pytest.mark.posix_only
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 _SCRIPT = _ROOT / ".github/scripts/polly-review-summary.py"
 _HELPERS = runpy.run_path(str(_SCRIPT))
 _REVIEW = """## Blocking issues

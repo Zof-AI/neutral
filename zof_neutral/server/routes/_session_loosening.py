@@ -72,9 +72,7 @@ def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
         # The server asks for OpenCode itself, so a session of unknown mode never asks.
         return False
     current = confirmed_permission_mode(session, harness)
-    return loosens_permission_mode(
-        harness, current, requested
-    )
+    return loosens_permission_mode(harness, current, requested)
 
 
 def _policies_may_read_labels(

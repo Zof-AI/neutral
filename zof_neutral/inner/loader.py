@@ -672,12 +672,14 @@ def _resolve_callable(dotted_path: str) -> DynamicCallable | None:
     Returns ``None`` on failure (we don't want the loader to crash just
     because a function isn't importable in this environment).
     """
+    from zof_neutral.spec import legacy_names
+
     parts = dotted_path.rsplit(".", 1)
     if len(parts) != 2:
         return None
     module_path, attr_name = parts
     try:
-        mod = importlib.import_module(module_path)
+        mod = importlib.import_module(legacy_names.module_path(module_path))
         return getattr(mod, attr_name, None)
     except (ImportError, AttributeError):
         return None

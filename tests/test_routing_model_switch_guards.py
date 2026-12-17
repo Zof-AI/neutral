@@ -16,11 +16,12 @@ the TUI rather than guessing at its render latency.
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
 import pytest
 
-_ZOF_NEUTRAL = Path(__file__).resolve().parent.parent / "zof_neutral"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ZOF_NEUTRAL = REPO_ROOT / "zof_neutral"
 
 #: Functions on the claude model-switch path. A fixed sleep in any of them is
 #: the row-100 defect: the "Switch model?" dialog took 1.861 s to render on a

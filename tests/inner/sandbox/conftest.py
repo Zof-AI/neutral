@@ -35,11 +35,11 @@ import os
 import shutil
 import sys
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner.datamodel import (
     CredentialProxySpec,
     GitSshBinding,
@@ -65,7 +65,7 @@ def _repo_root_for_pythonpath() -> str:
     """
     # tests/inner/sandbox/conftest.py → tests/inner/sandbox/ →
     # tests/inner/ → tests/ → repo root.
-    return str(Path(__file__).resolve().parents[3])
+    return str(REPO_ROOT)
 
 
 @pytest.fixture(

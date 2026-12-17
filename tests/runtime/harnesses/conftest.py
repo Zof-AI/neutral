@@ -23,13 +23,14 @@ care about PYTHONPATH are unaffected.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Project root: three parents up from this conftest
 # (tests/runtime/harnesses/conftest.py → repo root).
-_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+_PROJECT_ROOT = REPO_ROOT
 
 
 @pytest.fixture(autouse=True)

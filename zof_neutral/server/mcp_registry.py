@@ -223,9 +223,13 @@ class McpRegistryConfig(BaseModel):
         return cls.model_validate(yaml.safe_load(Path(path).read_text())) if path else None
 
 
+# A disconnect waits at most this long for the provider before deleting its own copy.
+_REVOKE_TIMEOUT_S = 5.0
+
 # Non-secret sign-in facts kept on a connector grant so it can be refreshed without discovery.
 _SIGN_IN_METADATA = (
     "token_url",
+    "revocation_url",
     "client_slot",
     "client_id",
     "auth_method",
@@ -478,6 +482,40 @@ class McpRegistry:
             raise reconnect from None
         kept = {k: stored[k] for k in _SIGN_IN_METADATA if k in stored}
         return tokens, kept
+
+    async def revoke(self, service: McpService, user_id: str) -> bool:
+        """Ask the provider to revoke *user_id*'s grant; ``False`` when it cannot or did not."""
+        from zof_neutral.db.db_models import current_workspace_id
+        from zof_neutral.tools.connectors.oauth_discovery import load_client, revoke_tokens
+
+        if self.store is None or service.auth != "oauth" or service.oauth is not None:
+            return False
+        conn = await asyncio.to_thread(
+            self.store.get, user_id, f"mcp:{service.id}", with_secret=True
+        )
+        if conn is None or not conn.secret:
+            return False
+        url = conn.metadata.get("revocation_url")
+        slot = conn.metadata.get("client_slot")
+        if not isinstance(url, str) or not isinstance(slot, list) or len(slot) != 2:
+            return False
+        client = await asyncio.to_thread(
+            functools.partial(
+                load_client, self.store, (slot[0], slot[1]), workspace_id=current_workspace_id()
+            )
+        )
+        if client is None or client.client_id != conn.metadata.get("client_id"):
+            return False
+        method = conn.metadata.get("auth_method")
+        if method in ("client_secret_post", "client_secret_basic", "none"):
+            client = dataclasses.replace(client, auth_method=method)
+        try:
+            async with asyncio.timeout(_REVOKE_TIMEOUT_S):
+                return await revoke_tokens(
+                    url, client, conn.secret, self.upstream(await _tls_context())
+                )
+        except TimeoutError:
+            return False
 
     def upstream(self, verify: ssl.SSLContext | bool = True) -> Upstream:
         """Sign-in requests for workspace connectors always pass the egress boundary."""

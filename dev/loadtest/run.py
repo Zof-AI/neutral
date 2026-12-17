@@ -43,7 +43,11 @@ import sys
 from pathlib import Path
 
 # Repo root so ``dev.benchmarks`` and ``tests`` import when run as a script.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 

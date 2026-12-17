@@ -412,9 +412,9 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     # None for non-accounts deploys (matching the structural
     # contract used on the hosted product).
     from zof_neutral.server.auth import UnifiedAuthProvider as _UAP
-    from zof_neutral.server.auth import create_auth_provider
+    from zof_neutral.server.auth import create_server_auth_provider
 
-    auth_provider = create_auth_provider()
+    auth_provider = create_server_auth_provider()
     account_store = None
     if isinstance(auth_provider, _UAP) and auth_provider._source == "accounts":
         from zof_neutral.server.accounts_store import SqlAlchemyAccountStore

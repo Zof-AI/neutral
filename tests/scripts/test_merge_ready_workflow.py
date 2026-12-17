@@ -13,7 +13,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/merge-ready.yml").read_text())
 HEAD = "a" * 40
 

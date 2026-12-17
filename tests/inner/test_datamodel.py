@@ -1,11 +1,7 @@
 """Tests for the Zof Neutral datamodel module."""
 
 import asyncio
-import sys
 import unittest
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from zof_neutral.inner.datamodel import (
     AgentDef,

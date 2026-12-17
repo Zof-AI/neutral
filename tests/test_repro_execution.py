@@ -9,6 +9,7 @@ import pytest
 
 from dev.repro_env.execution import Journal, inventory, run
 from dev.repro_env.pytest_evidence import Evidence
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.repro_evidence import events
 
 
@@ -874,9 +875,8 @@ def test_runtime_mock_module_records_without_pythonpath(tmp_path):
     import socket
     import subprocess
     import time
-    from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1]
+    root = REPO_ROOT
     (tmp_path / "execution-context.json").write_text("{}")
     env = {**os.environ, "ZOF_NEUTRAL_REPRO_EVIDENCE_ROOT": str(tmp_path)}
     for key in ("PYTHONPATH", "ZOF_NEUTRAL_REPRO_ATTEMPT_DIR"):
@@ -1475,7 +1475,6 @@ def test_diagnostics_bound_safe_text_and_omit_oversized_input(tmp_path, monkeypa
 
 def test_hyphenated_diagnostic_does_not_stall_collection(tmp_path):
     import subprocess
-    from pathlib import Path
 
     script = """
 from pathlib import Path
@@ -1490,7 +1489,7 @@ assert len(error['detail']) == 2048
         check=True,
         capture_output=True,
         timeout=5,
-        cwd=Path(__file__).resolve().parent.parent,
+        cwd=REPO_ROOT,
     )
 
 

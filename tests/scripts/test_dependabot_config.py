@@ -10,13 +10,13 @@ are the pre-merge gate.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
 CONFIG = REPO_ROOT / ".github/dependabot.yml"
 
 

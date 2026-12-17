@@ -18,9 +18,10 @@ from pathlib import Path
 import httpx
 import psutil
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Allow the server's 120-second cold-start budget plus time for CLI imports.
 _CLI_TIMEOUT_S = 240.0

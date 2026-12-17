@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.cli import _bundle
 from zof_neutral.inner.bundle_skills import claude_native_skill_args
 from zof_neutral.runner.tool_dispatch import _execute_skill_tool
@@ -12,7 +13,7 @@ from zof_neutral.server.bundles import validate_agent_bundle
 from zof_neutral.spec import load, materialize_bundle
 from zof_neutral.tools.builtins.load_skill import LoadSkillTool, list_skill_resources
 
-_AGENT = Path(__file__).resolve().parents[2] / "dev" / "resolve-agent"
+_AGENT = REPO_ROOT / "dev" / "resolve-agent"
 
 
 @pytest.mark.parametrize("target_repo", ["zof-neutral", "zof-neutral-internal"])

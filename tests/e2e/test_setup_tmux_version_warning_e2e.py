@@ -33,9 +33,11 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Strip ANSI escape sequences (CSI, OSC, and keypad-mode toggles) so the
 # pre-menu output can be matched as plain text.

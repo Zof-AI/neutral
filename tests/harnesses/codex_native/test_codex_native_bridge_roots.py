@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.codex_native import bridge as codex_native_bridge
 from zof_neutral.harnesses.codex_native.bridge import (
     CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR,
@@ -26,8 +27,6 @@ from zof_neutral.harnesses.codex_native.bridge import (
     read_bridge_state,
     write_bridge_state,
 )
-
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture()
@@ -55,7 +54,7 @@ def _bridge_dir_after_restart(data_dir: Path, bridge_id: str) -> Path:
     env = {
         **os.environ,
         "ZOF_NEUTRAL_DATA_DIR": str(data_dir),
-        "PYTHONPATH": str(_REPO_ROOT),
+        "PYTHONPATH": str(REPO_ROOT),
     }
     env.pop(CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR, None)
     found = subprocess.run(

@@ -526,7 +526,7 @@ class TerminalRegistry:
             raise RuntimeError(TYPING_CLOSED)
         if agent_cli and self.typing_closed(conversation_id):
             # Typing may reopen or close again meanwhile, so the terminal ends as the session is.
-            closed, settled = True, False
+            closed, settled, done = True, False, False
             while not settled:
                 done = (
                     await close_terminal_typing(

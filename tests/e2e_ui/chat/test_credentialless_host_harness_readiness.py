@@ -69,6 +69,7 @@ from tests._helpers.browser import async_user_page
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
 from tests._helpers.host import isolated_host
 from tests._helpers.live_server import isolated_process_env, terminate_process
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.chat._claude_oauth_refresh_proxy import (
     REFRESH_PATH,
     ClaudeOAuthRefreshRejectingProxy,
@@ -77,7 +78,7 @@ from tests.e2e_ui.conftest import _register_agent_yaml
 from zof_neutral.inner.claude_sdk_executor import CLAUDE_AUTH_FAILED_CODE, CLAUDE_AUTH_FAILED_TITLE
 from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 _HOST_ONLINE_TIMEOUT_S = 180.0
 _FIRST_TURN_ERROR_TIMEOUT_MS = 240_000

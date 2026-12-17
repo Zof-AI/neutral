@@ -64,7 +64,7 @@ function isLocal(url: string): boolean {
 const LOCAL_SERVER_PORT = "6767";
 
 /** The CLI-managed local install (plain-HTTP loopback root on its port), which
- *  "Start Zof Neutral" boots. Any other loopback URL is an exact destination. */
+ *  "Start Neutral" boots. Any other loopback URL is an exact destination. */
 export function isLocalInstall(url: string): boolean {
   if (!isLocal(url)) return false;
   const u = new URL(url);
@@ -154,7 +154,7 @@ export function ServerSelectStep({
   managedServerNames?: Record<string, string>;
   /** Names servers gave themselves, origin → name. */
   serverNames?: Record<string, string>;
-  /** CLI status for local setup; remote servers always offer "Open Zof Neutral". */
+  /** CLI status for local setup; remote servers always offer "Open Neutral". */
   installed?: boolean;
   /** Reports whether the URL-input ("add") view is showing, so the parent can
    *  swap the panel band (hero icons) for it. */
@@ -367,7 +367,7 @@ export function ServerSelectStep({
                     {check === "checking"
                       ? "Checking…"
                       : check === "ok"
-                        ? "Zof Neutral server"
+                        ? "Neutral server"
                         : check === "reachable"
                           ? "Reachable"
                           : isLocalInstall(url)
@@ -460,7 +460,7 @@ export function ServerSelectStep({
               onKeyDown={(e) => {
                 if (e.key === "Enter") addServer();
               }}
-              placeholder="Enter Zof Neutral server URL"
+              placeholder="Enter Neutral server URL"
               className="flex-1 px-3"
               aria-label="Server URL"
             />

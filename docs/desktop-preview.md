@@ -76,6 +76,6 @@ For the `.deb`: `sudo apt install ./Zof-Neutral-*-unsigned.deb`.
 A preview can't install updates by itself on macOS, because macOS replaces an app in
 place only when both copies carry the same signature. When a new version is out, Neutral
 says so and its **Open downloads page** button opens
-[the releases page](https://github.com/Zof-AI/zof-neutral/releases). Download the new
+[the releases page](https://github.com/Zof-AI/neutral/releases). Download the new
 version and replace the app; your settings and saved servers stay. On Windows and Linux,
 check the same page for newer previews.

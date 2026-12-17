@@ -32,10 +32,11 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.operator_agents import post_operator_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files
 from tests.e2e_ui.conftest import configure_mock_llm, set_fallback_mock_llm
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Scaled-down idle watchdog window. The wedged LLM
 # call below emits nothing for far longer than this, so the watchdog fires

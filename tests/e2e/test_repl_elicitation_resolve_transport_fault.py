@@ -37,12 +37,13 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import configure_mock_llm, find_free_port, reset_mock_llm
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _ASK_DEMO_YAML = _REPO_ROOT / "tests" / "resources" / "agents" / "ask-demo" / "ask-demo.yaml"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -376,7 +377,7 @@ def test_repl_survives_transient_transport_error_on_elicitation_resolve(
         dimensions=(40, 120),
     )
     try:
-        child.expect("❯", timeout=90)
+        child.expect("›", timeout=90)
         child.send("Hello there\r")
         child.expect("approval required", timeout=60)
         child.send("y\r")

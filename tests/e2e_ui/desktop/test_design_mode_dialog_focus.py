@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _NONCE = "dialog-focus-e2e"
 _BUILD_ASSETS = """
 const { buildDesignModeScript } = require('./web/electron/src/designModeScript');

@@ -546,7 +546,13 @@ def run(
             filter(
                 None,
                 (
-                    str(Path(__file__).resolve().parents[2]),
+                    str(
+                        next(
+                            p
+                            for p in Path(__file__).resolve().parents
+                            if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+                        )
+                    ),
                     child_env.get("PYTHONPATH"),
                 ),
             )

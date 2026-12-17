@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -32,7 +33,7 @@ from tests.e2e.conftest import (
 )
 from tests.e2e.helpers import final_assistant_text
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _TEST_AGENT_DIR = _REPO_ROOT / "tests" / "resources" / "agents" / "compaction-test"
 _TEST_AGENT_NAME = "compaction-test"
 

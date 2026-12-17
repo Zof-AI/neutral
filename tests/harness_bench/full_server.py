@@ -40,11 +40,12 @@ from tests._helpers.compat import (
     server_executable,
 )
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.harness_bench.profile import BenchProfile
 from tests.harness_bench.runtime_env import BenchRuntimeEnv
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN, token_bound_runner_id
 
-_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+_REPO_ROOT = str(REPO_ROOT)
 # Server+runner boot is local; 45s is a "clearly failed to start" ceiling with
 # cold-start headroom, not an expected wait (a healthy boot is a few seconds).
 _HEALTH_TIMEOUT_S = 45.0

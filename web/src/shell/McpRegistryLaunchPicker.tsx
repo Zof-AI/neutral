@@ -33,6 +33,10 @@ export function McpRegistryLaunchPicker({
   const selectedCount =
     catalog.loading || catalog.error ? selected.length : selectedServices.length;
   const needsSignInCount = selectedServices.filter((service) => !service.connected).length;
+  const onNames = selectedServices
+    .filter((service) => service.connected)
+    .map((service) => service.title)
+    .join(", ");
   return (
     <Popover open={open} onOpenChange={(next) => !authorizing && setOpen(next)}>
       <PopoverTrigger asChild>
@@ -40,7 +44,11 @@ export function McpRegistryLaunchPicker({
           type="button"
           disabled={disabled}
           title={
-            needsSignInCount ? `${needsSignInCount} MCP services need sign-in` : "MCP services"
+            needsSignInCount
+              ? `${needsSignInCount} MCP services need sign-in`
+              : onNames
+                ? `On in this chat: ${onNames}`
+                : "MCP services"
           }
           aria-label={`MCP services: ${selectedCount} selected${needsSignInCount ? `, ${needsSignInCount} needs sign-in` : ""}`}
           data-testid="new-chat-landing-mcp-registry-chip"
@@ -56,7 +64,7 @@ export function McpRegistryLaunchPicker({
             data-workspace-collapse-label=""
             className={cn("min-w-0 truncate text-left", COMPOSER_WORKSPACE_COLLAPSED_LABEL_CLASS)}
           >
-            {selectedCount ? `MCPs · ${selectedCount}` : "MCPs"}
+            {onNames || (selectedCount ? `MCPs · ${selectedCount}` : "MCPs")}
           </span>
           {needsSignInCount > 0 && (
             <span className="truncate text-amber-600 dark:text-amber-500">
@@ -74,8 +82,7 @@ export function McpRegistryLaunchPicker({
         <div className="shrink-0 border-b border-border px-3 py-2.5">
           <h3 className="text-sm font-medium">Tools for this session</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Turn on the server-configured MCP services this session should use. You’ll be asked to
-            sign in when needed.
+            Your connected apps are on in a new chat. Turning one off changes this chat only.
           </p>
         </div>
         <McpRegistryPicker

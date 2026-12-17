@@ -14,12 +14,13 @@ import subprocess
 import sys
 import zipfile
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 SCRIPTS = ROOT / ".github/scripts"
 HEAD, BASE = "a" * 40, "b" * 40
 REPO = "example/project"

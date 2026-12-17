@@ -323,6 +323,8 @@ def app(runner_globals_reset: None, runner_client: _RecordingRunnerClient) -> Fa
     set_runner_router(_FakeRunnerRouter(runner_client))  # type: ignore[arg-type]
 
     application = FastAPI()
+    # The server app keeps its permission store on its state, where answer checks read it.
+    application.state.permission_store = perm_store
     application.state.feature_flags = FeatureFlags(
         frozenset(
             {
