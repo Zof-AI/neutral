@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import shlex
 import shutil
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from rich import box
-from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.markdown import Heading as _RichHeading
 from rich.markdown import ListItem as _RichListItem
 from rich.markdown import Markdown
@@ -41,6 +43,8 @@ from zof_neutral_client import (
     ToolResultBlock,
 )
 
+from . import _look
+from ._linkify import visible_controls
 from ._theme import LIGHT_THEME, TerminalTheme, get_theme
 from ._tool_renderers import (
     DEFAULT_TOOL_RENDERERS,
@@ -187,6 +191,22 @@ class _DiamondMarkdown:
             yield self._diamond_seg
 
 
+class _TextColumn(Padding):
+    """Message text from column 3, wrapped at ``min(columns - 4, 96)`` to stay readable."""
+
+    def __init__(self, body: RenderableType, top: int) -> None:
+        super().__init__(body, (top, _look.RIGHT_MARGIN, 0, _look.GUTTER))
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        room = max(1, options.max_width - _look.GUTTER - _look.RIGHT_MARGIN)
+        right = options.max_width - _look.GUTTER - min(room, _look.TEXT_WRAP)
+        yield Padding(self.renderable, (self.top, right, 0, _look.GUTTER))
+
+
+def _message_body(body: RenderableType, top: int = 0) -> _TextColumn:
+    return _TextColumn(body, top)
+
+
 def _find_stable_markdown_boundary(text: str) -> int:
     """
     Return the char-offset up to which *text* contains only complete Markdown blocks.
@@ -318,7 +338,7 @@ class RichBlockFormatter:
     def __init__(
         self,
         *,
-        accent_color: str = "#F43BA6",
+        accent_color: str | None = None,
         code_theme: str | None = None,
         max_result_lines: int = 30,
         max_result_chars: int = 2000,
@@ -327,7 +347,11 @@ class RichBlockFormatter:
         tool_renderers: TerminalToolRendererRegistry | None = None,
         theme: TerminalTheme | str = LIGHT_THEME,
     ) -> None:
-        self.accent = accent_color
+        self._accent_override = accent_color
+        # Shown on the agent's name line; the REPL sets it to the agent's display name.
+        self.agent_name: str | None = None
+        # Injected so name-line times are testable.
+        self.clock: Callable[[], str] = lambda: time.strftime("%H:%M")
         self.max_result_lines = max_result_lines
         self.max_result_chars = max_result_chars
         self.show_agent_labels = show_agent_labels
@@ -372,6 +396,7 @@ class RichBlockFormatter:
         self._apply_theme_styles()
 
     def _apply_theme_styles(self) -> None:
+        self.accent = self._accent_override or self.theme.accent
         self.assistant = self.theme.assistant
         self.muted = self.theme.muted
         self.warning = self.theme.warning
@@ -567,23 +592,38 @@ class RichBlockFormatter:
         """
         if self._needs_diamond:
             self._needs_diamond = False
-            return StreamReplace(
-                renderable=Padding(
-                    _DiamondMarkdown(paragraph_text, self.assistant, self.code_theme),
-                    (0, 1, 0, 1),
-                )
-            )
+            return StreamReplace(renderable=self._first_paragraph(paragraph_text))
         # Non-diamond renders always follow prior content (the diamond
         # paragraph at minimum), so add 1 top padding to reproduce the
         # blank-line gap Rich inserts between blocks within a single
         # Markdown() render.  Without this, separate StreamReplace /
         # StreamLive renders would abut with no gap.
         return StreamReplace(
-            renderable=Padding(
-                Markdown(paragraph_text, code_theme=self.code_theme),
-                (1, 1, 0, 3),
-            )
+            renderable=_message_body(Markdown(paragraph_text, code_theme=self.code_theme), top=1)
         )
+
+    def name_line(self, name: str, *details: str, style: str = "bold") -> Text:
+        """``  Name  detail · time``: the name bold, the rest muted, untrusted parts made inert."""
+        line = Text(" " * _look.GUTTER)
+        line.append(_look.clean(name), style=style)
+        rest = [_look.clean(d) for d in details if d]
+        if rest:
+            line.append("  " + " · ".join(rest), style=self.muted)
+        return line
+
+    def agent_message(self, name: str, text: str, *details: str, slot: int = 1) -> RenderableType:
+        """A whole agent message: its name line in the agent's colour, then the text."""
+        style = f"bold {_look.agent_colour(self.theme.name, slot)}"
+        body = _message_body(Markdown(text, code_theme=self.code_theme))
+        return Group(self.name_line(name, *details, style=style), body)
+
+    def _first_paragraph(self, text: str) -> RenderableType:
+        """The agent's name line, then its first paragraph, starting in column 3."""
+        if not self.agent_name:
+            return Padding(_DiamondMarkdown(text, self.assistant, self.code_theme), (0, 1, 0, 1))
+        body = _message_body(Markdown(text, code_theme=self.code_theme))
+        style = f"bold {_look.agent_colour(self.theme.name)}"
+        return Group(self.name_line(self.agent_name, self.clock(), style=style), body)
 
     def _render_tail(self, tail_text: str) -> StreamLive:
         """
@@ -599,18 +639,10 @@ class RichBlockFormatter:
             Markdown panel matching the committed-region style.
         """
         if self._needs_diamond:
-            return StreamLive(
-                renderable=Padding(
-                    _DiamondMarkdown(tail_text, self.assistant, self.code_theme),
-                    (0, 1, 0, 1),
-                )
-            )
+            return StreamLive(renderable=self._first_paragraph(tail_text))
         top = 1 if self._committed_offset > 0 else 0
         return StreamLive(
-            renderable=Padding(
-                Markdown(tail_text, code_theme=self.code_theme),
-                (top, 1, 0, 3),
-            )
+            renderable=_message_body(Markdown(tail_text, code_theme=self.code_theme), top=top)
         )
 
     def format_tool_group(self, block: ToolGroup) -> list[FormattedItem]:
@@ -730,25 +762,13 @@ class RichBlockFormatter:
             extra overlays should pass the full list so the hint
             reflects what's actually bound.
         """
-        if hints is None:
-            hints = ["/help help", "/quit exit", "Esc cancel", "Ctrl+C exit"]
-        # The lead already points at /help, so drop any redundant /help hint
-        # from the joined remainder — avoids advertising help twice while
-        # keeping /quit and the key hints visible.
-        rest = [h for h in hints if not h.lstrip("/").lower().startswith("help")]
-        hint_line = "Type a message, or /help for commands"
-        if rest:
-            hint_line += " · " + " · ".join(rest)
-        return Panel(
-            Text.from_markup(
-                f"[{self.accent}]Neutral[/{self.accent}]"
-                f"  [{self.muted}]·[/{self.muted}]  [bold]{model}[/bold]\n"
-                f"[{self.muted}]{hint_line}[/{self.muted}]"
-            ),
-            box=box.ROUNDED,
-            border_style=self.accent,
-            padding=(0, 1),
-        )
+        del hints  # Keys live on the status line and under ``?`` now.
+        line = Text(" " * _look.GUTTER)
+        line.append("Neutral", style=f"bold {self.accent}")
+        line.append("  ")
+        line.append(_look.clean(model), style="bold")
+        tip = Text("Type a message. ? shows keys, /help commands.", style=self.muted)
+        return Group(line, _message_body(tip))
 
     def user_message(
         self,
@@ -771,15 +791,16 @@ class RichBlockFormatter:
         :param attachments: Optional list of attachment filenames to
             display alongside the message.
         """
-        escaped = text.replace("[", "\\[").replace("]", "\\]")
-        parts = f"\n [{self.accent}]❯[/{self.accent}]"
-        if escaped:
-            parts += f" {escaped}"
+        parts: list[RenderableType] = [
+            Text(""),
+            self.name_line("You", self.clock(), style=f"bold {self.accent}"),
+        ]
+        if text:
+            parts.append(_message_body(Text(visible_controls(text))))
         if attachments:
-            for name in attachments:
-                safe = name.replace("[", "\\[").replace("]", "\\]")
-                parts += f" [{self.muted}]📎 {safe}[/{self.muted}]"
-        return Text.from_markup(parts)
+            names = ", ".join(_look.clean(n) for n in attachments)
+            parts.append(Text(" " * (_look.GUTTER + 2) + names, style=self.muted))
+        return Group(*parts)
 
     def steering_message(
         self,

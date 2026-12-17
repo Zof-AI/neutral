@@ -23,6 +23,7 @@ class TerminalTheme:
 
     name: TerminalThemeName
     code_theme: str
+    accent: str
     muted: str
     assistant: str
     warning: str
@@ -37,28 +38,30 @@ class TerminalTheme:
 DARK_THEME = TerminalTheme(
     name="dark",
     code_theme="monokai",
-    muted="#6a6a6a",
-    assistant="bold green",
-    warning="#ffa500",
-    error="bold #ff6b80",
-    success="#4eba65",
-    reasoning_style="dim italic #8a8a8a",
-    toolbar_background="#2a2a2a",
-    toolbar_model="#6a6a6a",
+    accent="#FF5CB4",
+    muted="#99958A",
+    assistant="bold",
+    warning="#E8B45A",
+    error="bold #FF8B84",
+    success="#6CC487",
+    reasoning_style="dim italic #99958A",
+    toolbar_background="",
+    toolbar_model="#99958A",
     rich_theme=Theme(),
 )
 
 LIGHT_THEME = TerminalTheme(
     name="light",
     code_theme="default",
-    muted="#6b7280",
-    assistant="bold #166534",
-    warning="#9a5a00",
-    error="bold #b42318",
-    success="#16703a",
-    reasoning_style="italic #6b7280",
+    accent="#B0146B",
+    muted="#67645B",
+    assistant="bold",
+    warning="#855000",
+    error="bold #AC2420",
+    success="#17692F",
+    reasoning_style="italic #67645B",
     toolbar_background="",
-    toolbar_model="#4b5563",
+    toolbar_model="#67645B",
     rich_theme=Theme(
         {
             # Rich's built-in Markdown style for inline code is

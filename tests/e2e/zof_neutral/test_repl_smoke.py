@@ -59,7 +59,7 @@ _PROMPT = "say hi in 5 words"
 # turn settles. Both are mid-toolbar / mid-screen text that
 # survives PTY truncation, unlike the far-right ``state:`` badge.
 _RUNNING_MARKER = r"working"
-_COMPLETION_MARKER = r"❯ "
+_COMPLETION_MARKER = r"› "
 
 # Minimum stripped-length for the turn's rendered output. The
 # REPL always echoes the prompt, the ``❯`` marker, spinner
@@ -154,7 +154,7 @@ def test_repl_smoke_single_prompt(
         # renders ``❯ <text>``); its presence with the prompt text
         # proves the submission reached the Session, not just the
         # input buffer. Replaces the removed ``You>`` banner.
-        "user_prompt_echoed": "❯" in combined_stripped and _PROMPT in combined_stripped,
+        "user_prompt_echoed": "You" in combined_stripped and _PROMPT in combined_stripped,
     }
     diffs = compare_snapshot("test_repl_smoke", observed)
     assert diffs == [], (

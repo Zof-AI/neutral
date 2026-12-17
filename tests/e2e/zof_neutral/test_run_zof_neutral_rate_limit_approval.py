@@ -199,7 +199,7 @@ def test_run_zof_neutral_rate_limit_approval_round_trip(
         # marker is what the user actually sees before typing
         # so it's the right boot-ready signal. (Same workaround
         # documented in ``test_repl_inline_tool_streaming.py``.)
-        child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+        child.expect(r"› ", timeout=_BOOT_TIMEOUT)
 
         submit_prompt(child, _FOUR_SEARCH_PROMPT)
 
