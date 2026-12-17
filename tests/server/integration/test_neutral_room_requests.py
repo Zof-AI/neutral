@@ -341,14 +341,15 @@ async def test_an_offline_computer_leaves_the_request_open(collaboration, room, 
 
 
 async def test_steps_before_the_waiting_one_run_and_later_ones_dont(collaboration, room):
-    text = "@Codex, add retries. @Claude Code, review it. @Zof, retest."
-    assert (await room.say(LEILA, text)).status_code == 202
-    assert [run[0] for run in room.runs] == [[("codex", "@Codex, add retries.")]]
+    # The owner sends it: only the room's owner may ask Zof for a combined check.
+    text = "@Claude Code, add retries. @Codex, review it. @Zof, retest."
+    assert (await room.say("admin", text)).status_code == 202
+    assert [run[0] for run in room.runs] == [[("claude", "@Claude Code, add retries.")]]
     asked = await room.request()
-    assert (asked["adder"], asked["text"]) == ("admin", "@Claude Code, review it.")
-    items = (await room.client.get(f"{room.base}/items", headers=room.cookies[LEILA])).json()
+    assert (asked["adder"], asked["text"]) == (LEILA, "@Codex, review it.")
+    items = (await room.client.get(f"{room.base}/items", headers=room.cookies["admin"])).json()
     said = [i["content"][0]["text"] for i in items["data"] if i.get("model") == "zof"]
-    assert "Zof's retest didn't run because Claude Code is waiting for an OK." in said
+    assert "Zof's retest didn't run because Codex is waiting for an OK." in said
 
 
 async def test_a_resent_message_asks_once(collaboration, room):
