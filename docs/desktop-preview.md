@@ -28,7 +28,7 @@ the settings gear):
 
 ## Download
 
-From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.5),
+From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.6),
 open **Assets** and take the file for your computer. Each name ends in
 `-preview.<n>-…-unsigned`.
 
@@ -95,9 +95,11 @@ For the `.deb`: `sudo apt install ./Zof-Neutral-*-unsigned.deb`.
 
 ## Updates
 
-A preview can't install updates by itself on macOS, because macOS replaces an app in
-place only when both copies carry the same signature. When a new version is out, Neutral
-says so and its **Open downloads page** button opens
-[the releases page](https://github.com/Zof-AI/neutral/releases). Download the new
-version and replace the app; your settings and saved servers stay. On Windows and Linux,
-check the same page for newer previews.
+Starting with preview 6, Neutral checks for new desktop previews on GitHub at startup
+and every six hours by default. You can also choose **Check for Updates**. When a
+newer preview is available, **Open downloads page** takes you to that release.
+Download the installer for your system, check its checksum and replace the app.
+Your settings and saved servers stay. Unsigned previews never install automatically.
+
+On preview 5 or earlier, [download the newer preview manually](https://github.com/Zof-AI/neutral/releases)
+once to get these notifications.
