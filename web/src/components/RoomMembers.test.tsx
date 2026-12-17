@@ -320,8 +320,9 @@ describe("choosing an agent to add", () => {
       "Codex asks before every edit; read-only commands like listing files run without asking.";
     const post = vi.fn();
     const panel = await openChoices([{ harness: "codex-native", name: "Codex", note }], post);
-    expect(within(panel).getByText(note)).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole("button", { name: /Codex/ }));
+    const choice = within(panel).getByText(note).closest("button");
+    expect(choice).toBeEnabled();
+    fireEvent.click(choice!);
     await waitFor(() => expect(post).toHaveBeenCalledWith({ harness: "codex-native" }));
   });
 
