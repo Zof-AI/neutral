@@ -195,6 +195,8 @@ _TURN_POLL_S = 1.5
 # How long a message waits for the snapshot its turn's chip is diffed from.
 _START_SNAPSHOT_S = 10.0
 _TURN_TIMEOUT_S = 30 * 60
+# How long a member may take to stop before it restarts in the room's new mode.
+_MODE_RESTART_S = 20
 # A member left idle this long is stopped; the next tag starts it again.
 IDLE_STOP_S = 15 * 60
 _CHECK_POLL_S = 5.0
@@ -2100,7 +2102,6 @@ class RoomService:
         starts in the room's mode, never a looser one (see :func:`member_start`).
         """
         from zof_neutral.server.neutral_room_mode import member_start
-
         from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
@@ -2410,6 +2411,9 @@ class RoomService:
         try:
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
+            if own_session and (refused := await self.follow_room_mode(app, room, agent)):
+                await self.post_zof(room, f"{agent.name} didn't start: {refused}")
+                return f"{agent.name} didn't start"
             cursor = await asyncio.to_thread(self._latest_item, session)
             failed_before = await asyncio.to_thread(
                 self.store.get_labels, session, (_LAST_TASK_ERROR_AT_LABEL_KEY,)
@@ -3400,6 +3404,44 @@ class RoomService:
             self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
         )
         return conv is not None and HANDED_OFF_LABEL not in conv.labels
+
+    async def follow_room_mode(self, app: Any, room: str, agent: RoomAgent) -> str | None:
+        """Put *agent*'s session in the room's mode before its turn; why not, else ``None``.
+
+        A changed mode needs a restart of its process, so one still working is never
+        restarted under it: the turn waits for the person to send it again.
+        """
+        from zof_neutral.server.neutral_room_mode import member_start
+
+        assert agent.session_id is not None
+        conv = await asyncio.to_thread(self.store.get_conversation, room)
+        member = await asyncio.to_thread(self.store.get_conversation, agent.session_id)
+        if conv is None or member is None:
+            return "Zof couldn't read the room's mode"
+        try:
+            args, labels = member_start(conv, agent.harness, exact=agent.main_lane)
+        except ZofNeutralError as exc:
+            return exc.message
+        current = {key: member.labels.get(key) for key in labels}
+        if list(member.terminal_launch_args or []) == list(args or []) and current == labels:
+            return None
+        if await self._runner(agent.session_id) is not None:
+            busy = await asyncio.to_thread(self._agent_busy, agent.session_id)
+            if busy is not None:
+                return "the room's mode changed while it was working; send it again when it's done"
+            if not await self._stop(app, agent):
+                return "the room's mode changed and Zof couldn't restart it in the new one"
+            deadline = time.monotonic() + _MODE_RESTART_S
+            while await self._runner(agent.session_id) is not None:
+                if time.monotonic() > deadline:
+                    return "the room's mode changed and it didn't stop to take the new one"
+                await asyncio.sleep(0.5)
+        await asyncio.to_thread(
+            self.store.update_conversation, agent.session_id, terminal_launch_args=args
+        )
+        if labels:
+            await asyncio.to_thread(self.store.set_labels, agent.session_id, labels)
+        return None
 
     async def _stop(self, app: Any, agent: RoomAgent) -> bool:
         """Stop a member's process; whether it was sent. The next tag starts it again."""

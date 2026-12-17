@@ -55,25 +55,25 @@ def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
     ("labels", "args", "target", "started"),
     [
         # Manual in the room is manual for every agent, each in its own words.
-        ({CLAUDE_MODE: "default"}, None, "claude-native", (CLAUDE_ASKS, {CLAUDE_MODE: "default"})),
+        ({}, CLAUDE_ASKS, "claude-native", (CLAUDE_ASKS, {CLAUDE_MODE: "default"})),
         ({}, CLAUDE_ASKS, "codex-native", (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})),
         (
-            {CLAUDE_MODE: "default"},
-            None,
+            {},
+            CLAUDE_ASKS,
             "opencode-native",
             ([], {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"}),
         ),
-        # A switch made after launch wins over the launch flag.
+        # A label never loosens the mode the room was set to.
         (
             {CLAUDE_MODE: "acceptEdits"},
             CLAUDE_ASKS,
             "claude-native",
-            (["--permission-mode", "acceptEdits"], {CLAUDE_MODE: "acceptEdits"}),
+            (CLAUDE_ASKS, {CLAUDE_MODE: "default"}),
         ),
         # A mode that skips asking is never passed on: the agent runs on another account.
         (
-            {CLAUDE_MODE: "bypassPermissions"},
-            None,
+            {},
+            ["--permission-mode", "bypassPermissions"],
             "claude-native",
             (CLAUDE_ASKS, {CLAUDE_MODE: "default"}),
         ),
@@ -96,12 +96,13 @@ def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
 
 
 def test_a_codex_room_in_its_flag_free_default_never_leaves_codex_to_its_own_config(store):
+    # Codex's flag-free default can't be told from bypass, so it reads as unknown.
     room = _room(store, {CODEX_MODE: "default"}, agent=CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
 
 
 def test_the_rooms_own_agent_keeps_the_rooms_exact_mode_in_its_own_copy(store):
-    room = _room(store, {CLAUDE_MODE: "bypassPermissions"})
+    room = _room(store, {}, ["--permission-mode", "bypassPermissions"])
     assert member_start(room, "claude-native", exact=True) == (
         ["--permission-mode", "bypassPermissions"],
         {CLAUDE_MODE: "bypassPermissions"},
@@ -118,6 +119,8 @@ def test_an_opencode_room_that_asks_starts_claude_asking(store):
 def _started(store, room_labels, harness="claude-native"):
     conv = _folder_room(store)
     store.set_labels(conv.id, room_labels)
+    if room_labels:
+        store.update_conversation(conv.id, terminal_launch_args=CODEX_ASKS)
     conv = store.get_conversation(conv.id)
     service = _FolderRoom(store, [_FOLDER])
     made: list = []

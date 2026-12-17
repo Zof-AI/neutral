@@ -10,6 +10,7 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
+    loosens_permission_mode,
     strictest_permission_mode,
 )
 
@@ -35,26 +36,37 @@ def _labels() -> dict[str, str]:
     }
 
 
-def room_mode(conv: Conversation) -> tuple[str, str] | None:
-    """The room's own agent and the mode it runs in now, or ``None`` when that can't be told."""
+def _mode_of_args(harness: str, args: list[str]) -> str | None:
     from zof_neutral.harnesses.claude_native.bridge import claude_launch_permission_mode
+
+    if harness == _CLAUDE:
+        return claude_launch_permission_mode(args)
+    # Only flags that name one mode: Codex's flag-free default and bypass look alike.
+    named = [
+        name for name, flags in PERMISSION_LAUNCH_ARGS.get(harness, {}).items() if flags == args
+    ]
+    return named[0] if len(named) == 1 else None
+
+
+def room_mode(conv: Conversation) -> tuple[str, str] | None:
+    """The room's own agent and the mode its owner set, or ``None`` when that can't be told.
+
+    The mode comes from the launch flags a person set; a label (which a runner can report)
+    only ever makes it stricter.
+    """
     from zof_neutral.server.routes._sessions.helpers import _native_coding_agent_for_session
 
     native = _native_coding_agent_for_session(conv)
     if native is None:
         return None
     harness = native.harness
-    modes = PERMISSION_LAUNCH_ARGS.get(harness, {})
-    # A switch made after launch is recorded in the label, so it wins over the launch flags.
-    mode = conv.labels.get(_labels().get(harness, ""))
-    if mode is None and harness == _CLAUDE:
-        mode = claude_launch_permission_mode(list(conv.terminal_launch_args or []))
-    if mode is None and conv.terminal_launch_args:
-        mode = next(
-            (name for name, args in modes.items() if args and args == conv.terminal_launch_args),
-            None,
-        )
-    return (harness, mode) if mode in modes else None
+    mode = _mode_of_args(harness, list(conv.terminal_launch_args or []))
+    if mode is None:
+        return None
+    label = conv.labels.get(_labels().get(harness, ""))
+    if label is not None and not loosens_permission_mode(harness, mode, label):
+        mode = label
+    return (harness, mode) if mode in PERMISSION_LAUNCH_ARGS.get(harness, {}) else None
 
 
 def _concept(room: tuple[str, str] | None) -> str | None:
@@ -98,9 +110,24 @@ def member_mode(room: tuple[str, str] | None, harness: str, *, exact: bool = Fal
 def member_start(
     conv: Conversation, harness: str, *, exact: bool = False
 ) -> tuple[list[str] | None, dict[str, str]]:
-    """Launch args and mode labels that start *harness* in room *conv*'s mode."""
-    mode = member_mode(room_mode(conv), harness, exact=exact)
+    """Launch args and mode labels that start *harness* in room *conv*'s mode.
+
+    :raises ZofNeutralError: *harness* has no mode Neutral can set, so it would run on its
+        own config, whatever the room's mode.
+    """
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+    from zof_neutral.server.neutral_rooms import room_agent_title
+
+    room = room_mode(conv)
+    if exact and room is None:
+        # The room's own agent in its own copy: the very flags the room runs with.
+        return list(conv.terminal_launch_args or []) or None, {}
+    mode = member_mode(room, harness, exact=exact)
     if mode is None:
-        return None, {}
+        raise ZofNeutralError(
+            f"{room_agent_title(harness)} can't join this room: Neutral can't start it in "
+            "the room's mode, so it would ask nothing before editing or running commands.",
+            code=ErrorCode.CONFLICT,
+        )
     label = _labels().get(harness)
     return list(PERMISSION_LAUNCH_ARGS[harness][mode]), ({label: mode} if label else {})
