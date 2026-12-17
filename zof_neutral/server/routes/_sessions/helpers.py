@@ -10842,15 +10842,10 @@ async def _require_owner_for_connector_call(
         session_shared_with_other_writers, conversation_store, permission_store, conv
     ):
         return
-    from zof_neutral.server.permissions import check_session_access
+    from zof_neutral.server.permissions import is_session_owner
 
     if not await asyncio.to_thread(
-        check_session_access,
-        user_id,
-        conv.id,
-        LEVEL_OWNER,
-        permission_store,
-        conversation_store,
+        is_session_owner, conversation_store, permission_store, conv, user_id
     ):
         raise ZofNeutralError(
             "Only the owner can approve connected-app use in a shared chat.",
@@ -12608,7 +12603,9 @@ def _reject_server_reserved_label_seed(
             "MCP selection must be changed through the session MCP endpoint",
             code=ErrorCode.INVALID_INPUT,
         )
+    from zof_neutral.server.permissions import WRITTEN_BY_OTHERS_LABEL_KEY
     from zof_neutral.server.routes._host_worktree import WORKTREE_ROOT_LABEL_KEY
+    from zof_neutral.session_level_cap import fold_label_key
     from zof_neutral.stores.conversation_store import (
         CREATED_BY_SESSION_LABEL_KEY,
         FAMILY_PIN_LABEL_PREFIX,
@@ -12624,6 +12621,9 @@ def _reject_server_reserved_label_seed(
         SIDE_CHAT_SOURCE_LABEL_KEY,
     )
 
+    # Some databases match keys without case or accents, so a variant would write the real one.
+    if any(fold_label_key(key) == WRITTEN_BY_OTHERS_LABEL_KEY for key in labels):
+        raise ZofNeutralError("Sharing labels are server-owned", code=ErrorCode.INVALID_INPUT)
     if any(key.startswith(FAMILY_PIN_LABEL_PREFIX) for key in labels):
         raise ZofNeutralError("Family pins are server-owned", code=ErrorCode.INVALID_INPUT)
     from zof_neutral.stores.conversation_store import (

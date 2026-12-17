@@ -34,20 +34,66 @@ def session_owner_id(
     return conversation_store.get_session_owner(conversation.root_conversation_id, owner_only=True)
 
 
+# Set on a root session once someone besides its owner has sent it a message.
+WRITTEN_BY_OTHERS_LABEL_KEY = "zof_neutral.written_by_others"
+
+
+def session_written_by(
+    conversation_store: ConversationStore,
+    permission_store: PermissionStore | None,
+    conversation: Conversation,
+    user_id: str | None,
+) -> None:
+    """Mark *conversation*'s root when *user_id* isn't its owner, an admin included."""
+    owner = session_owner_id(conversation_store, permission_store, conversation)
+    if owner is None or user_id == owner:
+        return
+    root_id = conversation.root_conversation_id
+    if not conversation_store.get_labels(root_id, (WRITTEN_BY_OTHERS_LABEL_KEY,)):
+        conversation_store.set_labels(root_id, {WRITTEN_BY_OTHERS_LABEL_KEY: "1"})
+
+
+def is_session_owner(
+    conversation_store: ConversationStore,
+    permission_store: PermissionStore | None,
+    conversation: Conversation,
+    user_id: str | None,
+) -> bool:
+    """Whether *user_id* owns *conversation*'s root; an admin's view doesn't make one."""
+    owner = session_owner_id(conversation_store, permission_store, conversation)
+    return owner is not None and user_id == owner
+
+
 def session_shared_with_other_writers(
     conversation_store: ConversationStore,
     permission_store: PermissionStore | None,
     conversation: Conversation,
 ) -> bool:
-    """Whether anyone besides the owner may write in this session (or its root).
+    """Whether anyone besides the owner may write in this session (or its root), through
+    its grants, its project or a room it is an agent of, or has written in it.
 
-    Unreadable grants count as shared: the caller then asks the owner, which is
+    Unreadable sharing counts as shared: the caller then asks the owner, which is
     the safe answer. A server without permissions has one person, so never shared.
     """
     owner = session_owner_id(conversation_store, permission_store, conversation)
     if owner is None or permission_store is None:
         return False
     try:
+        root = conversation_store.get_conversation(conversation.root_conversation_id)
+        if root is None or root.labels.get(WRITTEN_BY_OTHERS_LABEL_KEY):
+            return True
+        from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
+
+        # A room's agent reads what everyone in the room writes.
+        room_id = conversation.labels.get(MEMBER_ROOM_LABEL) or root.labels.get(MEMBER_ROOM_LABEL)
+        if room_id and room_id != root.id:
+            room = conversation_store.get_conversation(room_id)
+            if room is None or session_shared_with_other_writers(
+                conversation_store, permission_store, room
+            ):
+                return True
+        if project_shares_input(owner, root):
+            return True
         cursor: str | None = None
         while True:
             grants, cursor = permission_store.list_for_session(

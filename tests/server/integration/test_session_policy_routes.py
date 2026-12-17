@@ -14,7 +14,7 @@ from fastapi import FastAPI
 
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -33,7 +33,7 @@ def _seed_session_with_grants(
 
     :param db_uri: SQLite URI for the per-test database.
     :param grants: Mapping of ``{user_email: level}`` to grant on the new
-        session, e.g. ``{"alice@example.com": LEVEL_EDIT}``.
+        session, e.g. ``{"alice@example.com": LEVEL_OWNER}``.
     :returns: The newly created conversation ID, e.g. ``"d1f9214d74c38b9f9a9db17ed8352dc4"``.
     """
     conv_store = SqlAlchemyConversationStore(db_uri)
@@ -97,7 +97,7 @@ async def test_create_policy(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI, used to pre-seed session.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
 
     resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
@@ -131,7 +131,7 @@ async def test_list_policies(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     # Create two policies.
@@ -173,7 +173,7 @@ async def test_get_single_policy(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     create_resp = await auth_client.post(
@@ -207,7 +207,7 @@ async def test_update_policy(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     create_resp = await auth_client.post(
@@ -243,7 +243,7 @@ async def test_delete_policy(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     create_resp = await auth_client.post(
@@ -284,7 +284,7 @@ async def test_duplicate_name_returns_conflict(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     await auth_client.post(
@@ -320,7 +320,7 @@ async def test_invalid_type_returns_422(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
         json={"name": "bad", "type": "cel", "handler": "some.expr"},
@@ -358,7 +358,7 @@ async def test_create_python_invalid_handler_returns_422(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
         json={"name": "bad_path", "type": "python", "handler": "no-dots-here"},
@@ -381,7 +381,7 @@ async def test_create_python_unregistered_handler_rejected(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
         json={"name": "rce", "type": "python", "handler": "subprocess.Popen"},
@@ -403,7 +403,7 @@ async def test_update_to_unregistered_handler_rejected(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
     create_resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
@@ -434,7 +434,7 @@ async def test_create_url_http_rejected(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     resp = await auth_client.post(
         f"/v1/sessions/{session_id}/policies",
         json={"name": "ssrf", "type": "url", "handler": "http://169.254.169.254/latest"},
@@ -452,7 +452,7 @@ async def test_update_handler_validated_against_type(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"alice@example.com": LEVEL_OWNER})
     headers = {"X-Forwarded-Email": "alice@example.com"}
 
     create_resp = await auth_client.post(
@@ -508,7 +508,7 @@ async def test_read_only_user_can_list(
     session_id = _seed_session_with_grants(
         db_uri,
         {
-            "owner@example.com": LEVEL_EDIT,
+            "owner@example.com": LEVEL_OWNER,
             "reader@example.com": LEVEL_READ,
         },
     )
@@ -545,7 +545,7 @@ async def test_no_access_user_gets_404(
     :param auth_client: HTTP client backed by the auth-enabled app.
     :param db_uri: Per-test SQLite URI.
     """
-    session_id = _seed_session_with_grants(db_uri, {"owner@example.com": LEVEL_EDIT})
+    session_id = _seed_session_with_grants(db_uri, {"owner@example.com": LEVEL_OWNER})
     resp = await auth_client.get(
         f"/v1/sessions/{session_id}/policies",
         headers={"X-Forwarded-Email": "stranger@example.com"},
@@ -554,3 +554,31 @@ async def test_no_access_user_gets_404(
         f"Expected 404 for zero-access user, got {resp.status_code}. "
         "A user with no grant should not see a 403 (leaks session existence)."
     )
+
+
+async def test_only_the_owner_turns_off_or_removes_a_policy(
+    auth_client: httpx.AsyncClient,
+    db_uri: str,
+) -> None:
+    session_id = _seed_session_with_grants(
+        db_uri, {"alice@example.com": LEVEL_OWNER, "bob@example.com": LEVEL_EDIT}
+    )
+    owner, editor = (
+        {"X-Forwarded-Email": "alice@example.com"},
+        {"X-Forwarded-Email": "bob@example.com"},
+    )
+    made = await auth_client.post(
+        f"/v1/sessions/{session_id}/policies",
+        json={
+            "name": "keep_asking",
+            "type": "python",
+            "handler": "zof_neutral.policies.builtins.safety.ask_on_os_tools",
+        },
+        headers=owner,
+    )
+    path = f"/v1/sessions/{session_id}/policies/{made.json()['id']}"
+    off = await auth_client.patch(path, json={"enabled": False}, headers=editor)
+    assert off.status_code == 403, off.text
+    gone = await auth_client.delete(path, headers=editor)
+    assert gone.status_code == 403, gone.text
+    assert (await auth_client.get(path, headers=owner)).json()["enabled"] is True

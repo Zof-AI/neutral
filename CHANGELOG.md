@@ -54,6 +54,16 @@ Unreleased until it ships to `main`.
 - In a chat others can write in, connected apps (connectors) run only after
   the session's owner approves each call in the browser. Chats only you can
   write in are unchanged.
+- On servers with sign-in, starting or copying a chat, or saving an automation,
+  in a mode that asks for less approval than the default (or than the chat it
+  copies) needs a browser sign-in; a token may still start in the default mode
+  or a stricter one. A chat counts as shared for connected apps when its
+  project lets others write in it or anyone but its owner has written in it,
+  admins included, and only the owner approves those calls.
+- On servers with sign-in, a token starting a native session may pass only
+  `--model` and `--effort` and the default or a stricter mode; any other
+  command-line flag (for example `-c`, `--verbose`, `--mcp-config`) needs the
+  browser there. Servers without sign-in are unchanged.
 - Creating an invite or resetting a member's password needs a browser sign-in.
   A script that does either with a token now gets a 403: "sign in to the web app
   with your password to do this". Use **Settings → Members** instead.

@@ -29,7 +29,7 @@ from zof_neutral.policies.registry import (
 )
 from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.policies.builder import invalidate_session_policy_specs_cache
-from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, AuthProvider
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.server.routes._browser_session import require_browser_session, session_page
 from zof_neutral.server.routes._errors import session_not_found
@@ -186,6 +186,10 @@ def create_session_policies_router(
             )
         _require_session_exists(session_id)
         if body.type != "python" or body.handler not in RESTRICT_ONLY_HANDLERS:
+            if permission_store is not None:
+                await require_access(
+                    user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
+                )
             require_browser_session(
                 request,
                 auth_provider,
@@ -346,8 +350,9 @@ def create_session_policies_router(
         """
         user_id = get_user_id(request, auth_provider)
         if permission_store is not None:
+            # Turning off or changing a policy can let the agent do more: only the owner may.
             await require_access(
-                user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
+                user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
             )
         require_browser_session(
             request, auth_provider, "change this session's policies", session_page(session_id)
@@ -427,7 +432,7 @@ def create_session_policies_router(
         user_id = get_user_id(request, auth_provider)
         if permission_store is not None:
             await require_access(
-                user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
+                user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
             )
         require_browser_session(
             request, auth_provider, "remove this session's policies", session_page(session_id)
