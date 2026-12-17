@@ -3,7 +3,13 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { installCli, ensureUv, runStreaming, SOURCE_INSTALL_COMMAND } = require("../src/cli_install");
+const {
+  installCli,
+  ensureUv,
+  packageOnPyPI,
+  runStreaming,
+  SOURCE_INSTALL_COMMAND,
+} = require("../src/cli_install");
 
 /** A fake child: an EventEmitter with stdout/stderr stream stubs. */
 function fakeChild() {
@@ -25,18 +31,60 @@ function spawnStub(codes, calls) {
 }
 
 describe("installCli", () => {
-  it("shows the Neutral source install and never spawns", async () => {
+  it("shows the source install and never spawns while PyPI lacks the package", async () => {
     const out = [];
-    const res = await installCli({ onOutput: (t) => out.push(t) });
+    const res = await installCli({
+      onOutput: (t) => out.push(t),
+      isPublished: async () => false,
+      spawn: () => assert.fail("must not spawn"),
+    });
     assert.equal(res.ok, false);
-    assert.match(res.errorAction, /git clone https:\/\/github\.com\/Zof-AI\/zof-neutral\.git/);
+    assert.match(res.errorAction, /git clone https:\/\/github\.com\/Zof-AI\/neutral\.git/);
     assert.match(res.errorAction, /uv sync --extra all --group dev/);
-    assert.doesNotMatch(res.error, /install_oss|zof-neutral\.ai|uv tool install/);
+    assert.doesNotMatch(res.error, /install_oss|uv tool install/);
     assert.match(out.join(""), /zof-neutral/);
   });
 
+  it("runs uv tool install zof-neutral once PyPI has the package", async () => {
+    const calls = [];
+    const res = await installCli({
+      isPublished: async () => true,
+      hasUv: () => true,
+      spawn: spawnStub([0], calls),
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual(
+      calls.map((c) => [c.command, c.args]),
+      [["uv", ["tool", "install", "zof-neutral"]]],
+    );
+  });
+
+  it("reports a failed uv tool install with the manual command", async () => {
+    const res = await installCli({
+      isPublished: async () => true,
+      hasUv: () => true,
+      spawn: spawnStub([1], []),
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.errorAction, /uv tool install zof-neutral/);
+  });
+
   it("exposes the same command the CLI-missing text shows", () => {
-    assert.match(SOURCE_INSTALL_COMMAND, /^git clone https:\/\/github\.com\/Zof-AI\/zof-neutral\.git/);
+    assert.match(SOURCE_INSTALL_COMMAND, /^git clone https:\/\/github\.com\/Zof-AI\/neutral\.git/);
+  });
+});
+
+describe("packageOnPyPI", () => {
+  it("is true only for a 200 answer", async () => {
+    assert.equal(await packageOnPyPI({ fetch: async () => ({ status: 200 }) }), true);
+    assert.equal(await packageOnPyPI({ fetch: async () => ({ status: 404 }) }), false);
+  });
+
+  it("is false when the request fails", async () => {
+    const fetch = async () => {
+      throw new Error("offline");
+    };
+    assert.equal(await packageOnPyPI({ fetch }), false);
   });
 });
 
@@ -88,6 +136,23 @@ describe("ensureUv", () => {
     assert.match(res.env.PATH, /\/home\/tester\/\.local\/bin/);
     // First check saw the bare PATH (miss), post-install check saw the augmented one.
     assert.equal(paths[0], "/usr/bin");
+  });
+});
+
+describe("ensureUv on Windows", () => {
+  it("uses uv's PowerShell installer and a ;-separated PATH", async () => {
+    const calls = [];
+    const seen = [false, true];
+    const res = await ensureUv({
+      platform: "win32",
+      home: "C:\\Users\\tester",
+      env: { PATH: "C:\\Windows" },
+      hasUv: () => seen.shift(),
+      spawn: spawnStub([0], calls),
+    });
+    assert.equal(res.ok, true);
+    assert.equal(calls[0].command, "powershell");
+    assert.match(res.env.PATH, /^C:\\Users\\tester\\\.local\\bin;/);
   });
 });
 

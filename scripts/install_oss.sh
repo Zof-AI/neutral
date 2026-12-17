@@ -1,9 +1,9 @@
 #!/bin/sh
 
-# Zof Neutral installer.
+# Neutral installer: curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh
 #
-# Installs `zof-neutral[databricks]` from PyPI with uv and the Databricks CLI,
-# wires up PATH, and points you at first-run. The wheel bundles the web UI, so the
+# Installs `zof-neutral` from PyPI with uv, wires up PATH, and points you at
+# first-run. The wheel bundles the web UI, so the
 # default install needs no Node/npm and runs no build.
 #
 # Options:
@@ -11,8 +11,8 @@
 #   --repo URL    install from a git checkout instead (builds from source;
 #                 requires Node 22+/npm) — for development
 #   --extra NAME  install an optional-dependency extra (repeatable, or
-#                 comma-separated), in addition to databricks
-#   --no-databricks  omit the default Databricks extra and CLI
+#                 comma-separated); --extra databricks also installs the
+#                 Databricks CLI
 #   --non-interactive, --verbose
 #
 # uv and git (only with --repo) are required; the installer offers to install
@@ -26,9 +26,8 @@ set -eu
 # Published PyPI package, the default install. --version pins a release.
 PACKAGE_NAME="zof-neutral"
 VERSION=
-# Databricks workspace login is included; --extra adds other integrations.
+# Optional integrations, e.g. databricks; none by default.
 EXTRAS=
-INCLUDE_DATABRICKS=true
 DATABRICKS_CLI_VERSION=1.21.0
 # SHA-256 values from this release's official SHA256SUMS manifest.
 DATABRICKS_CLI_SHA256_LINUX_AMD64=5599f6a4c01535142cdb1aa16527ec68e6aa849bd7ce72581ec4ed491e9d16b7
@@ -61,7 +60,7 @@ init_style() {
     RESET="${ESC}[0m"
     BOLD="${ESC}[1m"
     DIM="${ESC}[2m"
-    # Brand accent — Otto's magenta-pink (#F43BA6), matching the Python CLI
+    # Brand accent (#F43BA6), matching the Python CLI
     # palette in packages/neutral/src/zof_neutral/inner/ui.py so the installer and the tool agree.
     MAGENTA="${ESC}[38;2;244;59;166m"
     GREEN="${ESC}[32m"
@@ -70,7 +69,7 @@ init_style() {
   fi
 }
 
-# The Otto + "zof-neutral" wordmark lockup, printed once at the top of an
+# The "zof-neutral" wordmark lockup, printed once at the top of an
 # interactive install. Mirrors zof_neutral.inner.wordmark.lockup_lines(); the
 # whole lockup is painted in the brand magenta (flat — no gradient in sh).
 # Skipped off a TTY (use_terminal_ui) so piped/CI installs stay clean.
@@ -86,7 +85,7 @@ print_banner() {
 }
 
 usage() {
-  printf 'Usage: install_oss.sh [--non-interactive] [--verbose] [--version X] [--repo URL] [--extra NAME] [--no-databricks]\n'
+  printf 'Usage: install_oss.sh [--non-interactive] [--verbose] [--version X] [--repo URL] [--extra NAME]\n'
 }
 
 step() {
@@ -180,7 +179,7 @@ parse_args() {
         VERBOSE=true
         ;;
       --no-databricks)
-        INCLUDE_DATABRICKS=false
+        # Kept so older commands still work; Databricks is opt-in now.
         ;;
       --repo)
         if [ "$#" -lt 2 ]; then
@@ -219,9 +218,6 @@ parse_args() {
     esac
     shift
   done
-  if [ "$INCLUDE_DATABRICKS" = true ] && ! has_databricks_extra; then
-    EXTRAS="databricks${EXTRAS:+,$EXTRAS}"
-  fi
 }
 
 has_databricks_extra() {
@@ -515,7 +511,7 @@ python_request() {
 
 install_zof_neutral() {
   # PyPI wheels bundle the web UI; --repo builds it from source with npm.
-  # Extras apply to every install mode, including Databricks by default.
+  # Extras apply to every install mode.
   extras_suffix=
   if [ -n "$EXTRAS" ]; then
     extras_suffix="[$EXTRAS]"
@@ -529,13 +525,13 @@ install_zof_neutral() {
     else
       target="$INSTALL_URL"
     fi
-    step "Installing Zof Neutral from source${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
+    step "Installing Neutral from source${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
   elif [ -n "$VERSION" ]; then
     target="${PACKAGE_NAME}${extras_suffix}==${VERSION}"
-    step "Installing Zof Neutral $VERSION${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
+    step "Installing Neutral $VERSION${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
   else
     target="${PACKAGE_NAME}${extras_suffix}"
-    step "Installing Zof Neutral${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
+    step "Installing Neutral${extras_suffix:+ $extras_suffix} (Python $PYTHON_VERSION)"
   fi
   # --reinstall replaces existing hard-linked packages with private copies.
   # -q hides uv's executable summary (the package also ships a `zof-neutral` alias).
@@ -598,7 +594,7 @@ ensure_databricks_cli() {
   fi
   if [ -n "$databricks_cli" ]; then
     if ! "$databricks_cli" auth login --help >/dev/null 2>&1; then
-      fail "Databricks CLI at $databricks_cli cannot run auth login. Update it using https://docs.databricks.com/aws/en/dev-tools/cli/install, then rerun this installer, or use --no-databricks to install without workspace login dependencies."
+      fail "Databricks CLI at $databricks_cli cannot run auth login. Update it using https://docs.databricks.com/aws/en/dev-tools/cli/install, then rerun this installer, or rerun without --extra databricks."
     fi
     ZOF_NEUTRAL_LEDGER_DEP_DATABRICKS=preexisting
     export ZOF_NEUTRAL_LEDGER_DEP_DATABRICKS
@@ -728,7 +724,7 @@ verify_zof_neutral() {
   fi
 
   if [ -z "$cli_path" ]; then
-    fail "Zof Neutral installed, but the zof-neutral command was not found."
+    fail "Neutral installed, but the zof-neutral command was not found."
   fi
 
   "$cli_path" --help >/dev/null
@@ -753,7 +749,7 @@ print_next_steps() {
     command_prefix="PATH=\"$bin_dir:\$PATH\" "
   fi
 
-  printf '\n%sZofNeutral installed successfully.%s\n\n' "$BOLD" "$RESET"
+  printf '\n%sNeutral installed successfully.%s\n\n' "$BOLD" "$RESET"
   printf 'Start chatting — first run sets up a model and a local web UI:\n'
   printf '  %s%szof-neutral%s\n\n' "$command_prefix" "$MAGENTA" "$RESET"
   printf 'Or launch a specific coding harness:\n'
@@ -764,7 +760,7 @@ print_next_steps() {
   printf 'Uninstall the CLI but keep local history and credentials:\n'
   printf '  %szof-neutral uninstall --yes\n\n' "$command_prefix"
   if has_databricks_extra; then
-    printf 'Connect to a Databricks-hosted Zof Neutral server:\n'
+    printf 'Connect to a Databricks-hosted Neutral server:\n'
     printf '  %szof-neutral login <workspace-url>/zof-neutral\n\n' "$command_prefix"
     printf '%sDatabricks dependencies and CLI are installed. To use a workspace\n' "$DIM"
     printf 'as your model provider, select Databricks in zof-neutral setup.%s\n' "$RESET"

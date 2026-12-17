@@ -6025,9 +6025,9 @@ function registerIpc() {
     return {
       ...status,
       customizationDisabled: databricksInternalFeaturesEnabled(),
-      // The in-app install only prints source steps, so every platform uses the
-      // manual install screen (with its instructions link and re-check).
-      installSupported: false,
+      // In-app install runs `uv tool install zof-neutral`, so offer it only once
+      // PyPI has the package; until then every platform uses the manual screen.
+      installSupported: status.installed !== true && (await cliInstall.packageOnPyPI({ timeoutMs: 3000 })),
       // start-local's own reuse test, so "Open" vs "Start Zof Neutral" matches it.
       localServerRunning: localUrl !== null,
     };
@@ -6090,9 +6090,9 @@ function registerIpc() {
     return serverManager.startLocalServer(cliPath, onLine);
   });
 
-  // Setup page → install the zof-neutral CLI. It installs from source, so this
-  // only streams the steps to the page (nothing is run), then re-probes status
-  // so the caller learns whether the binary is now resolvable.
+  // Setup page → install the zof-neutral CLI with uv once it is on PyPI (else
+  // only stream the source steps), then re-probe so the caller learns whether
+  // the binary now resolves.
   // Single-flight guard: a duplicate cli-install (e.g. a renderer effect that
   // re-fired) joins the in-flight install instead of spawning a second one.
   let cliInstallInFlight = null;
