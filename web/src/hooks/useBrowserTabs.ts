@@ -197,7 +197,7 @@ async function openBrowserTabAt(
   conversationId: string,
   url: string,
   { mayShow = () => true }: { mayShow?: () => boolean } = {},
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; tabId?: string }> {
   const tabId = crypto.randomUUID();
   const selection = browserSelections.get(conversationId) ?? 0;
   const request = (reopenRequests.get(conversationId) ?? 0) + 1;
@@ -217,7 +217,7 @@ async function openBrowserTabAt(
       },
     ),
   ).catch((error: unknown) => ({ ok: false, error: String(error) }));
-  if (result && !result.ok) return result;
+  if (result && !result.ok) return { ok: false, error: result.error };
   // The tab comes back either way. It's selected only if nothing was picked since and
   // no later reopen's tab is already shown; a later one that failed doesn't count.
   const latest =
@@ -237,12 +237,14 @@ async function openBrowserTabAt(
       .catch(() => undefined);
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
-  return { ok: true };
+  return { ok: true, tabId };
 }
 
 // Mounted rails sharing one shell subscription, so each modifier-clicked link opens one tab.
 let openTabRequestRetainers = 0;
 let stopOpenTabRequests: (() => void) | undefined;
+// Told about each such tab, so the tabs sidebar can show it as well.
+const openedTabListeners = new Set<(conversationId: string, tabId: string) => void>();
 
 /** Open Cmd/Ctrl- or middle-clicked page links as background tabs of the clicked view's session. */
 function retainOpenTabRequests(): () => void {
@@ -251,11 +253,15 @@ function retainOpenTabRequests(): () => void {
   openTabRequestRetainers += 1;
   if (openTabRequestRetainers === 1) {
     stopOpenTabRequests = bridge.onBrowserOpenTab(({ conversationId: viewId, url }) => {
-      void openBrowserTabAt(browserViewOwnerId(viewId), url, { mayShow: () => false }).then(
-        ({ ok, error }) => {
-          if (!ok) toast.error(`Couldn't open the link in a new tab${error ? `: ${error}` : "."}`);
-        },
-      );
+      const owner = browserViewOwnerId(viewId);
+      void openBrowserTabAt(owner, url, { mayShow: () => false }).then((result) => {
+        const { ok, error, tabId } = result;
+        if (!ok || !tabId) {
+          toast.error(`Couldn't open the link in a new tab${error ? `: ${error}` : "."}`);
+          return;
+        }
+        for (const listener of openedTabListeners) listener(owner, tabId);
+      });
     });
     void bridge.browserSetOpenTabSupported?.(true).catch(() => undefined);
   }
@@ -266,6 +272,27 @@ function retainOpenTabRequests(): () => void {
     stopOpenTabRequests = undefined;
     void bridge.browserSetOpenTabSupported?.(false).catch(() => undefined);
   };
+}
+
+/**
+ * Open Cmd/Ctrl-clicked page links as new tabs while mounted, for a sidebar that doesn't use
+ * `useBrowserTabs`; `onOpened` hears each tab once its page opened.
+ */
+export function useBrowserOpenTabRequests(
+  onOpened: (conversationId: string, tabId: string) => void,
+): void {
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
+  useEffect(() => {
+    const listener = (conversationId: string, tabId: string) =>
+      onOpenedRef.current(conversationId, tabId);
+    openedTabListeners.add(listener);
+    const release = retainOpenTabRequests();
+    return () => {
+      openedTabListeners.delete(listener);
+      release();
+    };
+  }, []);
 }
 
 /**

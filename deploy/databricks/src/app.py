@@ -175,7 +175,10 @@ try:
     from zof_neutral.runtime.agent_cache import AgentCache
     from zof_neutral.runtime.caps import RuntimeCaps
     from zof_neutral.server.app import create_app
-    from zof_neutral.server.auth import create_auth_provider, warn_if_single_user_exposed
+    from zof_neutral.server.auth import (
+        create_server_auth_provider,
+        warn_if_single_user_exposed,
+    )
     from zof_neutral.server.managed_hosts import parse_sandbox_config
     from zof_neutral.server.mcp_registry import build_mcp_registry_from_env
     from zof_neutral.server.server_config import config_str_list, load_server_config
@@ -300,7 +303,7 @@ try:
     if _exposure:
         logger.warning("%s", _exposure)
 
-    auth_provider = create_auth_provider()
+    auth_provider = create_server_auth_provider()
 
     # Managed sandbox hosts (host_type="managed" sessions): parse the server
     # config's ``sandbox:`` section like ``zof-neutral server`` does, so a typo
