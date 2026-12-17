@@ -5,11 +5,12 @@ import { DesktopAppHandoffPage } from "./DesktopAppHandoffPage";
 afterEach(cleanup);
 
 describe("DesktopAppHandoffPage", () => {
-  it("shows the decorative Zof mark instead of Otto", () => {
+  it("shows Zip connecting, as decoration", () => {
     render(<DesktopAppHandoffPage conversationId="c1" />);
     const page = screen.getByTestId("desktop-app-handoff-page");
-    const mark = page.querySelector("svg[data-mascot='zof']");
-    expect(mark).toHaveAttribute("aria-hidden", "true");
+    const zip = page.querySelector("[data-zip-scene='connecting']");
+    expect(zip).toHaveAttribute("aria-hidden", "true");
+    expect(page.querySelector("svg[data-mascot='zof']")).toBeNull();
     expect(page.querySelector("img")).toBeNull();
   });
 });
