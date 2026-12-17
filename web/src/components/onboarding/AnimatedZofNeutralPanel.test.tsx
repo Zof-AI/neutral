@@ -8,15 +8,17 @@ describe("AnimatedZofNeutralPanel", () => {
   it("shows the Zof mascot when no operator logo is given", () => {
     render(<AnimatedZofNeutralPanel />);
     const region = screen.getByRole("region", { name: "Neutral onboarding" });
-    const mark = screen.getByRole("img", { name: "Zof" });
-    expect(region).toContainElement(mark);
-    expect(mark).toHaveClass("zof-neutral-panel-logo");
+    expect(
+      region.querySelector(".zof-neutral-panel-logo [data-zip-scene='welcome']"),
+    ).not.toBeNull();
     expect(screen.queryByAltText("Neutral")).toBeNull();
   });
 
   it("shows the operator logo instead of the mascot", () => {
-    render(<AnimatedZofNeutralPanel branding={{ name: "Acme", logo: <span>acme logo</span> }} />);
+    const { container } = render(
+      <AnimatedZofNeutralPanel branding={{ name: "Acme", logo: <span>acme logo</span> }} />,
+    );
     expect(screen.getByText("acme logo")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Zof" })).toBeNull();
+    expect(container.querySelector("[data-zip-scene]")).toBeNull();
   });
 });

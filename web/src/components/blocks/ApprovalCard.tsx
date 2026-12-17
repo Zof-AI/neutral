@@ -100,6 +100,7 @@ import {
   ElicitationSchemaForm,
   schemaFields,
 } from "./ElicitationSchemaForm";
+import { useAttentionCue } from "@/components/zip/useAttentionCue";
 import { ExitPlanModeReview } from "./ExitPlanModeReview";
 import { FileEditDiffView } from "./FileEditBody";
 import { ToolValueView } from "./ToolValueView";
@@ -652,6 +653,7 @@ export function ApprovalCard({
     answeredBy && viewerId !== null && viewerId !== answeredBy ? personName(answeredBy) : null;
   // A send the server refused as forbidden means the viewer can't answer either.
   const readOnly = !answerable || waitingFor !== null || sendFailure?.reason === "forbidden";
+  useAttentionCue(elicitationId, inChat && status === "pending" && !readOnly);
   const ownerOnlyRefused = sendFailure?.reason === "owner";
   const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
   const submitVerdict: SubmitApprovalFn =

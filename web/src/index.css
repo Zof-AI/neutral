@@ -2987,53 +2987,6 @@ body {
   }
 }
 
-/* Zof's scanner avatar sweeps its visor while Zof works (ZofScannerIcon.tsx). */
-@keyframes zof-scan {
-  0%,
-  100% {
-    transform: translateX(-34px);
-  }
-  50% {
-    transform: translateX(34px);
-  }
-}
-[data-scanning="true"] .zof-scan-dot {
-  animation: zof-scan 1.6s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-scanning="true"] .zof-scan-dot {
-    animation: none;
-  }
-}
-
-@keyframes zof-lens-wave {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  20%,
-  60% {
-    transform: rotate(-22deg);
-  }
-  40%,
-  80% {
-    transform: rotate(14deg);
-  }
-}
-
-/* The Lens's right arm pivots at its shoulder (148,84 in its viewBox) and waves once. */
-[data-lens-arm] {
-  transform-origin: 148px 84px;
-}
-[data-lens-arm][data-waving="true"] {
-  animation: zof-lens-wave 1.3s ease-in-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-lens-arm][data-waving="true"] {
-    animation: none;
-  }
-}
-
 @keyframes compaction-slide {
   0% {
     transform: translateX(-100%);
