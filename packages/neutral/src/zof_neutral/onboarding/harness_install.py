@@ -1440,7 +1440,13 @@ def harness_cli_logged_in(key: str, timeout: float = _DEFAULT_CLI_PROBE_TIMEOUT_
     spec = harness_install_spec(key)
     if spec is None or spec.status_args is None:
         return False
-    binary = resolve_cli_binary(spec.binary) if key == GEMINI_FAMILY else shutil.which(spec.binary)
+    if sys.platform == "win32" and key == ANTHROPIC_FAMILY:
+        # Match the executable used by the Claude SDK on the same host.
+        binary = resolve_cli_binary(spec.binary, env_var="ZOF_NEUTRAL_CLAUDE_PATH")
+    else:
+        binary = (
+            resolve_cli_binary(spec.binary) if key == GEMINI_FAMILY else shutil.which(spec.binary)
+        )
     if binary is None:
         return False
     probe_cwd = _cli_probe_cwd()

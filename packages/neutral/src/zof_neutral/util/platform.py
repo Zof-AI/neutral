@@ -114,6 +114,10 @@ def resolve_cli_binary(
     on_path = which(name)
     if on_path is not None:
         return on_path
+    if IS_WINDOWS and name == "claude":
+        # Desktop may have started before the Claude installer updated PATH.
+        candidate = Path.home() / ".local" / "bin" / "claude.exe"
+        return str(candidate) if candidate.is_file() else None
     for directory in _cli_fallback_dirs():
         candidate = directory / name
         if candidate.is_file() and os.access(candidate, os.X_OK):

@@ -1,8 +1,8 @@
 """Tests for zof_neutral.onboarding.ambient — machine credential detection.
 
 Detection reads the environment, two CLI-login files under ``$HOME``, a single
-localhost TCP probe for Ollama, and — on macOS only — a ``claude auth status``
-fallback for the Keychain-stored Claude credential. These tests redirect
+localhost TCP probe for Ollama, and — on macOS and Windows — a ``claude auth status``
+fallback for the Claude login. These tests redirect
 ``$HOME`` to a tmp dir, control the environment explicitly, and monkeypatch
 both :func:`zof_neutral.onboarding.ambient._ollama_reachable` and
 :func:`zof_neutral.onboarding.harness_install.harness_cli_logged_in` so no real
@@ -24,6 +24,7 @@ from zof_neutral.onboarding.ambient import (
     DetectedProvider,
     detect_providers,
 )
+from zof_neutral.onboarding.harness_install import harness_cli_logged_in as real_login_probe
 
 # Every provider env var ambient may read — cleared in the base fixture so
 # the host's own keys don't leak into the deterministic detection tests.
@@ -63,6 +64,7 @@ def clean_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
     from zof_neutral.onboarding import harness_install
 
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     for var in _PROVIDER_ENV_VARS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(ambient, "_ollama_reachable", lambda: False)
@@ -359,6 +361,34 @@ def test_codex_auth_effective_mode(clean_env, auth_json: str, expected_mode: str
 def test_codex_auth_effective_mode_missing_file(clean_env) -> None:
     """A missing ``auth.json`` yields no mode (no login to describe)."""
     assert ambient.codex_auth_effective_mode(clean_env / ".codex" / "auth.json") is None
+
+
+@pytest.mark.parametrize("logged_in", [True, False])
+def test_windows_claude_login_off_path(clean_env, monkeypatch, logged_in):
+    """The desktop host can discover Claude without a fresh shell or a credential file."""
+    import subprocess
+
+    from zof_neutral.onboarding import harness_install
+    from zof_neutral.util import platform
+
+    binary = clean_env / ".local" / "bin" / "claude.exe"
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    monkeypatch.setattr(ambient.sys, "platform", "win32")
+    monkeypatch.setattr(platform, "IS_WINDOWS", True)
+    monkeypatch.delenv("ZOF_NEUTRAL_CLAUDE_PATH", raising=False)
+    monkeypatch.setattr(harness_install.shutil, "which", lambda name: None)
+    monkeypatch.setattr(harness_install, "_LOGIN_PROBE_CACHE", {})
+    calls = []
+
+    def status(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"loggedIn": logged_in}))
+
+    monkeypatch.setattr(harness_install, "run_isolated", status)
+    monkeypatch.setattr(harness_install, "harness_cli_logged_in", real_login_probe)
+    assert ambient._claude_login_detected() is logged_in
+    assert calls == [[str(binary), "auth", "status"]]
 
 
 def test_claude_macos_keychain_login_detected(clean_env, monkeypatch: pytest.MonkeyPatch) -> None:
