@@ -11,7 +11,8 @@ Unreleased until it ships to `main`.
 
 The first version of Neutral. Update the server first, then restart or update every
 host before you use rooms: an older host doesn't apply the room checks when it
-reconnects. Every restart and upgrade signs browsers out, and web tabs open during
+reconnects. Every restart and upgrade signs browsers out (unless every copy
+shares a set `ZOF_NEUTRAL_BROWSER_SESSION_KEY`), and web tabs open during
 the update need a reload. Run one copy of the server, or use sticky sessions and
 give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 
@@ -87,10 +88,11 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 
   A token can still decline, remove or lower access, make rules stricter, and
   switch a session to its strictest mode. On every server, a person is required
-  for sharing, adding agents, hand-off, Land and room settings. Scripted servers set their policies in
+  for sharing, adding agents, hand-off, Land and room settings: these are refused
+  when an agent asks. Scripted servers set their policies in
   the config file before the first start; see
-  [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies). Servers
-  without sign-in work as before.
+  [docs/POLICIES.md](docs/POLICIES.md#setting-up-server-wide-policies). Apart
+  from that, servers without sign-in work as before.
 - On those servers, a mode you switch to inside Claude Code's or Codex's own
   terminal shows as "(reported)" and isn't kept when the session restarts. A
   session keeps its policies through `/clear` and `/rewind`.
