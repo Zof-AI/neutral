@@ -36,6 +36,7 @@ from zof_neutral.runtime.tool_result_replay import (
     tool_result_content_blocks,
 )
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.zof.room_requests import is_room_request
 
 # termios/tty are POSIX-only and drive the native (tmux/PTY) Claude terminal,
 # which is disabled on Windows. Guard the import so static checking keeps the
@@ -6421,7 +6422,8 @@ async def _fetch_all_session_items_for_claude_resume(
             )
         for item in data:
             parsed_item = _json_object(item)
-            if parsed_item is not None:
+            # Never rebuild an agent's history with a room request it can't tell was approved.
+            if parsed_item is not None and not is_room_request(parsed_item):
                 items.append(parsed_item)
         if payload is None or not payload.get("has_more"):
             return items
