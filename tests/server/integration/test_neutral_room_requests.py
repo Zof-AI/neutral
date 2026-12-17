@@ -15,6 +15,9 @@ from tests.server.integration.test_neutral_room_routes import (
     message,
 )
 from tests.server.integration.test_neutral_room_routes import (
+    _rooms_off as _rooms_off,
+)
+from tests.server.integration.test_neutral_room_routes import (
     collaboration as collaboration,
 )
 from zof_neutral.entities.conversation import ResourceEventData
@@ -81,6 +84,8 @@ async def room(accounts_app, db_uri, monkeypatch):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", lane)
     monkeypatch.setattr(RoomService, "_run", run)
+    # These rooms have no runner to confirm that typing by hand has ended.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -261,7 +266,7 @@ async def _removes_agent(room):
     gone = await room.client.delete(f"{room.base}/agents/codex", headers=room.cookies[LEILA])
     assert gone.status_code == 204
     # A new agent with the same name isn't the one that was asked.
-    await asyncio.sleep(1.1)
+    await asyncio.sleep(1.1)  # custom-lint: disable=sleep-then-assert -- next whole second
     back = await room.client.post(
         f"{room.base}/agents", headers=room.cookies[LEILA], json={"harness": "codex-native"}
     )
@@ -350,7 +355,8 @@ async def test_with_rooms_off_no_message_waits(collaboration, room, monkeypatch)
     accept = RoomService.accept
 
     async def rooms_off(self, *args):
-        monkeypatch.setattr(self, "collaboration", False)
+        # Rooms are read live, so turn them off where the service reads the setting.
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
         return await accept(self, *args)
 
     monkeypatch.setattr(RoomService, "accept", rooms_off)
@@ -509,7 +515,7 @@ async def test_turning_rooms_off_expires_a_waiting_request_for_good(
 
     def switched_off(self, rooms):
         init(self, rooms)
-        monkeypatch.setattr(rooms, "collaboration", False)
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
 
     with monkeypatch.context() as off:
         off.setattr(RoomRequests, "__init__", switched_off)
