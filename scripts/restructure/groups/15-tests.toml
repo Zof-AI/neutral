@@ -31,7 +31,7 @@ new = """    own = {
         "zof_neutral.inner.credential_lifecycle",
     }"""
 
-# Two levels deeper, and the packages it puts on the path moved.
+# Two levels deeper, and the code it puts on the path now sits under packages/.
 [[edit]]
 file = "packages/neutral/tests/frontends/sdk/test_chat_look_tmux.py"
 old = 'ROOT = Path(__file__).resolve().parents[3]'
@@ -39,5 +39,5 @@ new = 'ROOT = Path(__file__).resolve().parents[5]'
 
 [[edit]]
 file = "packages/neutral/tests/frontends/sdk/test_chat_look_tmux.py"
-old = 'for p in ("", "sdks/ui", "sdks/python-client")'
+old = 'for p in ("", "packages/sdk-ui", "packages/sdk-python")'
 new = 'for p in ("packages/neutral/src", "packages/sdk-ui", "packages/sdk-python")'
