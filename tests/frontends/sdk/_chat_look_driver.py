@@ -11,6 +11,7 @@ import os
 import time
 import traceback
 
+from rich.text import Text
 from zof_neutral_client import BlockContext, ResponseStartBlock, TextChunk, TextDone
 from zof_neutral_ui_sdk.terminal import _look
 from zof_neutral_ui_sdk.terminal._formatter import RichBlockFormatter
@@ -41,10 +42,73 @@ async def _drive(host: TerminalHost, fmt: RichBlockFormatter, state: str) -> Non
         _look.elapsed = lambda _secs: "12s"  # a still clock for a stable capture
         host._stream_start = time.monotonic() - 12
         host._tasks.append(asyncio.create_task(asyncio.sleep(3600)))
+    elif state == "room":
+        _show_room(host, fmt)
     elif state == "needs":
         host.needs_you_getter = lambda: True
     host._invalidate_prompt()
     await asyncio.sleep(3600)
+
+
+def _show_room(host: TerminalHost, fmt: RichBlockFormatter) -> None:
+    # Imported here so the SDK-only states don't need the server package.
+    from zof_neutral.repl import _room
+
+    room = _room.room_from_members(
+        {
+            "people": [{"id": "me", "name": "Ada"}, {"id": "sam", "name": "Sam\x1b[31m"}],
+            "agents": [
+                {
+                    "key": "codex",
+                    "name": "Codex",
+                    "status": "working",
+                    "default": True,
+                    "added_by": "me",
+                },
+                {
+                    "key": "cc",
+                    "name": "Claude Code · frontend",
+                    "status": "idle",
+                    "added_by": "sam",
+                    "added_by_name": "Sam",
+                },
+                {
+                    "key": "oc",
+                    "name": "OpenCode · tests",
+                    "status": "offline",
+                    "added_by": "sam",
+                    "added_by_name": "Sam",
+                },
+            ],
+        },
+        "me",
+        "Checkout retry",
+    )
+    name, _ = room.author("sam")
+    host.output(
+        fmt.user_message(
+            "Keep the old error text too.", author=name, detail="to Claude Code · frontend"
+        )
+    )
+    agent = room.agent("cc")
+    host.output(Text(""))
+    host.output(
+        fmt.agent_message(
+            agent.name,
+            'Kept it. The button says "Trying again".',
+            room.whose(agent),
+            "10:44",
+            slot=agent.slot,
+        )
+    )
+    host.pinned_rows_getter = lambda width: _room.agent_rows(room, width)
+
+    def recipient(text: str) -> tuple[str, str, int] | None:
+        target, note = room.recipient(text)
+        target = target or room.default_agent()
+        return (target.name, note, target.slot) if target else None
+
+    host.recipient_getter = recipient
 
 
 def _report(task: asyncio.Task[None]) -> None:

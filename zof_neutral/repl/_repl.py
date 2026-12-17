@@ -3171,6 +3171,32 @@ class _OutputItemRenderPlan:
 _RENDERABLE_OUTPUT_ITEM_TYPES = ("function_call", "function_call_output", "slash_command")
 
 
+def _render_room_reply(
+    item: dict[str, object], room: Any, host: TerminalHost, fmt: RichBlockFormatter
+) -> bool:
+    """Print a room agent's mirrored reply with its name line; ``False`` if the item isn't one."""
+    reply = item.get("room_agent")
+    if room is None or item.get("type") != "message" or item.get("role") != "assistant":
+        return False
+    if not isinstance(reply, dict):
+        return False
+    agent = room.agent(str(reply.get("key") or ""))
+    name = agent.name if agent else str(reply.get("name") or "Agent")
+    from rich.text import Text as _Text
+
+    host.output(_Text(""))
+    host.output(
+        fmt.agent_message(
+            name,
+            _extract_message_text(item),
+            room.whose(agent) if agent else "",
+            fmt.clock(),
+            slot=agent.slot if agent else 1,
+        )
+    )
+    return True
+
+
 def _plan_output_item_render(
     item_type: str | None,
     role: str | None,
@@ -3530,6 +3556,35 @@ async def run_repl(
     # normal prompt_toolkit input path avoids the stdin /
     # patch_stdout fight that a direct input() call produced.
     approval_state = _ApprovalState()
+    # A room's members, refreshed in the background; ``None`` keeps the one-agent chat look.
+    from zof_neutral.repl import _room
+
+    room_now: list[_room.Room | None] = [None]
+
+    def _room_recipient(text: str) -> tuple[str, str, int] | None:
+        room = room_now[0]
+        if room is None:
+            return None
+        agent, note = room.recipient(text)
+        target = agent or room.default_agent()
+        if target is None:
+            return None
+        detail = note or ("offline" if target.status == "offline" else "")
+        return target.name, detail, target.slot
+
+    host.pinned_rows_getter = lambda width: (
+        _room.agent_rows(room_now[0], width) if room_now[0] is not None else []
+    )
+    host.recipient_getter = _room_recipient
+
+    def _to_detail(text: str) -> str:
+        """``to Codex`` for a room message that starts with a tag."""
+        room = room_now[0]
+        if room is None or not text.startswith("@"):
+            return ""
+        agent, _note = room.recipient(text)
+        return f"to {agent.name}" if agent else ""
+
     field_input_state = _FieldInputState()
     # Approvals and form fields both take the next line as an answer, never a message.
     host.needs_you_getter = lambda: approval_state.pending or field_input_state.pending
@@ -3814,12 +3869,17 @@ async def run_repl(
                 if tape_entry is not None:
                     _maybe_log_tape_entry(tape_entry)
                 return
+            room = room_now[0]
             if event.data.type == "message" and event.data.data.get("role") == "user":
                 if session._pending_local_user_sends > 0:
                     session._pending_local_user_sends -= 1
                 else:
                     text = _extract_message_text(event.data.data)
-                    items_out = [fmt.user_message(text)]
+                    author = None
+                    if room is not None:
+                        name, is_you = room.author(event.data.created_by)
+                        author = None if is_you else name
+                    items_out = [fmt.user_message(text, author=author, detail=_to_detail(text))]
                     if tape_entry is not None:
                         _event_tape.update_format(tape_entry, items_out)  # type: ignore[union-attr]
                     for item in items_out:
@@ -4003,6 +4063,11 @@ async def run_repl(
                             str(args_str),
                         )
                 item_type = item.get("type")
+                if _render_room_reply(item, room_now[0], host, fmt):
+                    # A room agent replies from its own session, whole: print it with its name.
+                    if tape_entry is not None:
+                        _maybe_log_tape_entry(tape_entry)
+                    return
                 if item_type == "slash_command" and _consume_pending_local_skill_slash_command(
                     session,
                     item,
@@ -4429,7 +4494,7 @@ async def run_repl(
         from rich.text import Text as RText
 
         host.output(RText.from_markup(""))
-        host.output(fmt.user_message(text, attachments=filenames))
+        host.output(fmt.user_message(text, attachments=filenames, detail=_to_detail(text)))
         # Reset per-turn debug counters so the toolbar reflects only
         # events from the current turn, not cumulative history.
         if _event_tape is not None:
@@ -4640,6 +4705,34 @@ async def run_repl(
             expand_all=expand_all,
             force_expand=force,
         )
+
+    async def _room_poll_loop() -> None:
+        """Keep the room's agent list current; on a failed refresh keep the last one, marked."""
+        title, seen = "", None
+        while True:
+            sid = session.session_id
+            try:
+                if sid != seen:
+                    # Another chat or room: forget the last one's name and agents at once.
+                    title, seen, room_now[0] = "", sid, None
+                if sid:
+                    if not title:
+                        with contextlib.suppress(Exception):
+                            title = getattr(await client.sessions.get(sid), "title", "") or ""
+                    fresh, reachable = await _room.load_room(client, sid, title=title)
+                    if sid == session.session_id:
+                        if reachable:
+                            room_now[0] = fresh
+                        elif room_now[0] is not None:
+                            room_now[0] = room_now[0].marked_stale()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 — one bad reply must not stop the list for good
+                _log.debug("room refresh failed", exc_info=True)
+                if room_now[0] is not None:
+                    room_now[0] = room_now[0].marked_stale()
+            host._invalidate_prompt()
+            await asyncio.sleep(_ROOM_REFRESH_SECONDS)
 
     async def _subagent_poll_loop() -> None:
         # Periodically re-fetch the tree so nested (grandchild) levels + live
@@ -4940,10 +5033,14 @@ async def run_repl(
         # Background poll that keeps the sub-agent tree (badge + ↓ menu)
         # current at nested depths for the lifetime of ``host.run``.
         subagent_poll_task = asyncio.create_task(_subagent_poll_loop())
+        room_poll_task = asyncio.create_task(_room_poll_loop())
         try:
             await host.run(on_input)
         finally:
             subagent_poll_task.cancel()
+            room_poll_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await room_poll_task
             with contextlib.suppress(asyncio.CancelledError):
                 await subagent_poll_task
             if auto_send_task is not None and not auto_send_task.done():
@@ -5080,6 +5177,9 @@ def _cmd(
 
     return _register
 
+
+# How often a room's agent list is refreshed while the chat is open.
+_ROOM_REFRESH_SECONDS = 5.0
 
 # Keys shown at the top of /help and ``?``; every one already works in the chat.
 _HELP_KEYS: tuple[tuple[str, str], ...] = (

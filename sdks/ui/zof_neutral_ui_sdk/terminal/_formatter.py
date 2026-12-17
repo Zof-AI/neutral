@@ -774,26 +774,20 @@ class RichBlockFormatter:
         self,
         text: str,
         attachments: list[str] | None = None,
+        *,
+        author: str | None = None,
+        detail: str = "",
     ) -> FormattedItem:
-        """
-        Format a user message with the accent marker.
+        """A person's message: ``You  10:38`` in pink, or another person's name in plain bold.
 
-        Renders ``❯ <text>`` using only foreground styles so the
-        echo card adapts to whatever background the terminal
-        provides. The accent ``❯`` is enough visual distinction
-        from the agent's response without imposing a specific
-        background color — a hardcoded dark background ``#1a1a1a``
-        looked like a glaring black blob on light-themed terminals
-        (iTerm light theme, ``xterm`` defaults, etc.) where the
-        user's typed prompt is supposed to read normally.
-
-        :param text: The user's message text.
-        :param attachments: Optional list of attachment filenames to
-            display alongside the message.
+        :param author: Someone else's display name; ``None`` means you wrote it.
+        :param detail: Shown after the name, e.g. ``"to Codex"``.
         """
         parts: list[RenderableType] = [
             Text(""),
-            self.name_line("You", self.clock(), style=f"bold {self.accent}"),
+            self.name_line("You", detail, self.clock(), style=f"bold {self.accent}")
+            if author is None
+            else self.name_line(author, detail, self.clock()),
         ]
         if text:
             parts.append(_message_body(Text(visible_controls(text))))

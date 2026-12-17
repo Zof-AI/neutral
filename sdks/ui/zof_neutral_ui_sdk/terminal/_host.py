@@ -917,6 +917,9 @@ class TerminalHost:
         self._accent_override = accent_color
         # Lets the REPL say "! needs you" and "Your answer" while an approval waits.
         self.needs_you_getter: Callable[[], bool] | None = None
+        # Rooms: rows pinned above the typing area, and who Enter sends the typed text to.
+        self.pinned_rows_getter: Callable[[int], list[list[tuple[str, str]]]] | None = None
+        self.recipient_getter: Callable[[str], tuple[str, str, int] | None] | None = None
         # Toolbar label. ``None`` = model not known yet — the
         # bottom-toolbar builder falls back to an empty segment
         # so the bar still paints. Changing this to ``""`` would
@@ -1386,6 +1389,10 @@ class TerminalHost:
                 "model-name": self.theme.toolbar_model,
                 "label": "bold",
                 "agent-name": f"bold {_look.agent_colour(self.theme.name)}",
+                **{
+                    f"agent-{slot}": f"bold {_look.agent_colour(self.theme.name, slot)}"
+                    for slot in range(1, 6)
+                },
                 "muted": self.theme.muted,
                 "state-working": self.theme.success,
                 "state-needs": f"{self.theme.warning} bold",
@@ -2981,7 +2988,7 @@ class TerminalHost:
             another streamed line; ``False`` once the line count has
             hit the ceiling.
         """
-        ceiling = max(1, _term_height() - _BOTTOM_RESERVED_ROWS)
+        ceiling = max(1, _term_height() - self._bottom_reserved_rows())
         return self._streamed_line_count < ceiling
 
     def clear_streamed_text(self) -> None:
@@ -3095,7 +3102,7 @@ class TerminalHost:
             # Cap live region to viewport ceiling so cursor-up can
             # always reach every line on the next clear. Keep only
             # the tail (most-recent lines) for continuous progress.
-            ceiling = max(1, _term_height() - _BOTTOM_RESERVED_ROWS)
+            ceiling = max(1, _term_height() - self._bottom_reserved_rows())
             rendered_lines = rendered.count("\n")
             if rendered_lines > ceiling:
                 # Split on newlines, keep the last `ceiling` lines
@@ -3713,6 +3720,19 @@ class TerminalHost:
         idx = int(_time.monotonic() / _SPINNER_TICK_SECONDS) % len(_SPINNER_FRAMES)
         return _SPINNER_FRAMES[idx]
 
+    def _pinned_rows(self, width: int) -> list[list[tuple[str, str]]]:
+        getter = self.pinned_rows_getter
+        if getter is None:
+            return []
+        try:
+            return getter(width)
+        except Exception:
+            return []
+
+    def _bottom_reserved_rows(self) -> int:
+        rows = self._pinned_rows(_term_width())
+        return _BOTTOM_RESERVED_ROWS + (len(rows) + 1 if rows else 0)
+
     def _needs_you(self) -> bool:
         getter = self.needs_you_getter
         return bool(getter and getter())
@@ -3724,6 +3744,10 @@ class TerminalHost:
         text = self._prompt.default_buffer.text
         if text.startswith("!") and not text.startswith("!!"):
             return "Shell on this computer", ""
+        if self.recipient_getter is not None:
+            picked = self.recipient_getter(text)
+            if picked is not None:
+                return f"To {picked[0]}", picked[1]
         name = f"To {self._model}" if self._model else "Your message"
         busy = self.is_busy or self._stream_start is not None
         return name, ("adds to the reply in progress" if busy else "")
@@ -3738,12 +3762,18 @@ class TerminalHost:
             self._subagent_menu_open = False
         # The blank row stays whether or not a reply runs, so nothing jumps when work ends.
         parts.append(("", "\n"))
+        pinned = self._pinned_rows(width)
+        for row in pinned:
+            parts.extend(row)
+            parts.append(("", "\n"))
+        if pinned:
+            parts.append(("", "\n"))
         label, detail = self.recipient_label()
         rule = _look.upper_rule(label, detail, width)
         parts.append(("class:bar", rule.lead))
-        if self._model and rule.label.startswith("To ") and not self._needs_you():
+        if rule.label.startswith("To ") and not self._needs_you() and label == rule.label:
             parts.append(("class:label", "To "))
-            parts.append(("class:agent-name", rule.label[3:]))
+            parts.append((self._recipient_class(), rule.label[3:]))
         else:
             parts.append(("class:label", rule.label))
         if rule.detail:
@@ -3756,6 +3786,13 @@ class TerminalHost:
             parts.append(("class:muted", f"    {kind}  {rel}\n"))
         parts.append(("class:prompt-marker", _prompt_prefix(self._marker)))
         return FormattedText(parts)
+
+    def _recipient_class(self) -> str:
+        if self.recipient_getter is not None:
+            picked = self.recipient_getter(self._prompt.default_buffer.text)
+            if picked is not None:
+                return f"class:agent-{(picked[2] - 1) % 5 + 1}"
+        return "class:agent-name"
 
     def _state_text(self) -> tuple[str, str]:
         """The status line's state and its style class."""
