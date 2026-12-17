@@ -223,3 +223,10 @@ def test_an_opencode_label_never_looser_than_the_rooms_mode(store):
         [],
         {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"},
     )
+
+
+def test_a_stricter_codex_label_on_a_default_room_is_kept(store):
+    # Without sign-in a picker switch only sets the label.
+    room = _room(store, {CODEX_MODE: "read-only"}, [], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
+    assert member_start(room, "claude-native")[1] == {CLAUDE_MODE: "plan"}
