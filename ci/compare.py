@@ -7,7 +7,7 @@ def load(side):
     out = {}
     for f in sorted(pathlib.Path("results").glob(f"{KIND}-{side}-*/junit.xml")):
         for c in ET.parse(f).getroot().iter("testcase"):
-            name = re.sub(r"^(packages\.neutral\.|apps/web/|web/)", "", c.get("classname") or "") + "::" + (c.get("name") or "")
+            name = re.sub(r"^(packages\.neutral\.|apps/web/|web/)", "", c.get("classname") or "") + "::" + re.sub(r"^packages\.neutral\.", "", c.get("name") or "")
             kinds = {e.tag for e in c}
             msg = next(((e.get("message") or "")[:300] for e in c if e.tag in ("failure", "error")), "")
             out[name] = ("fail" if kinds & {"failure", "error"} else "skip" if "skipped" in kinds else "pass", msg)
