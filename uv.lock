@@ -53,15 +53,6 @@ wheels = [
 ]
 
 [[package]]
-name = "aiofiles"
-version = "24.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0b/03/a88171e277e8caa88a4c77808c20ebb04ba74cc4681bf1e9416c862de237/aiofiles-24.1.0.tar.gz", hash = "sha256:22a075c9e5a3810f0c2e48f3008c94d68c65d763b9b03857924c99e57355166c", size = 30247, upload-time = "2024-06-24T11:02:03.584Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/45/30bb92d442636f570cb5651bc661f52b610e2eec3f891a5dc3a4c3667db0/aiofiles-24.1.0-py3-none-any.whl", hash = "sha256:b4ec55f4195e3eb5d7abd1bf7e061763e864dd4954231fb8539a0ef8bb8260e5", size = 15896, upload-time = "2024-06-24T11:02:01.529Z" },
-]
-
-[[package]]
 name = "aiohappyeyeballs"
 version = "2.6.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1164,142 +1155,18 @@ sandbox = [
 
 [[package]]
 name = "daytona"
-version = "0.227.3"
+version = "2.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiofiles" },
-    { name = "aiohttp" },
-    { name = "daytona-analytics-api-client" },
-    { name = "daytona-analytics-api-client-async" },
-    { name = "daytona-api-client" },
-    { name = "daytona-api-client-async" },
-    { name = "daytona-toolbox-api-client" },
-    { name = "daytona-toolbox-api-client-async" },
-    { name = "deprecated" },
+    { name = "anyio" },
     { name = "httpx" },
-    { name = "httpx-ws" },
-    { name = "obstore" },
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
-    { name = "opentelemetry-instrumentation-aiohttp-client" },
-    { name = "opentelemetry-sdk" },
     { name = "pydantic" },
-    { name = "python-dotenv" },
-    { name = "python-multipart" },
-    { name = "python-socketio", extra = ["asyncio-client", "client"] },
-    { name = "toml" },
     { name = "typing-extensions" },
-    { name = "urllib3" },
-    { name = "wsproto" },
+    { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/86/d9/486618d9c52fcaef62c62c6da16c971f394172e11721647bb7126b0d7907/daytona-0.227.3.tar.gz", hash = "sha256:28e353d2406c894785440878aab03f1c6e558c17ba4e05ac4330c959b6d27507", size = 208321, upload-time = "2026-11-02T16:30:45.581Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ab/03/57116aed3b8b554eb36942a13818b4485f0f5fa702515200921a50a19986/daytona-2.10.0.tar.gz", hash = "sha256:64c670b5348c261a92d551bf3b83f809333c84366675751395d1c7692d64e8ee", size = 1535232, upload-time = "2026-12-09T11:11:16.307Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/24/7d543cb431a4a5d3dcfb419ad3bd91a88083baab431092ce431da3343f0b/daytona-0.227.3-py3-none-any.whl", hash = "sha256:5c700dbe5e10f21a0310de077e1f52e5e86df9c0afa9eca01fa5ccccabd4d337", size = 246170, upload-time = "2026-11-02T16:30:46.803Z" },
-]
-
-[[package]]
-name = "daytona-analytics-api-client"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-    { name = "urllib3" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/1b/16/986f6cc969f2027c51f61685325f03f96d59719385993a954cd80bd18803/daytona_analytics_api_client-0.227.3.tar.gz", hash = "sha256:fc6f2f72308fcd3ace0a8a7e9191b0e184357cd2dbb7fdd9b6fea4c5264f8acc", size = 30171, upload-time = "2026-11-02T16:30:11.879Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/15/71/f640d6b2610638f772d8535e32b73d6e68bc81d206f7c40bd4fed7690494/daytona_analytics_api_client-0.227.3-py3-none-any.whl", hash = "sha256:f2ad4894cd0e735dcb52f72a85b0dbd12256f6820cc3b6a193964bf7c46e28fa", size = 45071, upload-time = "2026-11-02T16:30:14.602Z" },
-]
-
-[[package]]
-name = "daytona-analytics-api-client-async"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "aiohttp-retry" },
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/81/b2/ae8a171c2afa5f2776477d7d4710656091a6a7e74cb0357a326604522f84/daytona_analytics_api_client_async-0.227.3.tar.gz", hash = "sha256:76f3357cb1ed34ac1931a75cabc9dacad2bfddbc6abaf6352bfdd2c3dc360ee5", size = 30223, upload-time = "2026-11-02T16:30:16.056Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/c1/f48bdeec5c35830281b0aff5895db665f3cf760943f936468a17c5353f86/daytona_analytics_api_client_async-0.227.3-py3-none-any.whl", hash = "sha256:2cf3f061e014f5508b650ea0208cfb7bf9bda5b4da2ef2340a8c5be5250aa3f8", size = 45336, upload-time = "2026-11-02T16:30:18.189Z" },
-]
-
-[[package]]
-name = "daytona-api-client"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-    { name = "urllib3" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/56/f7/ac9ae036de01c56d92bb69fbb95c9df653ce65586dd18e0a05b0e3694557/daytona_api_client-0.227.3.tar.gz", hash = "sha256:448a13cb02c371f079311cabd732de1438a91e4abf5b74834064d5599290fd4e", size = 136010, upload-time = "2026-11-02T16:30:11.647Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/60/c24efa0bcffd17391634cdc5c24d76ca693c91a0eec9fb7059fe5d0205cd/daytona_api_client-0.227.3-py3-none-any.whl", hash = "sha256:1589bf45d081d81d1ce83aa62351baf3ecd8671b2df40190169c3aa658e094e8", size = 349568, upload-time = "2026-11-02T16:30:13.811Z" },
-]
-
-[[package]]
-name = "daytona-api-client-async"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "aiohttp-retry" },
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8a/5e/04aedf680b4428396fe933d478fa7958d18800da4351b65b45394e96b7a5/daytona_api_client_async-0.227.3.tar.gz", hash = "sha256:3fd5bffefa69eeb027ba166e9f4a26b9c9bd398f69dc87d64c7a1e919adab14a", size = 136349, upload-time = "2026-11-02T16:30:17.234Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/10/d1/32492eeee7d34b0366e6dd2f06515edc5ccb123fd0d8bf8ff4ed3af7e12a/daytona_api_client_async-0.227.3-py3-none-any.whl", hash = "sha256:1228e369058e4018b4895a4e781916c586d188ba49ae1e25172d33802aa8583f", size = 352343, upload-time = "2026-11-02T16:30:19.264Z" },
-]
-
-[[package]]
-name = "daytona-toolbox-api-client"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-    { name = "urllib3" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/3d/bee64a49bd4424485a20f5a7751ec24dcf4a7189896bac944f710d774ae1/daytona_toolbox_api_client-0.227.3.tar.gz", hash = "sha256:1e8794ebbec557d83944178490f25ee81fb76a8635a238a48b3b2b04bd6a1430", size = 90539, upload-time = "2026-11-02T16:30:11.437Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/53/8de77031ec0032921e94f3394a83b8c82aa3ffc81b0d5e8ce9cecf1167d2/daytona_toolbox_api_client-0.227.3-py3-none-any.whl", hash = "sha256:013ffd4e43c99a4f1c2b3fbb6b6351866895d52b0f30f0d5af865d876cf1d767", size = 263379, upload-time = "2026-11-02T16:30:12.704Z" },
-]
-
-[[package]]
-name = "daytona-toolbox-api-client-async"
-version = "0.227.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "aiohttp-retry" },
-    { name = "pydantic" },
-    { name = "python-dateutil" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4d/28/f1fd88d7e0ee46ebf2770114356daa207522eb9eb01e6ee56ddf654d0407/daytona_toolbox_api_client_async-0.227.3.tar.gz", hash = "sha256:b0ba1b5edb28af5e2c1a2e16daf5e0bb2886cc21fb30d10af152d3af01823f0d", size = 84202, upload-time = "2026-11-02T16:30:18.253Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b2/5e/27621614206b5946f1a4c5203fb1d148e5900d97b4895e005583d9d18e0b/daytona_toolbox_api_client_async-0.227.3-py3-none-any.whl", hash = "sha256:41a40f43f694b6b9673f37116c9808fe9e3c40f10fcb8b5ab122966dd276fa3b", size = 261956, upload-time = "2026-11-02T16:30:20.092Z" },
-]
-
-[[package]]
-name = "deprecated"
-version = "1.3.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "wrapt" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/49/85/12f0a49a7c4ffb70572b6c2ef13c90c88fd190debda93b23f026b25f9634/deprecated-1.3.1.tar.gz", hash = "sha256:b1b50e0ff0c1fddaa5708a2c6b0a6588bb09b892825ab2b214ac9ea9d92a5223", size = 2932523, upload-time = "2025-10-30T08:19:02.757Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/84/d0/205d54408c08b13550c733c4b85429e7ead111c7f0014309637425520a9a/deprecated-1.3.1-py2.py3-none-any.whl", hash = "sha256:597bfef186b6f60181535a29fbe44865ce137a5079f295b479886c82729d5f3f", size = 11298, upload-time = "2025-10-30T08:19:00.758Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/6c/f54294967092d8cc1131776e81e56f1a1d7d0eaf1035724afff60a99586c/daytona-2.10.0-py3-none-any.whl", hash = "sha256:5e0785ef1e56b97a72c1f0a45527c3f72e3d781137540d862f4e56fd46641004", size = 1893963, upload-time = "2026-12-09T11:11:14.149Z" },
 ]
 
 [[package]]
@@ -2225,21 +2092,6 @@ wheels = [
 ]
 
 [[package]]
-name = "httpx-ws"
-version = "0.9.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "anyio" },
-    { name = "httpcore" },
-    { name = "httpx" },
-    { name = "wsproto" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/cd/cd/ca91a07ae446451f7476bf3fcc909e98cb942ff032ebfda0e3fe449aca7b/httpx_ws-0.9.0.tar.gz", hash = "sha256:797373326f70eec1ae96f6e43ae9f12002fd7d73aee139a4985eaab964338a08", size = 107105, upload-time = "2026-03-28T14:11:10.781Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/f8/a6bc80313a9e93c888fa10534dfce2ad76ff86911b6f485777ce6de6a073/httpx_ws-0.9.0-py3-none-any.whl", hash = "sha256:71640d2fb1bf9a225775015b33cd755cfd4c5f7e21c885192fe3adc4c387b248", size = 15759, upload-time = "2026-03-28T14:11:11.887Z" },
-]
-
-[[package]]
 name = "huey"
 version = "3.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2349,7 +2201,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/5a/99/22376bfd4ecf0259b2f2bd76bf2183206c235a1b4576e49b0865fb1374ce/hypothesis-6.170.29-pp312-pypy312_pp80-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3ab3470bb509a6dbe333d8eb2c8365acc1d3d28204bf7d76d7eb6ba3b55059cd", size = 1171739, upload-time = "2026-12-05T17:06:16.087Z" },
     { url = "https://files.pythonhosted.org/packages/82/8f/f629323c1b24402dd41dfa6ea43926fd5c98612cd7d6e3f929adcfcbff9c/hypothesis-6.170.29-pp312-pypy312_pp80-win_amd64.whl", hash = "sha256:c5a58f4cbafa06f1c2c1ddf11302c2216cd6af3bc8d5a70d41757c902fdb3224", size = 695882, upload-time = "2026-12-05T17:06:44.681Z" },
 ]
-
 
 [[package]]
 name = "identify"
@@ -3439,524 +3290,6 @@ wheels = [
 ]
 
 [[package]]
-name = "obstore"
-version = "0.8.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/8c/9ec984edd0f3b72226adfaa19b1c61b15823b35b52f311ca4af36d009d15/obstore-0.8.2.tar.gz", hash = "sha256:a467bc4e97169e2ba749981b4fd0936015428d9b8f3fb83a5528536b1b6f377f", size = 168852, upload-time = "2025-09-16T15:34:55.786Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/dc/60fefbb5736e69eab56657bca04ca64dc07fdeccb3814164a31b62ad066b/obstore-0.8.2-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:bb70ce297a47392b1d9a3e310f18d59cd5ebbb9453428210fef02ed60e4d75d1", size = 3612955, upload-time = "2025-09-16T15:33:29.527Z" },
-    { url = "https://files.pythonhosted.org/packages/d2/8b/844e8f382e5a12b8a3796a05d76a03e12c7aedc13d6900419e39207d7868/obstore-0.8.2-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:1619bf618428abf1f607e0b219b2e230a966dcf697b717deccfa0983dd91f646", size = 3346564, upload-time = "2025-09-16T15:33:30.698Z" },
-    { url = "https://files.pythonhosted.org/packages/89/73/8537f99e09a38a54a6a15ede907aa25d4da089f767a808f0b2edd9c03cec/obstore-0.8.2-cp312-cp312-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:a4605c3ed7c9515aeb4c619b5f7f2c9986ed4a79fe6045e536b5e59b804b1476", size = 3460809, upload-time = "2025-09-16T15:33:31.837Z" },
-    { url = "https://files.pythonhosted.org/packages/b4/99/7714dec721e43f521d6325a82303a002cddad089437640f92542b84e9cc8/obstore-0.8.2-cp312-cp312-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:ce42670417876dd8668cbb8659e860e9725e5f26bbc86449fd259970e2dd9d18", size = 3692081, upload-time = "2025-09-16T15:33:33.028Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/bd/4ac4175fe95a24c220a96021c25c432bcc0c0212f618be0737184eebbaad/obstore-0.8.2-cp312-cp312-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:c4a3e893b2a06585f651c541c1972fe1e3bf999ae2a5fda052ee55eb7e6516f5", size = 3957466, upload-time = "2025-09-16T15:33:34.528Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/04/caa288fb735484fc5cb019bdf3d896eaccfae0ac4622e520d05692c46790/obstore-0.8.2-cp312-cp312-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:08462b32f95a9948ed56ed63e88406e2e5a4cae1fde198f9682e0fb8487100ed", size = 3951293, upload-time = "2025-09-16T15:33:35.733Z" },
-    { url = "https://files.pythonhosted.org/packages/44/2f/d380239da2d6a1fda82e17df5dae600a404e8a93a065784518ff8325d5f6/obstore-0.8.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4a0bf7763292a8fc47d01cd66e6f19002c5c6ad4b3ed4e6b2729f5e190fa8a0d", size = 3766199, upload-time = "2025-09-16T15:33:36.904Z" },
-    { url = "https://files.pythonhosted.org/packages/28/41/d391be069d3da82969b54266948b2582aeca5dd735abeda4d63dba36e07b/obstore-0.8.2-cp312-cp312-manylinux_2_24_aarch64.whl", hash = "sha256:bcd47f8126cb192cbe86942b8f73b1c45a651ce7e14c9a82c5641dfbf8be7603", size = 3529678, upload-time = "2025-09-16T15:33:38.221Z" },
-    { url = "https://files.pythonhosted.org/packages/b9/4c/4862fdd1a3abde459ee8eea699b1797df638a460af235b18ca82c8fffb72/obstore-0.8.2-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:57eda9fd8c757c3b4fe36cf3918d7e589cc1286591295cc10b34122fa36dd3fd", size = 3698079, upload-time = "2025-09-16T15:33:39.696Z" },
-    { url = "https://files.pythonhosted.org/packages/68/ca/014e747bc53b570059c27e3565b2316fbe5c107d4134551f4cd3e24aa667/obstore-0.8.2-cp312-cp312-musllinux_1_2_armv7l.whl", hash = "sha256:ea44442aad8992166baa69f5069750979e4c5d9ffce772e61565945eea5774b9", size = 3687154, upload-time = "2025-09-16T15:33:40.92Z" },
-    { url = "https://files.pythonhosted.org/packages/6f/89/6db5f8edd93028e5b8bfbeee15e6bd3e56f72106107d31cb208b57659de4/obstore-0.8.2-cp312-cp312-musllinux_1_2_i686.whl", hash = "sha256:41496a3ab8527402db4142aaaf0d42df9d7d354b13ba10d9c33e0e48dd49dd96", size = 3773444, upload-time = "2025-09-16T15:33:42.123Z" },
-    { url = "https://files.pythonhosted.org/packages/26/e5/c9e2cc540689c873beb61246e1615d6e38301e6a34dec424f5a5c63c1afd/obstore-0.8.2-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:43da209803f052df96c7c3cbec512d310982efd2407e4a435632841a51143170", size = 3939315, upload-time = "2025-09-16T15:33:43.252Z" },
-    { url = "https://files.pythonhosted.org/packages/4d/c9/bb53280ca50103c1ffda373cdc9b0f835431060039c2897cbc87ddd92e42/obstore-0.8.2-cp312-cp312-win_amd64.whl", hash = "sha256:1836f5dcd49f9f2950c75889ab5c51fb290d3ea93cdc39a514541e0be3af016e", size = 3978234, upload-time = "2025-09-16T15:33:44.393Z" },
-    { url = "https://files.pythonhosted.org/packages/f0/5d/8c3316cc958d386d5e6ab03e9db9ddc27f8e2141cee4a6777ae5b92f3aac/obstore-0.8.2-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:212f033e53fe6e53d64957923c5c88949a400e9027f7038c705ec2e9038be563", size = 3612027, upload-time = "2025-09-16T15:33:45.6Z" },
-    { url = "https://files.pythonhosted.org/packages/ea/4d/699359774ce6330130536d008bfc32827fab0c25a00238d015a5974a3d1d/obstore-0.8.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:bee21fa4ba148d08fa90e47a96df11161661ed31e09c056a373cb2154b0f2852", size = 3344686, upload-time = "2025-09-16T15:33:47.185Z" },
-    { url = "https://files.pythonhosted.org/packages/82/37/55437341f10512906e02fd9fa69a8a95ad3f2f6a916d3233fda01763d110/obstore-0.8.2-cp313-cp313-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:4c66594b59832ff1ced4c72575d9beb8b5f9b4e404ac1150a42bfb226617fd50", size = 3459860, upload-time = "2025-09-16T15:33:48.382Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/51/4245a616c94ee4851965e33f7a563ab4090cc81f52cc73227ff9ceca2e46/obstore-0.8.2-cp313-cp313-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:089f33af5c2fe132d00214a0c1f40601b28f23a38e24ef9f79fb0576f2730b74", size = 3691648, upload-time = "2025-09-16T15:33:49.524Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/f1/4e2fb24171e3ca3641a4653f006be826e7e17634b11688a5190553b00b83/obstore-0.8.2-cp313-cp313-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:d87f658dfd340d5d9ea2d86a7c90d44da77a0db9e00c034367dca335735110cf", size = 3956867, upload-time = "2025-09-16T15:33:51.082Z" },
-    { url = "https://files.pythonhosted.org/packages/42/f5/b703115361c798c9c1744e1e700d5908d904a8c2e2bd38bec759c9ffb469/obstore-0.8.2-cp313-cp313-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:6e2e4fa92828c4fbc2d487f3da2d3588701a1b67d9f6ca3c97cc2afc912e9c63", size = 3950599, upload-time = "2025-09-16T15:33:52.173Z" },
-    { url = "https://files.pythonhosted.org/packages/53/20/08c6dc0f20c1394e2324b9344838e4e7af770cdcb52c30757a475f50daeb/obstore-0.8.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ab440e89c5c37a8ec230857dd65147d4b923e0cada33297135d05e0f937d696a", size = 3765865, upload-time = "2025-09-16T15:33:53.291Z" },
-    { url = "https://files.pythonhosted.org/packages/77/20/77907765e29b2eba6bd8821872284d91170d7084f670855b2dfcb249ea14/obstore-0.8.2-cp313-cp313-manylinux_2_24_aarch64.whl", hash = "sha256:b9beed107c5c9cd995d4a73263861fcfbc414d58773ed65c14f80eb18258a932", size = 3529807, upload-time = "2025-09-16T15:33:54.535Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/f5/f629d39cc30d050f52b1bf927e4d65c1cc7d7ffbb8a635cd546b5c5219a0/obstore-0.8.2-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:b75b4e7746292c785e31edcd5aadc8b758238372a19d4c5e394db5c305d7d175", size = 3693629, upload-time = "2025-09-16T15:33:56.016Z" },
-    { url = "https://files.pythonhosted.org/packages/30/ff/106763fd10f2a1cb47f2ef1162293c78ad52f4e73223d8d43fc6b755445d/obstore-0.8.2-cp313-cp313-musllinux_1_2_armv7l.whl", hash = "sha256:f33e6c366869d05ab0b7f12efe63269e631c5450d95d6b4ba4c5faf63f69de70", size = 3686176, upload-time = "2025-09-16T15:33:57.247Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/0c/d2ccb6f32feeca906d5a7c4255340df5262af8838441ca06c9e4e37b67d5/obstore-0.8.2-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:12c885a9ce5ceb09d13cc186586c0c10b62597eff21b985f6ce8ff9dab963ad3", size = 3773081, upload-time = "2025-09-16T15:33:58.475Z" },
-    { url = "https://files.pythonhosted.org/packages/fa/79/40d1cc504cefc89c9b3dd8874287f3fddc7d963a8748d6dffc5880222013/obstore-0.8.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:4accc883b93349a81c9931e15dd318cc703b02bbef2805d964724c73d006d00e", size = 3938589, upload-time = "2025-09-16T15:33:59.734Z" },
-    { url = "https://files.pythonhosted.org/packages/14/dd/916c6777222db3271e9fb3cf9a97ed92b3a9b3e465bdeec96de9ab809d53/obstore-0.8.2-cp313-cp313-win_amd64.whl", hash = "sha256:ec850adf9980e5788a826ccfd5819989724e2a2f712bfa3258e85966c8d9981e", size = 3977768, upload-time = "2025-09-16T15:34:01.25Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/61/66f8dc98bbf5613bbfe5bf21747b4c8091442977f4bd897945895ab7325c/obstore-0.8.2-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:1431e40e9bb4773a261e51b192ea6489d0799b9d4d7dbdf175cdf813eb8c0503", size = 3623364, upload-time = "2025-09-16T15:34:02.957Z" },
-    { url = "https://files.pythonhosted.org/packages/1a/66/6d527b3027e42f625c8fc816ac7d19b0d6228f95bfe7666e4d6b081d2348/obstore-0.8.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:ddb39d4da303f50b959da000aa42734f6da7ac0cc0be2d5a7838b62c97055bb9", size = 3347764, upload-time = "2025-09-16T15:34:04.236Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/79/c00103302b620192ea447a948921ad3fed031ce3d19e989f038e1183f607/obstore-0.8.2-cp314-cp314-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:e01f4e13783db453e17e005a4a3ceff09c41c262e44649ba169d253098c775e8", size = 3460981, upload-time = "2025-09-16T15:34:05.595Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/d9/bfe4ed4b1aebc45b56644dd5b943cf8e1673505cccb352e66878a457e807/obstore-0.8.2-cp314-cp314-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:df0fc2d0bc17caff9b538564ddc26d7616f7e8b7c65b1a3c90b5048a8ad2e797", size = 3692711, upload-time = "2025-09-16T15:34:06.796Z" },
-    { url = "https://files.pythonhosted.org/packages/13/47/cd6c2cbb18e1f40c77e7957a4a03d2d83f1859a2e876a408f1ece81cad4c/obstore-0.8.2-cp314-cp314-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:e439d06c99a140348f046c9f598ee349cc2dcd9105c15540a4b231f9cc48bbae", size = 3958362, upload-time = "2025-09-16T15:34:08.277Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/ea/5ee82bf23abd71c7d6a3f2d008197ae8f8f569d41314c26a8f75318245be/obstore-0.8.2-cp314-cp314-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:0e37d9046669fcc59522d0faf1d105fcbfd09c84cccaaa1e809227d8e030f32c", size = 3957082, upload-time = "2025-09-16T15:34:09.477Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/ee/46650405e50fdaa8d95f30375491f9c91fac9517980e8a28a4a6af66927f/obstore-0.8.2-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2646fdcc4bbe92dc2bb5bcdff15574da1211f5806c002b66d514cee2a23c7cb8", size = 3775539, upload-time = "2025-09-16T15:34:10.726Z" },
-    { url = "https://files.pythonhosted.org/packages/35/d6/348a7ebebe2ca3d94dfc75344ea19675ae45472823e372c1852844078307/obstore-0.8.2-cp314-cp314-manylinux_2_24_aarch64.whl", hash = "sha256:e31a7d37675056d93dfc244605089dee67f5bba30f37c88436623c8c5ad9ba9d", size = 3535048, upload-time = "2025-09-16T15:34:12.076Z" },
-    { url = "https://files.pythonhosted.org/packages/41/07/b7a16cc0da91a4b902d47880ad24016abfe7880c63f7cdafda45d89a2f91/obstore-0.8.2-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:656313dd8170dde0f0cd471433283337a63912e8e790a121f7cc7639c83e3816", size = 3699035, upload-time = "2025-09-16T15:34:13.331Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/74/3269a3a58347e0b019742d888612c4b765293c9c75efa44e144b1e884c0d/obstore-0.8.2-cp314-cp314-musllinux_1_2_armv7l.whl", hash = "sha256:329038c9645d6d1741e77fe1a53e28a14b1a5c1461cfe4086082ad39ebabf981", size = 3687307, upload-time = "2025-09-16T15:34:14.501Z" },
-    { url = "https://files.pythonhosted.org/packages/01/f9/4fd4819ad6a49d2f462a45be453561f4caebded0dc40112deeffc34b89b1/obstore-0.8.2-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:1e4df99b369790c97c752d126b286dc86484ea49bff5782843a265221406566f", size = 3776076, upload-time = "2025-09-16T15:34:16.207Z" },
-    { url = "https://files.pythonhosted.org/packages/14/dd/7c4f958fa0b9fc4778fb3d232e38b37db8c6b260f641022fbba48b049d7e/obstore-0.8.2-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:9e1c65c65e20cc990414a8a9af88209b1bbc0dd9521b5f6b0293c60e19439bb7", size = 3947445, upload-time = "2025-09-16T15:34:17.423Z" },
-]
-
-[[package]]
-name = "sortedcontainers"
-version = "2.4.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e8/c4/ba2f8066cceb6f23394729afe52f3bf7adec04bf9ed2c820b39e19299111/sortedcontainers-2.4.0.tar.gz", hash = "sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88", size = 30594, upload-time = "2021-05-16T22:03:42.897Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl", hash = "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0", size = 29575, upload-time = "2021-05-16T22:03:41.177Z" },
-]
-
-
-[[package]]
-name = "zof-neutral"
-version = "0.25.0.dev0"
-source = { editable = "." }
-default-groups = []
-dependencies = [
-    { name = "alembic" },
-    { name = "anyio" },
-    { name = "argon2-cffi" },
-    { name = "cachetools" },
-    { name = "cel-python" },
-    { name = "certifi" },
-    { name = "claude-agent-sdk" },
-    { name = "click" },
-    { name = "fastapi" },
-    { name = "filelock" },
-    { name = "frizbee" },
-    { name = "ftfy" },
-    { name = "httpx" },
-    { name = "json5" },
-    { name = "jsonschema" },
-    { name = "keyring" },
-    { name = "mcp" },
-    { name = "zof-neutral-client" },
-    { name = "zof-neutral-ui-sdk" },
-    { name = "openai" },
-    { name = "openai-agents" },
-    { name = "opentelemetry-api" },
-    { name = "packaging" },
-    { name = "pexpect", marker = "sys_platform != 'win32'" },
-    { name = "pillow" },
-    { name = "prompt-toolkit" },
-    { name = "protobuf", version = "6.33.6", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-11-zof-neutral-antigravity' or extra == 'extra-11-zof-neutral-cwsandbox' or extra == 'extra-11-zof-neutral-modal' or extra == 'group-11-zof-neutral-dev' or extra == 'group-11-zof-neutral-lint'" },
-    { name = "protobuf", version = "7.35.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-11-zof-neutral-antigravity'" },
-    { name = "psutil" },
-    { name = "pydantic" },
-    { name = "pyjwt", extra = ["crypto"] },
-    { name = "pyte", marker = "sys_platform != 'win32'" },
-    { name = "python-dateutil" },
-    { name = "pyyaml" },
-    { name = "rich" },
-    { name = "sqlalchemy" },
-    { name = "starlette" },
-    { name = "tiktoken" },
-    { name = "tomlkit" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
-    { name = "zstandard" },
-]
-
-[package.optional-dependencies]
-agents-sdk = [
-    { name = "openai-agents" },
-    { name = "opentelemetry-instrumentation-openai-agents-v2" },
-]
-all = [
-    { name = "databricks-sdk", extra = ["sandbox"] },
-    { name = "opentelemetry-exporter-otlp-proto-grpc" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
-    { name = "opentelemetry-instrumentation-fastapi" },
-    { name = "opentelemetry-instrumentation-httpx" },
-    { name = "opentelemetry-instrumentation-sqlalchemy" },
-    { name = "opentelemetry-sdk" },
-]
-antigravity = [
-    { name = "google-antigravity" },
-    { name = "protobuf", version = "7.35.1", source = { registry = "https://pypi.org/simple" } },
-]
-azure = [
-    { name = "azure-core" },
-    { name = "azure-identity" },
-    { name = "azure-keyvault-keys" },
-    { name = "cryptography" },
-]
-bedrock = [
-    { name = "boto3" },
-    { name = "botocore" },
-]
-blaxel = [
-    { name = "blaxel" },
-]
-boxlite = [
-    { name = "boxlite" },
-]
-cockroachdb = [
-    { name = "psycopg", extra = ["binary"] },
-    { name = "sqlalchemy-cockroachdb" },
-]
-copilot = [
-    { name = "github-copilot-sdk" },
-]
-cursor = [
-    { name = "cursor-sdk" },
-]
-cwsandbox = [
-    { name = "cwsandbox" },
-]
-databricks = [
-    { name = "connectrpc" },
-    { name = "databricks-ai-bridge" },
-    { name = "databricks-mcp" },
-    { name = "databricks-sdk", extra = ["sandbox"] },
-    { name = "opentelemetry-distro" },
-    { name = "psycopg", extra = ["binary"] },
-    { name = "pymysql" },
-]
-daytona = [
-    { name = "daytona" },
-]
-dictation = [
-    { name = "numpy" },
-    { name = "sherpa-onnx" },
-    { name = "sherpa-onnx-core" },
-]
-e2b = [
-    { name = "e2b" },
-]
-hindsight = [
-    { name = "hindsight-client" },
-]
-islo = [
-    { name = "islo" },
-]
-kms = [
-    { name = "boto3" },
-    { name = "botocore" },
-]
-kubernetes = [
-    { name = "kubernetes" },
-]
-lambda-microvm = [
-    { name = "boto3" },
-    { name = "botocore" },
-]
-loadtest = [
-    { name = "locust" },
-]
-microsandbox = [
-    { name = "microsandbox" },
-]
-modal = [
-    { name = "modal" },
-]
-nimble = [
-    { name = "nimble-python" },
-]
-openshell = [
-    { name = "openshell" },
-]
-postgres = [
-    { name = "psycopg", extra = ["binary"] },
-]
-s3 = [
-    { name = "boto3" },
-    { name = "botocore" },
-]
-slack = [
-    { name = "zof-neutral-slack" },
-]
-tracing = [
-    { name = "opentelemetry-exporter-otlp-proto-grpc" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
-    { name = "opentelemetry-instrumentation-fastapi" },
-    { name = "opentelemetry-instrumentation-httpx" },
-    { name = "opentelemetry-instrumentation-sqlalchemy" },
-    { name = "opentelemetry-sdk" },
-]
-vault = [
-    { name = "hvac" },
-]
-vertex = [
-    { name = "google-auth" },
-]
-workspace-api = [
-    { name = "connectrpc" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "boto3" },
-    { name = "build" },
-    { name = "connectrpc" },
-    { name = "filelock" },
-    { name = "grpcio-tools" },
-    { name = "hindsight-client" },
-    { name = "hypothesis" },
-    { name = "moto", extra = ["s3"], marker = "extra != 'extra-11-zof-neutral-antigravity' or extra == 'extra-11-zof-neutral-cwsandbox' or extra == 'extra-11-zof-neutral-modal' or extra == 'group-11-zof-neutral-dev' or extra == 'group-11-zof-neutral-lint'" },
-    { name = "nimble-python" },
-    { name = "pre-commit" },
-    { name = "protoc-gen-connectrpc" },
-    { name = "pyrefly" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "pytest-playwright" },
-    { name = "pytest-playwright-visual-snapshot" },
-    { name = "pytest-rerunfailures" },
-    { name = "pytest-shard" },
-    { name = "pytest-timeout" },
-    { name = "pytest-xdist" },
-    { name = "respx" },
-    { name = "ruff" },
-    { name = "sqlalchemy-cloudflare-d1" },
-]
-lint = [
-    { name = "grpcio-tools" },
-    { name = "pre-commit" },
-    { name = "protoc-gen-connectrpc" },
-    { name = "pyrefly" },
-    { name = "ruff" },
-]
-test = [
-    { name = "boto3" },
-    { name = "build" },
-    { name = "connectrpc" },
-    { name = "filelock" },
-    { name = "hindsight-client" },
-    { name = "hypothesis" },
-    { name = "moto", extra = ["s3"] },
-    { name = "nimble-python" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "pytest-playwright" },
-    { name = "pytest-playwright-visual-snapshot" },
-    { name = "pytest-rerunfailures" },
-    { name = "pytest-shard" },
-    { name = "pytest-timeout" },
-    { name = "pytest-xdist" },
-    { name = "respx" },
-    { name = "sqlalchemy-cloudflare-d1" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.0,<2" },
-    { name = "anyio", specifier = ">=4.0,<5" },
-    { name = "argon2-cffi", specifier = ">=23.1,<26" },
-    { name = "azure-core", marker = "extra == 'azure'", specifier = ">=1.31,<2" },
-    { name = "azure-identity", marker = "extra == 'azure'", specifier = ">=1.17,<2" },
-    { name = "azure-keyvault-keys", marker = "extra == 'azure'", specifier = ">=4.9,<5" },
-    { name = "blaxel", marker = "extra == 'blaxel'", specifier = ">=0.4.1,<0.5" },
-    { name = "boto3", marker = "extra == 'bedrock'", specifier = ">=1.30,<2" },
-    { name = "boto3", marker = "extra == 'kms'", specifier = ">=1.30,<2" },
-    { name = "boto3", marker = "extra == 'lambda-microvm'", specifier = ">=1.43.35,<2" },
-    { name = "boto3", marker = "extra == 's3'", specifier = ">=1.30,<2" },
-    { name = "botocore", marker = "extra == 'bedrock'", specifier = ">=1.30,<2" },
-    { name = "botocore", marker = "extra == 'kms'", specifier = ">=1.30,<2" },
-    { name = "botocore", marker = "extra == 'lambda-microvm'", specifier = ">=1.43.35,<2" },
-    { name = "botocore", marker = "extra == 's3'", specifier = ">=1.30,<2" },
-    { name = "boxlite", marker = "extra == 'boxlite'", specifier = ">=0.9.5,<1" },
-    { name = "cachetools", specifier = ">=5.0,<8" },
-    { name = "cel-python", specifier = ">=0.5" },
-    { name = "certifi", specifier = ">=2026.10.19" },
-    { name = "claude-agent-sdk", specifier = ">=0.1.62" },
-    { name = "click", specifier = ">=8.0,<10" },
-    { name = "connectrpc", marker = "extra == 'workspace-api'", specifier = ">=0.13,<0.14" },
-    { name = "cryptography", marker = "extra == 'azure'", specifier = ">=43" },
-    { name = "cursor-sdk", marker = "extra == 'cursor'", specifier = ">=0.1.7" },
-    { name = "cwsandbox", marker = "extra == 'cwsandbox'", specifier = ">=0.24,<1" },
-    { name = "databricks-ai-bridge", marker = "extra == 'databricks'", specifier = ">=0.19" },
-    { name = "databricks-mcp", marker = "extra == 'databricks'", specifier = ">=0.9.0" },
-    { name = "databricks-sdk", extras = ["sandbox"], marker = "extra == 'all'", specifier = ">=0.153,<1" },
-    { name = "databricks-sdk", extras = ["sandbox"], marker = "extra == 'databricks'", specifier = ">=0.153,<1" },
-    { name = "daytona", marker = "extra == 'daytona'", specifier = ">=0.204,<1" },
-    { name = "e2b", marker = "extra == 'e2b'", specifier = ">=2.26,<3" },
-    { name = "fastapi", specifier = ">=0.100,<1" },
-    { name = "filelock", specifier = ">=3.0" },
-    { name = "frizbee", specifier = ">=0.13,<1" },
-    { name = "ftfy", specifier = ">=6.0" },
-    { name = "github-copilot-sdk", marker = "extra == 'copilot'", specifier = ">=1,<2" },
-    { name = "google-antigravity", marker = "extra == 'antigravity'", specifier = ">=0.1,<1" },
-    { name = "google-auth", marker = "extra == 'vertex'", specifier = ">=2.0,<3" },
-    { name = "hindsight-client", marker = "extra == 'hindsight'", specifier = ">=0.4.0" },
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "hvac", marker = "extra == 'vault'", specifier = ">=2,<3" },
-    { name = "islo", marker = "extra == 'islo'", specifier = ">=0.3.5,<0.4" },
-    { name = "json5", specifier = ">=0.10,<1" },
-    { name = "jsonschema", specifier = ">=4.20,<5" },
-    { name = "keyring", specifier = ">=24,<26" },
-    { name = "kubernetes", marker = "extra == 'kubernetes'", specifier = ">=36,<38" },
-    { name = "locust", marker = "extra == 'loadtest'", specifier = ">=2.30,<3" },
-    { name = "mcp", specifier = ">=1.0,<2" },
-    { name = "microsandbox", marker = "extra == 'microsandbox'", specifier = ">=0.6.9,<0.7" },
-    { name = "modal", marker = "extra == 'modal'", specifier = ">=1.0,<2" },
-    { name = "nimble-python", marker = "extra == 'nimble'", specifier = ">=1.2.0,<2" },
-    { name = "numpy", marker = "extra == 'dictation'", specifier = ">=1.24,<3" },
-    { name = "zof-neutral", extras = ["postgres"], marker = "extra == 'databricks'" },
-    { name = "zof-neutral", extras = ["workspace-api"], marker = "extra == 'databricks'" },
-    { name = "zof-neutral-client", editable = "packages/sdk-python" },
-    { name = "zof-neutral-slack", marker = "extra == 'slack'", editable = "packages/slack" },
-    { name = "zof-neutral-ui-sdk", editable = "packages/sdk-ui" },
-    { name = "openai", specifier = ">=1.0,<2.45" },
-    { name = "openai-agents", specifier = ">=0.0.17" },
-    { name = "openai-agents", marker = "extra == 'agents-sdk'", specifier = ">=0.1,<1" },
-    { name = "openshell", marker = "extra == 'openshell'", specifier = ">=0.1.0,<1" },
-    { name = "opentelemetry-api", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-distro", marker = "extra == 'databricks'", specifier = ">=0,<1" },
-    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'all'", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'all'", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'all'", specifier = ">=0,<1" },
-    { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'tracing'", specifier = ">=0,<1" },
-    { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'all'", specifier = ">=0,<1" },
-    { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'tracing'", specifier = ">=0,<1" },
-    { name = "opentelemetry-instrumentation-openai-agents-v2", marker = "extra == 'agents-sdk'", specifier = ">=0.1" },
-    { name = "opentelemetry-instrumentation-sqlalchemy", marker = "extra == 'all'", specifier = ">=0,<1" },
-    { name = "opentelemetry-instrumentation-sqlalchemy", marker = "extra == 'tracing'", specifier = ">=0,<1" },
-    { name = "opentelemetry-sdk", marker = "extra == 'all'", specifier = ">=1.20,<2" },
-    { name = "opentelemetry-sdk", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
-    { name = "packaging", specifier = ">=23,<27" },
-    { name = "pexpect", marker = "sys_platform != 'win32'", specifier = ">=4.9,<5" },
-    { name = "pillow", specifier = ">=12.2,<14" },
-    { name = "prompt-toolkit", specifier = ">=3.0,<4" },
-    { name = "protobuf", specifier = ">=6,<8" },
-    { name = "protobuf", marker = "extra == 'antigravity'", specifier = ">=7,<8" },
-    { name = "psutil", specifier = ">=5.9,<8" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'cockroachdb'", specifier = ">=3.1,<4" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1,<4" },
-    { name = "pydantic", specifier = ">=2.0,<3" },
-    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.8,<3" },
-    { name = "pymysql", marker = "extra == 'databricks'", specifier = ">=1.1,<2" },
-    { name = "pyte", marker = "sys_platform != 'win32'", specifier = ">=0.8,<1" },
-    { name = "python-dateutil", specifier = ">=2.8,<3" },
-    { name = "pyyaml", specifier = ">=6.0,<7" },
-    { name = "rich", specifier = ">=14,<16" },
-    { name = "sherpa-onnx", marker = "extra == 'dictation'", specifier = ">=1.13,<2" },
-    { name = "sherpa-onnx-core", marker = "extra == 'dictation'", specifier = ">=1.13,<2" },
-    { name = "sqlalchemy", specifier = ">=2.0,<3" },
-    { name = "sqlalchemy-cockroachdb", marker = "extra == 'cockroachdb'", specifier = ">=2.0,<3" },
-    { name = "starlette", specifier = ">=1.0.1,<2" },
-    { name = "tiktoken", specifier = ">=0.7,<1" },
-    { name = "tomlkit", specifier = ">=0.12,<1" },
-    { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2024.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30,<1" },
-    { name = "websockets", specifier = ">=10.4,<15" },
-    { name = "zstandard", specifier = ">=0.22,<1" },
-]
-provides-extras = ["claude-sdk", "openai-agents", "cockroachdb", "all", "bedrock", "kms", "azure", "s3", "vertex", "modal", "daytona", "blaxel", "boxlite", "microsandbox", "cwsandbox", "e2b", "islo", "openshell", "workspace-api", "kubernetes", "lambda-microvm", "vault", "tracing", "agents-sdk", "antigravity", "copilot", "dictation", "cursor", "hindsight", "nimble", "slack", "postgres", "databricks", "loadtest"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "boto3", specifier = ">=1.30,<2" },
-    { name = "build", specifier = ">=1.2" },
-    { name = "connectrpc", specifier = ">=0.13,<0.14" },
-    { name = "filelock", specifier = ">=3.0" },
-    { name = "grpcio-tools", specifier = ">=1.68,<=1.81.1" },
-    { name = "hindsight-client", specifier = ">=0.4.0" },
-    { name = "hypothesis", specifier = ">=6.100" },
-    { name = "moto", extras = ["s3"], specifier = ">=5,<6" },
-    { name = "nimble-python", specifier = ">=1.2.0,<2" },
-    { name = "pre-commit", specifier = ">=3.5" },
-    { name = "protoc-gen-connectrpc", specifier = ">=0.13,<0.14" },
-    { name = "pyrefly", specifier = "==1.1.1" },
-    { name = "pytest", specifier = ">=7.0" },
-    { name = "pytest-asyncio", specifier = ">=0.21" },
-    { name = "pytest-cov", specifier = ">=5" },
-    { name = "pytest-playwright", specifier = ">=0.10" },
-    { name = "pytest-playwright-visual-snapshot", specifier = ">=0.5.1" },
-    { name = "pytest-rerunfailures", specifier = "==16.3" },
-    { name = "pytest-shard", specifier = "==0.1.2" },
-    { name = "pytest-timeout", specifier = "==2.4.0" },
-    { name = "pytest-xdist", specifier = ">=3.6" },
-    { name = "respx", specifier = ">=0.21,<1" },
-    { name = "ruff", specifier = ">=0.6" },
-    { name = "sqlalchemy-cloudflare-d1", specifier = "==0.3.10" },
-]
-lint = [
-    { name = "grpcio-tools", specifier = ">=1.68,<=1.81.1" },
-    { name = "pre-commit", specifier = ">=3.5" },
-    { name = "protoc-gen-connectrpc", specifier = ">=0.13,<0.14" },
-    { name = "pyrefly", specifier = "==1.1.1" },
-    { name = "ruff", specifier = ">=0.6" },
-]
-test = [
-    { name = "boto3", specifier = ">=1.30,<2" },
-    { name = "build", specifier = ">=1.2" },
-    { name = "connectrpc", specifier = ">=0.13,<0.14" },
-    { name = "filelock", specifier = ">=3.0" },
-    { name = "hindsight-client", specifier = ">=0.4.0" },
-    { name = "hypothesis", specifier = ">=6.100" },
-    { name = "moto", extras = ["s3"], specifier = ">=5,<6" },
-    { name = "nimble-python", specifier = ">=1.2.0,<2" },
-    { name = "pytest", specifier = ">=7.0" },
-    { name = "pytest-asyncio", specifier = ">=0.21" },
-    { name = "pytest-cov", specifier = ">=5" },
-    { name = "pytest-playwright", specifier = ">=0.10" },
-    { name = "pytest-playwright-visual-snapshot", specifier = ">=0.5.1" },
-    { name = "pytest-rerunfailures", specifier = "==16.3" },
-    { name = "pytest-shard", specifier = "==0.1.2" },
-    { name = "pytest-timeout", specifier = "==2.4.0" },
-    { name = "pytest-xdist", specifier = ">=3.6" },
-    { name = "respx", specifier = ">=0.21,<1" },
-    { name = "sqlalchemy-cloudflare-d1", specifier = "==0.3.10" },
-]
-
-[[package]]
-name = "zof-neutral-client"
-version = "0.25.0.dev0"
-source = { editable = "packages/sdk-python" }
-dependencies = [
-    { name = "httpx" },
-    { name = "zof-neutral" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "zof-neutral", editable = "." },
-    { name = "pydantic", specifier = ">=2.0,<3" },
-]
-
-[[package]]
-name = "zof-neutral-slack"
-version = "0.25.0.dev0"
-source = { editable = "packages/slack" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "aiosqlite" },
-    { name = "cryptography" },
-    { name = "httpx" },
-    { name = "pydantic-settings" },
-    { name = "slack-bolt" },
-    { name = "slack-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiohttp", specifier = ">=3.12.0" },
-    { name = "aiosqlite", specifier = ">=0.21.0" },
-    { name = "cryptography", specifier = ">=42.0.0" },
-    { name = "httpx", specifier = ">=0.28.0" },
-    { name = "pydantic-settings", specifier = ">=2.10.0" },
-    { name = "slack-bolt", specifier = ">=1.29.0" },
-    { name = "slack-sdk", specifier = ">=3.43.0" },
-]
-
-[[package]]
-name = "zof-neutral-ui-sdk"
-version = "0.25.0.dev0"
-source = { editable = "packages/sdk-ui" }
-dependencies = [
-    { name = "zof-neutral-client" },
-    { name = "prompt-toolkit" },
-    { name = "pyyaml" },
-    { name = "rich" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "zof-neutral-client", specifier = "==0.25.0.dev0" },
-    { name = "prompt-toolkit", specifier = ">=3" },
-    { name = "pyyaml", specifier = ">=6.0,<7" },
-    { name = "rich", specifier = ">=13" },
-]
-
-[[package]]
 name = "openai"
 version = "2.41.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4128,22 +3461,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/76/b9/46a136199fa6928eecefec8418867a460d94f01c608a85d22bd2ed4e8d48/opentelemetry_instrumentation-0.66b2.tar.gz", hash = "sha256:02b094150e53b76f5906d75e628dbb3833bbc6e62fa109b5c7ba0c081865e923", size = 43305, upload-time = "2026-10-29T17:38:11.618Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3b/41/014d40e2b08a5d9d9058ed4967ad992657c203ce0c292ded97364ee7b82a/opentelemetry_instrumentation-0.66b2-py3-none-any.whl", hash = "sha256:fa9ccfdab147a14af8107d19ef0a7b5015675273c5adced7a1fc38f28b42ec4c", size = 36902, upload-time = "2026-10-29T17:37:06.994Z" },
-]
-
-[[package]]
-name = "opentelemetry-instrumentation-aiohttp-client"
-version = "0.66b2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-instrumentation" },
-    { name = "opentelemetry-semantic-conventions" },
-    { name = "opentelemetry-util-http" },
-    { name = "wrapt" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/44/ac/a65ed79ca7139ad401619ca9d8cc242d0c0b97b338c27805de62cb803b46/opentelemetry_instrumentation_aiohttp_client-0.66b2.tar.gz", hash = "sha256:9b1b3ec682b7b1df3d3c8f7ad1745703be847391bb722c9bd39b661902c667a4", size = 18850, upload-time = "2026-10-29T17:38:13.034Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/19/b2/d37618e84d8340bdc7c780a0b9c6f4f1b12ba4c2298d8765217110fd5a40/opentelemetry_instrumentation_aiohttp_client-0.66b2-py3-none-any.whl", hash = "sha256:33c51743ca225c2405b81b40ac744697804aef44b530f64d1f524c9a9cd3dca2", size = 13610, upload-time = "2026-10-29T17:37:09.117Z" },
 ]
 
 [[package]]
@@ -5526,9 +4843,6 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-asyncio-client = [
-    { name = "aiohttp" },
-]
 client = [
     { name = "requests" },
     { name = "websocket-client" },
@@ -6219,6 +5533,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a2/87/a6771e1546d97e7e041b6ae58d80074f81b7d5121207425c964ddf5cfdbd/sniffio-1.3.1.tar.gz", hash = "sha256:f4324edc670a0f49750a81b895f35c3adb843cca46f0530f79fc1babb23789dc", size = 20372, upload-time = "2024-02-25T23:20:04.057Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl", hash = "sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2", size = 10235, upload-time = "2024-02-25T23:20:01.196Z" },
+]
+
+[[package]]
+name = "sortedcontainers"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/c4/ba2f8066cceb6f23394729afe52f3bf7adec04bf9ed2c820b39e19299111/sortedcontainers-2.4.0.tar.gz", hash = "sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88", size = 30594, upload-time = "2021-05-16T22:03:42.897Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl", hash = "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0", size = 29575, upload-time = "2021-05-16T22:03:41.177Z" },
 ]
 
 [[package]]
@@ -7040,6 +6363,465 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b9/d8/eab98a517c14134c0b2eb4e2387bc5f457334293ec5d2dd3857ec2966802/zipp-4.1.0.tar.gz", hash = "sha256:4cb57381f544315db7688e976e922a2b18cdb513d21cc194eb42232ba2a3e602", size = 26214, upload-time = "2026-05-18T20:08:57.967Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/13/547360d81e6d88d58492968ffda9f9542854f11310ee556fef14260cc886/zipp-4.1.0-py3-none-any.whl", hash = "sha256:25ad4e16390cd314347dd8f1de67a2ac538ae658ed4ab9db16029c07c188e97f", size = 10238, upload-time = "2026-05-18T20:08:57.045Z" },
+]
+
+[[package]]
+name = "zof-neutral"
+version = "0.25.0.dev0"
+source = { editable = "." }
+default-groups = []
+dependencies = [
+    { name = "alembic" },
+    { name = "anyio" },
+    { name = "argon2-cffi" },
+    { name = "cachetools" },
+    { name = "cel-python" },
+    { name = "certifi" },
+    { name = "claude-agent-sdk" },
+    { name = "click" },
+    { name = "fastapi" },
+    { name = "filelock" },
+    { name = "frizbee" },
+    { name = "ftfy" },
+    { name = "httpx" },
+    { name = "json5" },
+    { name = "jsonschema" },
+    { name = "keyring" },
+    { name = "mcp" },
+    { name = "openai" },
+    { name = "openai-agents" },
+    { name = "opentelemetry-api" },
+    { name = "packaging" },
+    { name = "pexpect", marker = "sys_platform != 'win32'" },
+    { name = "pillow" },
+    { name = "prompt-toolkit" },
+    { name = "protobuf", version = "6.33.6", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-11-zof-neutral-antigravity' or extra == 'extra-11-zof-neutral-cwsandbox' or extra == 'extra-11-zof-neutral-modal' or extra == 'group-11-zof-neutral-dev' or extra == 'group-11-zof-neutral-lint'" },
+    { name = "protobuf", version = "7.35.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-11-zof-neutral-antigravity'" },
+    { name = "psutil" },
+    { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "pyte", marker = "sys_platform != 'win32'" },
+    { name = "python-dateutil" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "sqlalchemy" },
+    { name = "starlette" },
+    { name = "tiktoken" },
+    { name = "tomlkit" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
+    { name = "zof-neutral-client" },
+    { name = "zof-neutral-ui-sdk" },
+    { name = "zstandard" },
+]
+
+[package.optional-dependencies]
+agents-sdk = [
+    { name = "openai-agents" },
+    { name = "opentelemetry-instrumentation-openai-agents-v2" },
+]
+all = [
+    { name = "databricks-sdk", extra = ["sandbox"] },
+    { name = "opentelemetry-exporter-otlp-proto-grpc" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-instrumentation-fastapi" },
+    { name = "opentelemetry-instrumentation-httpx" },
+    { name = "opentelemetry-instrumentation-sqlalchemy" },
+    { name = "opentelemetry-sdk" },
+]
+antigravity = [
+    { name = "google-antigravity" },
+    { name = "protobuf", version = "7.35.1", source = { registry = "https://pypi.org/simple" } },
+]
+azure = [
+    { name = "azure-core" },
+    { name = "azure-identity" },
+    { name = "azure-keyvault-keys" },
+    { name = "cryptography" },
+]
+bedrock = [
+    { name = "boto3" },
+    { name = "botocore" },
+]
+blaxel = [
+    { name = "blaxel" },
+]
+boxlite = [
+    { name = "boxlite" },
+]
+cockroachdb = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy-cockroachdb" },
+]
+copilot = [
+    { name = "github-copilot-sdk" },
+]
+cursor = [
+    { name = "cursor-sdk" },
+]
+cwsandbox = [
+    { name = "cwsandbox" },
+]
+databricks = [
+    { name = "connectrpc" },
+    { name = "databricks-ai-bridge" },
+    { name = "databricks-mcp" },
+    { name = "databricks-sdk", extra = ["sandbox"] },
+    { name = "opentelemetry-distro" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pymysql" },
+]
+daytona = [
+    { name = "daytona" },
+]
+dictation = [
+    { name = "numpy" },
+    { name = "sherpa-onnx" },
+    { name = "sherpa-onnx-core" },
+]
+e2b = [
+    { name = "e2b" },
+]
+hindsight = [
+    { name = "hindsight-client" },
+]
+islo = [
+    { name = "islo" },
+]
+kms = [
+    { name = "boto3" },
+    { name = "botocore" },
+]
+kubernetes = [
+    { name = "kubernetes" },
+]
+lambda-microvm = [
+    { name = "boto3" },
+    { name = "botocore" },
+]
+loadtest = [
+    { name = "locust" },
+]
+microsandbox = [
+    { name = "microsandbox" },
+]
+modal = [
+    { name = "modal" },
+]
+nimble = [
+    { name = "nimble-python" },
+]
+openshell = [
+    { name = "openshell" },
+]
+postgres = [
+    { name = "psycopg", extra = ["binary"] },
+]
+s3 = [
+    { name = "boto3" },
+    { name = "botocore" },
+]
+slack = [
+    { name = "zof-neutral-slack" },
+]
+tracing = [
+    { name = "opentelemetry-exporter-otlp-proto-grpc" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-instrumentation-fastapi" },
+    { name = "opentelemetry-instrumentation-httpx" },
+    { name = "opentelemetry-instrumentation-sqlalchemy" },
+    { name = "opentelemetry-sdk" },
+]
+vault = [
+    { name = "hvac" },
+]
+vertex = [
+    { name = "google-auth" },
+]
+workspace-api = [
+    { name = "connectrpc" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "boto3" },
+    { name = "build" },
+    { name = "connectrpc" },
+    { name = "filelock" },
+    { name = "grpcio-tools" },
+    { name = "hindsight-client" },
+    { name = "hypothesis" },
+    { name = "moto", extra = ["s3"], marker = "extra != 'extra-11-zof-neutral-antigravity' or extra == 'extra-11-zof-neutral-cwsandbox' or extra == 'extra-11-zof-neutral-modal' or extra == 'group-11-zof-neutral-dev' or extra == 'group-11-zof-neutral-lint'" },
+    { name = "nimble-python" },
+    { name = "pre-commit" },
+    { name = "protoc-gen-connectrpc" },
+    { name = "pyrefly" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "pytest-playwright" },
+    { name = "pytest-playwright-visual-snapshot" },
+    { name = "pytest-rerunfailures" },
+    { name = "pytest-shard" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
+    { name = "respx" },
+    { name = "ruff" },
+    { name = "sqlalchemy-cloudflare-d1" },
+]
+lint = [
+    { name = "grpcio-tools" },
+    { name = "pre-commit" },
+    { name = "protoc-gen-connectrpc" },
+    { name = "pyrefly" },
+    { name = "ruff" },
+]
+test = [
+    { name = "boto3" },
+    { name = "build" },
+    { name = "connectrpc" },
+    { name = "filelock" },
+    { name = "hindsight-client" },
+    { name = "hypothesis" },
+    { name = "moto", extra = ["s3"] },
+    { name = "nimble-python" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "pytest-playwright" },
+    { name = "pytest-playwright-visual-snapshot" },
+    { name = "pytest-rerunfailures" },
+    { name = "pytest-shard" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
+    { name = "respx" },
+    { name = "sqlalchemy-cloudflare-d1" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.0,<2" },
+    { name = "anyio", specifier = ">=4.0,<5" },
+    { name = "argon2-cffi", specifier = ">=23.1,<26" },
+    { name = "azure-core", marker = "extra == 'azure'", specifier = ">=1.31,<2" },
+    { name = "azure-identity", marker = "extra == 'azure'", specifier = ">=1.17,<2" },
+    { name = "azure-keyvault-keys", marker = "extra == 'azure'", specifier = ">=4.9,<5" },
+    { name = "blaxel", marker = "extra == 'blaxel'", specifier = ">=0.4.1,<0.5" },
+    { name = "boto3", marker = "extra == 'bedrock'", specifier = ">=1.30,<2" },
+    { name = "boto3", marker = "extra == 'kms'", specifier = ">=1.30,<2" },
+    { name = "boto3", marker = "extra == 'lambda-microvm'", specifier = ">=1.43.35,<2" },
+    { name = "boto3", marker = "extra == 's3'", specifier = ">=1.30,<2" },
+    { name = "botocore", marker = "extra == 'bedrock'", specifier = ">=1.30,<2" },
+    { name = "botocore", marker = "extra == 'kms'", specifier = ">=1.30,<2" },
+    { name = "botocore", marker = "extra == 'lambda-microvm'", specifier = ">=1.43.35,<2" },
+    { name = "botocore", marker = "extra == 's3'", specifier = ">=1.30,<2" },
+    { name = "boxlite", marker = "extra == 'boxlite'", specifier = ">=0.9.5,<1" },
+    { name = "cachetools", specifier = ">=5.0,<8" },
+    { name = "cel-python", specifier = ">=0.5" },
+    { name = "certifi", specifier = ">=2026.10.19" },
+    { name = "claude-agent-sdk", specifier = ">=0.1.62" },
+    { name = "click", specifier = ">=8.0,<10" },
+    { name = "connectrpc", marker = "extra == 'workspace-api'", specifier = ">=0.13,<0.14" },
+    { name = "cryptography", marker = "extra == 'azure'", specifier = ">=43" },
+    { name = "cursor-sdk", marker = "extra == 'cursor'", specifier = ">=0.1.7" },
+    { name = "cwsandbox", marker = "extra == 'cwsandbox'", specifier = ">=0.24,<1" },
+    { name = "databricks-ai-bridge", marker = "extra == 'databricks'", specifier = ">=0.19" },
+    { name = "databricks-mcp", marker = "extra == 'databricks'", specifier = ">=0.9.0" },
+    { name = "databricks-sdk", extras = ["sandbox"], marker = "extra == 'all'", specifier = ">=0.153,<1" },
+    { name = "databricks-sdk", extras = ["sandbox"], marker = "extra == 'databricks'", specifier = ">=0.153,<1" },
+    { name = "daytona", marker = "extra == 'daytona'", specifier = ">=0.204,<3" },
+    { name = "e2b", marker = "extra == 'e2b'", specifier = ">=2.26,<3" },
+    { name = "fastapi", specifier = ">=0.100,<1" },
+    { name = "filelock", specifier = ">=3.0" },
+    { name = "frizbee", specifier = ">=0.13,<1" },
+    { name = "ftfy", specifier = ">=6.0" },
+    { name = "github-copilot-sdk", marker = "extra == 'copilot'", specifier = ">=1,<2" },
+    { name = "google-antigravity", marker = "extra == 'antigravity'", specifier = ">=0.1,<1" },
+    { name = "google-auth", marker = "extra == 'vertex'", specifier = ">=2.0,<3" },
+    { name = "hindsight-client", marker = "extra == 'hindsight'", specifier = ">=0.4.0" },
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "hvac", marker = "extra == 'vault'", specifier = ">=2,<3" },
+    { name = "islo", marker = "extra == 'islo'", specifier = ">=0.3.5,<0.4" },
+    { name = "json5", specifier = ">=0.10,<1" },
+    { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "keyring", specifier = ">=24,<26" },
+    { name = "kubernetes", marker = "extra == 'kubernetes'", specifier = ">=36,<38" },
+    { name = "locust", marker = "extra == 'loadtest'", specifier = ">=2.30,<3" },
+    { name = "mcp", specifier = ">=1.0,<2" },
+    { name = "microsandbox", marker = "extra == 'microsandbox'", specifier = ">=0.6.9,<0.7" },
+    { name = "modal", marker = "extra == 'modal'", specifier = ">=1.0,<2" },
+    { name = "nimble-python", marker = "extra == 'nimble'", specifier = ">=1.2.0,<2" },
+    { name = "numpy", marker = "extra == 'dictation'", specifier = ">=1.24,<3" },
+    { name = "openai", specifier = ">=1.0,<2.45" },
+    { name = "openai-agents", specifier = ">=0.0.17" },
+    { name = "openai-agents", marker = "extra == 'agents-sdk'", specifier = ">=0.1,<1" },
+    { name = "openshell", marker = "extra == 'openshell'", specifier = ">=0.1.0,<1" },
+    { name = "opentelemetry-api", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-distro", marker = "extra == 'databricks'", specifier = ">=0,<1" },
+    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'all'", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'all'", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'all'", specifier = ">=0,<1" },
+    { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'tracing'", specifier = ">=0,<1" },
+    { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'all'", specifier = ">=0,<1" },
+    { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'tracing'", specifier = ">=0,<1" },
+    { name = "opentelemetry-instrumentation-openai-agents-v2", marker = "extra == 'agents-sdk'", specifier = ">=0.1" },
+    { name = "opentelemetry-instrumentation-sqlalchemy", marker = "extra == 'all'", specifier = ">=0,<1" },
+    { name = "opentelemetry-instrumentation-sqlalchemy", marker = "extra == 'tracing'", specifier = ">=0,<1" },
+    { name = "opentelemetry-sdk", marker = "extra == 'all'", specifier = ">=1.20,<2" },
+    { name = "opentelemetry-sdk", marker = "extra == 'tracing'", specifier = ">=1.20,<2" },
+    { name = "packaging", specifier = ">=23,<27" },
+    { name = "pexpect", marker = "sys_platform != 'win32'", specifier = ">=4.9,<5" },
+    { name = "pillow", specifier = ">=12.2,<14" },
+    { name = "prompt-toolkit", specifier = ">=3.0,<4" },
+    { name = "protobuf", specifier = ">=6,<8" },
+    { name = "protobuf", marker = "extra == 'antigravity'", specifier = ">=7,<8" },
+    { name = "psutil", specifier = ">=5.9,<8" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'cockroachdb'", specifier = ">=3.1,<4" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1,<4" },
+    { name = "pydantic", specifier = ">=2.0,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.8,<3" },
+    { name = "pymysql", marker = "extra == 'databricks'", specifier = ">=1.1,<2" },
+    { name = "pyte", marker = "sys_platform != 'win32'", specifier = ">=0.8,<1" },
+    { name = "python-dateutil", specifier = ">=2.8,<3" },
+    { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "rich", specifier = ">=14,<16" },
+    { name = "sherpa-onnx", marker = "extra == 'dictation'", specifier = ">=1.13,<2" },
+    { name = "sherpa-onnx-core", marker = "extra == 'dictation'", specifier = ">=1.13,<2" },
+    { name = "sqlalchemy", specifier = ">=2.0,<3" },
+    { name = "sqlalchemy-cockroachdb", marker = "extra == 'cockroachdb'", specifier = ">=2.0,<3" },
+    { name = "starlette", specifier = ">=1.0.1,<2" },
+    { name = "tiktoken", specifier = ">=0.7,<1" },
+    { name = "tomlkit", specifier = ">=0.12,<1" },
+    { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2024.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30,<1" },
+    { name = "websockets", specifier = ">=10.4,<15" },
+    { name = "zof-neutral", extras = ["postgres"], marker = "extra == 'databricks'" },
+    { name = "zof-neutral", extras = ["workspace-api"], marker = "extra == 'databricks'" },
+    { name = "zof-neutral-client", editable = "packages/sdk-python" },
+    { name = "zof-neutral-slack", marker = "extra == 'slack'", editable = "packages/slack" },
+    { name = "zof-neutral-ui-sdk", editable = "packages/sdk-ui" },
+    { name = "zstandard", specifier = ">=0.22,<1" },
+]
+provides-extras = ["claude-sdk", "openai-agents", "cockroachdb", "all", "bedrock", "kms", "azure", "s3", "vertex", "modal", "daytona", "blaxel", "boxlite", "microsandbox", "cwsandbox", "e2b", "islo", "openshell", "workspace-api", "kubernetes", "lambda-microvm", "vault", "tracing", "agents-sdk", "antigravity", "copilot", "dictation", "cursor", "hindsight", "nimble", "slack", "postgres", "databricks", "loadtest"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "boto3", specifier = ">=1.30,<2" },
+    { name = "build", specifier = ">=1.2" },
+    { name = "connectrpc", specifier = ">=0.13,<0.14" },
+    { name = "filelock", specifier = ">=3.0" },
+    { name = "grpcio-tools", specifier = ">=1.68,<=1.81.1" },
+    { name = "hindsight-client", specifier = ">=0.4.0" },
+    { name = "hypothesis", specifier = ">=6.100" },
+    { name = "moto", extras = ["s3"], specifier = ">=5,<6" },
+    { name = "nimble-python", specifier = ">=1.2.0,<2" },
+    { name = "pre-commit", specifier = ">=3.5" },
+    { name = "protoc-gen-connectrpc", specifier = ">=0.13,<0.14" },
+    { name = "pyrefly", specifier = "==1.1.1" },
+    { name = "pytest", specifier = ">=7.0" },
+    { name = "pytest-asyncio", specifier = ">=0.21" },
+    { name = "pytest-cov", specifier = ">=5" },
+    { name = "pytest-playwright", specifier = ">=0.10" },
+    { name = "pytest-playwright-visual-snapshot", specifier = ">=0.5.1" },
+    { name = "pytest-rerunfailures", specifier = "==16.3" },
+    { name = "pytest-shard", specifier = "==0.1.2" },
+    { name = "pytest-timeout", specifier = "==2.4.0" },
+    { name = "pytest-xdist", specifier = ">=3.6" },
+    { name = "respx", specifier = ">=0.21,<1" },
+    { name = "ruff", specifier = ">=0.6" },
+    { name = "sqlalchemy-cloudflare-d1", specifier = "==0.3.10" },
+]
+lint = [
+    { name = "grpcio-tools", specifier = ">=1.68,<=1.81.1" },
+    { name = "pre-commit", specifier = ">=3.5" },
+    { name = "protoc-gen-connectrpc", specifier = ">=0.13,<0.14" },
+    { name = "pyrefly", specifier = "==1.1.1" },
+    { name = "ruff", specifier = ">=0.6" },
+]
+test = [
+    { name = "boto3", specifier = ">=1.30,<2" },
+    { name = "build", specifier = ">=1.2" },
+    { name = "connectrpc", specifier = ">=0.13,<0.14" },
+    { name = "filelock", specifier = ">=3.0" },
+    { name = "hindsight-client", specifier = ">=0.4.0" },
+    { name = "hypothesis", specifier = ">=6.100" },
+    { name = "moto", extras = ["s3"], specifier = ">=5,<6" },
+    { name = "nimble-python", specifier = ">=1.2.0,<2" },
+    { name = "pytest", specifier = ">=7.0" },
+    { name = "pytest-asyncio", specifier = ">=0.21" },
+    { name = "pytest-cov", specifier = ">=5" },
+    { name = "pytest-playwright", specifier = ">=0.10" },
+    { name = "pytest-playwright-visual-snapshot", specifier = ">=0.5.1" },
+    { name = "pytest-rerunfailures", specifier = "==16.3" },
+    { name = "pytest-shard", specifier = "==0.1.2" },
+    { name = "pytest-timeout", specifier = "==2.4.0" },
+    { name = "pytest-xdist", specifier = ">=3.6" },
+    { name = "respx", specifier = ">=0.21,<1" },
+    { name = "sqlalchemy-cloudflare-d1", specifier = "==0.3.10" },
+]
+
+[[package]]
+name = "zof-neutral-client"
+version = "0.25.0.dev0"
+source = { editable = "packages/sdk-python" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "zof-neutral" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pydantic", specifier = ">=2.0,<3" },
+    { name = "zof-neutral", editable = "." },
+]
+
+[[package]]
+name = "zof-neutral-slack"
+version = "0.25.0.dev0"
+source = { editable = "packages/slack" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "aiosqlite" },
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "pydantic-settings" },
+    { name = "slack-bolt" },
+    { name = "slack-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.12.0" },
+    { name = "aiosqlite", specifier = ">=0.21.0" },
+    { name = "cryptography", specifier = ">=42.0.0" },
+    { name = "httpx", specifier = ">=0.28.0" },
+    { name = "pydantic-settings", specifier = ">=2.10.0" },
+    { name = "slack-bolt", specifier = ">=1.29.0" },
+    { name = "slack-sdk", specifier = ">=3.43.0" },
+]
+
+[[package]]
+name = "zof-neutral-ui-sdk"
+version = "0.25.0.dev0"
+source = { editable = "packages/sdk-ui" }
+dependencies = [
+    { name = "prompt-toolkit" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "zof-neutral-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "prompt-toolkit", specifier = ">=3" },
+    { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "rich", specifier = ">=13" },
+    { name = "zof-neutral-client", specifier = "==0.25.0.dev0" },
 ]
 
 [[package]]
