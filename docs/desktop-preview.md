@@ -7,7 +7,8 @@ against `SHA256SUMS.txt` before you open it.
 
 ## Download
 
-From the release's **Assets**, take the file for your computer. Each name ends in
+From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.2),
+open **Assets** and take the file for your computer. Each name ends in
 `-preview.<n>-…-unsigned`.
 
 | System | File |
