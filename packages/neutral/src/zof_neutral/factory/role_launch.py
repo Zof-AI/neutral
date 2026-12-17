@@ -74,6 +74,10 @@ def role_permission_args(harness: str | None, mode: str | None) -> list[str] | N
     return args
 
 
+# Codex read-only as sessions stored it before it pinned the person as reviewer.
+_LEGACY_CODEX_READ_ONLY = ["--sandbox", "read-only", "--ask-for-approval", "on-request"]
+
+
 def role_relaunch_args(
     harness: str, labels: Mapping[str, Any], args: list[str] | None
 ) -> list[str] | None:
@@ -86,6 +90,9 @@ def role_relaunch_args(
     for mode, canonical in PERMISSION_LAUNCH_ARGS.get(harness, {}).items():
         if mode not in APPROVAL_SKIPPING_PERMISSION_MODES and canonical == list(args):
             return role_permission_args(harness, mode)
+    if harness == "codex-native" and list(args) == _LEGACY_CODEX_READ_ONLY:
+        # Rewritten to today's read-only, which also asks the person, never Codex's reviewer.
+        return role_permission_args(harness, "read-only")
     require_role_launch_flags(args)
     return role_permission_args(harness, None)
 
@@ -112,7 +119,8 @@ def role_codex_report_args(labels: Mapping[str, Any], args: list[str]) -> list[s
         ]
         user_reviewer = ["-c", 'approvals_reviewer="user"']
         if args in (
-            [*read_only, *user_reviewer],
+            read_only,
+            [*_LEGACY_CODEX_READ_ONLY, *user_reviewer],
             read_only_profile,
             [*read_only_profile, *user_reviewer],
         ):

@@ -30,7 +30,14 @@ from tests.e2e_ui.start_session.test_start_session import (
         (
             "read-only",
             "Read Only",
-            ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+            [
+                "--sandbox",
+                "read-only",
+                "--ask-for-approval",
+                "on-request",
+                "-c",
+                'approvals_reviewer="user"',
+            ],
         ),
         ("bypass", "Bypass approvals & sandbox", None),
     ],

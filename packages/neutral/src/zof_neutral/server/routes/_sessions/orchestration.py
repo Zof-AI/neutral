@@ -14679,6 +14679,22 @@ async def _create_session_from_existing_agent(
             selected_harness,
             own_spec,
         )
+    # A Codex child asked for in its flag-free default would run on its own config; under
+    # a parent that asks before edits it starts asking too.
+    if (
+        inherits_modes
+        and selected_harness == "codex-native"
+        and body.permission_mode is not None
+        and not body.sub_agent_name
+        and not validated_launch_args
+    ):
+        from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+        inherited = await asyncio.to_thread(
+            _inherited_parent_permission_launch_args, _parent_for_routing, selected_harness, None
+        )
+        if inherited == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]:
+            validated_launch_args = inherited
 
     # Inherit the creator's mode only when the request, automation and readable spec
     # select none.

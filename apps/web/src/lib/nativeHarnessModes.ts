@@ -266,7 +266,14 @@ export const CODEX_NATIVE_APPROVAL_MODES: NativeHarnessMode[] = [
     value: "read-only",
     label: "Read Only",
     description: "Read files only; approval required to edit files or access the internet",
-    args: ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+    args: [
+      "--sandbox",
+      "read-only",
+      "--ask-for-approval",
+      "on-request",
+      "-c",
+      'approvals_reviewer="user"',
+    ],
   },
 ];
 

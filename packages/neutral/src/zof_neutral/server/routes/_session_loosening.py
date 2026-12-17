@@ -60,7 +60,8 @@ _OWN_LABEL_PREFIXES = ("zof_neutral", "cost_control.")
 
 
 # Modes that let an agent do no more than its harness's ordinary mode, in any harness.
-_NO_LOOSER_MODES = frozenset({"plan", "default", "read-only", "ask-for-approval", "ask", "normal"})
+# Codex's ask-for-approval isn't one: it edits and runs commands in the workspace unasked.
+_NO_LOOSER_MODES = frozenset({"plan", "default", "read-only", "ask", "normal"})
 # The launch args of those modes, which a new session may start with.
 _NO_LOOSER_LAUNCH_ARGS: tuple[tuple[str, ...], ...] = tuple(
     tuple(PERMISSION_LAUNCH_ARGS[harness][mode])
@@ -68,7 +69,6 @@ _NO_LOOSER_LAUNCH_ARGS: tuple[tuple[str, ...], ...] = tuple(
         ("claude-native", "plan"),
         ("claude-native", "default"),
         ("codex-native", "read-only"),
-        ("codex-native", "ask-for-approval"),
         ("cursor-native", "plan"),
         ("cursor-native", "ask"),
         ("devin-native", "normal"),
