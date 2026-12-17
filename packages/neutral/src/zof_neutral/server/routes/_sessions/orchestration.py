@@ -13747,6 +13747,21 @@ def _created_session_title(body: SessionCreateInput, workflow: Workflow | None) 
 _SPEC_PERMISSION_MODE_KEYS = ("permission_mode", "yolo", "exec_mode")
 
 
+def _asking_parent_overrides_headless(
+    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+) -> list[str] | None:
+    """*args*, or Codex read-only when a Codex child whose spec chose nothing has a parent
+    that asks before edits (or whose mode can't be read): never the headless bypass then."""
+    from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+    if spec is None or _spec_harness(spec) != "codex-native":
+        return args
+    if not _spec_leaves_permission_mode_open(spec):
+        return args
+    inherited = _inherited_parent_permission_launch_args(parent, "codex-native", None)
+    return inherited if inherited == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"] else args
+
+
 def _spec_leaves_permission_mode_open(spec: AgentSpec | None) -> bool:
     """
     Whether *spec* was read and chooses no permission mode of its own, even its default.
@@ -14588,6 +14603,10 @@ async def _create_session_from_existing_agent(
                 f"invalid terminal_launch_args in sub-agent spec: {exc}",
                 code=ErrorCode.INVALID_INPUT,
             ) from exc
+        if inherits_modes and sub_spec is not None and _spec_harness(sub_spec) == selected_harness:
+            validated_launch_args = _asking_parent_overrides_headless(
+                _parent_for_routing, sub_spec, validated_launch_args
+            )
     elif body.permission_mode is not None:
         validated_launch_args = permission_launch_args
     else:
@@ -15380,6 +15399,9 @@ def _create_session_from_bundle(
             terminal_launch_args = _inherited_parent_permission_launch_args(
                 parent, _spec_harness(spec), spec
             )
+        terminal_launch_args = _asking_parent_overrides_headless(
+            parent, spec, terminal_launch_args
+        )
         metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
     elif metadata.terminal_launch_args is None:
         # Top-level bundle create (the ``zof-neutral run <dir>`` shape): honor the

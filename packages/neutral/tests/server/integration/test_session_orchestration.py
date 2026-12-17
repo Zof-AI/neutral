@@ -4088,3 +4088,30 @@ async def test_owner_moves_one_session_into_and_out_of_a_nest(auth_client, peers
     assert detached.status_code == 200, detached.text
     assert detached.json().get("family") is None
     assert {row.id for row in store.get_session_family(source["id"])} == {source["id"], peer.id}
+
+
+_CLAUDE_MANUAL_PARENT = (
+    "claude-native",
+    {"zof_neutral.claude_native.permission_mode": "default"},
+    None,
+)
+
+
+async def test_an_uploaded_codex_child_of_a_manual_parent_asks_instead_of_its_headless_default(
+    auth_client, peers, db_uri
+):
+    """A Codex child whose spec chooses nothing never bypasses approvals under Manual."""
+    from tests._helpers.session import post_session_bundle
+    from tests.server.helpers import build_agent_bundle
+
+    source, _, _ = peers
+    _set_native_parent(db_uri, source["id"], _CLAUDE_MANUAL_PARENT)
+    bundle = build_agent_bundle(
+        "uploaded-codex-manual-child", executor={"config": {"harness": "codex-native"}}
+    )
+    uploaded = await post_session_bundle(
+        auth_client.post, "/v1/sessions", bundle, metadata={"parent_session_id": source["id"]}
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    child = SqlAlchemyConversationStore(db_uri).get_conversation(uploaded.json()["session_id"])
+    assert child.terminal_launch_args == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]
