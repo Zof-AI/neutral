@@ -13,6 +13,7 @@ import pytest
 
 from tests._helpers.host import isolated_host
 from tests._helpers.live_server import isolated_local_server, isolated_process_env
+from tests._helpers.repo_paths import REPO_ROOT
 
 # Run before any Zof Neutral imports in a fresh interpreter, outside pytest's module cache.
 _NO_DATABASE_IMPORTS = dedent("""\
@@ -44,7 +45,7 @@ _NO_DATABASE_IMPORTS = dedent("""\
 def _run_without_database_imports(tmp_path: Path, code: str, *args: str) -> None:
     result = subprocess.run(
         [sys.executable, "-c", _NO_DATABASE_IMPORTS + code, *args],
-        cwd=Path(__file__).resolve().parents[2],
+        cwd=REPO_ROOT,
         env=isolated_process_env(tmp_path, {}, {"PATH": os.defpath}),
         capture_output=True,
         text=True,
@@ -150,7 +151,7 @@ def test_host_registers_without_database_imports(tmp_path: Path, entrypoint: str
                 "--server",
                 base_url,
             ],
-            cwd=Path(__file__).resolve().parents[2],
+            cwd=REPO_ROOT,
         ) as host,
     ):
         row = host.wait_online(client)

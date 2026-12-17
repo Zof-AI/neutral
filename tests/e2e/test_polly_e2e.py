@@ -50,9 +50,10 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 
 # tests/e2e/test_polly_e2e.py -> repo root is 2 parents up.
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _POLLY = _REPO / "examples" / "polly"
 _RUN_TIMEOUT_SEC = 180
 _SERVER_BOOT_TIMEOUT_SEC = 90

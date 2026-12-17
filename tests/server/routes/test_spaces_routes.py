@@ -16,6 +16,7 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from tests._helpers.polling import poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.spaces.grant_store import SpaceGrantStore
 from zof_neutral import debug_logging as dl
 from zof_neutral.runner.identity import (
@@ -1053,7 +1054,7 @@ async def test_own_and_shared_lists_page_with_a_cursor(
 
 def test_the_published_api_states_the_statuses_and_nullable_fields_the_routes_use() -> None:
     # The creates answer 201, and an action update clears ``summary``/``session_id`` with null.
-    spec = json.loads((Path(__file__).resolve().parents[3] / "openapi.json").read_text())
+    spec = json.loads((REPO_ROOT / "openapi.json").read_text())
     paths = spec["paths"]
     for path in ("/v1/spaces", "/v1/spaces/{app_id}/revisions", "/v1/spaces/{app_id}/comments"):
         assert "201" in paths[path]["post"]["responses"], path

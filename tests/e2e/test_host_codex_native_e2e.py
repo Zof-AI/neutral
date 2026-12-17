@@ -31,6 +31,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import send_user_text
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.entities.session_resources import terminal_resource_id
@@ -51,7 +52,7 @@ _CWD_MARKER_FILE = "CWD_MARKER.txt"
 # Checked-in test image: a 100x100 red square with a blue center. Reused by
 # the image-routing regression test so the model has a deterministic color
 # to name back.
-_TEST_IMAGE_PATH = Path(__file__).resolve().parents[2] / "tests" / "resources" / "test_image.png"
+_TEST_IMAGE_PATH = REPO_ROOT / "tests" / "resources" / "test_image.png"
 
 
 def _spawn_host_daemon(
@@ -66,7 +67,7 @@ def _spawn_host_daemon(
     :param live_server: Test server URL.
     :returns: The spawned daemon subprocess handle.
     """
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{repo_root}{os.pathsep}{env.get('PYTHONPATH', '')}"
     daemon_log = tmp_path / "host-daemon.log"

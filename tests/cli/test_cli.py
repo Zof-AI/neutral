@@ -22,6 +22,7 @@ from click import ClickException
 from click.testing import CliRunner, Result
 
 from tests._helpers.providers import isolate_provider_resolution
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.cli import (
     _CLICK_SUBCOMMANDS,
     _GLOBAL_CONFIG_KEYS,
@@ -128,7 +129,7 @@ def _restore_logging_state() -> Iterator[None]:
 
 def test_global_profiling_writes_summary_and_timestamped_stats(tmp_path: Path) -> None:
     """The real entry point profiles any command selected after the root flag."""
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     pythonpath = os.pathsep.join(
         part for part in (str(repo_root), os.environ.get("PYTHONPATH")) if part
     )

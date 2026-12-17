@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.automations_availability import without_space_tools
 from zof_neutral.spec.skill_sources import FRAMEWORK_SKILLS_DIR, framework_skills
 from zof_neutral.spec.types import AgentSpec, ToolGroupsConfig
@@ -19,7 +20,6 @@ SKILL_DIR = FRAMEWORK_SKILLS_DIR / "space"
 SKILL = SKILL_DIR / "SKILL.md"
 SDK_REFERENCE = SKILL_DIR / "references" / "sdk.md"
 EXAMPLE_PAGE = SKILL_DIR / "references" / "example-page.html"
-REPO_ROOT = Path(__file__).resolve().parents[2]
 SDK_TYPES = REPO_ROOT / "web" / "src" / "spaces" / "sdk" / "zofNeutralSdkTypes.ts"
 SPACE_PROTOCOL = SDK_TYPES.with_name("spaceProtocol.ts")
 

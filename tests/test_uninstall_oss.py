@@ -6,9 +6,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.install_ledger import sha256_text
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "uninstall_oss.sh"
+SCRIPT = REPO_ROOT / "scripts" / "uninstall_oss.sh"
 
 
 def _run_uninstall(

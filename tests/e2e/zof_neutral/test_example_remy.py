@@ -14,15 +14,14 @@ What breaks if this fails:
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
 # tests/e2e/zof_neutral/test_example_remy.py -> repo root is 3 parents up.
-_REMY_BUNDLE = Path(__file__).resolve().parents[3] / "examples" / "remy"
+_REMY_BUNDLE = REPO_ROOT / "examples" / "remy"
 
 
 @pytest.fixture(scope="module")

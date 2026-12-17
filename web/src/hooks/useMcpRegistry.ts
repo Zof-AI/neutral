@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authorizeRegistryService, registryRequest, type RegistryService } from "@/lib/mcpRegistry";
-import { readLastMcpServices, writeLastMcpServices } from "@/lib/mcpPreferences";
 
 export function useMcpRegistryCatalog(enabled = true) {
   const [services, setServices] = useState<RegistryService[]>([]);
@@ -51,27 +50,41 @@ export function useMcpRegistryCatalog(enabled = true) {
   return { services, error, loading, refresh };
 }
 
-/** Keep preferences intact until an explicit toggle; filter only the launch payload. */
-export function useMcpRegistrySelection(draft: string[] | undefined, enabled: boolean) {
-  const [selected, setSelected] = useState(() => draft ?? readLastMcpServices());
+/**
+ * A new chat starts with every connected app on; a toggle changes this chat only.
+ * ``choice`` is ``null`` until the person toggles, so the default follows the live catalog.
+ */
+export function useMcpRegistrySelection(draft: string[] | null | undefined, enabled: boolean) {
+  const [choice, setChoice] = useState<string[] | null>(() => draft ?? null);
   const catalog = useMcpRegistryCatalog(enabled);
+  const connected = useMemo(
+    () => catalog.services.filter((service) => service.connected).map((service) => service.id),
+    [catalog.services],
+  );
+  const selected = choice ?? connected;
   const toggle = (id: string, next: boolean) => {
-    setSelected((current) => {
-      const updated = next ? [...new Set([...current, id])] : current.filter((s) => s !== id);
-      writeLastMcpServices(updated);
-      return updated;
+    setChoice((current) => {
+      const base = current ?? connected;
+      return next ? [...new Set([...base, id])] : base.filter((s) => s !== id);
     });
   };
-  const selectionError =
-    enabled && selected.length > 0
+  // Until the catalog answers, a launch could silently leave the person's apps off.
+  const selectionError = !enabled
+    ? null
+    : choice === null
       ? catalog.loading
-        ? "Loading MCP services…"
-        : catalog.error
-          ? "Could not load MCP services. Open MCPs to retry or turn them off."
-          : null
-      : null;
+        ? "Loading connected apps…"
+        : null
+      : choice.length > 0
+        ? catalog.loading
+          ? "Loading MCP services…"
+          : catalog.error
+            ? "Could not load MCP services. Open MCPs to retry or turn them off."
+            : null
+        : null;
   return {
     selected,
+    choice,
     toggle,
     catalog,
     selectionError,

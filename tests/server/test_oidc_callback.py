@@ -36,6 +36,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
+from zof_neutral.server import browser_session_key
 from zof_neutral.server.admin_list import AdminList
 from zof_neutral.server.auth import UnifiedAuthProvider
 from zof_neutral.server.device_grant_store import DeviceGrantStore
@@ -872,6 +873,8 @@ def test_device_approval_reauthenticates_before_consent(
         if cookie.name == "ap_session":
             session = jwt.decode(cookie.value, _TEST_SECRET, algorithms=["HS256"])
             session["iat"] -= 3600
+            # Stand in for a browser sign-in from an hour ago, which this server minted.
+            session["browser_proof"] = browser_session_key.proof_for(session)
             cookie.value = jwt.encode(session, _TEST_SECRET, algorithm="HS256")
     user_code = client.post("/oauth/device/authorize", json={"client_id": "slack"}).json()[
         "user_code"

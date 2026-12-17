@@ -48,6 +48,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 
 pexpect = pytest.importorskip("pexpect")
@@ -57,7 +58,7 @@ pytestmark = pytest.mark.skipif(
     reason=f"pi-native misroute e2e requires a runnable 'pi' CLI; {_reason}.",
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 # A Claude-family model the gateway serves only on its Anthropic surface.
 _CLAUDE_MODEL = "claude-fable-5-1"
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\x1b[>=]")

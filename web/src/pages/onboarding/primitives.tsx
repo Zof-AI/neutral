@@ -26,8 +26,8 @@ export function OnboardingHeading({
 /** Main action label: install the CLI first, start the stopped local server, or
  *  just open (a running local server or a remote one). */
 export function installActionLabel(installed?: boolean, startsLocal?: boolean): string {
-  if (!installed) return "Install Zof Neutral";
-  return startsLocal ? "Start Zof Neutral" : "Open Zof Neutral";
+  if (!installed) return "Install Neutral";
+  return startsLocal ? "Start Neutral" : "Open Neutral";
 }
 
 /** Leading icon for the install/start/open action, paired with installActionLabel. */

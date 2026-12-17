@@ -127,7 +127,7 @@ def configure_ucode_for_workspace(
             f"`ucode configure` exited with code {result.returncode}; "
             "see the command output above for details."
         )
-    click.echo("ucode configuration complete. Neutral will use state.json for harness setup.")
+    click.echo("Harness configuration complete. Neutral will use state.json for harness setup.")
 
 
 def ucode_workspace_exists(workspace_url: str) -> bool:

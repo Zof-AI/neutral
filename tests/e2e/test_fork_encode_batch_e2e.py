@@ -40,9 +40,10 @@ import httpx
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Every HTTP call targets 127.0.0.1; bypass any CI egress proxy.
 _http = httpx.Client(trust_env=False)

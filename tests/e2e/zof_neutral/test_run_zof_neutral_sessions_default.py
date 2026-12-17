@@ -16,10 +16,11 @@ from pathlib import Path
 import pexpect
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import configure_mock_llm, reset_mock_llm
 from tests.e2e.zof_neutral._pexpect_harness import ensure_repl_test_theme_env, submit_prompt
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 _MODEL = "mock-sessions-default-model"
 _MARKER = "MARKER_SESSIONS_DEFAULT_42"
 _REPL_TIMEOUT_S = 60

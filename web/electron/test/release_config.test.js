@@ -16,10 +16,10 @@ const UPSTREAM_RE = new RegExp(["om", "ni", "gent"].join(""), "i");
 describe("release config", () => {
   const build = pkg.build;
 
-  it("names the app Zof Neutral with the ai.zof.neutral id", () => {
+  it("names the app Neutral with the ai.zof.neutral id", () => {
     assert.equal(build.appId, "ai.zof.neutral");
-    assert.equal(build.productName, "Zof Neutral");
-    assert.equal(pkg.productName, "Zof Neutral");
+    assert.equal(build.productName, "Neutral");
+    assert.equal(pkg.productName, "Neutral");
   });
 
   it("names every installer Zof-Neutral-*", () => {

@@ -30,18 +30,18 @@ from __future__ import annotations
 import re
 import shutil
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 
 # The hello_world agent spec uses ``os_env.cwd: .``, so the runner writes seeded
 # files into the server process's cwd — the repo root (this file is
 # ``<repo>/tests/e2e_ui/comments/...``, so the repo root is ``parents[3]``).
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 _HTML_PATH = "design_doc.html"
 

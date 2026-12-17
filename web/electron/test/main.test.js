@@ -1660,7 +1660,7 @@ describe("Cloud workspace auto-connect wiring", () => {
 describe("Databricks auth mode wiring", () => {
   const workspace = "https://workspace.cloud.databricks.com/omnigent";
 
-  it("connects a pasted HTTP workspace URL using HTTPS auth and the Zof Neutral mount", async (t) => {
+  it("connects a pasted HTTP workspace URL using HTTPS auth and the Neutral mount", async (t) => {
     const target = "https://workspace.cloud.databricks.com/omnigent?o=123";
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => ({ headers: new Headers({ server: "databricks" }) });
@@ -3489,7 +3489,7 @@ describe("workspace chrome injection wiring (src/main.js)", () => {
         "call (it was removed or commented out). That call wires the did-finish-load",
         "listener that injects WORKSPACE_CHROME_HIDE_CSS to hide the Databricks workspace",
         "top-nav/switcher in the desktop window. Without it the switcher reappears and users",
-        "can navigate out of Zof Neutral into other workspace apps. Re-add the call (the wiring",
+        "can navigate out of Neutral into other workspace apps. Re-add the call (the wiring",
         "is defined in src/workspace-chrome.js); do not delete this test.",
       ].join(" "),
     );
@@ -4939,7 +4939,7 @@ describe("floating panel wiring", () => {
       t.mock.timers.tick(0);
       assert.equal(panel.visible, false);
       assert.equal(panel.destroyed, false, "the draft stays");
-      assert.equal(hides, 0, "Zof Neutral's other windows stay as they were");
+      assert.equal(hides, 0, "Neutral's other windows stay as they were");
       assert.deepEqual(steals, []);
       assert.equal(main.focused, 0);
     });
@@ -6930,7 +6930,7 @@ it("keeps native feedback through cold authentication and the server document lo
   assert.equal(h.calls.loadURL.length, 0);
   finishAuth(new URL(target).origin);
   await tick();
-  assert.equal(h.calls.loading.at(-1).label, "Opening Zof Neutral…");
+  assert.equal(h.calls.loading.at(-1).label, "Opening Neutral…");
   assert.equal(h.calls.loadURL.length, 1);
   const attempt = h.calls.loading.at(-1).attempt;
   finishLoad();
@@ -6952,7 +6952,7 @@ it("dismisses native loading feedback when the server document fails", async (t)
   h.api.setServerResponseTimeoutMs(20);
   await assert.rejects(h.api.loadServerUrl(h.win, "https://example.com/"), /connection lost/);
   const shown = h.calls.loading.find((call) => call.action === "show");
-  assert.equal(shown.label, "Opening Zof Neutral…");
+  assert.equal(shown.label, "Opening Neutral…");
   assert.deepEqual(h.calls.loading.at(-1), { action: "hide", attempt: shown.attempt });
   await wait(40);
   assert.equal(stops, 0);
@@ -6995,7 +6995,7 @@ describe("server response deadline (src/main.js)", () => {
       ["ERR_TIMED_OUT (-7)", `${server}/`],
     );
     const shown = h.calls.loading.find((call) => call.action === "show");
-    assert.equal(shown.label, "Opening Zof Neutral…");
+    assert.equal(shown.label, "Opening Neutral…");
     assert.deepEqual(h.calls.loading.at(-1), { action: "hide", attempt: shown.attempt });
     const recorded = (name) =>
       events.filter(([event]) => event === name).map(([, fields]) => fields);
@@ -8656,7 +8656,7 @@ describe("settings-based remote previews", () => {
       "other-host",
     );
     assert.equal(settingsRetry.ok, false);
-    assert.match(settingsRetry.error, /restart Zof Neutral/);
+    assert.match(settingsRetry.error, /restart Neutral/);
     assert.equal(prompts, 2, "Settings IPC must not bypass a native decline");
     assert.match(
       deps.getAgentNavigationHintForEvent(
@@ -8668,7 +8668,7 @@ describe("settings-based remote previews", () => {
         true,
         1,
       ),
-      /restart Zof Neutral/,
+      /restart Neutral/,
     );
   });
 });

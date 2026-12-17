@@ -1,5 +1,5 @@
 // Post-setup "Your setup is ready" modal: one tab per harness, showing the
-// credential Zof Neutral adopted and the MCP servers, skills, and plugins found
+// credential Neutral adopted and the MCP servers, skills, and plugins found
 // there. Review only: sessions already load these, so nothing is selected.
 
 import type { ReactNode } from "react";

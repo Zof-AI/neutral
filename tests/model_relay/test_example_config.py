@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.model_relay.config import (
     FileCredentialConfig,
     ImdsCredentialConfig,
@@ -13,7 +13,7 @@ from zof_neutral.model_relay.config import (
 )
 from zof_neutral.model_relay.limits import RelayLimits
 
-_DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
+_DEPLOY = REPO_ROOT / "deploy"
 _RELAY_SECRET_VOLUME = "relay-secrets"
 
 

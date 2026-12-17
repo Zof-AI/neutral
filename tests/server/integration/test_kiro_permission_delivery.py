@@ -13,6 +13,7 @@ from types import CoroutineType, GeneratorType, SimpleNamespace
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.budgets import budget
 from tests.server.helpers import create_session_for_agent, create_test_agent
 from tests.test_kiro_native_permissions import (
@@ -26,7 +27,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyCon
 pytestmark = pytest.mark.asyncio
 
 _KIRO_READINESS_CODES = {
-    (str(Path(__file__).resolve().parents[3] / path), name): (path, phase)
+    (str(REPO_ROOT / path), name): (path, phase)
     for path, name, phase in (
         (
             "tests/server/integration/test_kiro_permission_delivery.py",
@@ -259,10 +260,7 @@ async def test_kiro_delivery_stays_pending_and_retries_only_the_current_attempt(
         await _wait_for_state(eid, "unconfirmed")
         unsupported = await client.post(resolve_url, json={"action": "accept"})
         assert unsupported.status_code == 400
-        assert (
-            "Update Neutral or answer in the terminal"
-            in unsupported.json()["error"]["message"]
-        )
+        assert "Update Neutral or answer in the terminal" in unsupported.json()["error"]["message"]
         assert not retry.done()
         stale = await client.post(
             resolve_url,

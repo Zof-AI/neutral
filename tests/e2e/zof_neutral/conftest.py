@@ -19,6 +19,7 @@ import httpx
 import pytest
 
 from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
+from tests._helpers.repo_paths import REPO_ROOT
 
 # Root of the Zof Neutral checkout that ships the ``zof-neutral``
 # package, the example YAMLs, and (in the main checkout) the
@@ -31,7 +32,7 @@ from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
 # broke worktrees because a subprocess spawned there would still
 # exec the main-checkout ``zof-neutral`` (via the editable install),
 # missing any per-worktree edits.
-_ZOF_NEUTRAL_REPO = Path(__file__).resolve().parents[3]
+_ZOF_NEUTRAL_REPO = REPO_ROOT
 
 
 def _resolve_venv_python() -> Path:

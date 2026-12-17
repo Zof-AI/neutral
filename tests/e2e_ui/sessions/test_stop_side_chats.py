@@ -12,13 +12,14 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.e2e_ui.chat.test_side_chat_entrypoints import _items, _send_parent, _start_side_chat
 from tests.e2e_ui.conftest import configure_mock_llm, reset_mock_llm, set_fallback_mock_llm
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 
-_REPO = Path(__file__).resolve().parents[3]
+_REPO = REPO_ROOT
 
 
 def _wait(check, description: str, timeout: float = 60):

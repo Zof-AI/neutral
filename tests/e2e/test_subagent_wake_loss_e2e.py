@@ -50,6 +50,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, apply_server_env
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     find_free_port,
@@ -69,7 +70,7 @@ _INBOX_CHECKED = "INBOX_CHECKED_WAKE_LOSS"
 # Warning the runner logs when the wake POST exhausts its bounded retries.
 _WAKE_FAILED_LOG = "Sub-agent wake POST failed"
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _HEALTH_TIMEOUT_S = 90.0
 _LOOPBACK_NO_PROXY = "localhost,127.0.0.1"
 

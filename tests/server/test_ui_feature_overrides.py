@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.server.feature_flags import FEATURE_DEFINITIONS, Feature
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_REPO_ROOT = REPO_ROOT
 _OVERRIDES_SOURCE = _REPO_ROOT / "web" / "src" / "lib" / "uiFeatureOverrides.ts"
 _SERVER_SOURCE = _REPO_ROOT / "zof_neutral"
 _DEFINITIONS_FILE = Path("server/feature_flags.py")

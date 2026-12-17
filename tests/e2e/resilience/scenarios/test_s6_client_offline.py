@@ -13,10 +13,10 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.resilience.lab.driver import SessionDriver
 from tests.e2e.resilience.lab.lab import Harness, Lab
 from tests.e2e.resilience.lab.proxy import Fault
@@ -25,7 +25,7 @@ from tests.e2e.resilience.scenarios import _contract as contract
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
-_WEB_UI = Path(__file__).resolve().parents[4] / "zof_neutral" / "server" / "static" / "web-ui"
+_WEB_UI = REPO_ROOT / "zof_neutral" / "server" / "static" / "web-ui"
 _COMPOSER = "Send a message…"
 _UI_TIMEOUT_MS = 30_000
 _CONNECTION_HINT = re.compile(r"reconnect|offline|connection|disconnected", re.IGNORECASE)

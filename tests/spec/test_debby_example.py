@@ -16,12 +16,11 @@ ignored by default).
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec.parser import parse
 from zof_neutral.spec.types import DatabricksAuth
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _DEBBY_DIR = _REPO_ROOT / "examples" / "debby"
 _PACKAGED_DEBBY_DIR = _REPO_ROOT / "zof_neutral" / "resources" / "examples" / "debby"
 

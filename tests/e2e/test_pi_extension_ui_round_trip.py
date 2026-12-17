@@ -13,6 +13,7 @@ import yaml
 
 from tests._helpers.approvals import shown_answer
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import (
     bind_session_runner,
@@ -30,7 +31,7 @@ from zof_neutral._wrapper_labels import (
 )
 from zof_neutral.harnesses.pi_native.main import _materialize_pi_agent_spec
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _MODEL = "claude-sonnet-4-5"
 
 

@@ -12,10 +12,10 @@ import subprocess
 import sys
 import time
 import uuid
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -61,7 +61,7 @@ def test_copy_on_write_shared_across_prompts_and_terminal(
                 "sandbox": {
                     "type": "linux_bwrap",
                     "allow_network": False,
-                    "read_paths": [str(Path(__file__).resolve().parents[2])],
+                    "read_paths": [str(REPO_ROOT)],
                     "write_paths": [str(artifacts), {"path": str(deps), "copy_on_write": True}],
                 },
             },

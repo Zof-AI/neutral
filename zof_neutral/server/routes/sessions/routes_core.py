@@ -178,6 +178,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._browser_session import (
     has_sign_in,
     needs_browser_session,
+    person_in_browser,
     require_browser_session,
     require_person,
     require_person_to_move_into,
@@ -2733,9 +2734,11 @@ def register_core_routes(
                 conversation_store=conversation_store,
                 runner_router=runner_router,
             )
-            await refuse_new_sub_agent(
-                request.app.state, conversation_store, parsed_metadata.parent_session_id
-            )
+            # A missing parent is refused as not found when the session is stored.
+            if parent_conv is not None:
+                await refuse_new_sub_agent(
+                    request.app.state, conversation_store, parsed_metadata.parent_session_id
+                )
 
         sandbox_profile = await prepare_profile(
             request,
@@ -3299,6 +3302,13 @@ def register_core_routes(
             request=request,
         )
         snapshot.side_chat_allowed = side_chat_ok
+        if snapshot.items and not person_in_browser(request, auth_provider):
+            from zof_neutral.server.neutral_room_requests import without_unapproved_requests
+
+            # An agent reading a room never sees a message nobody approved.
+            snapshot.items = await asyncio.to_thread(
+                without_unapproved_requests, conversation_store, session_id, snapshot.items
+            )
         from zof_neutral.factory.role_launch import (
             ROLE_CONTINUATION_SOURCE_LABEL_KEY,
             role_requires_approval,
@@ -7460,7 +7470,15 @@ def register_core_routes(
                         )
 
                         # Removing a policy takes a person, so a continuation keeps them.
-                        await asyncio.to_thread(carry_session_policies, source, fork)
+                        stored_fork = await asyncio.to_thread(
+                            conversation_store.get_conversation, fork.id
+                        )
+                        if stored_fork is None:
+                            raise ZofNeutralError(
+                                f"This session was deleted or changed hands during {command}.",
+                                code=ErrorCode.CONFLICT,
+                            )
+                        await asyncio.to_thread(carry_session_policies, source, stored_fork)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:

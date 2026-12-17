@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytest_plugins = ["pytester"]
 
 _PLAYWRIGHT_PLUGINS = (
@@ -59,7 +61,7 @@ def test_journey(context, native_session):
 def _configure(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, *, record_dir: Path | None
 ) -> None:
-    root = str(Path(__file__).resolve().parents[1])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.delenv("ZOF_NEUTRAL_E2E_RECORD_DIR", raising=False)

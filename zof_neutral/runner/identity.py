@@ -107,10 +107,26 @@ EXECUTION_SOURCES: frozenset[str] = frozenset({"interactive", "automation", "unk
 # spawned child: the agent payload there could use it to impersonate the
 # runner. Stripped at every runner→child spawn boundary via
 # :func:`strip_runner_auth_secrets`.
+ACCOUNTS_COOKIE_SECRET_ENV_VAR = "ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET"
+OIDC_COOKIE_SECRET_ENV_VAR = "ZOF_NEUTRAL_OIDC_COOKIE_SECRET"
+BROWSER_SESSION_KEY_ENV_VAR = "ZOF_NEUTRAL_BROWSER_SESSION_KEY"
+# The server's signing keys. Whoever holds one can sign a session token, so
+# only a launcher that starts a server passes them on. The server removes them
+# from its own environment once read (see ``take_server_secrets_from_environment``
+# in zof_neutral.server.browser_session_key), and every runner->child boundary
+# strips them as well.
+SERVER_SIGNING_SECRET_ENV_VARS: frozenset[str] = frozenset(
+    {
+        ACCOUNTS_COOKIE_SECRET_ENV_VAR,
+        OIDC_COOKIE_SECRET_ENV_VAR,
+        BROWSER_SESSION_KEY_ENV_VAR,
+    }
+)
 RUNNER_AUTH_SECRET_ENV_VARS: frozenset[str] = frozenset(
     {
         RUNNER_INITIAL_AUTH_TOKEN_ENV_VAR,
         RUNNER_TUNNEL_BINDING_TOKEN_ENV_VAR,
+        *SERVER_SIGNING_SECRET_ENV_VARS,
     }
 )
 
