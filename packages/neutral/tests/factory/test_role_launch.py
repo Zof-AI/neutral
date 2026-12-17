@@ -214,3 +214,12 @@ async def test_codex_reports_persist_explicit_role_permissions(
             session.id, {_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY: mode}
         )
         publish.assert_called_once_with(session.id, mode)
+
+
+def test_a_role_stored_with_codex_read_only_from_before_relaunches_asking_the_person() -> None:
+    legacy = ["--sandbox", "read-only", "--ask-for-approval", "on-request"]
+    expected = PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]
+    assert role_relaunch_args("codex-native", ROLE, legacy) == expected
+    reported = [*legacy, "-c", 'approvals_reviewer="user"']
+    assert role_codex_report_args(ROLE, reported) == expected
+    assert role_codex_report_args(ROLE, expected) == expected

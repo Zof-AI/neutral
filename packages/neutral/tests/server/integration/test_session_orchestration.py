@@ -2075,6 +2075,32 @@ def _set_native_parent(db_uri, session_id, parent) -> None:
         pytest.param(
             _CLAUDE_AUTO_PARENT, "codex-native", {"yolo": False}, {}, None, id="spec-over-parent"
         ),
+        # Under a parent that asks before edits, a Codex child asks too, even when asked
+        # for in its flag-free default, which would run on its own config.
+        pytest.param(
+            ("claude-native", {"zof_neutral.claude_native.permission_mode": "default"}, None),
+            "codex-native",
+            {},
+            {"permission_mode": "default"},
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="claude-manual-request-default",
+        ),
+        pytest.param(
+            ("codex-native", {}, PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]),
+            "codex-native",
+            {},
+            {},
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="codex-manual-parent",
+        ),
+        pytest.param(
+            ("opencode-native", {}, []),
+            "codex-native",
+            {},
+            {},
+            PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"],
+            id="opencode-manual-parent",
+        ),
     ],
 )
 async def test_sub_agent_starts_in_its_parents_permission_mode(
