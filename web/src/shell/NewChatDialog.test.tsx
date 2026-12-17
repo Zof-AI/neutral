@@ -93,6 +93,7 @@ import {
   isValidSandboxRepoUrl,
   isValidWorkspace,
   matchSkillInvocation,
+  NO_COMPUTER_CONNECTED_MESSAGE,
   normalizeWorkspacePath,
   resolveThisMachineHostId,
   sessionsSharingDirectory,
@@ -2296,6 +2297,28 @@ describe("NewChatLandingScreen initial picker loading", () => {
       );
     },
   );
+
+  it("says plainly when no computer is connected, shows how to connect one, and keeps Send disabled", () => {
+    mockHosts([]);
+    renderLanding();
+    fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
+      target: { value: "hello" },
+    });
+
+    const notice = screen.getByTestId("new-chat-landing-no-computer");
+    expect(notice).toHaveTextContent(NO_COMPUTER_CONNECTED_MESSAGE);
+    expect(notice).toHaveTextContent(/zof-neutral host --server/);
+    expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+    expect(authenticatedFetchMock.mock.calls.some(([url]) => url === "/v1/sessions")).toBe(false);
+  });
+
+  it("shows no such notice once a computer is online", () => {
+    mockHosts([host("online")]);
+    renderLanding();
+
+    expect(screen.queryByTestId("new-chat-landing-no-computer")).toBeNull();
+  });
 
   it("does not wait on disabled host model probes for a managed sandbox", () => {
     mockHosts([]);
