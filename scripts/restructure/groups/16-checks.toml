@@ -1,0 +1,79 @@
+# The reference check sees a moved file as new. A path or line that only restates what was already
+# there (a rename, a rewritten path) adds no reference; new text is checked as before.
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''def violates(text: str) -> bool:'''
+new = '''def _references(line: str) -> set[str]:
+    """Return the names, hosts and phrases one line holds; a phrase that wraps is not seen."""
+    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", line)
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", words)
+    found = PROHIBITED_NAMES.intersection(re.findall(r"[a-z]+", words.lower()))
+    found |= {
+        match.group().lower()
+        for match in HOST.finditer(line)
+        if match.group().lower() not in PUBLIC_HOSTS
+    }
+    found |= {re.sub(r"[\s_-]+", " ", match.group().lower()) for match in PHRASES.finditer(words)}
+    return found
+
+
+def violates(text: str) -> bool:'''
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''        if (status == b"A" or renamed) and violates(path):'''
+new = '''        if (status == b"A" or (renamed and not violates(old_path))) and violates(path):'''
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''            added_lines = set()
+            line_number = None
+            for line in patch.split("\n"):
+                hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+                if hunk:
+                    line_number = int(hunk[1])
+                elif line_number is not None and line.startswith("+"):
+                    added_lines.add(line_number)
+                    line_number += 1'''
+new = '''            added_lines = set()
+            removed: set[str] = set()
+            line_number = None
+            for line in patch.split("\n"):
+                hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+                if hunk:
+                    line_number = int(hunk[1])
+                    removed = set()
+                elif line_number is not None and line.startswith("-"):
+                    removed |= _references(line[1:])
+                elif line_number is not None and line.startswith("+"):
+                    # A line that restates only what its hunk removed, such as a moved path, adds none.
+                    found = _references(line[1:])
+                    if not found or not found <= removed:
+                        added_lines.add(line_number)
+                    line_number += 1'''
+
+[[edit]]
+file = "packages/neutral/tests/dev/lint/test_lint_reference_policy.py"
+old = '''def test_only_policy_definition_is_exempt('''
+new = '''@pytest.mark.usefixtures("sample_policy")
+def test_a_move_adds_no_reference_but_new_text_still_counts(repository: Path) -> None:
+    (repository / "sampletool.txt").write_text(
+        "see old/sampletool.txt\n" + "keep\n" * 10, encoding="utf-8"
+    )
+    git(repository, "add", ".")
+    git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "old")
+    (repository / "new").mkdir()
+    git(repository, "mv", "sampletool.txt", "new/sampletool.txt")
+    moved = repository / "new" / "sampletool.txt"
+    moved.write_text("see new/sampletool.txt\n" + "keep\n" * 10, encoding="utf-8")
+    git(repository, "add", ".")
+    assert check(repository) == []
+    moved.write_text("see new/sampletool.txt and demotool\n" + "keep\n" * 10, encoding="utf-8")
+    git(repository, "add", ".")
+    assert check(repository) == ["new/sampletool.txt:1: prohibited reference in added text"]
+    git(repository, "mv", "new/sampletool.txt", "new/demotool.txt")
+    assert "new/demotool.txt:1: prohibited reference in new path" not in check(repository)
+
+
+def test_only_policy_definition_is_exempt('''
