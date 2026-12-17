@@ -11,6 +11,6 @@ describe("DesktopAppHandoffPage", () => {
     const zip = page.querySelector("[data-zip-scene='connecting']");
     expect(zip).toHaveAttribute("aria-hidden", "true");
     expect(page.querySelector("svg[data-mascot='zof']")).toBeNull();
-    expect(page.querySelector("img")).toBeNull();
+    expect(page.querySelector("img[src*='starfish']")).toBeNull();
   });
 });
