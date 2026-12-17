@@ -179,6 +179,7 @@ def register_room_routes(
         if (
             is_agent_connection(request)
             or not isinstance(auth, UnifiedAuthProvider)
+            or user_id is None
             or not auth.has_browser_session(request, user_id)
         ):
             raise ZofNeutralError(APPROVE_IN_BROWSER, code=ErrorCode.FORBIDDEN)
