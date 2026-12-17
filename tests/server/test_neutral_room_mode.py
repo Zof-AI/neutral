@@ -192,3 +192,9 @@ def test_a_member_follows_the_rooms_new_mode_at_its_next_turn(store):
     after = store.get_conversation(member.id)
     assert after.terminal_launch_args == CLAUDE_ASKS
     assert after.labels[CLAUDE_MODE] == "default"
+
+
+def test_the_own_copy_of_a_room_whose_mode_cant_be_told_takes_the_rooms_own_flags(store):
+    # Never None: that would let the agent's own spec choose its mode.
+    room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native", exact=True) == ([], {})
