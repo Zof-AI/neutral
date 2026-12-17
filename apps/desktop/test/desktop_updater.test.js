@@ -75,6 +75,7 @@ function makeUpdater({
   pinnedSender = true,
   dialogResponses = [{ response: 1 }],
   getCurrentVersion,
+  fetchReleases,
   preview,
   canSelfInstall,
 } = {}) {
@@ -148,9 +149,11 @@ function makeUpdater({
     forceDevUpdateConfig,
     updatesEnabled,
     getCurrentVersion,
+    fetchReleases,
     preview,
     canSelfInstall,
-    openDownloadPage: async () => {
+    openDownloadPage: async (tag) => {
+      calls.tag = tag;
       calls.downloadPage += 1;
     },
   };
@@ -680,5 +683,129 @@ describe("desktop_updater — a copy the OS won't update in place", () => {
     await h.updater.downloadUpdate();
     assert.equal(h.calls.downloadUpdate, 1);
     assert.equal(h.calls.downloadPage, 0);
+  });
+});
+
+describe("desktop preview notifications", () => {
+  const preview = {
+    isPackaged: true,
+    preview: true,
+    settings: { update_mode: "manual" },
+    getCurrentVersion: () => "0.24.0-preview.5",
+  };
+  const release = {
+    draft: false,
+    prerelease: true,
+    assets: [{ name: "SHA256SUMS.txt" }],
+    tag_name: "desktop-preview-v0.24.0-preview.10",
+    html_url: "https://untrusted.example",
+  };
+
+  it("offers only the newest published preview and opens its tag after a stable 404", async () => {
+    const h = makeUpdater({
+      ...preview,
+      fetchReleases: async (url) => {
+        assert.equal(new URL(url).hostname, "api.github.com");
+        return {
+          ok: true,
+          json: async () => [
+            release,
+            { ...release, tag_name: "desktop-preview-v0.24.0-preview.9" },
+            { ...release, tag_name: "desktop-preview-v0.25.0-preview.1", draft: true },
+            { ...release, tag_name: "desktop-preview-v0.26.0-preview.1", assets: [] },
+            { ...release, tag_name: "desktop-preview-v0.27.0-preview.1/other" },
+            { ...release, tag_name: "v1.0.0" },
+          ],
+        };
+      },
+    });
+    h.updater.init();
+    h.updater.registerIpc();
+    h.autoUpdater.checkForUpdates = async () => {
+      const error = channelFileNotFound();
+      h.autoUpdater.emit("error", error);
+      throw error;
+    };
+    await h.updater.checkForUpdates({ manual: true });
+    assert.deepEqual(h.updater.getStatus(), {
+      state: "available",
+      preview: true,
+      manualDownload: true,
+      currentVersion: "0.24.0-preview.5",
+      info: { version: "0.24.0-preview.10" },
+    });
+    assert.equal(h.calls.downloadPage, 0);
+    await h.ipcHandlers.get("zof-neutral:update-download")(h.event);
+    assert.equal(h.calls.tag, release.tag_name);
+    assert.equal(h.calls.downloadUpdate, 0);
+  });
+
+  it("checks on startup by default and respects disabled background checks", async () => {
+    for (const mode of ["none", "manual", "default"]) {
+      let requests = 0;
+      const h = makeUpdater({
+        ...preview,
+        settings: { update_mode: mode },
+        fetchReleases: async () => {
+          requests++;
+          return { ok: true, json: async () => [release] };
+        },
+      });
+      h.updater.init();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(requests, mode === "default" ? 1 : 0);
+      assert.equal(h.updater.getStatus().state, mode === "default" ? "available" : "idle");
+    }
+  });
+
+  it("keeps signed releases on the normal update path", async () => {
+    const h = makeUpdater({ ...preview, fetchReleases: () => assert.fail("unexpected lookup") });
+    h.updater.init();
+    h.autoUpdater.checkForUpdates = async () => {
+      h.autoUpdater.emit("update-available", { version: "0.24.0" });
+      return { isUpdateAvailable: true };
+    };
+    await h.updater.checkForUpdates();
+    assert.equal(h.updater.getStatus().info.version, "0.24.0");
+    await h.updater.downloadUpdate();
+    assert.equal(h.calls.downloadUpdate, 1);
+  });
+
+  it("ignores current and older versions even without an active native updater", async () => {
+    const h = makeUpdater({
+      ...preview,
+      fetchReleases: async () => ({
+        ok: true,
+        json: async () =>
+          [5, 4].map((n) => ({
+            ...release,
+            tag_name: `desktop-preview-v0.24.0-preview.${n}`,
+          })),
+      }),
+    });
+    h.updater.init();
+    h.autoUpdater.checkForUpdates = async () => null;
+    await h.updater.checkForUpdates({ manual: true });
+    assert.equal(h.updater.getStatus().state, "none");
+  });
+
+  it("coalesces checks and only reports a GitHub outage for a manual check", async () => {
+    let requests = 0;
+    const h = makeUpdater({
+      ...preview,
+      fetchReleases: async () => {
+        requests++;
+        return { ok: false, status: 403 };
+      },
+    });
+    h.updater.init();
+    assert.equal(requests, 0);
+    await assert.rejects(h.updater.checkForUpdates(), /HTTP 403/);
+    assert.equal(h.updater.getStatus().lastError, undefined);
+    const pending = h.updater.checkForUpdates();
+    assert.equal(h.updater.checkForUpdates({ manual: true }), pending);
+    await assert.rejects(pending, /HTTP 403/);
+    assert.match(h.updater.getStatus().lastError, /HTTP 403/);
+    assert.equal(requests, 2);
   });
 });
