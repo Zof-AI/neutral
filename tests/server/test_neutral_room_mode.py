@@ -115,11 +115,11 @@ def test_an_opencode_room_that_asks_starts_claude_asking(store):
     assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
 
 
-def _started(store, room_labels, harness="claude-native"):
+def _started(store, room_labels, harness="claude-native", args=None):
     conv = _folder_room(store)
     store.set_labels(conv.id, room_labels)
-    if room_labels:
-        store.update_conversation(conv.id, terminal_launch_args=CODEX_ASKS)
+    if room_labels or args:
+        store.update_conversation(conv.id, terminal_launch_args=args or CODEX_ASKS)
     conv = store.get_conversation(conv.id)
     service = _FolderRoom(store, [_FOLDER])
     made: list = []
@@ -138,7 +138,8 @@ def test_an_added_agent_starts_in_the_rooms_manual_mode(store):
 
 
 def test_an_added_agent_never_starts_in_its_own_config_when_the_mode_is_unknown(store):
-    body, session = _started(store, {})
+    # Flags that name no Codex mode: what the room runs in can't be told.
+    body, session = _started(store, {}, args=["--yolo"])
     assert body.terminal_launch_args == ["--permission-mode", "plan"]
     assert session.labels[CLAUDE_MODE] == "plan"
 
