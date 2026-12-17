@@ -4050,10 +4050,10 @@ describe("recent-server startup wiring (src/main.js)", () => {
     );
   });
 
-  it("routes every platform to manual CLI installation because installCli only prints steps", () => {
+  it("offers the in-app CLI install only when the CLI is missing and PyPI has the package", () => {
     assert.match(
       liveCode,
-      /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,1200}installSupported:\s*false/,
+      /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,1200}installSupported:\s*status\.installed !== true && \(await cliInstall\.packageOnPyPI\(/,
     );
   });
 });
