@@ -608,6 +608,10 @@ def _created_session_from_rows(
     )
 
 
+# Labels a reader parses whole (a room's running-turn record): cut short, they'd be lost.
+WHOLE_VALUE_LABEL_PREFIXES = ("neutral.turn.",)
+
+
 def _prepare_label_updates(updates: dict[str, str]) -> dict[str, str]:
     """Return the exact label values accepted by the persistence schema."""
     reject_profile_labels(updates)
@@ -616,6 +620,9 @@ def _prepare_label_updates(updates: dict[str, str]) -> dict[str, str]:
             "Session family labels are server-owned", code=ErrorCode.INVALID_INPUT
         )
     reject_recovery_labels(updates)
+    for key, value in updates.items():
+        if key.startswith(WHOLE_VALUE_LABEL_PREFIXES) and len(value) > LABEL_VALUE_MAX_LEN:
+            raise ValueError(f"label {key!r} is longer than {LABEL_VALUE_MAX_LEN} characters")
     # Clamp by characters, matching PostgreSQL ``VARCHAR(n)`` semantics.
     return {key: value[:LABEL_VALUE_MAX_LEN] for key, value in updates.items()}
 
