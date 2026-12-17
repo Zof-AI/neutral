@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.entities import ConversationItem, StoredFile
 from zof_neutral.entities.conversation import (
     FunctionCallData,
@@ -1710,7 +1711,6 @@ def test_client_server_attachment_extension_parity() -> None:
     share. Guards against the client gate admitting a file the upload route then
     415s (the divergence Polly flagged)."""
     import re
-    from pathlib import Path
 
     from zof_neutral.runtime.content_resolver import (
         _resolve_content_type,
@@ -1718,7 +1718,7 @@ def test_client_server_attachment_extension_parity() -> None:
         attachment_upload_limit,
     )
 
-    ts_path = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "attachments.ts"
+    ts_path = REPO_ROOT / "web" / "src" / "lib" / "attachments.ts"
     if not ts_path.exists():
         pytest.skip("web/src/lib/attachments.ts not present (server-only checkout)")
     block = ts_path.read_text().split("TEXT_CODE_EXTENSIONS = new Set([")[1].split("]")[0]

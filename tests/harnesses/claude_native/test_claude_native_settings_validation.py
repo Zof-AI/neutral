@@ -17,6 +17,7 @@ import psutil
 import pytest
 
 from tests._helpers.polling import poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.harnesses.claude_native._settings_validation_helpers import (
     CAPTURED_DOCTOR as _CAPTURED_DOCTOR,
 )
@@ -599,7 +600,7 @@ async def test_validator_preserves_real_fork_workspace_and_private_control_denia
                     type="linux_bwrap",
                     allow_network=True,
                     write_paths=["."],
-                    read_paths=[str(Path(__file__).resolve().parents[3]), str(Path(sys.prefix))],
+                    read_paths=[str(REPO_ROOT), str(Path(sys.prefix))],
                 ),
             ),
         ),

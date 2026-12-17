@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytestmark = pytest.mark.posix_only
 
-_WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/polly-review.yml"
+_WORKFLOW = REPO_ROOT / ".github/workflows/polly-review.yml"
 _BOOTSTRAP_ENDPOINT = (
     "repos/Zof-AI/zof-neutral/contents/docs/DATABASE_BEST_PRACTICES.md"
     "?ref=2a3657c2e8081c37cc6741fe062c0ac50a02934f"

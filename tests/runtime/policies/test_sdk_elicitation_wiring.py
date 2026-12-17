@@ -29,18 +29,17 @@ import asyncio
 import importlib.util
 import json
 import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests._helpers.repo_paths import REPO_ROOT
 
 # The editable-install of ``zof_neutral_client`` points at the
 # sibling worktree. Load this worktree's copy under a distinct
 # module name so we're actually testing the code we just
 # edited. Same pattern the e2e suite uses via PYTHONPATH.
-_SDK_ROOT = (
-    Path(__file__).resolve().parents[2].parent / "sdks" / "python-client" / "zof_neutral_client"
-)
+_SDK_ROOT = REPO_ROOT / "sdks" / "python-client" / "zof_neutral_client"
 
 
 def _load_sdk_module(name: str) -> Any:

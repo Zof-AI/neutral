@@ -37,12 +37,12 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 
 from playwright.async_api import Route, async_playwright, expect
 
 from tests._helpers.async_thread import run_in_fresh_loop as _run_in_fresh_loop
 from tests._helpers.picker_routes import OWN_AGENTS
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.start_session.helpers import stub_empty_host_picker_data
 
 # ---------------------------------------------------------------------------
@@ -135,7 +135,7 @@ async def _drive_mobile_enter_newline(base_url: str, session_id: str) -> None:
         # Playwright's device registry, not a valid context argument.
         iphone = pw.devices["iPhone 13"]
         ctx_kwargs = {k: v for k, v in iphone.items() if k != "default_browser_type"}
-        recordings_dir = Path(__file__).resolve().parents[3] / "recordings" / "zof-neutral-3766"
+        recordings_dir = REPO_ROOT / "recordings" / "zof-neutral-3766"
         recordings_dir.mkdir(parents=True, exist_ok=True)
         browser = await pw.chromium.launch(headless=True)
         ctx = await browser.new_context(

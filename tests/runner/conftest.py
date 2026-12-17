@@ -14,6 +14,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.helpers import NullServerClient
 from zof_neutral.harnesses.claude_native import main as claude_native
 from zof_neutral.harnesses.codex_native import app_server as codex_native_app_server
@@ -36,7 +37,7 @@ REAL_CODEX_REPROBED_LAUNCH_CATALOG = codex_native_app_server.codex_reprobed_laun
 REAL_DATABRICKS_PROFILE_CODEX_MODELS = codex_native_app_server.databricks_profile_codex_models
 
 # Project root: two parents up from this conftest (tests/runner/ → repo root).
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_PROJECT_ROOT = REPO_ROOT
 
 # ``zof_neutral.runner.app`` serves the private native helpers listed in
 # ``zof_neutral.runner.native.__all__`` through a module ``__getattr__`` that

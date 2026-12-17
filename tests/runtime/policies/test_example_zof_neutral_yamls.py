@@ -44,6 +44,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.policies.types import EvaluationContext
 from zof_neutral.runtime.policies import (
     _enforce_policy,
@@ -56,7 +57,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 
-_EXAMPLES_DIR = Path(__file__).resolve().parents[3] / "tests" / "resources" / "examples"
+_EXAMPLES_DIR = REPO_ROOT / "tests" / "resources" / "examples"
 
 _AGENT_WITH_POLICIES = _EXAMPLES_DIR / "agent_with_policies.yaml"
 _RATE_LIMITED_SEARCH = _EXAMPLES_DIR / "rate_limited_search_agent.yaml"
@@ -66,7 +67,7 @@ _RISK_SCORE = _EXAMPLES_DIR / "risk_score_agent.yaml"
 # the unification refactor (it didn't survive the examples
 # curation cut). Path reflects that move.
 _SECURE_RESEARCH_OS_ENV = (
-    Path(__file__).resolve().parents[3]
+    REPO_ROOT
     / "tests"
     / "resources"
     / "agents"

@@ -120,7 +120,13 @@ def crossings(root: Path) -> dict[tuple[str, str], tuple[Path, int]]:
 
 def check() -> list[str]:
     """Reject new crossings and exemptions whose imports have been removed."""
-    found = crossings(Path(__file__).resolve().parents[2])
+    found = crossings(
+        next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+        )
+    )
     errors = [
         f"{path}:{line}: {RULE_NAME}: {source} must not import {target}; use zof_neutral.planes"
         for (source, target), (path, line) in found.items()

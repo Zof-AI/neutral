@@ -41,9 +41,10 @@ import httpx
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import HEALTH_TIMEOUT_S, POLL_INTERVAL_S
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Server boot budget — shared with the e2e suite's live_server fixture: a
 # cold `zof-neutral server` imports the whole stack and runs SQLite

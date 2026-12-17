@@ -27,12 +27,13 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import HARNESS_PROBES
 from tests.e2e.conftest import configure_mock_llm
 
 pexpect = pytest.importorskip("pexpect")
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 # Strip ANSI escape codes before substring assertions; pexpect
 # captures everything raw and the REPL emits a heavy amount of
 # styling that would otherwise drown the marker out.

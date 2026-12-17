@@ -25,13 +25,13 @@ import io
 import sys
 import tarfile
 import uuid
-from pathlib import Path
 from typing import Any
 
 import httpx
 import yaml
 
 from tests._helpers.messages import all_message_text as _extract_all_text
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -43,7 +43,7 @@ from tests.e2e.conftest import (
 
 # ── Constants ──────────────────────────────────────────────
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The echo MCP fixture returns ``f"echo: {text}"``.
 _PROBE = "mcp-journey-probe-8192"

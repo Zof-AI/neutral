@@ -40,6 +40,7 @@ import httpx
 import pytest
 from zof_neutral_client._sessions import SessionsNamespace
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -51,7 +52,7 @@ from tests.e2e.conftest import (
 )
 from zof_neutral.runner.identity import ZOF_NEUTRAL_INTERNAL_WS_ORIGIN
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 # Wide enough that the right-aligned ``state:`` badge fits after the hint
 # row; at 120 columns it falls off the edge and never reaches the PTY.
 _REPL_DIMENSIONS = (40, 200)

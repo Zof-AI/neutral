@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.cli import _build_host_daemon_env
 from zof_neutral.host.connect import _build_runner_env
 from zof_neutral.inner.os_env import build_helper_env
@@ -42,7 +43,7 @@ def test_pinned_keyring_secret_resolves_in_runner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_url: str | None
 ) -> None:
     (tmp_path / "test_keyring_backend.py").write_text(_BACKEND_SOURCE)
-    project = Path(__file__).resolve().parents[2]
+    project = REPO_ROOT
     source_paths = (tmp_path, project, project / "sdks/python-client", project / "sdks/ui")
     env = {
         "PATH": os.defpath,
@@ -112,7 +113,7 @@ def test_session_user_setting_reaches_the_runner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_url: str | None
 ) -> None:
     """The host's session user crosses both env strips and is read by the runner."""
-    project = Path(__file__).resolve().parents[2]
+    project = REPO_ROOT
     env = {
         "PATH": os.defpath,
         "HOME": str(tmp_path),

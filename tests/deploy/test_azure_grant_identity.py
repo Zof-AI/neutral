@@ -3,11 +3,12 @@
 import json
 import os
 import subprocess
-from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "deploy/azure/deploy.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / "deploy/azure/deploy.sh"
 SUBSCRIPTION = "00000000-0000-0000-0000-000000000000"
 GROUP = f"/subscriptions/{SUBSCRIPTION}/resourceGroups/example-group/providers"
 IDENTITIES = GROUP + "/Microsoft.ManagedIdentity/userAssignedIdentities/"

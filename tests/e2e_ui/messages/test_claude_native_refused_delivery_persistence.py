@@ -18,6 +18,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.test_claude_native_delivery_timeout_e2e import _FAKE_CLAUDE_TUI
 from tests.e2e.test_native_terminal_start_error_log_correlation_e2e import (
     _bind_session,
@@ -96,7 +97,7 @@ def test_claude_refused_message_survives_reload(
         runner_env["PYTHONPATH"] = os.pathsep.join(
             [
                 str(startup),
-                str(Path(__file__).resolve().parents[3]),
+                str(REPO_ROOT),
                 os.environ.get("PYTHONPATH", ""),
             ]
         )

@@ -27,6 +27,7 @@ import httpx
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 
 _BOOT_TIMEOUT = 30.0
@@ -68,7 +69,7 @@ def _clean_env() -> dict[str, str]:
         "CODEX",
     ):
         env.pop(var, None)
-    repo = str(Path(__file__).resolve().parents[3])
+    repo = str(REPO_ROOT)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(p for p in (repo, existing) if p)
     return env
@@ -228,7 +229,7 @@ def _resolve_python() -> Path:
 
     :returns: Path to the venv Python interpreter.
     """
-    current = Path(__file__).resolve().parents[3]
+    current = REPO_ROOT
     while True:
         candidate = current / ".venv" / "bin" / "python"
         if candidate.is_file():

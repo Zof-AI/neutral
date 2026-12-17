@@ -16,9 +16,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.harness_bench.probes import PROBES_BY_NAME
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _FEATURES = _REPO_ROOT / "feature-map"
 _SKILL = _FEATURES / "skills" / "verify-zof-neutral"
 _SECTIONS = [

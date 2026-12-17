@@ -6,14 +6,13 @@ Pure spec-load: no LLM, credentials or live MCP endpoint, modeled on
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
-_MEDIA_BUNDLE = Path(__file__).resolve().parents[3] / "examples" / "media"
+_MEDIA_BUNDLE = REPO_ROOT / "examples" / "media"
 
 
 @pytest.fixture(scope="module")

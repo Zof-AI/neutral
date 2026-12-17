@@ -52,6 +52,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Model chosen for predictable tool-calling behavior + low cost.
 # gpt-4o-mini follows the "call the tool" instruction reliably
 # enough that a single shot produces the echo fingerprint.
@@ -190,7 +192,7 @@ def test_zof_neutral_stdio_mcp_tool_roundtrip(tmp_path: Path) -> None:
     # anchors on a worktree-specific constant; this test
     # reproduces the same logic locally to stay independent of
     # the fixture (so it works in any worktree layout).
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = REPO_ROOT
     # Reuse the pytest interpreter for the subprocess so we get the
     # same ``openai-agents`` / ``zof-neutral`` install the test is
     # running under. The in-tree ``.venv`` isn't guaranteed to

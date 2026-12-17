@@ -44,12 +44,14 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytestmark = pytest.mark.skipif(
     os.name != "posix",
     reason="daemon records rely on flock/SIGKILL semantics that are POSIX-only",
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Generous stage budgets: CLI cold start is a few seconds; polls exit early.
 _RECORD_WAIT_S = 90.0

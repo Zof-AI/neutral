@@ -20,7 +20,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-_SCRIPT = Path(__file__).resolve().parents[3] / "deploy" / "aws-lambda-microvm" / "start_host.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_SCRIPT = REPO_ROOT / "deploy" / "aws-lambda-microvm" / "start_host.sh"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("bash") is None or shutil.which("git") is None,

@@ -36,9 +36,11 @@ import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 _log = logging.getLogger(__name__)
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Host registration + landing refresh with the discovered host/agents.
 _HOST_ONLINE_TIMEOUT_S = 60.0

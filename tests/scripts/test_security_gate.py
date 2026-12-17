@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Reuse realistic GitHub trees and release fixtures from the merge-policy scenarios.
 from tests.scripts.test_dependabot_automerge import (
     PREFIX,
@@ -23,7 +25,7 @@ from tests.scripts.test_dependabot_automerge import (
     expanded_update as expanded_update,
 )
 
-_WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/security-gate.yml"
+_WORKFLOW = REPO_ROOT / ".github/workflows/security-gate.yml"
 _HEAD_SHA = "a" * 40
 
 

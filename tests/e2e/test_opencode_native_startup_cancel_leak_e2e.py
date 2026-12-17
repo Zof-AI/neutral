@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import POLL_INTERVAL_S
 from zof_neutral.native.native_coding_agents import OPENCODE_NATIVE_AGENT_NAME
 
@@ -31,7 +32,7 @@ _REAP_GRACE_S = 30.0
 
 def _spawn_host_daemon(*, tmp_path: Path, live_server: str) -> subprocess.Popen[bytes]:
     """Spawn a ``zof-neutral host`` daemon pointed at the test server."""
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{repo_root}{os.pathsep}{env.get('PYTHONPATH', '')}"
     # Pass provider settings to the CI wrapper; this test never sends a prompt.
