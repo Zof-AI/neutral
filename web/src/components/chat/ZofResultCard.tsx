@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ZofScannerIcon } from "@/components/icons/ZofScannerIcon";
+import { Zip } from "@/components/zip/Zip";
+import { ZipHead } from "@/components/zip/ZipHead";
+import { ZipSoundButton } from "@/components/zip/ZipSoundButton";
 import { CARD_SURFACE } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { ZofCheck } from "@/lib/zofVerification";
@@ -10,6 +12,7 @@ import {
   shortCommit,
   totalsByCurrency,
 } from "@/lib/zofEvidence";
+import { useAwaitedResult } from "./watchedZofChecks";
 
 export { evidenceRows, formatAmount, resultWord } from "@/lib/zofEvidence";
 
@@ -146,6 +149,8 @@ export function ZofResultCard({
   headerAction?: ReactNode;
 }) {
   const running = check.status === "running";
+  // An awaited result gets the character and its reaction; one from history, just the mark.
+  const awaited = useAwaitedResult(check);
   const commit = shortCommit(check.commit);
   const tone = resultTone(check.status);
   return (
@@ -158,7 +163,14 @@ export function ZofResultCard({
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <h3 className="flex min-w-0 items-center gap-2 text-[calc(var(--text-ui)+1px)] font-medium">
-          <ZofScannerIcon scanning={running} className="size-5 shrink-0" />
+          {awaited ? (
+            <Zip
+              scene={running ? "checking" : check.status === "passed" ? "passed" : "not-passed"}
+              size={56}
+            />
+          ) : (
+            <ZipHead className="h-5 w-auto" />
+          )}
           <span className="min-w-0">
             Zof
             {!running && (
@@ -171,7 +183,10 @@ export function ZofResultCard({
             )}
           </span>
         </h3>
-        {headerAction}
+        <div className="flex shrink-0 items-center gap-1">
+          {awaited && <ZipSoundButton />}
+          {headerAction}
+        </div>
       </div>
       {running ? (
         <CheckingRow check={check} startedAt={startedAt} />

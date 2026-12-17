@@ -81,6 +81,12 @@ import {
 import { useTheme } from "next-themes";
 import { PageScroll } from "@/components/PageScroll";
 import {
+  DEFAULT_MASCOT_SOUND,
+  MASCOT_SOUND_STORAGE_KEY,
+  useMascotSound,
+  writeMascotSound,
+} from "@/lib/mascotSoundPreference";
+import {
   applyStoredDensity,
   DENSITY_CHOICES,
   DENSITY_LABELS,
@@ -151,6 +157,7 @@ import {
   DEFAULT_WORKSPACE_TAB_ENTRY,
   PROJECT_FOLDER_PAGINATION_ENTRY,
   SESSION_ROW_QUICK_ACTIONS_ENTRY,
+  MASCOT_SOUND_ENTRY,
   DENSITY_ENTRY,
   UI_FONT_FAMILY_ENTRY,
   UI_FONT_SIZE_ENTRY,
@@ -1306,6 +1313,23 @@ function SessionRowQuickActionsControl() {
   );
 }
 
+function MascotSoundControl() {
+  const on = useMascotSound();
+  return (
+    <SettingsItem entry={MASCOT_SOUND_ENTRY} className="flex items-start justify-between gap-6">
+      <SettingsEntryLabel entry={MASCOT_SOUND_ENTRY} />
+      <Switch
+        {...settingsControlProps(MASCOT_SOUND_ENTRY)}
+        checked={on}
+        onCheckedChange={writeMascotSound}
+        data-testid="mascot-sound-toggle"
+        className="mt-0.5 shrink-0"
+        componentId="settings.appearance.mascot_sound"
+      />
+    </SettingsItem>
+  );
+}
+
 function AppearanceSection() {
   const { setTheme } = useTheme();
   const [resetKey, setResetKey] = useState(0);
@@ -1337,6 +1361,7 @@ function AppearanceSection() {
     writeProjectFolderCollapse(DEFAULT_PROJECT_FOLDER_COLLAPSE);
     writeProjectFolderPageSize(PROJECT_FOLDER_PAGE_SIZE);
     writeSessionRowQuickActions(DEFAULT_SESSION_ROW_QUICK_ACTIONS);
+    writeMascotSound(DEFAULT_MASCOT_SOUND);
 
     applyUiFontFamily(UI_FONT_FAMILY_DEFAULT);
 
@@ -1371,6 +1396,7 @@ function AppearanceSection() {
           PROJECT_FOLDER_COLLAPSE_STORAGE_KEY,
           PROJECT_FOLDER_PAGE_SIZE_STORAGE_KEY,
           SESSION_ROW_QUICK_ACTIONS_STORAGE_KEY,
+          MASCOT_SOUND_STORAGE_KEY,
           HIDDEN_PICKER_AGENTS_STORAGE_KEY,
         ]) {
           window.localStorage.removeItem(key);
@@ -1455,6 +1481,10 @@ function AppearanceSection() {
             <UiFontSizeControl />
             <UiFontFamilyControl />
             <DensityControl />
+          </SettingsGroup>
+
+          <SettingsGroup title="Sound" testId="settings-group-sound">
+            <MascotSoundControl />
           </SettingsGroup>
 
           <SettingsGroup title="Code typography" testId="settings-group-code-type">

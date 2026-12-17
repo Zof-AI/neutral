@@ -7,7 +7,7 @@ import { AnimatedZofNeutralPanel } from "@/components/onboarding/AnimatedZofNeut
 import { BrandLogo } from "@/components/BrandLogo";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useAppName, useLogoUrl } from "@/lib/branding";
-import { ZofMarkIcon } from "@/components/icons/ZofMarkIcon";
+import { Zip } from "@/components/zip/Zip";
 
 const DEFAULT_PANEL_HEIGHT = 220;
 const MIN_PANEL_HEIGHT = 200;
@@ -35,7 +35,7 @@ export function AuthCardShell({
     return (
       <div className="flex min-h-screen flex-col items-center bg-background px-4" style={padding}>
         <div className="flex w-full max-w-sm flex-1 flex-col justify-center gap-6">
-          {logo ?? <ZofMarkIcon className="mx-auto size-14" />}
+          {logo ?? <Zip scene="welcome" size={96} pointAngle={90} className="mx-auto" />}
           {children}
         </div>
       </div>

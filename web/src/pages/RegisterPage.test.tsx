@@ -162,13 +162,11 @@ describe.each([
     expect(
       screen.getByText(`Connect to their ${name} server to start collaborating.`),
     ).toBeVisible();
-    // Unbranded servers show the Zof mascot: named on desktop, decorative on mobile.
+    // Unbranded servers show the mascot, as decoration.
     const findLogo = () =>
       branding
         ? screen.getByAltText(name)
-        : layout === "desktop"
-          ? screen.getByRole("img", { name: "Zof" })
-          : document.querySelector<SVGSVGElement>("svg[data-mascot='zof'][aria-hidden='true']");
+        : document.querySelector<HTMLElement>("[data-zip-scene='welcome'][aria-hidden='true']");
     const logo = findLogo();
     if (!logo) throw new Error("no logo rendered");
     if (layout === "desktop") {

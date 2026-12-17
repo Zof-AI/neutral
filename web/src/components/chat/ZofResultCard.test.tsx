@@ -183,13 +183,25 @@ it("omits the commit when the check has none", () => {
   expect(screen.getByRole("status").textContent).toBe("Checking the commit…");
 });
 
-it("heads the card with Zof's scanner mark, scanning only while the check runs", () => {
+it.each([
+  ["passed", "passed"],
+  ["failed", "not-passed"],
+  ["inconclusive", "not-passed"],
+] as const)("reacts to a check that finishes %s while you watch", (status, scene) => {
   const { container, rerender } = render(<ZofResultCard check={base} />);
-  const mark = () => container.querySelector('h3 svg[data-mascot="zof-scanner"]');
-  expect(mark()).toHaveAttribute("data-scanning", "true");
-  rerender(<ZofResultCard check={payment} />);
-  expect(mark()).not.toBeNull();
-  expect(mark()).not.toHaveAttribute("data-scanning");
+  const mascot = () => container.querySelector("h3 [data-zip-scene]");
+  expect(mascot()).toHaveAttribute("data-zip-scene", "checking");
+  rerender(<ZofResultCard check={{ ...payment, status }} />);
+  expect(mascot()).toHaveAttribute("data-zip-scene", scene);
+});
+
+it("shows only a still mark on a check from history", () => {
+  const { container } = render(<ZofResultCard check={payment} />);
+  const mark = container.querySelector('h3 svg[data-mascot="zip-head"]');
+  expect(mark).not.toBeNull();
+  expect(mark).not.toHaveAttribute("data-scanning");
+  expect(container.querySelector("[data-zip-scene]")).toBeNull();
+  expect(screen.queryByRole("button", { name: /turn sound/i })).toBeNull();
   expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Zof · Failed");
 });
 

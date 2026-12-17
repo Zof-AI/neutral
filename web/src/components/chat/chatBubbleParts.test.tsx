@@ -561,8 +561,8 @@ it.each(["live", "history"] as const)(
       const reply = within(groups[index]!);
       expect(reply.getByText(speaker)).toBeVisible();
       if (file === null) {
-        // Zof's avatar is the scanner mark, drawn inline so it can scan while Zof works.
-        expect(groups[index]!.querySelector('svg[data-mascot="zof-scanner"]')).not.toBeNull();
+        // Zof's avatar is the mascot's head, drawn inline so it can scan while Zof works.
+        expect(groups[index]!.querySelector('svg[data-mascot="zip-head"]')).not.toBeNull();
         continue;
       }
       const logo = reply.getByTitle(speaker);
