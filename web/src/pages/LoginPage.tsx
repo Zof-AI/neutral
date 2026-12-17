@@ -162,8 +162,8 @@ export function LoginPage() {
             required
           />
           <p className="text-sm text-muted-foreground">
-            On a fresh install your username is your machine login (the output of{" "}
-            <code className="font-mono">whoami</code>), unless an admin set a different one.
+            Use the username you chose when you created the admin account or accepted an invite. If
+            the server created the admin from its settings, ask whoever set it up.
           </p>
         </div>
 

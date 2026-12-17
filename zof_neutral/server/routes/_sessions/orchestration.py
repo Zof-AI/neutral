@@ -12367,6 +12367,7 @@ async def _register_policy_elicitation(
     conversation_store: ConversationStore,
     actor: str | None = None,
     credential_user: str | None = None,
+    answered_by: str | None = None,
 ) -> str:
     """
     Publish an elicitation request event on the session stream.
@@ -12387,6 +12388,7 @@ async def _register_policy_elicitation(
     :param agent_id: The agent asking.
     :param actor: The user the agent acts for.
     :param credential_user: Whose connector account the call uses.
+    :param answered_by: The only person who may accept, shown so others see who to wait for.
     :param conversation_store: Store used to mirror child-session
         prompts into ancestor streams.
     :returns: The generated elicitation id,
@@ -12406,9 +12408,12 @@ async def _register_policy_elicitation(
     # returns the elicitation_id. The runner parks on the
     # Future; the client's approval event is forwarded to the
     # runner which resolves it. No server-side state needed.
+    event = build_elicitation_request_event(elicitation_id, elicitation, session_id=session_id)
+    if answered_by is not None:
+        event["params"]["answered_by"] = answered_by
     _elicit_event = seal_request(
         session_id,
-        build_elicitation_request_event(elicitation_id, elicitation, session_id=session_id),
+        event,
         source="policy",
         agent_id=agent_id,
         asked_by=actor,
@@ -15839,6 +15844,17 @@ async def _handle_mcp_tools_call(
             )
 
         if call_result.action == PolicyAction.ASK:
+            # A connected-app ask is the owner's to accept; say whose, so others wait for them.
+            answered_by = None
+            if connector_asks and request is not None:
+                from zof_neutral.server.permissions import session_owner_id
+
+                answered_by = await asyncio.to_thread(
+                    session_owner_id,
+                    conversation_store,
+                    getattr(request.app.state, "permission_store", None),
+                    conv,
+                )
             # Emit elicitation SSE event (for REPL approval UI) and return
             # InputRequiredResult per the MCP MRTR spec so the runner can
             # park on the approval Future and retry when the user decides.
@@ -15852,6 +15868,7 @@ async def _handle_mcp_tools_call(
                 conversation_store=conversation_store,
                 actor=(actor or {}).get("run_as"),
                 credential_user=credential_user,
+                answered_by=answered_by,
             )
             # Keep the reviewed call and deferred writes together until approval.
             _pending_policy_ask_writes[elicitation_id] = _PendingPolicyAskWrites(

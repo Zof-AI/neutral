@@ -165,7 +165,7 @@ $10–15/month total including the Postgres plugin.
 One-time setup done by the repo owner after the repository is public:
 
 1. Go to `railway.com/new/template` and click **Create template**.
-2. Point it at `github.com/Zof-AI/zof-neutral`.
+2. Point it at `github.com/Zof-AI/neutral`.
 3. Select the **Postgres** plugin.
 4. Pre-fill default env vars with descriptions for the optional OIDC fields.
 5. Click **Publish**. Copy the generated deploy URL and update the badge at the

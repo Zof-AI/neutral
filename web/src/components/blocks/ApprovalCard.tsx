@@ -32,6 +32,8 @@
 //      on `POST /v1/sessions/{id}/elicitations/{eid}/resolve`,
 //   3. rolls back to "pending" on network error.
 
+import { getCurrentAuthorId } from "@/lib/identity";
+import { personName } from "@/projectHome/factoryTicketLabels";
 import type { ApprovalSendFailure } from "@/lib/approvalSendFailure";
 import type { NativePermissionDelivery } from "@/lib/nativePermissionDelivery";
 import {
@@ -463,6 +465,8 @@ interface ApprovalCardProps {
   wholeFormDigest?: string;
   /** Session that owns the request, for opening it in full. */
   requestSessionId?: string | null;
+  /** The one person who may accept, e.g. the owner for a connected app in a shared chat. */
+  answeredBy?: string;
   elicitationId: string;
   message: string;
   phase: string;
@@ -571,6 +575,7 @@ export function ApprovalCard({
   requestShortened = false,
   wholeFormDigest,
   requestSessionId,
+  answeredBy,
   elicitationId,
   message,
   phase,
@@ -642,8 +647,12 @@ export function ApprovalCard({
   const activeConversationId = useChatStore((state) => state.conversationId);
   const answerableFromContext = useContext(ApprovalAnswerableContext);
   const answerable = answerableProp ?? answerableFromContext;
+  // Someone else's to accept: the viewer sees who, not buttons the server would refuse.
+  const viewerId = getCurrentAuthorId();
+  const waitingFor =
+    answeredBy && viewerId !== null && viewerId !== answeredBy ? personName(answeredBy) : null;
   // A send the server refused as forbidden means the viewer can't answer either.
-  const readOnly = !answerable || sendFailure?.reason === "forbidden";
+  const readOnly = !answerable || waitingFor !== null || sendFailure?.reason === "forbidden";
   useAttentionCue(elicitationId, inChat && status === "pending" && !readOnly);
   const ownerOnlyRefused = sendFailure?.reason === "owner";
   const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
@@ -992,7 +1001,9 @@ export function ApprovalCard({
     ? () => submit(elicitationId, sendFailure.action, sendFailure.content, sendFailure.meta)
     : undefined;
   const waitingForEditor = (
-    <span className="text-sm text-muted-foreground">Waiting for an editor.</span>
+    <span className="text-sm text-muted-foreground">
+      {waitingFor ? `Waiting for ${waitingFor}.` : "Waiting for an editor."}
+    </span>
   );
   const requestChanged = sendFailure?.reason === "changed";
   const sendFailureText = requestChanged
@@ -1481,6 +1492,7 @@ export function ElicitationCard({
       requestDigest={item.requestDigest}
       requestShortened={item.requestShortened}
       wholeFormDigest={item.wholeFormDigest}
+      answeredBy={item.answeredBy}
       requestSessionId={item.targetSessionId ?? conversationId}
       message={item.message}
       phase={item.phase}

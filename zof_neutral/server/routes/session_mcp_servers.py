@@ -53,6 +53,7 @@ from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.ssrf import host_is_internal
 
 if TYPE_CHECKING:
+    from zof_neutral.entities import Conversation
     from zof_neutral.runner.routing import RunnerRouter
 
 _logger = logging.getLogger(__name__)
@@ -371,12 +372,10 @@ def create_session_mcp_servers_router(
                     "Named sub-agents use their authored MCP services",
                     code=ErrorCode.INVALID_INPUT,
                 )
-            await asyncio.to_thread(
-                conversation_store.set_labels,
-                session_id,
-                {MCP_SELECTION_PREFIX + server_name: "0"},
-            )
+            updates = {MCP_SELECTION_PREFIX + server_name: "0"}
+            await asyncio.to_thread(conversation_store.set_labels, session_id, updates)
             await _reset_runner_session_agent_cache(session_id, agent.id, runner_router)
+            await _apply_to_room_agents(request, conv, updates)
             _publish_agent_changed(session_id, agent)
             return Response(status_code=status.HTTP_204_NO_CONTENT)
         agent, user_id = await _editable_agent(request, session_id)
@@ -438,9 +437,49 @@ def create_session_mcp_servers_router(
         next_spec = selected_mcp_spec(spec, updates)
         await asyncio.to_thread(conversation_store.set_labels, session_id, updates)
         await _reset_runner_session_agent_cache(session_id, agent.id, runner_router)
+        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        if conv is not None:
+            await _apply_to_room_agents(request, conv, updates)
         _publish_agent_changed(session_id, agent)
         add_audit_attrs(server_name=body.name)
         return _summary_from_spec(next_spec, body.name)
+
+    async def _apply_to_room_agents(
+        request: Request, room: Conversation, updates: dict[str, str]
+    ) -> None:
+        """Give the room owner's own agents the room's app choice from their next turn.
+
+        Agents someone else added run on that person's accounts, so their apps stay theirs.
+        """
+        from zof_neutral.server.neutral_rooms import room_members
+        from zof_neutral.server.permissions import session_owner_id
+
+        members = room_members(room.labels)
+        if not members:
+            return
+        owner = await asyncio.to_thread(
+            session_owner_id, conversation_store, permission_store, room
+        )
+        owner = owner or get_user_id(request, auth_provider)
+        for member in members:
+            if member.session_id in (None, room.id) or member.added_by != owner:
+                continue
+            assert member.session_id is not None
+            session = await asyncio.to_thread(
+                conversation_store.get_conversation, member.session_id
+            )
+            if session is None:
+                continue
+            # The label names the session; only one the owner really owns is changed.
+            if permission_store is not None and owner != await asyncio.to_thread(
+                session_owner_id, conversation_store, permission_store, session
+            ):
+                continue
+            await asyncio.to_thread(conversation_store.set_labels, session.id, updates)
+            if session.agent_id is not None:
+                await _reset_runner_session_agent_cache(
+                    session.id, session.agent_id, runner_router
+                )
 
     async def _require_registry_runtime(request: Request, session_id: str, service: str) -> None:
         from zof_neutral.runner.routing import routing_host_id
