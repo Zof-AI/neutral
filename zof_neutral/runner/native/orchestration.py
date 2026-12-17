@@ -35,6 +35,7 @@ from zof_neutral.util.claude_launch_args import (
 )
 from zof_neutral.util.http_retry import jittered_retry_delay
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+from zof_neutral.zof.room_requests import is_room_request
 
 if TYPE_CHECKING:
     # Type-only import: the runner keeps codex deps out of its runtime import
@@ -2778,7 +2779,7 @@ def _render_opencode_transcript_text(items: list[object]) -> str:
     """
     lines: list[str] = []
     for item in items:
-        if not isinstance(item, dict) or item.get("type") != "message":
+        if not isinstance(item, dict) or item.get("type") != "message" or is_room_request(item):
             continue
         role = item.get("role")
         content = item.get("content")
@@ -8712,7 +8713,7 @@ def _cursor_fork_history_preamble(items: list[_JsonObject]) -> str:
     """
     turns: list[str] = []
     for item in items:
-        if item.get("type") != "message":
+        if item.get("type") != "message" or is_room_request(item):
             continue
         role = item.get("role")
         if role not in _CURSOR_FORK_ROLE_LABELS:
