@@ -13789,6 +13789,23 @@ def _creator_permission_launch_options(
     )
 
 
+def _require_person_for_agent_mode(request: Request, launch_args: list[str] | None) -> None:
+    """Refuse a program starting a session in a mode its agent asks for that asks less."""
+    from zof_neutral.server.routes._browser_session import (
+        needs_browser_session,
+        require_browser_session,
+    )
+    from zof_neutral.server.routes._session_loosening import launch_args_loosen
+
+    auth = getattr(request.app.state, "mcp_registry_auth", None)
+    if (
+        launch_args
+        and needs_browser_session(request, auth)
+        and launch_args_loosen(launch_args, None)
+    ):
+        require_browser_session(request, auth, "start a session that asks for less approval", "/")
+
+
 async def _create_session_from_existing_agent(
     conversation_store: ConversationStore,
     agent_store: AgentStore,
@@ -14648,6 +14665,7 @@ async def _create_session_from_existing_agent(
                 f"invalid terminal_launch_args in agent spec: {exc}",
                 code=ErrorCode.INVALID_INPUT,
             ) from exc
+        _require_person_for_agent_mode(request, validated_launch_args)
     # A sub-agent nothing above configured starts in its parent's current mode.
     if inherits_modes and needs_launch_args_from_spec and validated_launch_args is None:
         validated_launch_args = await asyncio.to_thread(
