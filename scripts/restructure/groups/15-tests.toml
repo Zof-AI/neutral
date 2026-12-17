@@ -52,3 +52,26 @@ new = '_PACKAGE = Path(__file__).resolve().parents[2] / "src" / "zof_neutral"'
 file = "packages/neutral/tests/server/test_server_signing_secrets.py"
 old = '(_PACKAGE.parent / "deploy")'
 new = '(_PACKAGE.parents[3] / "deploy")'
+
+# These pass alone but fail after some other tests in the same worker, and the move changes which
+# tests share a worker. Make each one set up the state it depends on.
+[[edit]]
+file = "packages/neutral/tests/deploy/test_databricks_app_lakebase_cold_start.py"
+old = '''    monkeypatch.setattr(sqlalchemy, "create_engine", lambda *a, **kw: MagicMock())
+'''
+new = '''    monkeypatch.setattr(sqlalchemy, "create_engine", lambda *a, **kw: MagicMock())
+    # db.utils binds the name when it is first imported, which an earlier test may have done.
+    import zof_neutral.db.utils as db_utils
+
+    monkeypatch.setattr(db_utils, "create_engine", lambda *a, **kw: MagicMock())
+'''
+
+[[edit]]
+file = "packages/neutral/tests/server/routes/test_runner_idle_shutdown_relay.py"
+old = '''    monkeypatch.setattr(orchestration, "RUNNER_DISCONNECT_GRACE_S", 0.0)
+'''
+new = '''    monkeypatch.setattr(orchestration, "RUNNER_DISCONNECT_GRACE_S", 0.0)
+    # An earlier test can leave Zof grants observed, which sends the relay to revoke them.
+    monkeypatch.setattr(orchestration, "_zof_grants_observed", False)
+    monkeypatch.delenv("ZOF_COPILOT_URL", raising=False)
+'''
