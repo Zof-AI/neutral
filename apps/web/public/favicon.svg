@@ -1,16 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
-  <style>
-    .mark { fill: #0f0f0f; }
-    .eye { fill: #ffffff; }
-    @media (prefers-color-scheme: dark) {
-      .mark { fill: #ffffff; }
-      .eye { fill: #0f0f0f; }
-    }
-  </style>
-  <polygon class="mark" points="18,35 162,35 162,82 55,82" />
-  <polygon class="mark" points="18,97 125,97 162,145 18,145" />
-  <circle class="eye" cx="96" cy="58" r="14" />
-  <circle class="eye" cx="134" cy="58" r="14" />
-  <circle class="mark" cx="96" cy="58" r="7" />
-  <circle class="mark" cx="134" cy="58" r="7" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="visor" x2=".25" y2="1">
+      <stop stop-color="#535363"/>
+      <stop offset=".42" stop-color="#292935"/>
+      <stop offset="1" stop-color="#12121a"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#fffadf"/>
+      <stop offset=".45" stop-color="#ffca35"/>
+      <stop offset="1" stop-color="#ff7800"/>
+    </linearGradient>
+  </defs>
+  <path stroke="#fff5e8" stroke-width="2.5" stroke-linejoin="round" fill="#2e1007"
+    d="M2 15 58 7Q60 7 60 9L61 22 49 36 62 49 7 57Q5 57 5 55L5 42 17 29Z"/>
+  <path fill="url(#visor)" d="M2 15 58 7Q60 7 60 9L61 22 17 29Z"/>
+  <path fill="url(#visor)" d="M5 42 49 36 62 49 7 57Q5 57 5 55Z"/>
+  <path fill="none" stroke="#ff7621" stroke-width="1.7" d="M3 16 17 29 60 22M5 42 49 36 61 48"/>
+  <rect fill="url(#light)" x="25" y="29" width="6.5" height="9.2" rx="3.25"/>
+  <rect fill="url(#light)" x="38" y="27" width="6.5" height="9.2" rx="3.25"/>
 </svg>

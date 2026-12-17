@@ -2,7 +2,7 @@
 //
 // macOS: refuses to produce an app without the native Keychain binding for
 // its CPU: without it the Chrome cookie import can only fail. The app icon is
-// icons/icon.icns (generated from the Zof mark by scripts/build-icons.js).
+// icons/icon.icns (generated from Zip by scripts/build-icons.js).
 const fs = require("fs");
 const path = require("path");
 

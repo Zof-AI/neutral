@@ -1,22 +1,24 @@
-# App icons
+# Zip app icons
 
-Every file here is generated from the Zof mark in `apps/web/public/favicon.svg`
-(its `class="mark"` polygons; the eyes belong to the mascot, not the icon) by
-`scripts/build-icons.js`, a pure-Node script with no image tools or downloads:
+The desktop and touch icons use Zip’s original head in
+`apps/web/src/components/zip/art/head.webp`. The template in
+`apps/desktop/scripts/zip-icon.svg` adds the eyes and background. The smaller
+`apps/web/public/favicon.svg` has broader highlights and a light outline for
+browser tabs. The generator uses local WebAssembly modules from the desktop
+development dependencies.
+
+From the repository root, after installing dependencies with pnpm, run
 
 ```bash
-cd apps/desktop
-node scripts/build-icons.js          # rewrite the icons
-node scripts/build-icons.js --check  # fail if any icon is stale
+node apps/desktop/scripts/build-icons.js
+node apps/desktop/scripts/build-icons.js --check
+node --test apps/desktop/test/build_icons.test.js
 ```
 
-- `icon.icns` — macOS (`mac.icon`), PNG entries from 32 to 1024 px, drawn on
-  Apple's icon grid (824 px plate in a 1024 px canvas).
-- `icon.ico` — Windows installer and executable (`win.icon`), 16 to 256 px.
-- `icon.png` — 1024 px, used at runtime for windows, dialogs and About.
-- `icon.svg` — Linux launcher icon (`linux.icon`).
-- `zof-mark.svg`, `zof-mark-dark.svg` — the bare mark for the setup page, for
-  light and dark mode.
+- `icon.icns` contains macOS sizes from 32 to 1024 px with Apple's grid margin.
+- `icon.ico` contains Windows installer and executable sizes from 16 to 256 px.
+- `icon.png` is the 1024 px Linux launcher and desktop runtime icon.
+- `apple-touch-icon.png` is the 180 px home screen icon.
+- `zip-tab.png` is generated for both web public assets and Azure branding.
 
-`test/build_icons.test.js` checks the file formats and that the checked-in
-icons match the source mark.
+The separate `zof-mark.svg` and `zof-mark-dark.svg` setup logos are maintained independently.

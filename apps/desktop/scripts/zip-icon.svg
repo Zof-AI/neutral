@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="porcelain" x1=".2" y1="0" x2=".72" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".56" stop-color="#fffaf4"/>
+      <stop offset="1" stop-color="#ffe2c8"/>
+    </linearGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#6d2400" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#9c3700" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ff5400" stop-opacity=".84"/>
+      <stop offset="1" stop-color="#ff4300" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="amber" cx=".5" cy=".8" r=".8">
+      <stop stop-color="#fff545"/>
+      <stop offset=".64" stop-color="#ff9a00"/>
+      <stop offset="1" stop-color="#ff5500"/>
+    </radialGradient>
+    <g id="eye">
+      <ellipse rx="128" ry="100" fill="url(#glow)"/>
+      <rect x="-32" y="-49" width="64" height="98" rx="32" fill="url(#amber)"/>
+      <ellipse cx="-9" cy="-26" rx="12" ry="10" fill="#fff7da" transform="rotate(-25 -9 -26)"/>
+    </g>
+  </defs>
+  <g transform="APP_GRID">
+  <rect width="1024" height="1024" rx="PLATE_RADIUS" fill="url(#porcelain)"/>
+  <ellipse cx="478" cy="817" rx="365" ry="63" fill="url(#shadow)" transform="rotate(-5 478 817)"/>
+  <image x="86" y="219" width="852" height="585.31" xlink:href="data:image/png;base64,ZIP_HEAD"/>
+  <use xlink:href="#eye" x="455" y="536"/>
+  <use xlink:href="#eye" x="627" y="517"/>
+  </g>
+</svg>

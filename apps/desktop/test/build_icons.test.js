@@ -1,7 +1,4 @@
-// The app icons are generated from the Zof mark in web/public/favicon.svg by
-// scripts/build-icons.js (pure Node). These tests pin the file formats and
-// keep the checked-in icons in step with the source mark.
-
+// Desktop and browser assets must stay in sync with Zip's artwork.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -10,10 +7,10 @@ const zlib = require("node:zlib");
 
 const icons = require("../scripts/build-icons");
 
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">
-  <polygon class="mark" points="0,0 10,0 10,5" />
-  <circle class="eye" cx="5" cy="5" r="1" />
-</svg>`;
+const desktop = path.join(__dirname, "..");
+const web = path.join(desktop, "../web");
+const azure = path.join(desktop, "../../deploy/azure");
+const generated = icons.buildIcons();
 
 function pngSize(png) {
   assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -22,22 +19,6 @@ function pngSize(png) {
 }
 
 describe("build-icons", () => {
-  it("reads only the mark polygons, not the mascot's eyes", () => {
-    const mark = icons.readMark(SVG);
-    assert.equal(mark.viewBox, 10);
-    assert.deepEqual(mark.polygons, [
-      [
-        [0, 0],
-        [10, 0],
-        [10, 5],
-      ],
-    ]);
-  });
-
-  it("refuses a source without the mark", () => {
-    assert.throws(() => icons.readMark('<svg viewBox="0 0 10 10"></svg>'), /class="mark"/);
-  });
-
   it("encodes a PNG that inflates back to the same pixels", () => {
     const rgba = Buffer.from([255, 0, 0, 255, 0, 255, 0, 128]);
     const png = icons.encodePng(rgba, 2, 1);
@@ -48,8 +29,8 @@ describe("build-icons", () => {
     assert.deepEqual([...raw], [0, ...rgba]);
   });
 
-  it("writes every ICO size, 256 as 0 in the directory", () => {
-    const ico = icons.buildIcons(fs.readFileSync(icons.SOURCE_SVG, "utf8"))["icon.ico"];
+  it("writes every ICO size, 256 as 0 in the directory", async () => {
+    const ico = (await generated).get(path.join(desktop, "icons", "icon.ico"));
     assert.equal(ico.readUInt16LE(2), 1);
     assert.equal(ico.readUInt16LE(4), icons.ICO_SIZES.length);
     icons.ICO_SIZES.forEach((size, i) => {
@@ -61,8 +42,8 @@ describe("build-icons", () => {
     });
   });
 
-  it("writes a well-formed ICNS whose entries match their types", () => {
-    const icns = icons.buildIcons(fs.readFileSync(icons.SOURCE_SVG, "utf8"))["icon.icns"];
+  it("writes a well-formed ICNS whose entries match their types", async () => {
+    const icns = (await generated).get(path.join(desktop, "icons", "icon.icns"));
     assert.equal(icns.subarray(0, 4).toString("ascii"), "icns");
     assert.equal(icns.readUInt32BE(4), icns.length);
     let o = 8;
@@ -79,22 +60,39 @@ describe("build-icons", () => {
     assert.deepEqual(seen, icons.ICNS_TYPES);
   });
 
-  it("draws the white mark on a dark plate with transparent corners", () => {
-    const mark = icons.readMark(fs.readFileSync(icons.SOURCE_SVG, "utf8"));
-    const px = 64;
-    const rgba = icons.render(icons.layout(mark, "square"), px);
-    const at = (x, y) => [...rgba.subarray((y * px + x) * 4, (y * px + x) * 4 + 4)];
-    assert.equal(at(0, 0)[3], 0, "corner is transparent");
-    assert.deepEqual(at(32, 4), [15, 15, 15, 255], "plate is #0f0f0f");
-    // Inside the top bar of the mark (right half, upper third).
-    assert.deepEqual(at(44, 24), [255, 255, 255, 255], "mark is white");
+  it("packages Zip for every desktop platform", async () => {
+    const { build } = require("../package.json");
+    const built = await generated;
+    for (const target of [build.mac, build.win, build.linux]) {
+      assert.ok(built.has(path.join(desktop, target.icon)), target.icon);
+    }
+    assert.deepEqual(pngSize(built.get(path.join(desktop, build.linux.icon))), [1024, 1024]);
   });
 
-  it("checked-in icons are up to date with apps/web/public/favicon.svg", () => {
-    const built = icons.buildIcons(fs.readFileSync(icons.SOURCE_SVG, "utf8"));
-    for (const [name, data] of Object.entries(built)) {
-      const onDisk = fs.readFileSync(path.join(icons.ICONS_DIR, name));
-      assert.ok(onDisk.equals(data), `icons/${name} is stale; run node scripts/build-icons.js`);
+  it("uses the same favicon for local web and the hosted branding override", async () => {
+    const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
+    const config = require("js-yaml").load(
+      fs.readFileSync(path.join(azure, "config.yaml"), "utf8"),
+    );
+    const built = await generated;
+    const favicon = built.get(path.join(web, "public/zip-tab.png"));
+    assert.equal(html.match(/rel="icon"/g)?.length, 1);
+    assert.ok(html.includes('href="%BASE_URL%zip-tab.png"'));
+    assert.deepEqual(pngSize(favicon), [64, 64]);
+    assert.deepEqual(
+      built.get(path.join(azure, "branding-assets", config.branding.logo.favicon)),
+      favicon,
+    );
+    assert.ok(html.includes('href="%BASE_URL%apple-touch-icon.png"'));
+    assert.deepEqual(pngSize(built.get(path.join(web, "public/apple-touch-icon.png"))), [180, 180]);
+  });
+
+  it("keeps every checked-in icon in sync with Zip", async () => {
+    for (const [name, data] of await generated) {
+      assert.ok(
+        fs.readFileSync(name).equals(data),
+        name + " is stale; run node scripts/build-icons.js",
+      );
     }
   });
 });
