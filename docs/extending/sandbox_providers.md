@@ -10,13 +10,13 @@ the `zof_neutral.sandbox_providers` entrypoint group.
 
 Managed Kubernetes and Agent Sandbox deployments can bind individual harnesses
 to different inference gateways and curate the models shown in both composers.
-See [Model and provider selection](../../designs/MANAGED_SANDBOX_MODEL_SELECTION.md)
+See [Model and provider selection](../design/MANAGED_SANDBOX_MODEL_SELECTION.md)
 for configuration, credential setup, session lifetime, and verification steps.
 
 ## How it works
 
 Each sandbox provider implements the
-[`SandboxLifecycle`](../../zof_neutral/onboarding/sandboxes/base.py) interface.
+[`SandboxLifecycle`](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/base.py) interface.
 Providers that exec into a running sandbox (Modal, Daytona, …) inherit
 `ExecModelHostLauncher`, which provides a default `start_host` that probes
 `$HOME`, creates a workspace, clones a repo, and backgrounds `zof-neutral host`.
@@ -199,7 +199,7 @@ namespace package. This is enforced by the registry's validation — a
 contribution whose `launcher_class` points outside this namespace is rejected
 with a clear error.
 
-To use the namespace, create a package under `zof_neutral/community/sandbox/` in
+To use the namespace, create a package under `packages/neutral/src/zof_neutral/community/sandbox/` in
 your distribution:
 
 ```

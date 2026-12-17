@@ -68,7 +68,7 @@ Sign in to Neutral, open **Settings → Integrations → Zof**, and approve the 
 
 ### Register an editor's pilot host
 
-1. The operator provisions an isolated, trusted host for the editor, installs the same Neutral release, and prepares the approved repository and workspace. Configure the Codex, OpenCode and Pi model connections on that host. Use a pilot-scoped provider identity and a workspace appropriate for everyone who can run commands in it.
+1. The operator provisions an isolated, trusted host for the editor, installs the same Neutral release, and prepares the approved repository and workspace. Configure the Codex, OpenCode and Pi model connections on that host. Use a pilot-scoped provider identity and a workspace appropriate for everyone who can run commands in it. If the host runs as root, as in a container, set `ZOF_NEUTRAL_SESSION_USER` to an unprivileged account so shell tabs don't run as root, and keep the workspace where that account can reach it (see [Shells as an unprivileged user](../docker/README.md#shells-as-an-unprivileged-user)).
 2. The administrator invites the editor to Zof. After redeeming the invite, the editor runs these commands in their dedicated host account. At the login prompt they replace the default `admin` username with their invited Zof username and enter their own password. The pilot supplies the model connection.
 
    ```sh

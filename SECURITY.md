@@ -1,7 +1,7 @@
 # Security Policy
 
 To report a security vulnerability, use
-[GitHub private security advisories](https://github.com/Zof-AI/zof-neutral/security/advisories/new).
+[GitHub private security advisories](https://github.com/Zof-AI/neutral/security/advisories/new).
 
 Please do not open a public issue for security problems, and do not include live
 credentials, tokens, or customer data in any report.
@@ -13,9 +13,21 @@ shared or hosted machine, a determined agent can therefore read the model
 provider key that its agent process holds, for example from the process
 environment. On your own machine this is the same as any local coding agent.
 
-Until credential relaying lands, run each user's agents on their own host or
-under their own OS user, so an agent can only reach keys that belong to the
-same user.
+Hosted setups run the [model relay](deploy/relay/README.md) outside the agent
+sandbox, so agents never hold a real model key: they get a relay URL and a
+short-lived session token the relay checks before adding the real credential.
+
+A host that runs as root runs shell tabs as an unprivileged account when
+`ZOF_NEUTRAL_SESSION_USER` names one (see the
+[host image notes](deploy/docker/README.md#shells-as-an-unprivileged-user)), so
+an editor's shell can't read the runner's homes, keys or bridge files. A root
+host with the setting unset starts no shell at all, so set it on any host that
+runs as root (`root` allows root shells on purpose).
+
+Until agents run under a separate OS user from the runner, an agent can still
+reach the relay's control socket, so it can register its own sessions and spend
+the relay-wide budget (never past it). Until then, run each user's agents on
+their own host or under their own OS user.
 
 ## Automated dependency CVE scanning
 
@@ -30,13 +42,13 @@ Trivy statically scans supported dependency manifests and lockfiles, including
 or executing project dependencies. Development dependencies, all severities,
 and vulnerabilities without fixes are included. This is a dependency scan, not
 a scan of built container images or a replacement for the contributor security
-scan below. A separate `dev-tools` scan covers `dev/zof_neutral_dev/Cargo.lock`, because
+scan below. A separate `dev-tools` scan covers `scripts/zof_neutral_dev/Cargo.lock`, because
 Trivy excludes root-level `dev/` directories from its filesystem traversal.
 
 The initial rollout is **report-only**: vulnerabilities do not fail the Trivy
 jobs, but scanner, report-generation, or upload errors do. A green check does
 not mean there are no CVEs. SARIF results are published to
-[Security > Code scanning](https://github.com/Zof-AI/zof-neutral/security/code-scanning)
+[Security > Code scanning](https://github.com/Zof-AI/neutral/security/code-scanning)
 with stable categories `trivy-repository` and `trivy-dev-tools`. Source paths
 resolve against the scanned directory so development-tool alerts link to files
 under `dev/`. Uploading alerts does not itself configure a merge-blocking rule;

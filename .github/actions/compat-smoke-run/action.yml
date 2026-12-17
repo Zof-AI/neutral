@@ -1,6 +1,6 @@
 name: "Run e2e compat smoke tests"
 description: >
-  Run @pytest.mark.compat_smoke tests from tests/e2e/ in one configuration:
+  Run @pytest.mark.compat_smoke tests from packages/neutral/tests/e2e/ in one configuration:
   either the server or the runner subprocess is pinned to an older released
   build while the other side stays on the checked-out code. Exactly one of
   server_version / runner_version must be set.
@@ -132,7 +132,7 @@ runs:
         E2E_TMP_BASE: /tmp/zof-neutral-compat-smoke-${{ github.run_id }}
       run: |
         mkdir -p "$E2E_TMP_BASE"
-        uv run pytest tests/e2e/ \
+        uv run pytest packages/neutral/tests/e2e/ \
           -m compat_smoke \
           -v --tb=long --showlocals --log-level=INFO \
           --timeout=120 \

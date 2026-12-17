@@ -24,7 +24,7 @@ Remove the registry hunks when upstream provides equivalent batching without
 per-write registry copies. Validate snapshot identity, batched notifications,
 and mounted code-block replacement, removal, and undo with
 `TipTapRendererRegistry.test.tsx`, `TipTapNodeViewSelection.test.tsx`, and the
-standard journeys in `feature-map/markdown-editor.md`.
+standard journeys in `docs/features/markdown-editor.md`.
 
 ## `@pierre/diffs@1.3.6`
 

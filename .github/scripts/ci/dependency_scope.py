@@ -11,36 +11,36 @@ import tomllib
 from pathlib import Path
 
 DEPENDENCY_SCOPES = {
-    "dev/zof_neutral_dev/Cargo.lock": "zof-neutral-dev",
-    "dev/zof_neutral_dev/Cargo.toml": "zof-neutral-dev",
-    "tests/codex_parity/sidecar/Cargo.lock": "sidecar",
-    "tests/codex_parity/sidecar/Cargo.toml": "sidecar",
+    "scripts/zof_neutral_dev/Cargo.lock": "zof-neutral-dev",
+    "scripts/zof_neutral_dev/Cargo.toml": "zof-neutral-dev",
+    "packages/neutral/tests/codex_parity/sidecar/Cargo.lock": "sidecar",
+    "packages/neutral/tests/codex_parity/sidecar/Cargo.toml": "sidecar",
     ".pre-commit-config.yaml": "hooks",
     "uv.lock": "python",
     "pyproject.toml": "python",
     ".github/triage_v2/pyproject.toml": "python",
-    "sdks/python-client/pyproject.toml": "python",
-    "sdks/ui/pyproject.toml": "python",
-    "integrations/slack/pyproject.toml": "python",
+    "packages/sdk-python/pyproject.toml": "python",
+    "packages/sdk-ui/pyproject.toml": "python",
+    "packages/slack/pyproject.toml": "python",
     "pnpm-lock.yaml": "javascript",
     "pnpm-workspace.yaml": "javascript",
     "package.json": "javascript",
-    "web/package.json": "javascript",
-    "web/electron/package.json": "javascript",
-    "editors/vscode/package.json": "javascript",
+    "apps/web/package.json": "javascript",
+    "apps/desktop/package.json": "javascript",
+    "apps/vscode/package.json": "javascript",
     "deploy/cloudflare/package.json": "javascript",
-    "sdks/web-extension/package.json": "javascript",
+    "packages/web-extension/package.json": "javascript",
     "examples/extensions/hello-page/web/package.json": "javascript",
     ".github/ci-deps/package.json": "javascript",
-    "web/ios/Gemfile": "ios",
-    "web/ios/Gemfile.lock": "ios",
-    "web/android/gradle/libs.versions.toml": "android",
-    "web/android/gradle/wrapper/gradle-wrapper.properties": "android",
-    "web/android/gradle/wrapper/gradle-wrapper.jar": "android",
-    "web/android/gradlew": "android",
-    "web/android/gradlew.bat": "android",
-    "web/android/build.gradle.kts": "android",
-    "web/android/app/build.gradle.kts": "android",
+    "apps/mobile/ios/Gemfile": "ios",
+    "apps/mobile/ios/Gemfile.lock": "ios",
+    "apps/mobile/android/gradle/libs.versions.toml": "android",
+    "apps/mobile/android/gradle/wrapper/gradle-wrapper.properties": "android",
+    "apps/mobile/android/gradle/wrapper/gradle-wrapper.jar": "android",
+    "apps/mobile/android/gradlew": "android",
+    "apps/mobile/android/gradlew.bat": "android",
+    "apps/mobile/android/build.gradle.kts": "android",
+    "apps/mobile/android/app/build.gradle.kts": "android",
     "deploy/docker/Dockerfile": "docker",
     "deploy/docker/Dockerfile.ubi": "docker",
     "deploy/docker/Dockerfile.prebuilt": "docker",
@@ -51,40 +51,40 @@ DEPENDENCY_SCOPES = {
 # Manifests match by file name, so an added or removed one still runs the tests
 # that check every manifest is configured for Dependabot and CI.
 TOOLING_GROUP = "ci-tooling"
-TOOLING_PREFIXES = (".github/", "scripts/", "dev/", "tests/scripts/")
-TOOLING_FILES = {"tests/conftest.py"}
+TOOLING_PREFIXES = (".github/", "scripts/", "scripts/dev/", "packages/neutral/tests/scripts/")
+TOOLING_FILES = {"packages/neutral/tests/conftest.py"}
 TOOLING_FILE_NAMES = {Path(path).name for path in DEPENDENCY_SCOPES}
-# Dialect lanes rerun tests/stores and tests/db. Match store implementations
-# (including ones outside zof_neutral/stores), migrations, models, those tests,
+# Dialect lanes rerun packages/neutral/tests/stores and packages/neutral/tests/db. Match store implementations  # noqa: E501
+# (including ones outside packages/neutral/src/zof_neutral/stores), migrations, models, those tests,  # noqa: E501
 # and the CI that runs the lanes.
 DATABASE_PREFIXES = (
-    "zof_neutral/stores/",
-    "zof_neutral/db/",
-    "zof_neutral/connections/",
-    "tests/stores/",
-    "tests/db/",
+    "packages/neutral/src/zof_neutral/stores/",
+    "packages/neutral/src/zof_neutral/db/",
+    "packages/neutral/src/zof_neutral/connections/",
+    "packages/neutral/tests/stores/",
+    "packages/neutral/tests/db/",
     "deploy/cockroachdb/",
     # Native drivers install through this action. SQLite does not.
     ".github/actions/setup-uv/",
 )
 DATABASE_FILES = {
     # The PostgreSQL lane also runs this cross-process database smoke test.
-    "tests/server/test_plane_processes.py",
-    "zof_neutral/server/accounts_store.py",
-    "zof_neutral/server/device_grant_store.py",
-    # tests/stores calls these writers directly.
-    "zof_neutral/factory/file_folders.py",
-    "zof_neutral/factory/file_lifecycle.py",
-    "tests/_helpers/factory_files.py",
-    "zof_neutral/server/host_session_recovery.py",
-    "zof_neutral/server/journal_markers.py",
-    "zof_neutral/server/routes/_sessions/helpers.py",
-    "zof_neutral/server/session_families.py",
-    "zof_neutral/server/session_live_state.py",
+    "packages/neutral/tests/server/test_plane_processes.py",
+    "packages/neutral/src/zof_neutral/server/accounts_store.py",
+    "packages/neutral/src/zof_neutral/server/device_grant_store.py",
+    # packages/neutral/tests/stores calls these writers directly.
+    "packages/neutral/src/zof_neutral/factory/file_folders.py",
+    "packages/neutral/src/zof_neutral/factory/file_lifecycle.py",
+    "packages/neutral/tests/_helpers/factory_files.py",
+    "packages/neutral/src/zof_neutral/server/host_session_recovery.py",
+    "packages/neutral/src/zof_neutral/server/journal_markers.py",
+    "packages/neutral/src/zof_neutral/server/routes/_sessions/helpers.py",
+    "packages/neutral/src/zof_neutral/server/session_families.py",
+    "packages/neutral/src/zof_neutral/server/session_live_state.py",
     # UUID bytes are bound into binary columns; the anchor cap sizes MySQL VARBINARY.
-    "zof_neutral/util/uuid.py",
-    "zof_neutral/entities/comment.py",
-    "tests/conftest.py",
+    "packages/neutral/src/zof_neutral/util/uuid.py",
+    "packages/neutral/src/zof_neutral/stores/entities/comment.py",
+    "packages/neutral/tests/conftest.py",
     ".python-version",
     "uv.lock",
     "pyproject.toml",
@@ -95,11 +95,14 @@ DATABASE_FILES = {
 }
 
 # The beta store's tests run only in the PostgreSQL and MySQL jobs.
-BETA_DATABASE_PREFIXES = ("zof_neutral/factory/beta/", "tests/factory/test_beta_")
+BETA_DATABASE_PREFIXES = (
+    "packages/neutral/src/zof_neutral/factory/beta/",
+    "packages/neutral/tests/factory/test_beta_",
+)
 BETA_DATABASE_FILES = {
-    "tests/factory/conftest.py",
-    "tests/factory/_beta_helpers.py",
-    "tests/factory/test_mysql_index_hints.py",
+    "packages/neutral/tests/factory/conftest.py",
+    "packages/neutral/tests/factory/_beta_helpers.py",
+    "packages/neutral/tests/factory/test_mysql_index_hints.py",
 }
 
 
@@ -187,7 +190,12 @@ def file_scope(path: str, read=None) -> str:
 
 
 def touches_database(paths: set[str]) -> bool:
-    return any(path.startswith(DATABASE_PREFIXES) or path in DATABASE_FILES for path in paths)
+    entities = "packages/neutral/src/zof_neutral/stores/entities/"
+    return any(
+        path in DATABASE_FILES
+        or (path.startswith(DATABASE_PREFIXES) and not path.startswith(entities))
+        for path in paths
+    )
 
 
 def touches_beta_database(paths: set[str]) -> bool:
@@ -235,7 +243,7 @@ def select_scope(files: list[dict], *, read=None, reason: str = "") -> dict[str,
             backend, tooling=bool(reason) or not files or touches_tooling(paths)
         ),
         # Unscoped runs always run the dialect lanes. A PR runs them only when a
-        # changed path can affect tests/stores or tests/db on another backend.
+        # changed path can affect packages/neutral/tests/stores or packages/neutral/tests/db on another backend.  # noqa: E501
         "database": str(bool(reason) or not files or touches_database(paths)).lower(),
         "beta_database": str(bool(reason) or not files or touches_beta_database(paths)).lower(),
         "integration": str(backend).lower(),

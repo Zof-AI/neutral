@@ -140,7 +140,7 @@ A child's stop must not end its parent's delivery wait.
 Run the deterministic persistence check from the repository root:
 
 ```sh
-uv run --no-sync pytest -q tests/server/routes/test_native_input_diagnostics.py
+uv run --no-sync pytest -q packages/neutral/tests/server/routes/test_native_input_diagnostics.py
 ```
 
 It queues two messages, mirrors only the second, and checks that the first

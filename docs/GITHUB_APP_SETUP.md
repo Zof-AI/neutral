@@ -183,13 +183,13 @@ nor `ZOF_NEUTRAL_DOMAIN`), the feature logs a warning and **stays disabled**.
 
 > The at-rest encryption of stored tokens is the credential store's concern
 > (`ZOF_NEUTRAL_CREDENTIAL_*` / KMS), not GitHub's — see
-> [`designs/CREDENTIAL_STORE.md`](../designs/CREDENTIAL_STORE.md).
+> [`docs/design/CREDENTIAL_STORE.md`](design/CREDENTIAL_STORE.md).
 
 ---
 
 ## Verify
 
-1. Sign in to Zof Neutral as a real user, open **Settings → Sandbox Integrations**.
+1. Sign in to Zof Neutral as a real user, open **Settings → Integrations → Accounts**.
    The **Connect GitHub** control appears (the nav link only shows when the App
    is configured — driven by `github_app_enabled` in `/v1/info`).
 2. Click **Connect GitHub** → GitHub's authorize screen → back to Zof Neutral with

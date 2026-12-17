@@ -1,0 +1,7 @@
+packages/neutral/src/zof_neutral/_moved_modules.py
+packages/neutral/tests/restructure
+packages/neutral/tests/scripts/test_package_metadata.py
+packages/neutral/tests/scripts/test_restructure_group.py
+packages/neutral/tests/scripts/test_restructure_move_map.py
+packages/neutral/tests/scripts/test_restructure_rebase.py
+scripts/__init__.py

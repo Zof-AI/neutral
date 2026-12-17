@@ -9,9 +9,9 @@ authentication and allowed tools/users. The **gateway** executes requests throug
 a per-service `/v1/mcp/{service}` endpoint. A Zof Neutral policy adapter validates
 session context and applies request/response policies around the execution backend.
 
-See the [architecture overview](../../designs/MCP_REGISTRY_GATEWAY.md) for component
+See the [architecture overview](../../docs/design/MCP_REGISTRY_GATEWAY.md) for component
 ownership and the OAuth, launch, tool-call, refresh and credential-broker diagrams.
-The [API reference](../../designs/MCP_REGISTRY_API.md) covers HTTP requests,
+The [API reference](../../docs/design/MCP_REGISTRY_API.md) covers HTTP requests,
 existing Python hooks and bringing your own registry or gateway.
 
 ```mermaid
@@ -209,7 +209,7 @@ uv run --no-sync python examples/mcp-registry/demo_service.py
 Terminal 3 — deterministic model, so this demo requires no paid model account:
 
 ```bash
-uv run --no-sync python tests/server/integration/mock_llm_server.py 18783
+uv run --no-sync python packages/neutral/tests/server/integration/mock_llm_server.py 18783
 ```
 
 Terminal 4 — Docker execution host:
@@ -418,58 +418,6 @@ rewrite session labels or require a hosted provider to adopt the OSS credential 
 The `registry` transport is specific to services selected from this server's catalog;
 existing hosted connections must not be reinterpreted as registry IDs.
 
-### Syncing into Databricks MAS
-
-The picker follows MAS's workspace-bar placement, compact switches, row spacing
-and amber sign-in status. It uses the composer's shared label-collapse constant,
-so labels disappear when the bar runs out of space, including in an embed.
-Service names and the account-settings link come from the OSS registry; MAS's
-provider icons and host-owned OAuth remain specific to its catalog.
-
-`web/src/lib/mcpPreferences.ts` preserves MAS's `readLastMcpServices` /
-`writeLastMcpServices` API and `zof-neutral:last-mcp-services` JSON string-array format.
-The helper and its test cases match managed behavior; comments are shortened.
-A source sync keeps protected overlays verbatim, even when an equivalent file
-now exists upstream. Retire only the preference overlays when the pinned OSS
-commit includes this UI change:
-
-| Managed source | Action during sync | Reason |
-| --- | --- | --- |
-| `src/lib/mcpPreferences.ts` and `src/lib/mcpPreferences.test.ts` | Adopt the upstream files; remove their two `ui.overlay` entries from `source/MANIFEST.toml` and their two `manifest_selectors` from `contracts.ui_tooling` in `source/contracts.toml`. | These helpers are upstreamed. Keeping comment-only differences would create unnecessary replacement patches. |
-| `src/shell/McpConnectionPicker.tsx` and `src/hooks/useMcpConnections.ts` | Keep both overlays. | MAS still owns the catalog and authorization popup through its embed host. The OSS registry picker does not replace that integration. |
-| `src/shell/NewChatDialog.tsx` and its tests | Keep the managed selection, OAuth, persistence and launch-label hunks when reconciling the generated patches. | `selectedMcps` and `zof_neutral.sandbox.mcp_services` still drive managed launches. Git credential, repository-access and provider controls also share these patches. |
-| `src/lib/host.ts` | Keep the `mcpConnections` capability and its `list` / `authorize` methods. | The managed picker still calls this API. |
-
-Paths in the table are relative to `third_party/zof_neutral_ui` or
-`third_party/sync`, under `agentbricks/mas`. Do not delete an entire generated
-patch because a helper or a visual detail has moved upstream.
-
-Registry selection lives in `useMcpRegistrySelection`; the shared composer does
-not import the preference helper directly, avoiding duplicate imports with MAS's
-composer patch. Registry controls use the workspace bar's trailing slot, keeping
-the managed repository and picker child markup available for patching. The OSS path
-requires the separate `mcp` capability and sends `mcp_registry_services`; syncing
-these UI files does not opt MAS into the OSS registry. Enabling both catalogs on
-one origin would share this preference slot and needs an explicit integration
-decision, rather than interpreting MAS service names as OSS registry IDs.
-
-Use Universe's current `sync-zof-neutral` skill for the actual source sync and
-conflict resolution. Start `source:sync -- sync --ref <target-commit>` in a clean,
-dedicated worktree before editing. Retire the preference overlays during conflict
-reconciliation, before `finish`; if sync completed automatically, make the
-retirement afterward and use `regen`. Keep retirement and the new source pin in
-the same change; the older pin has no upstream preference helper. Edit vendored
-source and the manifest/contract inventory, then let the engine generate patches.
-Do not hand-edit generated patches or use the retired `sync.sh` workflow.
-
-After reconciliation, run `source:vendored_replay_test`, `source:contracts_test`
-and the managed composer tests, following the commands in that skill. Check a
-managed new-session launch: exactly one intended MCP picker, OAuth before
-selection, persisted selections (including none), and the existing sandbox
-labels. Verify Arclet receives no Lakebox MCP label. Check standalone UI with no
-`mcp` capability as well. Replay proves
-source fidelity; the managed browser journey is still needed to verify behavior.
-
 ### Bring your own gateway
 
 For a standard Streamable HTTP gateway, use its URL as an approved registry entry
@@ -479,7 +427,7 @@ routing and credentials; it does not need to understand Zof Neutral sessions.
 
 For a proprietary gateway, implement `McpGatewayBackend` and pass it to
 `create_app(mcp_gateway_backend=...)`. The same `McpPolicyAdapter` protects both
-backends. See the [API extension contract](../../designs/MCP_REGISTRY_API.md#execution-extension-point).
+backends. See the [API extension contract](../../docs/design/MCP_REGISTRY_API.md#execution-extension-point).
 This does not replace catalog/account UI or implement enterprise token exchange.
 
 To inspect the gateway directly, use an authenticated client to POST to
@@ -492,7 +440,7 @@ For policy checks, attach a request policy that denies `tracker__read_ticket` an
 confirm no upstream call runs. Change it to ASK, approve in the existing approval
 UI, and inspect the returned tool result. A result policy can replace or suppress
 that output. Result-review ASK withholds it; interactive result review is not
-implemented. The [result-review design](../../designs/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
+implemented. The [result-review design](../../docs/design/MCP_REGISTRY_GATEWAY.md#adding-interactive-result-review)
 explains the retained-result continuation needed to add it. A separate ambient MCP
 configuration is outside this gateway path.
 
@@ -518,14 +466,14 @@ configuration is outside this gateway path.
   local single-user mode, not a replacement for sandbox isolation.
 
 ```bash
-uv run --no-sync pytest tests/server/test_mcp_registry.py \
-  tests/server/integration/test_mcp_registry.py tests/spec/test_mcp_registry.py \
-  tests/server/integration/test_mcp_gateway.py \
-  tests/server/integration/test_mcp_gateway_auth.py \
-  tests/server/integration/test_mcp_gateway_http.py \
-  tests/runner/test_registry_mcp_gateway.py \
-  tests/e2e/test_mcp_registry.py
-uv run --no-sync pytest tests/e2e_ui/sessions/test_mcp_registry_connections.py
+uv run --no-sync pytest packages/neutral/tests/server/test_mcp_registry.py \
+  packages/neutral/tests/server/integration/test_mcp_registry.py packages/neutral/tests/spec/test_mcp_registry.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway_auth.py \
+  packages/neutral/tests/server/integration/test_mcp_gateway_http.py \
+  packages/neutral/tests/runner/test_registry_mcp_gateway.py \
+  packages/neutral/tests/e2e/test_mcp_registry.py
+uv run --no-sync pytest packages/neutral/tests/e2e_ui/sessions/test_mcp_registry_connections.py
 pnpm --dir web exec vitest run src/components/McpRegistry.test.tsx
 ```
 

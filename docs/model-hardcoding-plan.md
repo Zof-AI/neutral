@@ -10,7 +10,7 @@ provenance, and the discovery gap that prevents a live listing.
 
 ## Prevention
 
-- `dev/lint/lint_no_hardcoded_models.py` scans every tracked non-test
+- `scripts/dev/lint/lint_no_hardcoded_models.py` scans every tracked non-test
   Python/config/shell file for concrete model ids.
 - When a supported file changes, `.pre-commit-config.yaml` runs the hook across
   the full tracked lint surface so any non-owned hardcode fails.

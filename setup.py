@@ -1,7 +1,7 @@
 """Custom setuptools build for zof-neutral.
 
-Generates ``zof_neutral/_build_info.py`` at wheel build time so the
-CLI's update-check (``zof_neutral/update_check.py``) can tell the user
+Generates ``packages/neutral/src/zof_neutral/_build_info.py`` at wheel build time so the
+CLI's update-check (``packages/neutral/src/zof_neutral/update_check.py``) can tell the user
 when their installed build is stale without having to consult
 ``git`` or hit a remote endpoint at startup.
 
@@ -60,7 +60,7 @@ class _GenerateBuildInfo(build_py):
     def _bundle_examples(self) -> None:
         """Copy bundled example agents into the wheel as real directories.
 
-        ``zof_neutral/resources/examples/{polly,debby}`` may exist as symlinks
+        ``packages/neutral/src/zof_neutral/resources/examples/{polly,debby}`` may exist as symlinks
         into the top-level ``examples/`` tree (or not at all) depending on
         the checkout, and setuptools' ``package-data`` never materializes
         symlinks into the built wheel — a directory symlink is not walked.
@@ -95,29 +95,29 @@ class _GenerateBuildInfo(build_py):
             shutil.copytree(src, dst)
 
     def _build_web_ui(self) -> None:
-        """Build the web SPA into ``zof_neutral/server/static/web-ui/``.
+        """Build the web SPA into ``packages/neutral/src/zof_neutral/server/static/web-ui/``.
 
         The server mounts that directory at ``/`` when present
-        (``zof_neutral/server/app.py``); when absent it serves an
+        (``packages/neutral/src/zof_neutral/server/app.py``); when absent it serves an
         API-only JSON landing page and the web UI is unreachable.
         The bundle is Vite build output, not tracked in git, so a
         plain ``pip install .`` / ``uv tool install`` from a checkout
         would otherwise ship no UI — the single most common "the web
         UI doesn't load" report.
 
-        ``web/`` is a package in a pnpm workspace (``pnpm-workspace.yaml``
+        ``apps/web/`` is a package in a pnpm workspace (``pnpm-workspace.yaml``
         and ``pnpm-lock.yaml`` at the repo root, ``packageManager:
         pnpm@11.15.1`` in the root ``package.json``), so the install and
         build run against the **workspace root** with ``--filter web``,
         matching ``deploy/databricks/build.sh`` and the CI workflows.
-        Running ``pnpm install`` from inside ``web/`` would miss the
+        Running ``pnpm install`` from inside ``apps/web/`` would miss the
         committed lockfile and resolve against ``package.json`` alone —
         the legacy npm path that hit peer-dependency conflicts.
 
         Build policy, chosen to fix that case without slowing the
         backend-only dev loop or breaking node-less CI:
 
-        - Skip if ``web/`` is absent (sdists that don't vendor it).
+        - Skip if ``apps/web/`` is absent (sdists that don't vendor it).
         - Skip if ``ZOF_NEUTRAL_SKIP_WEB_UI=true``. The hardened CI
           runners ship pnpm but have no fast registry mirror
           configured for the lint/test shards, so ``pnpm install``
@@ -153,8 +153,18 @@ class _GenerateBuildInfo(build_py):
         import shutil
 
         root = Path(__file__).resolve().parent
-        web_src = root / "web"
-        bundle = root / "zof_neutral" / "server" / "static" / "web-ui" / "index.html"
+        web_src = root / "apps" / "web"
+        bundle = (
+            root
+            / "packages"
+            / "neutral"
+            / "src"
+            / "zof_neutral"
+            / "server"
+            / "static"
+            / "web-ui"
+            / "index.html"
+        )
 
         if not (web_src / "package.json").is_file():
             return
@@ -204,7 +214,7 @@ class _GenerateBuildInfo(build_py):
         # hung; "0" downloads without asking (shims default it to "1").
         env = {**os.environ, "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"}
         try:
-            # Workspace root, not ``web/``: the lockfile and workspace
+            # Workspace root, not ``apps/web/``: the lockfile and workspace
             # manifest live at the repo root. ``--frozen-lockfile``
             # matches CI and guarantees the build is reproducible from
             # the committed ``pnpm-lock.yaml``. No stdin, so nothing in
@@ -238,7 +248,7 @@ class _GenerateBuildInfo(build_py):
             ) from exc
 
     def _write_build_info(self) -> None:
-        """Write ``zof_neutral/_build_info.py`` into the source tree.
+        """Write ``packages/neutral/src/zof_neutral/_build_info.py`` into the source tree.
 
         Writing to the source tree (rather than directly into the
         build dir) means editable installs (``pip install -e .``,
@@ -247,8 +257,15 @@ class _GenerateBuildInfo(build_py):
         any later non-build code path that does ``from zof_neutral
         import _build_info`` works without re-running the build.
         """
-        # Keep generated names and types aligned with zof_neutral/_build_info.pyi.
-        target = Path(__file__).resolve().parent / "zof_neutral" / "_build_info.py"
+        # Keep generated names and types aligned with packages/neutral/src/zof_neutral/_build_info.pyi.  # noqa: E501
+        target = (
+            Path(__file__).resolve().parent
+            / "packages"
+            / "neutral"
+            / "src"
+            / "zof_neutral"
+            / "_build_info.py"
+        )
         commit = _git_sha()
         # Use repr() for the SHA so quoting is always correct, even
         # for an empty fallback. The format is deliberately minimal

@@ -1,38 +1,37 @@
 <div align="center">
 
-<img src="docs/images/zof-mark.svg" alt="Zof" width="96" />
+<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
 
-# Zof Neutral
+# Meet Neutral
 
 ### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
+
+<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
 </div>
 
-Zof Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/neutral-home-dark.png" />
-    <img src="docs/images/neutral-home-light.png" alt="Zof Neutral: sessions in the sidebar and the new-session screen, with the Zof mark watching the message box" width="900" />
-  </picture>
+  <img src="docs/images/neutral-home-light.png" alt="Neutral's opening screen: Zip, the mascot, above the box where you start a new session" width="900" />
 </p>
 
 <p align="center">
-  <img src="docs/images/neutral-room.png" alt="A room: Codex added a function, then asking @Zof shows the invite to add Zof as a third eye" width="880" />
+  <img src="docs/images/neutral-room.png" alt="A room with one person and two agents, Claude Code and Codex, and the member list open" width="880" />
   <br />
-  <sub>An agent made the change. Asking <code>@Zof</code> in a room without Zof brings in Lens with an invite to add a third eye.</sub>
+  <sub>Claude Code and Codex in one room. Each works in its own copy until you land their work.</sub>
 </p>
 
-<img src="docs/images/zof-lens.svg" alt="Lens, Zof's character, waving" width="120" align="right" />
+<img src="docs/images/zip-scan.webp" alt="The mascot scanning a change" width="120" align="right" />
 
-## Why Zof Neutral
+## Why Neutral
 
-Zof Neutral lets you:
+Neutral lets you:
 
 - **👁️ Put a third eye on your agents' work.** Agents say a change works; Zof
   runs it and shows the evidence. A result is Passed, Failed or Inconclusive,
@@ -76,63 +75,68 @@ Zof Neutral lets you:
   before risky actions, cap spend, or limit which tools an agent reaches.
   They apply to the whole server, one agent, or a single chat.
 
-Everything except the third eye comes from the open-source project Zof Neutral is built on; Zof Neutral adds rooms and Zof on top of it. How to use each part is below, after the [Quick start](#quick-start).
+Everything except the third eye comes from the open-source project Neutral is built on; Neutral adds rooms and Zof on top of it. How to use each part is below, after the [Quick start](#quick-start).
 
-See [Credits and licence](#credits-and-licence) for where Zof Neutral comes from.
+See [Credits and licence](#credits-and-licence) for where Neutral comes from.
 
 ## Quick start
 
-These steps run Zof Neutral from source on your own machine. They were checked on macOS.
+These steps run Neutral from source on your own machine. They were checked on macOS.
 
 ### What you need
 
 - macOS or Linux. On Windows, use WSL2.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer. The repo refuses older versions. uv installs Python 3.12 for you.
 - git.
-- Node.js 22 or newer, with pnpm (`corepack enable`). The web app's pnpm version does not run on Node.js 20.
+- Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
+- Only if you use Databricks models: jq (`brew install jq` or `apt install jq`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
 
 ### 1. Install
 
 ```bash
-git clone https://github.com/Zof-AI/zof-neutral.git
-cd zof-neutral
+git clone https://github.com/Zof-AI/neutral.git
+cd neutral
 uv sync --extra all --group dev
-pnpm install --frozen-lockfile --filter web
 ```
+
+`uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
 
 ### 2. Run it
 
-Use three terminals, all in the `zof-neutral` folder.
+Use two terminals, both in the `neutral` folder.
 
 ```bash
 # Terminal 1: the server, with accounts turned on
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
 ```
 
-The server prints its URL, usually `http://localhost:6767`. If that port is taken, it picks another; use the printed URL in the commands below.
+The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
+
+The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
 ```bash
-# Terminal 2: the web app
-cd web && pnpm run dev
+# Terminal 2: sign in from the CLI, then register this machine as a host
+uv run zof-neutral login http://127.0.0.1:6767
+uv run zof-neutral host --server http://127.0.0.1:6767
 ```
 
-Open the URL it prints (usually `http://localhost:5173`). From a source checkout, `http://localhost:6767` serves only the API, so use the web app's URL. On first start there is no account yet: the web app shows a "Create admin" form where you choose your admin username and password.
+`zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-```bash
-# Terminal 3: sign in from the CLI, then register this machine as a host
-uv run zof-neutral login http://localhost:6767
-uv run zof-neutral host --server http://localhost:6767
-```
-
-A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
-In the web app, start a new chat. Pick your host, a folder on it, and an agent such as Claude Code, Codex or Cursor. The agent runs on your machine with its own sign-in. That chat is your room.
+In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
 
-A room holds one coding agent today. Tag another agent, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
+A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. When the agent asks, a card titled "Approval required" appears in the chat: choose **Approve** to let it go ahead, or **Reject**. The same question may also show in the agent's terminal, in the **Terminal** view (the `>_` button at the top right of the chat). To change how much the agent may do without asking, use the **Manual** menu under the message box.
+
+<p align="center">
+  <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />
+</p>
+
+A room starts with one coding agent. To put several to work and pass work between them, see [Agents working together](#agents-working-together). Tag an agent that isn't there, like `@claude` in a Codex room, and Zof replies that the agent isn't in the room and how to fork the session to it.
 
 ### 4. Invite someone to the room
 
@@ -167,6 +171,125 @@ Zof runs a check only after the Zof Control Plane confirms that the workspace's 
 
 If a repository is disconnected while a check runs, Zof doesn't show its result.
 
+## Agents working together
+
+Several coding agents can work in one room, each in its own copy of the folder. They can pass work to each other, and you choose when it lands. This is on by default: the server decides for every computer, so hosts need no setting.
+
+If adding an agent says to update Neutral on a computer, update it there and restart its host.
+
+An admin can turn this off in **Settings > Sharing** with **Agents working together**, without a restart. Each room then becomes an ordinary chat with its own agent. Nothing is deleted: every other agent keeps its chat, its copy and its branch, and the person who added it can continue it from their chats. To turn it off for good, start the server with `ZOF_NEUTRAL_FEATURES=-room_collaboration`. Admins can't turn it back on then.
+
+If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`, for the agents to share.
+
+1. Open the member list at the top of the room and choose **Add agent**.
+   The button beside the message box shows who gets your next message. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once.
+2. To pass its work on, open the member list again and choose **Hand off** next to it. You can hand off only agents you added.
+3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
+4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick start](#quick-start)). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
+
+### Before you share a room
+
+**A room's agents run on the room's computer**: the one you picked when you started the chat. They use its files and the sign-ins of the agents installed there. So only the person whose computer it is can add agents.
+
+Anyone you give **Can edit** can give those agents work, and that work runs on your computer and counts toward your agent accounts. Once a room has added agents, a teammate's message to an agent you added waits for your OK: you see the exact text and approve or decline it, and an approval runs it once. While the room has only its first agent, teammates with **Can edit** can still give it work without asking you, and approve its requests one at a time. Only you, the owner, can let it do more than one request, and in a shared chat each call to a connected app waits for your OK. Share a room only with people you trust with that.
+
+<p align="center">
+  <img src="docs/images/neutral-approval.png" alt="A teammate's message to Claude Code waits as a card, with Approve and Decline for the person who added the agent" width="880" />
+  <br />
+  <sub>A teammate asked your agent for a change. It runs only if you approve.</sub>
+</p>
+
+### What you can do
+
+- **Add agents.** Open the member list at the top of the room and choose **Add agent**. You can name them, like "Menu finisher", and have several of one kind. Agents that can't run on that computer say why.
+- **Choose who gets a message.** The button beside the message box shows who gets your next one. Pick another agent there, or start a message with its name, like `@Menu finisher`, to reach it just once. A message that starts with a name nobody in the room has is held until you choose.
+- **Let them work side by side.** Once a second agent joins, each works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
+- **See who changed what.** Each reply names its agent and lists the files it changed. In the side panel's **Diffs** tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
+
+  <img src="docs/images/neutral-changes.png" alt="The Diffs tab of the side panel, showing the lines an agent added to tip.py" width="600" />
+- **Hand work over.** Choose **Hand off** next to an agent you added, pick the next agent, check the brief and press **Start**. The next agent continues on the same branch and files, and the first takes no more work. If it may still be running a command, Neutral asks before stopping it.
+- **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first; for that, Neutral pushes the combined work to the room's own branch on the folder's git remote. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows whose work will land and how many files it changes, and lands it once you confirm. The room then says the work was not checked by Zof.
+
+An agent stops after 15 idle minutes to free memory. The room says so, and your next message starts it again. Claude Code and Codex are left running while they report a command in the background. Other agents can't report one, so a command they left running can stop with them.
+
+### What isn't there yet
+
+- Agents that run on each person's own computer.
+- Asking you before a teammate's message reaches the room's first agent, while it is the only agent.
+- Switching a room's main agent to another kind, or adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
+
+## Connectors on your machine
+
+A connector gives your agents tools from an MCP server, like Linear or your own server. For each tool you choose **allow**, **ask** (the room asks you before each call) or **block**. The server enforces these rules for every harness.
+
+### Turn them on
+
+You don't need to set anything when `zof-neutral server` runs on `localhost`, as in the [Quick start](#quick-start). On first start, the server writes two private files (mode `0600`) to its data folder, `~/.zof-neutral/` by default:
+
+- `credential-key` encrypts the keys and sign-ins that connectors store.
+- `mcp-oauth-state-secret` signs connector sign-ins.
+
+Keep both files with `chat.db`. If you delete `credential-key`, everyone has to connect each connector again.
+
+A server that others can reach (bound to `0.0.0.0`, or run in Docker) never makes its own key. Set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data. Until a key is set, **Settings → Integrations** tells admins that connectors are off and what to set.
+
+### Add a connector
+
+1. Open **Settings → Integrations**. Only admins can add a connector.
+2. On **Apps**, choose **Connect** on a ready-made app (Atlassian, GitHub, Linear, Notion, Sentry or Slack); the first Connect adds it. Or, on **MCP servers**, choose **Add MCP server** and enter its HTTPS URL. Zof checks the server and lists its tools.
+3. Check each tool's rule. New tools start safe: tools that change things are blocked until you allow them, and a custom server's read tools ask first. Members can make a rule stricter for themselves, never looser.
+
+   When a tool asks first, only a person signed in to the web app can approve it; a token, such as the one `zof-neutral login` saves, can only decline. The command-line chat and Slack show the link to approve. **Without sign-in** (or behind a proxy header), the server can't tell a person from an agent on the same machine. There, "ask first" is a prompt, not a security boundary: block what an agent must never do.
+4. In a new chat, open **MCP services** and pick the connector. The agent sees its tools as `<connector>__<tool>`, such as `linear__list_issues`. A blocked tool isn't listed at all, and a call to it is refused.
+
+### Sign in to a connector
+
+- **Atlassian, Linear, Notion and Sentry:** choose **Connect**, then sign in on the provider's page. Nothing to set up first.
+- **Slack and GitHub:** these need an app of your own, which an admin makes once. See [Set up Slack](#set-up-slack) and [Set up GitHub](#set-up-github). Until then, admins see **Set up** and members see that their admin needs to do it first.
+
+Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
+
+- **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
+
+### Set up Slack
+
+Slack's guide says an app's redirect URLs [must use HTTPS](https://docs.slack.dev/authentication/installing-with-oauth/), so it may refuse a plain `http://` address. On your own machine, put an HTTPS tunnel in front of the server first, and start the server with `ZOF_NEUTRAL_ACCOUNTS_BASE_URL` set to the tunnel's address.
+
+1. In **Settings → Integrations**, choose **Set up** on Slack, then **Open Slack**. Pick your workspace and create the app. The redirect URL and scopes are already filled in.
+2. In the Slack app's settings, open **Agents** and check that **Slack Model Context Protocol (MCP) Server** is on. Then install the app to your workspace.
+3. Open **Basic Information → App Credentials**. Copy the **Client ID** and **Client Secret** into Neutral, choose **Test**, then **Save and sign in**.
+
+### Set up GitHub
+
+1. In **Settings → Integrations**, choose **Set up** on GitHub, then **Open GitHub**. Create the app. The redirect URL and read-only permissions are already filled in.
+2. On the app's page, generate a client secret. Then, under **Install App**, choose the repositories your agents may read.
+3. Copy the **Client ID** and the client secret into Neutral, choose **Test**, then **Save and sign in**.
+
+If the server already has its own GitHub App ([docs/GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md)), GitHub uses that instead and shows **Connect**.
+
+Client secrets are stored encrypted, like every other connector key, and are never shown again.
+
+### Use an MCP server on your own machine
+
+By default, connectors reach only the public internet over HTTPS. To use a server on this machine over plain HTTP:
+
+1. Write a boundary file, for example `~/.zof-neutral/egress.yaml`:
+
+   ```yaml
+   mode: allowlist
+   allow:
+     - 127.0.0.1/32 # your local MCP server
+     - ::1/128
+     - mcp.linear.app # list every remote connector host, and the host it signs in through
+   ```
+
+2. Restart the server with `ZOF_NEUTRAL_CONNECTOR_EGRESS="$HOME/.zof-neutral/egress.yaml"` set.
+3. Add the server by URL, such as `http://127.0.0.1:8765/mcp`.
+
+Every address a connector reaches must be in the list, loopback included. Plain HTTP works only for `localhost`, a loopback address, or an address inside a listed range. A host name in the list allows HTTPS to that host, never plain HTTP. Connectors reach MCP servers by URL (streamable HTTP), not over stdio. To give an agent a stdio MCP server, add it to the agent's own MCP config. See "Limit which MCP servers launched agents load" below.
+
 ## How Zof works in a room
 
 Zof does two different things, and the room always shows which one you got.
@@ -196,11 +319,11 @@ Replies from Claude Code, the Claude Agent SDK and Codex show their official log
 These commands use the `zof-neutral` CLI. From a source checkout (the [Quick start](#quick-start)), run each command with `uv run` in front, like `uv run zof-neutral claude`, or activate the environment once with `source .venv/bin/activate`.
 
 > [!TIP]
-> On first run, Zof Neutral picks up model credentials already in your
+> On first run, Neutral picks up model credentials already in your
 > environment (an `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, or a `claude` /
 > `codex` CLI you're logged into) and offers one as the default.
 
-`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server at `http://localhost:6767` serves only the API; open the web app from `web` with `pnpm run dev`, as in the Quick start.
+`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server serves the web app that `uv sync` built, as in the Quick start.
 
 ```bash
 zof-neutral
@@ -296,14 +419,14 @@ zof-neutral run --harness jcode
 ```
 
 Both speak the [Agent Client Protocol](https://agentclientprotocol.com) over
-stdio, and Zof Neutral stores no credential for either — each CLI reads back the
+stdio, and Neutral stores no credential for either — each CLI reads back the
 login or config it wrote to disk. That also means `--model` is refused rather
 than silently dropped: each runs its own default model. To pin one, configure
 an `acp:` agent whose command passes the vendor's own model flag. The exception
-is Jcode bound to an OpenAI-compatible Chat Completions provider in Zof Neutral's
-inference config: Zof Neutral then writes a session-private Jcode config and
+is Jcode bound to an OpenAI-compatible Chat Completions provider in Neutral's
+inference config: Neutral then writes a session-private Jcode config and
 forwards the agent's `model`. Jcode's ACP server ignores session-scoped MCP
-servers, so Zof Neutral's MCP tools are not offered to it.
+servers, so Neutral's MCP tools are not offered to it.
 
 Use the vendor login or explicitly forward an API key. The builtin Grok row
 declares `XAI_API_KEY` for runner-to-Grok forwarding. Host-to-runner forwarding
@@ -398,12 +521,13 @@ To suppress the automatic browser tab, use `zof-neutral host --no-open` or set
 --background` and `zof-neutral start`. Sign-in may still open a browser; use
 `--non-interactive` in scripts to fail if sign-in is required.
 
-To open it in the Zof Neutral desktop app instead, use `--open-in-desktop` or set
+To open it in the Neutral desktop app instead, use `--open-in-desktop` or set
 `ZOF_NEUTRAL_HOST_OPEN_IN_DESKTOP=1`; it falls back to the browser if the app is
 not installed, too old to accept the request, or does not respond within five
 seconds. URLs with base paths or query/fragment selectors stay in the browser
-to preserve their destination. There is no packaged desktop app yet; build one
-from [web/electron](web/electron/README.md).
+to preserve their destination. To install the desktop app, see
+[the unsigned preview](docs/desktop-preview.md): downloads, the warning each system
+shows, and how to check the checksum.
 
 ### Automations
 
@@ -428,7 +552,7 @@ limited to 100 characters; custom title requirements may use up to 200.
 Default titles over 100 characters are rejected, leaving the first-message
 fallback title in place. Custom titles over 200 characters are truncated with
 a trailing ellipsis. Manually assigned titles are also limited to 200
-characters. The setting applies after the local Zof Neutral server restarts, both
+characters. The setting applies after the local Neutral server restarts, both
 to new sessions and to later agent-initiated renames through `sys_session_rename`.
 Agent proposals are formatted using the same title requirements; if formatting
 fails, the existing title is preserved. Manual renames remain unchanged.
@@ -466,14 +590,14 @@ runs the session.
 <details>
 <summary>Limit which MCP servers launched agents load</summary>
 
-By default, Claude Code and Codex sessions that Zof Neutral launches load the same
-MCP servers as the CLI on its own. To restrict inherited file-configured servers to Zof Neutral's tools plus
+By default, Claude Code and Codex sessions that Neutral launches load the same
+MCP servers as the CLI on its own. To restrict inherited file-configured servers to Neutral's tools plus
 servers you name (within the limits below), add this to `~/.zof-neutral/config.yaml`:
 
 ```yaml
 mcp:
   inherit: false
-  allow: [github] # optional; Zof Neutral's own `zof-neutral` server is always kept
+  allow: [github] # optional; Neutral's own `zof-neutral` server is always kept
 harness:
   codex-native:
     mcp:
@@ -487,13 +611,13 @@ entry for each other entry in the `allowedMcpServers` lists of your user,
 project, local and managed Claude settings (project and local files are read
 from the launch directory, its Git root and, for a linked worktree, the main
 checkout); Claude would otherwise combine those
-lists with Zof Neutral's. Servers other than allowed ones in `managed-mcp.json` are
+lists with Neutral's. Servers other than allowed ones in `managed-mcp.json` are
 denied by name, since Claude does not apply the allowlist to them. This also covers
 `managedMcpServers` in managed settings and their drop-ins. A `serverUrl`
 entry stops the launch when an allowed server uses HTTP or SSE, even if the
 URL pattern differs: Claude then admits remote servers by URL alone and ignores
 their names. Any `serverCommand` entry also stops the launch: Claude admits stdio
-servers by command alone, which would bypass the names or reject Zof Neutral's relay. Codex
+servers by command alone, which would bypass the names or reject Neutral's relay. Codex
 receives `-c mcp_servers.<name>.enabled=false` for every other server it would
 load from the system, user, trusted project, command-line, and managed config
 layers; a managed `enabled = true` for any other server stops the launch, since
@@ -550,9 +674,9 @@ The `antigravity` extra can't be combined with `modal` or `cwsandbox`.
 <details>
 <summary>Windows</summary>
 
-Zof Neutral is checked on macOS. On Windows, use WSL2.
+Neutral is checked on macOS. On Windows, use WSL2.
 
-Zof Neutral also runs natively on Windows in a degraded mode: `zof-neutral
+Neutral also runs natively on Windows in a degraded mode: `zof-neutral
 server`, the web UI, and the SDK-based harnesses (`zof-neutral run <agent.yaml>`
 with the claude-sdk / cursor / codex harnesses) work, with agents in a Windows
 **Job Object** for process-tree containment. What is **not** available natively:
@@ -574,10 +698,11 @@ From a source checkout, pull the branch and rerun the install commands:
 git pull
 uv sync --extra all --group dev
 pnpm install --frozen-lockfile --filter web
+pnpm --filter web run build
 ```
 
-Then restart the server and host. On a source checkout use `git pull`, not
-`zof-neutral upgrade`. Silence Zof Neutral's
+The last command rebuilds the web app; `uv sync` builds it only the first time. Then restart the server first, and after it every host, on every computer that runs agents, before you use rooms: an older host doesn't apply the room checks when it reconnects. Every restart and upgrade signs browsers out, so sign in again and reload open tabs. If you run several copies of the server, give them all the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`. On a source checkout use `git pull`, not
+`zof-neutral upgrade`. Silence Neutral's
 release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 
 </details>
@@ -586,8 +711,8 @@ release notice with `ZOF_NEUTRAL_NO_UPDATE_CHECK=1`.
 <summary>Uninstalling</summary>
 
 From a source checkout, stop the server and host, then delete the
-`zof-neutral` folder. Your local history, credentials and settings live in
-`~/.zof-neutral`. To remove them too, preview first, then purge (Zof Neutral backs
+`neutral` folder. Your local history, credentials and settings live in
+`~/.zof-neutral`. To remove them too, preview first, then purge (Neutral backs
 the folder up outside it before deleting):
 
 ```bash
@@ -605,7 +730,7 @@ Your `~/zof-neutral` workspace is kept unless you add `--purge-workspace`.
 zof-neutral setup
 ```
 
-Add a credential, set a default, or remove one, grouped by agent. Zof Neutral
+Add a credential, set a default, or remove one, grouped by agent. Neutral
 works with three kinds of credentials:
 
 | | Kind | What it is |
@@ -652,7 +777,7 @@ laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
 > [!IMPORTANT]
-> No Zof Neutral image is published yet, so the Docker Compose file's default
+> No Neutral image is published yet, so the Docker Compose file's default
 > `ghcr.io/zof-ai/zof-neutral-server` image does not exist. Build this checkout: in `deploy/docker`, set `ZOF_NEUTRAL_IMAGE` to an image name
 > of your own and run `docker compose up --build`. Our Azure deploy with Zof's
 > settings is in [deploy/azure/README.md](deploy/azure/README.md).
@@ -690,7 +815,7 @@ covers the risk, the network modes and every option.
 
 ## Collaborate with your team
 
-Zof Neutral supports **multi-user accounts**, controlled by one environment
+Neutral supports **multi-user accounts**, controlled by one environment
 variable:
 
 ```bash
@@ -846,7 +971,7 @@ OAuth. KMS limits serialized grants to 4096 bytes; use Vault for larger grants.
 
 ## Telemetry
 
-Zof Neutral sends no usage data to the upstream project. Its telemetry points only to
+Neutral sends no usage data to the upstream project. Its telemetry points only to
 Zof, and it is currently off because no Zof collection service is running.
 To opt out for good, set `DO_NOT_TRACK=1` or `ZOF_NEUTRAL_DISABLE_TELEMETRY=true`,
 or put `telemetry: false` in `~/.zof-neutral/config.yaml`.
@@ -856,7 +981,7 @@ index, and the desktop app checks for updates only on Zof's feed.
 
 ## Status and roadmap
 
-Zof Neutral is early. New work lands on the `dev` branch first.
+Neutral is early. New work lands on the `dev` branch first.
 
 **On `dev` today:**
 
@@ -871,7 +996,7 @@ Zof Neutral is early. New work lands on the `dev` branch first.
 - A plain reply that explains how to check a commit when you type its ID.
 - Several coding agents and people in one room: add Claude Code or Codex from the agent list, tag them in order in one message, and ask `@Zof` to test their combined change. See [docs/agents-in-rooms/DESIGN.md](docs/agents-in-rooms/DESIGN.md).
 
-**Next** (tracked in [issue #49](https://github.com/Zof-AI/zof-neutral/issues/49)):
+**Next** (tracked in [issue #49](https://github.com/Zof-AI/neutral/issues/49)):
 
 - The room's verdict comes from the company's policy in the Zof Control Plane, with the receipt as evidence.
 - The **Connect to Zof** button for workspace admins in Neutral.
@@ -882,10 +1007,12 @@ Zof Neutral is early. New work lands on the `dev` branch first.
 
 - Open pull requests against `dev`, not `main`.
 - The team coordinates on the team board (private).
-- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks.
+- [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks, and [docs/LAYOUT.md](docs/LAYOUT.md) where the code lives.
 
 ## Credits and licence
 
-Zof Neutral is a modified version of an open-source meta-harness for AI agents, imported at commit `e4e73c9`. [NOTICE](NOTICE) names the original work and its copyright holders.
+Neutral is a modified version of an open-source meta-harness for AI agents, imported at commit `e4e73c9`. [NOTICE](NOTICE) names the original work and its copyright holders.
 
-Zof Neutral is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party notices.
+Neutral is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party notices.
+
+<p align="center"><sub>Neutral by Zof</sub></p>

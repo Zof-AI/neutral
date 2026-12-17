@@ -75,7 +75,7 @@ fake native Gemini server, including a file-tool round trip:
 
 ```sh
 ZOF_NEUTRAL_E2E_ANTIGRAVITY=mock uv run --no-sync pytest \
-  tests/e2e_ui/shells/test_antigravity_gateway_setup.py -q -k direct
+  packages/neutral/tests/e2e_ui/shells/test_antigravity_gateway_setup.py -q -k direct
 ```
 
 For independent live evidence, use a pinned LiteLLM release and an authorized

@@ -108,8 +108,8 @@ scraper POSTs `external_elicitation_resolved` to un-park the card.
 - `zof_neutral/server/routes/sessions.py`: `_publish_and_wait_for_harness_elicitation` (publishes
   `response.elicitation_request` and parks for the web verdict) and the
   `external_elicitation_resolved` event handling (un-park).
-- `web/src/lib/blockStream.ts` (`elicitation_request`) and
-  `web/src/components/blocks/BlockRenderer.tsx` (`ApprovalCard`) — render the card, post the
+- `apps/web/src/lib/blockStream.ts` (`elicitation_request`) and
+  `apps/web/src/components/blocks/BlockRenderer.tsx` (`ApprovalCard`) — render the card, post the
   verdict. **No frontend change.**
 
 ## Build (new, relative to `origin/main`)
@@ -143,7 +143,7 @@ scraper POSTs `external_elicitation_resolved` to un-park the card.
    operation, call the existing `_publish_and_wait_for_harness_elicitation`, return
    accept/decline to the parked runner POST.
 
-4. **Runner wiring** (`zof_neutral/runner/app.py` `_auto_create_cursor_terminal`): start the
+4. **Runner wiring** (`packages/neutral/src/zof_neutral/runner/app.py` `_auto_create_cursor_terminal`): start the
    scraper supervisor **alongside** the existing `supervise_cursor_forwarder` (gather both).
    Keep cursor's native prompts (do **not** add `--force`); keep `--approve-mcps`.
 

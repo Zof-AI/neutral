@@ -55,7 +55,7 @@ curl -s http://localhost:8000/v1/info | jq '.features'
 ```
 
 Known keys and their lifecycle are documented in
-[`designs/FEATURE_FLAGS.md`](../../designs/FEATURE_FLAGS.md). Unknown keys fail
+[`docs/design/FEATURE_FLAGS.md`](../../docs/design/FEATURE_FLAGS.md). Unknown keys fail
 server startup so a typo cannot silently produce the wrong rollout. To roll
 back, add `-feature_name`, run `docker compose up -d` again, and reload the
 web app. Runner overrides such as `-claude_osc_status` must also be set on
@@ -501,6 +501,42 @@ docker build -t zof-neutral-host:latest --target host \
              -f deploy/docker/Dockerfile .
 ```
 
+### Shells as an unprivileged user
+
+When `zof-neutral host` runs as root, a shell tab would be a root shell, able
+to read the runner's homes, provider keys and bridge files. Set
+`ZOF_NEUTRAL_SESSION_USER=zof-session` and the host starts every shell tab, and
+every terminal an agent declares, as the image's unprivileged `zof-session`
+account instead, with no supplementary groups and `no_new_privs` set, so a
+setuid program in the shell can't regain root. The runner also talks to those
+shells' tmux servers as that account. Agent CLIs and the Zof Neutral TUI still
+run as the host's own user until agents get a separate OS user.
+
+Keep the workspace somewhere `zof-session` can reach: the image's `/workspace`
+is group-owned by `zof-session` and setgid. Start the host with `umask 0002` so
+files the runner creates there stay editable from a shell. On such a host `~`
+in the folder picker, and so a new session's default folder, means `/workspace`
+(when `zof-session` can write it), not the runner's home, which holds keys:
+
+```bash
+docker run ... -e ZOF_NEUTRAL_SESSION_USER=zof-session -w /workspace \
+  zof-neutral-host:latest sh -c 'umask 0002; exec zof-neutral host --server "$URL"'
+```
+
+The host passes the setting to every runner it starts. A root host fails closed:
+with the setting unset, a missing account, or one with uid or gid 0, no shell
+tab or declared terminal starts, and the owner-only
+`POST .../environments/{id}/shell` route answers `403 shell_unavailable`. That
+route runs commands as the runner itself, so it stays refused while shells run
+as `zof-session` too. Set `ZOF_NEUTRAL_SESSION_USER=root` only to allow root
+shells on purpose; the runner logs a warning. A host that does not run as root
+ignores the setting, so laptops are unchanged.
+
+A terminal launched through the API is a user command even when it carries the
+`bridge_inject_dir` marker, so it drops too. Only agent CLIs that runner code
+starts keep the host's user, and a command that is an interactive shell (`bash`,
+`zsh`, `sh` and others) drops even then.
+
 ### Baking in extra harness CLIs
 
 A harness whose CLI isn't in the image fails closed with
@@ -609,6 +645,12 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
   and no privileged mode, host network, host namespaces, bind mounts or
   Docker socket;
 - a named volume as `HOME` (`/sandbox`). The workspace lives there;
+- a second named volume at `/var/lib/zof-neutral`, outside `HOME`. Codex
+  sessions that hold a provider key or a model relay token keep their bridge,
+  `CODEX_HOME` and undelivered events there, where an agent's commands can't
+  write them and a restart doesn't lose them. Without it, such a session
+  started in `HOME` would use the 256 MB `/var/tmp` tmpfs. An older host image
+  has no `/var/lib/zof-neutral`, so its host keeps the `/var/tmp` default;
 - an internal network of its own with no route out. Its only other member
   is the sandbox's **gateway**, a small container that runs non-root,
   read-only and with no capabilities. The gateway answers as the `server_url`
@@ -660,7 +702,7 @@ access to the Docker socket can read with `docker inspect`. Error messages
 mask the token and these values in the log lines they quote.
 
 **Cleanup.** Ending a session removes its container, gateway, network and
-volume. Anything already removed counts as done. The server's sandbox reaper
+volumes. Anything already removed counts as done. The server's sandbox reaper
 retries failed teardowns. Every object carries the `neutral.zof.ai/instance`
 label, so on each launch (at most every 5 minutes) the server also removes
 its own stopped sandboxes and any leftover gateways, networks or volumes. The

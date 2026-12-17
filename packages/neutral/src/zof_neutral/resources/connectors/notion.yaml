@@ -1,0 +1,34 @@
+id: notion
+version: 1.1.0
+title: Notion
+description: Search and read pages, databases and comments in Notion.
+vendor: Notion
+official_server_docs: https://developers.notion.com/docs/get-started-with-mcp
+url: https://mcp.notion.com/mcp
+sign_in: oauth
+oauth_scopes: [default]
+tools:
+  notion-search: read
+  notion-fetch: read
+  notion-query-data-sources: read
+  notion-get-comments: read
+  notion-get-users: read
+  notion-create-pages: write
+  notion-update-page: write
+  notion-move-pages: write
+  notion-create-comment: write
+  notion-delete-pages: destructive
+tool_titles:
+  notion-search: Search Notion
+  notion-fetch: Read a page or database
+  notion-query-data-sources: Query a database
+  notion-get-comments: Read comments
+  notion-get-users: See people in the workspace
+  notion-create-pages: Create pages
+  notion-update-page: Edit a page
+  notion-move-pages: Move pages
+  notion-create-comment: Add a comment
+  notion-delete-pages: Delete pages
+egress_host: mcp.notion.com
+# Verified by docs and probe; no member sign-in yet.
+verified: probe

@@ -119,7 +119,7 @@ export BL_WORKSPACE=your-non-production-workspace
 export ZOF_NEUTRAL_BLAXEL_TEST_WORKSPACE=your-non-production-workspace
 # Optional image override:
 # export ZOF_NEUTRAL_BLAXEL_HOST_IMAGE=blaxel/zof-neutral-host:<tag>
-uv run --extra blaxel python tests/e2e/integrations/deploy/blaxel/blaxel_smoke_test.py
+uv run --extra blaxel python packages/neutral/tests/e2e/integrations/deploy/blaxel/blaxel_smoke_test.py
 ```
 
 The test checks command success and failure, binary file transfer, streaming, active-process cleanup, attach and running-state lookup, and idempotent deletion with final absence.

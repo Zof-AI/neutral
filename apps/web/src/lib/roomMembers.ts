@@ -1,0 +1,573 @@
+import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { authenticatedFetch } from "./identity";
+import { apiErrorFromResponse } from "./sessionsApi";
+import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
+import { zofRoutesAt, type RoomTags } from "./roomTags";
+import type { ThirdEyeSituation } from "./zofThirdEye";
+
+export type RoomAgentStatus = "working" | "idle" | "offline";
+
+export interface RoomPerson {
+  id: string;
+  name: string;
+  role: string | null;
+}
+
+export interface RoomAgent {
+  key: string;
+  name: string;
+  harness: string;
+  status: RoomAgentStatus;
+  isDefault: boolean;
+  addedByName: string | null;
+  removable: boolean;
+  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  canHandOff: boolean;
+  /** It handed its work to another agent and takes no more turns. */
+  handedOff: boolean;
+  /** The agent's own session, sent only to the person who can open it. */
+  sessionId?: string;
+}
+
+export interface RoomAgentChoice {
+  harness: string;
+  name: string;
+  /** Why the room's computer can't run it, e.g. "Not installed on Laptop". */
+  blocked?: string;
+  /** What it will ask in the room's mode, e.g. Codex in Manual. */
+  note?: string;
+}
+
+/** What the room's owner or managers chose for the whole room. */
+export interface RoomSettings {
+  /** Share every agent's turn through the folder's remote, so conflicts show early. */
+  push: boolean;
+  /** The branch new agents start from; null starts them from the folder's branch. */
+  base: string | null;
+}
+
+/** Who is in a shared room: people, coding agents, whether Zof answers, and agents one can add. */
+export interface RoomMembers {
+  people: RoomPerson[];
+  agents: RoomAgent[];
+  zof: boolean;
+  addable: RoomAgentChoice[];
+  settings?: RoomSettings;
+  /** The viewer owns or manages the room, so may change its settings. */
+  canManage?: boolean;
+  /** Waiting requests asked before this (epoch ms) expired when rooms were turned off. */
+  requestsExpiredBefore?: number | null;
+}
+
+const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+function roomAgentStatus(value: unknown): RoomAgentStatus {
+  return value === "working" || value === "idle" ? value : "offline";
+}
+
+export function parseRoomAgent(raw: unknown): RoomAgent | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const agent = raw as Record<string, unknown>;
+  if (!nonEmpty(agent.key) || !nonEmpty(agent.name) || !nonEmpty(agent.harness)) return null;
+  return {
+    key: agent.key,
+    name: agent.name,
+    harness: agent.harness,
+    status: roomAgentStatus(agent.status),
+    isDefault: agent.default === true,
+    addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
+    removable: agent.removable === true,
+    // The server shows the session only to the agent's adder, the one person who may hand off.
+    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    handedOff: agent.idle === true,
+    ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
+  };
+}
+
+function listOf<T>(value: unknown, parse: (raw: unknown) => T | null): T[] {
+  return Array.isArray(value) ? value.flatMap((raw) => parse(raw) ?? []) : [];
+}
+
+function parseRoomSettings(raw: unknown): RoomSettings {
+  const body = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return { push: body.push === true, base: nonEmpty(body.base) ? body.base : null };
+}
+
+export function parseRoomMembers(raw: unknown): RoomMembers | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const body = raw as Record<string, unknown>;
+  if (!Array.isArray(body.people) || !Array.isArray(body.agents)) return null;
+  return {
+    people: listOf(body.people, (person) => {
+      if (person === null || typeof person !== "object") return null;
+      const { id, name, role } = person as Record<string, unknown>;
+      return nonEmpty(id) && nonEmpty(name)
+        ? { id, name, role: nonEmpty(role) ? role : null }
+        : null;
+    }),
+    agents: listOf(body.agents, parseRoomAgent),
+    zof: body.zof === true,
+    addable: listOf(body.addable, (choice) => {
+      if (choice === null || typeof choice !== "object") return null;
+      const { harness, name, blocked, note } = choice as Record<string, unknown>;
+      return nonEmpty(harness) && nonEmpty(name)
+        ? { harness, name, ...(nonEmpty(blocked) && { blocked }), ...(nonEmpty(note) && { note }) }
+        : null;
+    }),
+    settings: parseRoomSettings(body.settings),
+    canManage: body.can_manage === true,
+    requestsExpiredBefore:
+      typeof body.requests_expired_before === "string"
+        ? Date.parse(body.requests_expired_before)
+        : null,
+  };
+}
+
+export const roomMembersKey = (sessionId: string) => ["room-members", sessionId] as const;
+
+const membersPath = (sessionId: string) => `/v1/sessions/${encodeURIComponent(sessionId)}`;
+
+/** The room's members, or ``null`` when this server has no shared rooms. */
+export async function fetchRoomMembers(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<RoomMembers | null> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/members`, { signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  return parseRoomMembers(await response.json());
+}
+
+export async function addRoomAgent(
+  sessionId: string,
+  harness: string,
+  name?: string,
+): Promise<RoomAgent> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/agents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ harness, ...(name && { name }) }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const agent = parseRoomAgent(await response.json());
+  if (!agent) throw new Error("The server did not return the added agent.");
+  return agent;
+}
+
+export async function removeRoomAgent(sessionId: string, key: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}`,
+    { method: "DELETE" },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Change the room's settings; only its owner or managers may. */
+export async function patchRoomSettings(
+  sessionId: string,
+  patch: Partial<RoomSettings>,
+): Promise<RoomSettings> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/room-settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  return parseRoomSettings(await response.json());
+}
+
+/** The Land run a press started or joined; its end event carries the same id. */
+export interface RoomLandRun {
+  landId: string;
+  startedAt: string;
+}
+
+/** What one agent's work adds to the room's folder. */
+export interface RoomLandingAgent {
+  key: string;
+  name: string;
+  working: boolean;
+  files: number;
+  added: number;
+  removed: number;
+}
+
+/** Work a person must OK before it lands without Zof's check. */
+export interface RoomLandPreview {
+  /** Sent back with Land, so only the work shown here can land. */
+  confirm: string;
+  agents: RoomLandingAgent[];
+  files: number;
+  added: number;
+  removed: number;
+}
+
+const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
+
+function parseLandingAgent(raw: unknown): RoomLandingAgent | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const { key, name, working, files, added, removed } = raw as Record<string, unknown>;
+  if (!nonEmpty(key) || !nonEmpty(name)) return null;
+  return {
+    key,
+    name,
+    working: working === true,
+    files: countOf(files),
+    added: countOf(added),
+    removed: countOf(removed),
+  };
+}
+
+/** What a press of Land meets: work to OK, a Land already running, or Zof's check. */
+export type RoomLandStart = RoomLandPreview | "running" | "checked";
+
+/** Ask what Land would do; nothing is written. Work comes back only where Zof isn't connected. */
+export async function previewRoomLand(sessionId: string): Promise<RoomLandStart> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land/preview`, {
+    method: "POST",
+  });
+  // A server without previews lands only what Zof checked.
+  if (response.status === 404) return "checked";
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body = (await response.json()) as Record<string, unknown>;
+  if (!nonEmpty(body.confirm)) return body.running === true ? "running" : "checked";
+  return {
+    confirm: body.confirm,
+    agents: listOf(body.agents, parseLandingAgent),
+    files: countOf(body.files),
+    added: countOf(body.added),
+    removed: countOf(body.removed),
+  };
+}
+
+/**
+ * Start Land: Zof checks the agents' combined work, then it lands in the room's folder.
+ * With *confirm*, the person OKed that preview and it lands without Zof's check.
+ * Null when the server didn't name the run, so its end can't be followed.
+ */
+export async function landRoom(sessionId: string, confirm?: string): Promise<RoomLandRun | null> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, {
+    method: "POST",
+    ...(confirm && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  if (body === null || typeof body !== "object") return null;
+  const { land_id: landId, started_at: startedAt } = body as Record<string, unknown>;
+  return nonEmpty(landId) && nonEmpty(startedAt) ? { landId, startedAt } : null;
+}
+
+/** The server's code for a hand-off that would stop a background command. */
+export const BACKGROUND_WORK_RUNNING = "background_work_running";
+
+/** The server's own cap on a hand-off brief; an edited brief over it is refused. */
+export const HANDOFF_BRIEF_CAP = 12_000;
+
+export interface HandoffDraft {
+  brief: string;
+  chars: number;
+  tokens: number;
+}
+
+/** "4,210 characters · about 1,053 tokens", counted in code points as the server counts. */
+export function briefSize(brief: string): {
+  chars: number;
+  tokens: number;
+  line: string;
+  over: boolean;
+} {
+  const chars = [...brief].length;
+  const tokens = Math.ceil(chars / 4);
+  const count = (n: number) => n.toLocaleString("en-US");
+  return {
+    chars,
+    tokens,
+    line: `${count(chars)} characters · about ${count(tokens)} tokens`,
+    over: chars > HANDOFF_BRIEF_CAP,
+  };
+}
+
+const handoffPath = (sessionId: string, key: string) =>
+  `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}/handoff`;
+
+/** The brief the next agent would get, built by the server from the room's record. */
+export async function fetchHandoffBrief(
+  sessionId: string,
+  key: string,
+  withDiff: boolean,
+  signal?: AbortSignal,
+): Promise<HandoffDraft> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}?with_diff=${withDiff}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const { brief, chars, tokens } = (body ?? {}) as Record<string, unknown>;
+  if (typeof brief !== "string" || typeof chars !== "number" || typeof tokens !== "number") {
+    throw new Error("The server didn't send the brief. Try again.");
+  }
+  return { brief, chars, tokens };
+}
+
+export interface HandoffStart {
+  harness: string;
+  brief: string;
+  withDiff: boolean;
+  /** The person chose to end a command the agent still runs in the background. */
+  stopBackground?: boolean;
+}
+
+/** The person's Start: checkpoint the agent's work and start the next agent on it. */
+export async function postHandoff(
+  sessionId: string,
+  key: string,
+  start: HandoffStart,
+): Promise<void> {
+  const response = await authenticatedFetch(handoffPath(sessionId, key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      harness: start.harness,
+      brief: start.brief,
+      with_diff: start.withDiff,
+      ...(start.stopBackground && { stop_background: true }),
+    }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** What each agent's work changes so far, by agent key. */
+export type RoomWorkPaths = Record<string, string[]>;
+
+export function parseRoomWorkPaths(raw: unknown): RoomWorkPaths {
+  const body = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const paths = body.paths !== null && typeof body.paths === "object" ? body.paths : {};
+  return Object.fromEntries(
+    Object.entries(paths as Record<string, unknown>).map(([key, list]) => [
+      key,
+      Array.isArray(list) ? list.filter(nonEmpty) : [],
+    ]),
+  );
+}
+
+export const roomWorkKey = (sessionId: string) => ["room-work", sessionId] as const;
+
+export async function fetchRoomWork(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<RoomWorkPaths> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/agents/work`, { signal });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  return parseRoomWorkPaths(await response.json());
+}
+
+/** What each agent in the room is changing; read only while *enabled*. */
+export function useRoomWork(sessionId: string | null | undefined, enabled: boolean): RoomWorkPaths {
+  const { data } = useQuery({
+    queryKey: roomWorkKey(sessionId ?? ""),
+    queryFn: ({ signal }) => fetchRoomWork(sessionId!, signal),
+    enabled: !!sessionId && enabled,
+    staleTime: 15_000,
+    retry: 1,
+  });
+  return data ?? {};
+}
+
+const AGENT_STATE: Record<RoomAgentStatus, string> = {
+  working: "Working",
+  idle: "Idle",
+  offline: "Offline",
+};
+
+/** What an agent is doing, as every list of the room's agents says it. */
+export function roomAgentState(agent: RoomAgent): string {
+  return agent.handedOff ? "Handed off" : AGENT_STATE[agent.status];
+}
+
+/** Agents counted in the header: Zof counts as one when it answers in the room. */
+export function roomAgentCount(members: RoomMembers): number {
+  return members.agents.length + (members.zof ? 1 : 0);
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+export function roomMemberSummary(members: RoomMembers): string {
+  const agents = roomAgentCount(members);
+  return `${plural(members.people.length, "person", "people")} · ${plural(agents, "agent", "agents")}`;
+}
+
+/** The room's members, shared by the header, the composer and the typing line. */
+export function useRoomMembers(sessionId: string | null | undefined): RoomMembers | null {
+  return useRoomMembersState(sessionId).members;
+}
+
+/** The room's members, and whether a missing list means none, not yet, or couldn't be read. */
+export function useRoomMembersState(sessionId: string | null | undefined): {
+  members: RoomMembers | null;
+  state: "ready" | "none" | "loading" | "failed";
+} {
+  const { data, isError } = useQuery({
+    queryKey: roomMembersKey(sessionId ?? ""),
+    queryFn: ({ signal }) => fetchRoomMembers(sessionId!, signal),
+    enabled: !!sessionId,
+    staleTime: 30_000,
+    retry: 1,
+  });
+  if (data) return { members: data, state: "ready" };
+  if (data === null || !sessionId) return { members: null, state: "none" };
+  return { members: null, state: isError ? "failed" : "loading" };
+}
+
+/** Apply a live status to the cached members; an agent the cache doesn't know means re-read them. */
+export function applyRoomAgentStatus(
+  client: QueryClient,
+  sessionId: string,
+  agentKey: string,
+  status: RoomAgentStatus,
+): void {
+  const key = roomMembersKey(sessionId);
+  const members = client.getQueryData<RoomMembers | null>(key);
+  if (!members) return;
+  if (!members.agents.some((agent) => agent.key === agentKey)) {
+    void client.invalidateQueries({ queryKey: key });
+    return;
+  }
+  const next: RoomMembers = {
+    ...members,
+    agents: members.agents.map((agent) => (agent.key === agentKey ? { ...agent, status } : agent)),
+  };
+  client.setQueryData(key, next);
+}
+
+/** "Codex is typing…" for the room's working agents, or ``null`` when none is. */
+export function roomTypingText(members: RoomMembers | null): string | null {
+  const names = members?.agents.filter((agent) => agent.status === "working").map((a) => a.name);
+  if (!names?.length) return null;
+  const who =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${who} ${names.length === 1 ? "is" : "are"} typing…`;
+}
+
+/** Someone in the room the composer's "@" menu can name: Zof, an agent or a person. */
+export interface RoomMention {
+  id: string;
+  name: string;
+  kind: "zof" | "agent" | "person";
+  /** The agent's harness, for its logo. */
+  harness?: string;
+  /** The person's id, for their initials color. */
+  personId?: string;
+  /** A short line after the name, e.g. what Zof does. */
+  hint?: string;
+  /** Offered only where a tag put in place of the typed ``@query`` would route. */
+  routesAt?: (text: string, start: number, end: number) => boolean;
+  /** Zof can't answer here: picking the row opens this invite card instead of inserting a tag. */
+  invite?: ThirdEyeSituation;
+}
+
+/** Zof's row in the composer's "@" menu. */
+export const ZOF_MENTION: RoomMention = {
+  id: "zof",
+  name: "Zof",
+  kind: "zof",
+  hint: "Check this change",
+};
+
+const NO_ROOM_MENTIONS: readonly RoomMention[] = [];
+
+/** "@" menu rows for the room, or none when there is only one agent and one person to talk to. */
+export function roomMentionTargets(members: RoomMembers | null): readonly RoomMention[] {
+  if (!members) return NO_ROOM_MENTIONS;
+  if (members.agents.length <= 1 && !members.zof && members.people.length <= 1)
+    return NO_ROOM_MENTIONS;
+  return [
+    ...(members.zof ? [{ id: "zof", name: "Zof", kind: "zof" as const }] : []),
+    ...members.agents.map((agent) => ({
+      id: `agent:${agent.key}`,
+      name: agent.name,
+      kind: "agent" as const,
+      harness: agent.harness,
+    })),
+    ...members.people.map((person) => ({
+      id: `person:${person.id}`,
+      name: person.name,
+      kind: "person" as const,
+      personId: person.id,
+    })),
+  ];
+}
+
+/** Zof's row where it can't answer yet, so people still discover it. */
+export const ZOF_NOT_CONNECTED_HINT = "Not connected";
+
+// Zof leads the menu in every native session so people discover it, even before it's connected.
+function zofMentionRows(
+  tags: RoomTags,
+  sessionHarness: string | null | undefined,
+  zofSituation: ThirdEyeSituation | null | undefined,
+): RoomMention[] {
+  if (!tags.native || sessionHarness === "zof") return [];
+  // The room's zof: false is the server's word that no @Zof reaches Zof here.
+  const invite = zofSituation ?? (tags.zof ? null : "server");
+  if (invite) return [{ ...ZOF_MENTION, hint: ZOF_NOT_CONNECTED_HINT, invite }];
+  // Connected, or not known yet (fails open, as the send path does).
+  return [{ ...ZOF_MENTION, routesAt: (text, start, end) => zofRoutesAt(text, start, end, tags) }];
+}
+
+/**
+ * Every "@" menu row the composer offers: Zof first, the room's agents or else the
+ * session's own agent, then the room's people when there are others.
+ */
+export function composerMentionTargets(
+  members: RoomMembers | null,
+  sessionHarness: string | null | undefined,
+  zofSituation?: ThirdEyeSituation | null,
+): readonly RoomMention[] {
+  const tags = roomTagsOf(members, sessionHarness);
+  const zof = zofMentionRows(tags, sessionHarness, zofSituation);
+  const native = nativeCodingAgentForHarness(sessionHarness);
+  const agents: RoomMention[] = members?.agents.length
+    ? members.agents.map((agent) => ({
+        id: `agent:${agent.key}`,
+        name: agent.name,
+        kind: "agent",
+        harness: agent.harness,
+      }))
+    : native && sessionHarness
+      ? [
+          {
+            id: `agent:${sessionHarness}`,
+            name: native.displayName,
+            kind: "agent",
+            harness: sessionHarness,
+          },
+        ]
+      : [];
+  // A lone person is the viewer, with nobody else to name.
+  const people =
+    members && members.people.length > 1
+      ? roomMentionTargets(members).filter((member) => member.kind === "person")
+      : [];
+  return [...zof, ...agents, ...people];
+}
+
+/** What the server routes a session's tags by; see `routedTagSpans`. */
+export function roomTagsOf(
+  members: RoomMembers | null,
+  sessionHarness: string | null | undefined,
+): RoomTags {
+  return {
+    zof: members?.zof !== false && sessionHarness !== "zof",
+    native: nativeCodingAgentForHarness(sessionHarness) !== undefined,
+    agents: (members?.agents ?? []).map(({ key, name, harness, isDefault }) => ({
+      key,
+      name,
+      harness,
+      isDefault,
+    })),
+  };
+}
