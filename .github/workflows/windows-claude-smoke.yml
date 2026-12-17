@@ -1,0 +1,53 @@
+name: Windows Claude login smoke test
+on:
+  push:
+    branches: [codex/windows-claude-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      ZOF_NEUTRAL_SKIP_WEB_UI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+      - run: uv sync --frozen --python 3.12 --no-dev
+      - name: Check Windows host discovery and picker status
+        shell: pwsh
+        run: |
+          $homeDir = Join-Path $env:RUNNER_TEMP "Test User"
+          $bin = Join-Path $homeDir ".local\bin"
+          New-Item -ItemType Directory -Path $bin -Force | Out-Null
+          @'
+          using System;
+          class FakeClaude {
+              static int Main(string[] args) {
+                  if (String.Join(" ", args) != "auth status") return 2;
+                  bool ok = Environment.GetEnvironmentVariable("TEST_LOGIN") == "yes";
+                  Console.WriteLine(ok ? "{\"loggedIn\":true}" : "{\"loggedIn\":false}");
+                  return ok ? 0 : 1;
+              }
+          }
+          '@ | Set-Content "$homeDir\probe.cs"
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe "/out:$bin\claude.exe" "$homeDir\probe.cs"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:USERPROFILE = $homeDir
+          $env:HOME = $homeDir
+          @'
+          import os, shutil
+          from zof_neutral.onboarding.ambient import _claude_login_detected
+          from zof_neutral.onboarding.harness_readiness import _harness_availability
+          assert shutil.which("claude") is None
+          assert not _claude_login_detected()
+          assert _harness_availability("claude-sdk") == "needs-auth"
+          os.environ["TEST_LOGIN"] = "yes"
+          assert _claude_login_detected()
+          assert _harness_availability("claude-sdk") is True
+          print("Signed out, signed in and picker checks passed")
+          '@ | .\.venv\Scripts\python.exe -
