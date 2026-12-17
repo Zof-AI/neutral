@@ -20,7 +20,7 @@ the install screen (or, on the classic setup screen, with the settings gear):
 
 ## Download
 
-From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.2),
+From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.4),
 open **Assets** and take the file for your computer. Each name ends in
 `-preview.<n>-…-unsigned`.
 
