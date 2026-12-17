@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import tomllib
-from pathlib import Path
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.version import VERSION
 
 
@@ -28,7 +28,7 @@ def test_version_matches_pyproject() -> None:
     ``scripts/sync_version_py.py`` (a pre-commit fixer) keeps them equal; this
     is the CI backstop that catches a commit made without the hook.
     """
-    pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    pyproject = REPO_ROOT / "pyproject.toml"
     if not pyproject.is_file():
         # Running from an installed wheel with no source tree — nothing to check.
         return

@@ -178,7 +178,7 @@ def test_overlay_auto_refreshes_without_user_action(
         overlay_refresh_child,
         screen,
         stream,
-        "❯",
+        "›",
         timeout=_BOOT_TIMEOUT,
     )
 

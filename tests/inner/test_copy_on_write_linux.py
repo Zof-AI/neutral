@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec, WritePathSpec
 from zof_neutral.inner.os_env import create_os_environment
 from zof_neutral.runner.resource_registry import SessionResourceRegistry
@@ -47,7 +48,7 @@ def cow_spec(tmp_path: Path):
         cwd=str(tmp_path),
         sandbox=OSEnvSandboxSpec(
             type="linux_bwrap",
-            read_paths=[str(Path(__file__).resolve().parents[2])],
+            read_paths=[str(REPO_ROOT)],
             write_paths=["artifacts", WritePathSpec("dependencies", True)],
             mask_paths=["dependencies/masked"],
             allow_network=False,

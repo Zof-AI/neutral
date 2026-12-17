@@ -162,6 +162,15 @@
 .zip[data-paused] .zip-blink {
   animation-play-state: paused;
 }
+@keyframes zip-mark-scan {
+  0%,
+  100% {
+    transform: translate(-110px, 12px);
+  }
+  50% {
+    transform: translate(110px, -12px);
+  }
+}
 @keyframes zip-float {
   50% {
     transform: translateY(-2.2%);
@@ -177,9 +186,38 @@
     transform: scaleY(0.08);
   }
 }
+/* Zip's head as a flat mark, for message rows and lists. */
+.zip-mark {
+  flex-shrink: 0;
+  stroke-linejoin: round;
+}
+.zip-mark-slab {
+  fill: #2a2933;
+  stroke: #2a2933;
+  stroke-width: 36;
+}
+.dark .zip-mark-slab {
+  fill: #565866;
+  stroke: #c3c8d6;
+  stroke-width: 30;
+}
+.zip-mark-slot {
+  fill: #160c0a;
+}
+.zip-mark-eyes {
+  fill: #ff8a00;
+}
+.dark .zip-mark-eyes {
+  fill: #ffa726;
+}
+.zip-mark[data-scanning="true"] .zip-mark-eyes {
+  animation: zip-mark-scan 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .zip-float,
-  .zip-blink {
+  .zip-blink,
+  .zip-mark[data-scanning="true"] .zip-mark-eyes {
     animation: none;
   }
   .zip-turn,

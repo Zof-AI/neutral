@@ -5,18 +5,18 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, event
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.db import current_query_name, query_name_scope
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
-_REPOSITORY_ROOT = Path(__file__).parents[2]
+_REPOSITORY_ROOT = REPO_ROOT
 _APPLICATION_STORE_PATHS = [
     *_REPOSITORY_ROOT.glob("zof_neutral/stores/*/sqlalchemy_store.py"),
     _REPOSITORY_ROOT / "zof_neutral/stores/host_store.py",

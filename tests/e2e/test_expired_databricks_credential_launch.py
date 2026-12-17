@@ -52,7 +52,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # The exact edge message from the crash report; the stub answers with it and
 # the assertion below checks the CLI does NOT parrot it at the user.

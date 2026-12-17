@@ -26,13 +26,14 @@ import yaml
 from packaging.version import Version
 
 from tests._helpers.live_server import local_server_env
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests
 from zof_neutral.harnesses.pi_native.main import _materialize_pi_agent_spec
 from zof_neutral.onboarding.harness_install import PI_KEY, harness_install_spec
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 _MODEL = "pi-version-journey"
 _OBSERVER = """const fs = require('fs');
 module.exports = function(pi) {

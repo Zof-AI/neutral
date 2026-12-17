@@ -49,7 +49,9 @@ from pathlib import Path
 
 import psutil
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # The nested leaky test: drives the real `zof-neutral claude` Click command
 # with only the native launcher and config loading stubbed — the same

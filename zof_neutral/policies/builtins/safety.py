@@ -385,7 +385,8 @@ _OPENCODE_ACTIONS_WITHOUT_ASKING = frozenset(
         "opencode_read_mcp_resource",
     }
 )
-# Neutral's own tools have their own rules, except the ones that write files or run commands.
+# Neutral's own tools have their own rules, except the ones that write files, run commands,
+# or start or drive another session, which may not ask. Automations have their own review.
 _OPENCODE_RELAY_CHANGES = frozenset(
     {
         f"{OPENCODE_OWN_TOOL_PREFIX}{tool}"
@@ -399,6 +400,10 @@ _OPENCODE_RELAY_CHANGES = frozenset(
             "sys_files_download",
             # Runs any other tool, and the request doesn't say which.
             "sys_call_async",
+            "sys_session_create",
+            "sys_session_message",
+            "sys_session_send",
+            "sys_session_update",
         )
     }
 )

@@ -44,6 +44,7 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 
 pexpect = pytest.importorskip("pexpect")
@@ -61,7 +62,7 @@ pytestmark = [
     pytest.mark.timeout(900),
 ]
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _LAUNCH_TIMEOUT = 180
 _SCREEN_COLS, _SCREEN_ROWS = 140, 40
 

@@ -17,7 +17,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { buildBrowserActionScript } = require("../src/browserActionScript.mjs");
+const { buildBrowserActionScript, LEGACY_SNAPSHOT_JS } = require("../src/browserActionScript.mjs");
 
 const {
   desktopDepsAvailable,
@@ -164,13 +164,20 @@ describe(
                   )
                 : window.evaluate(
                     ({ cid, script }) => window.zofNeutralDesktop.browserExecute(cid, script),
-                    { cid: conversationId, script: buildBrowserActionScript(action, params) },
+                    {
+                      cid: conversationId,
+                      // An older web app sends the older snapshot script; only that one is accepted.
+                      script:
+                        action === "snapshot"
+                          ? LEGACY_SNAPSHOT_JS
+                          : buildBrowserActionScript(action, params),
+                    },
                   );
             const snapshot = await perform("snapshot");
             assert.equal(snapshot.ok, true, snapshot.error);
             const { tree, snapshot_id: snapshotId } = JSON.parse(snapshot.result);
             const buttonRef = Number(tree.match(/button "Save" \[ref=(\d+)\]/)[1]);
-            const inputRef = Number(tree.match(/textbox "Name" \[ref=(\d+)\]/)[1]);
+            const inputRef = Number(tree.match(/textbox "Name".*? \[ref=(\d+)\]/)[1]);
             const typed = await perform("type", {
               ref: inputRef,
               snapshot_id: snapshotId,

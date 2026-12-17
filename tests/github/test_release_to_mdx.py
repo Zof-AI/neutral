@@ -3,11 +3,10 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
-from pathlib import Path
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2] / ".github" / "scripts" / "changelog" / "release_to_mdx.py"
-)
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / ".github" / "scripts" / "changelog" / "release_to_mdx.py"
 spec = importlib.util.spec_from_file_location("release_to_mdx", SCRIPT)
 assert spec and spec.loader
 mod = importlib.util.module_from_spec(spec)

@@ -4,12 +4,13 @@ import json
 import os
 import shlex
 import subprocess
-from pathlib import Path
 
 import pytest
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/draft-release-notes.yml"
+from tests._helpers.repo_paths import REPO_ROOT
+
+WORKFLOW = REPO_ROOT / ".github/workflows/draft-release-notes.yml"
 pytestmark = pytest.mark.posix_only
 
 

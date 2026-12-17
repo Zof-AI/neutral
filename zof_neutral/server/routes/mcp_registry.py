@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from bisect import bisect_right
 from typing import Any
@@ -18,6 +19,8 @@ from zof_neutral.server.routes._browser_session import INTEGRATIONS_PAGE, requir
 from zof_neutral.server.routes.connections_base import ConnectionError, create_connection_router
 from zof_neutral.stores.connector_store import MEMBER_CONNECTED, ConnectorNotFoundError
 from zof_neutral.stores.credential_store.secret_cipher import SecretTooLargeError
+
+_logger = logging.getLogger(__name__)
 
 
 class ConnectMcpToken(BaseModel):
@@ -133,9 +136,15 @@ def create_mcp_registry_router(
                 400, "Manage the shared provider connection in Sandbox Integrations"
             )
         user_id = user(request)
+        # Revoke first, while the tokens are still readable; the local copy goes either way.
+        try:
+            revoked = await registry.revoke(entry, user_id)
+        except Exception:  # noqa: BLE001 — a provider problem must never keep a grant stored
+            _logger.info("Connector %s revocation failed", entry.id)
+            revoked = False
         await asyncio.to_thread(registry.store.delete, user_id, f"mcp:{entry.id}")
         await asyncio.to_thread(registry.store.delete, user_id, f"mcp-pending:{entry.id}")
-        return {"disconnected": True}
+        return {"disconnected": True, "revoked": revoked}
 
     @router.post("/mcp-registry/services/{service_id}/test")
     async def test_connection(request: Request, service_id: str) -> dict[str, Any]:

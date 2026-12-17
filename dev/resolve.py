@@ -52,8 +52,12 @@ import urllib.parse
 from pathlib import Path
 from typing import NoReturn
 
-# dev/resolve.py → repo root is the parent of dev/.
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+# The checkout root, found by marker so the file can move.
+_REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 _AGENT_REL = "dev/resolve-agent"
 
 

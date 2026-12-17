@@ -64,7 +64,7 @@ def test_repl_effort_command_show_set_reset(
         # Match the visible prompt marker rather than the bottom-toolbar
         # state text: under pexpect the prompt-toolkit CPR handshake can
         # suppress ``state: sleeping`` even though the REPL is ready.
-        child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+        child.expect(r"› ", timeout=_BOOT_TIMEOUT)
 
         _submit_slash_command(child, "/effort")
         child.expect("reasoning effort: default", timeout=10)
@@ -82,7 +82,7 @@ def test_repl_effort_command_show_set_reset(
         # so typing a normal prompt immediately can append to the old
         # slash-command text instead of starting a model turn.
         child.send("\r")
-        child.expect(r"❯ ", timeout=10)
+        child.expect(r"› ", timeout=10)
 
         _submit_slash_command(child, "/effort default")
         child.expect("reasoning effort reset to agent default", timeout=10)

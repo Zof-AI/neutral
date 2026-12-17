@@ -153,7 +153,7 @@ def test_ctrl_c_clears_input_before_exit(
         ctrl_c_child,
         screen,
         stream,
-        "❯",
+        "›",
         timeout=_BOOT_TIMEOUT,
     )
 
@@ -184,7 +184,7 @@ def test_ctrl_c_clears_input_before_exit(
     # The input-marker row shouldn't have "hello" anymore.
     # A confirm hint shouldn't show yet (buffer had text →
     # binding early-returned before arming).
-    marker_rows = [r for r in screen.display if "❯" in r]
+    marker_rows = [r for r in screen.display if "›" in r]
     assert marker_rows, "lost track of the input marker row"
     assert "hello" not in "".join(marker_rows), (
         f"first Ctrl+C should clear input text but 'hello' is still on the marker row. "

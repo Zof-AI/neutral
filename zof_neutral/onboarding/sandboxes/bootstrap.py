@@ -44,6 +44,7 @@ import click
 import httpx
 
 from zof_neutral.cli_invocation import cli_invocation
+from zof_neutral.util.checkout import checkout_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -57,6 +58,16 @@ WHEEL_PACKAGE_PATHS: tuple[str, ...] = ("sdks/python-client", "sdks/ui", ".")
 """Repo-relative paths of the three packages we bundle for sandbox
 install: the python client SDK, the UI SDK, and the zof-neutral package
 itself (which path-depends on the first two)."""
+
+_WHEEL_PACKAGE_PARTS: dict[str, str] = {"sdks/python-client": "sdk-python", "sdks/ui": "sdk-ui"}
+
+
+def _package_dir(repo_root: Path, pkg: str) -> Path:
+    """Resolve *pkg* in whichever repository layout *repo_root* uses."""
+    part = _WHEEL_PACKAGE_PARTS.get(pkg)
+    found = checkout_path(part, root=repo_root) if part is not None else None
+    return found if found is not None else repo_root / pkg
+
 
 DEFAULT_WHEELS_TGZ: str = "/tmp/oa-wheels.tgz"
 """Local staging path for the packed wheel tarball. Rebuilt fresh on
@@ -131,7 +142,9 @@ def build_wheels(
         stage = Path(stage_str)
         for pkg in WHEEL_PACKAGE_PATHS:
             click.echo(f"  → {pkg}")
-            _uv_build_wheel(repo_root / pkg, pkg, stage=stage, build_log=build_log, env=env)
+            _uv_build_wheel(
+                _package_dir(repo_root, pkg), pkg, stage=stage, build_log=build_log, env=env
+            )
         wheel_count = _pack_wheels(stage, tgz_path)
 
     click.echo(f"  → packed {wheel_count} wheels at {tgz_path}")

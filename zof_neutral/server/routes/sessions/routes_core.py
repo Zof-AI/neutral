@@ -178,6 +178,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._browser_session import (
     has_sign_in,
     needs_browser_session,
+    person_in_browser,
     require_browser_session,
     require_person,
     require_person_to_move_into,
@@ -507,6 +508,33 @@ def _require_person_to_stop_asking(
         raise ZofNeutralError(
             "Open this chat in the browser to let OpenCode run without asking",
             code=ErrorCode.FORBIDDEN,
+        )
+
+
+def _require_person_to_loosen_new_session(
+    request: Request,
+    auth_provider: AuthProvider | None,
+    *,
+    launch_args: Sequence[str] | None,
+    permission_mode: str | None = None,
+    labels: Mapping[str, str] | None = None,
+    source: Conversation | None = None,
+    bypass_sandbox: bool = False,
+    page: str = "/",
+) -> None:
+    """Refuse a program starting a session whose agent may do more than its source's, or
+    than the default mode; it may start one that asks for the same or more."""
+    from zof_neutral.server.routes._session_loosening import new_session_loosens
+
+    if needs_browser_session(request, auth_provider) and new_session_loosens(
+        launch_args=launch_args,
+        permission_mode=permission_mode,
+        labels=labels,
+        source=source,
+        bypass_sandbox=bypass_sandbox,
+    ):
+        require_browser_session(
+            request, auth_provider, "start a session that asks for less approval", page
         )
 
 
@@ -2027,6 +2055,14 @@ def register_core_routes(
             conversation_store=conversation_store,
             permission_store=permission_store,
         )
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=body.terminal_launch_args,
+            permission_mode=body.permission_mode,
+            labels=body.labels,
+            source=continuation,
+        )
         # A verified native replacement retains its source, including an unfiled source.
         if continuation is None or not has_level_cap(continuation.labels):
             await scope_session_create(request, body)
@@ -2662,6 +2698,12 @@ def register_core_routes(
         if not isinstance(bundle, StarletteUploadFile):
             raise HTTPException(status_code=422, detail=[_multipart_missing_detail("bundle")])
         parsed_metadata = _parse_session_create_metadata(metadata)
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=parsed_metadata.terminal_launch_args,
+            labels=parsed_metadata.labels,
+        )
         await scope_session_create(request, parsed_metadata)
         if parsed_metadata.sibling_source_id is not None:
             from zof_neutral.server.session_families import authorize_sibling_source
@@ -2773,6 +2815,17 @@ def register_core_routes(
             enforce_handler_allowlist=True,
             validate_policy_params=True,
         )
+        if parsed_metadata.terminal_launch_args is None and parent_conv is None:
+            # The mode the uploaded agent asks for counts as asked for here.
+            from zof_neutral.server.routes._sessions.helpers import (
+                _derive_terminal_launch_args_from_spec,
+            )
+
+            try:
+                spec_args = _derive_terminal_launch_args_from_spec(spec, headless_defaults=False)
+            except ValueError:
+                spec_args = None  # Refused as invalid when the session is made.
+            _require_person_to_loosen_new_session(request, auth_provider, launch_args=spec_args)
 
         if parsed_metadata.mcp_registry_services:
             from zof_neutral.mcp_selection import registry_selection_labels, selected_mcp_spec
@@ -3301,6 +3354,13 @@ def register_core_routes(
             request=request,
         )
         snapshot.side_chat_allowed = side_chat_ok
+        if snapshot.items and not person_in_browser(request, auth_provider):
+            from zof_neutral.server.neutral_room_requests import without_unapproved_requests
+
+            # An agent reading a room never sees a message nobody approved.
+            snapshot.items = await asyncio.to_thread(
+                without_unapproved_requests, conversation_store, session_id, snapshot.items
+            )
         from zof_neutral.factory.role_launch import (
             ROLE_CONTINUATION_SOURCE_LABEL_KEY,
             role_requires_approval,
@@ -4696,13 +4756,9 @@ def register_core_routes(
             raise ZofNeutralError(
                 "Move a session separately from other updates", code=ErrorCode.INVALID_INPUT
             )
-        set_launch_args = (
-            body.terminal_launch_args is not None
-            or body.permission_mode is not None
-            or body.approval_mode is not None
-            or _CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY in (body.labels or {})
-            or _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY in (body.labels or {})
-        )
+        from zof_neutral.server.routes._session_loosening import edit_sets_mode
+
+        set_launch_args = edit_sets_mode(body)
         set_share_workspace = "share_workspace_files" in body.model_fields_set
         # Mute is a per-viewer preference like a pin, so it needs only READ too.
         viewer_preference_only = (
@@ -6421,6 +6477,23 @@ def register_core_routes(
                     f"invalid terminal_launch_args: {exc}",
                     code=ErrorCode.INVALID_INPUT,
                 ) from exc
+        from zof_neutral.server.permissions import is_session_owner
+
+        # A copy of someone else's chat starts from the default mode, not theirs.
+        own_source = permission_store is None or await asyncio.to_thread(
+            is_session_owner, conversation_store, permission_store, source, user_id
+        )
+        _require_person_to_loosen_new_session(
+            request,
+            auth_provider,
+            launch_args=override_launch_args
+            if launch_args_set or own_source
+            else list(source.terminal_launch_args or []),
+            labels=None if own_source else source.labels,
+            source=source if own_source else None,
+            bypass_sandbox=body.codex_bypass_sandbox,
+            page=session_page(source.id),
+        )
 
         # Permission mode lives BOTH in launch args (``--permission-mode``) and
         # as a copied label — and the label wins when both are present. So when

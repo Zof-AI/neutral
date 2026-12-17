@@ -10,12 +10,23 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupPage } from "./SetupPage";
 import * as accountsApi from "@/lib/accountsApi";
+import type { ServerInfo } from "@/lib/capabilities";
+import { CapabilitiesContext } from "@/lib/CapabilitiesContext";
 
 vi.mock("@/lib/accountsApi", () => ({ setup: vi.fn() }));
 
 const ORIGIN = "https://app.example.com";
 let hrefWrites: string[];
 let originalLocation: Location;
+
+const OWN_BRAND = {
+  branding: {
+    app_name: "Acme",
+    heading: null,
+    logos: { main: null, loading: null, favicon: null },
+    powered_by: true,
+  },
+} as ServerInfo;
 
 function renderSetup() {
   return render(
@@ -61,6 +72,21 @@ afterEach(() => {
 });
 
 describe("SetupPage", () => {
+  it("introduces the product, or keeps quiet on a server with its own brand", () => {
+    const view = renderSetup();
+    expect(screen.getByText("Meet Neutral.")).toBeInTheDocument();
+    view.unmount();
+    render(
+      <CapabilitiesContext.Provider value={OWN_BRAND}>
+        <MemoryRouter>
+          <SetupPage />
+        </MemoryRouter>
+      </CapabilitiesContext.Provider>,
+    );
+    expect(screen.queryByText("Meet Neutral.")).toBeNull();
+    expect(document.querySelector("[data-zip-scene]")).toBeNull();
+  });
+
   it("disables submit until a username and an 8+ char password are entered", () => {
     renderSetup();
     const submit = screen.getByRole("button", { name: /create admin/i });

@@ -57,6 +57,7 @@ import pytest
 
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.server.helpers import build_agent_bundle
 from zof_neutral.runner._entry import (
     _InitialAuthTokenFactory,
@@ -76,7 +77,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
 )
 
 # Repo root — this file lives at tests/e2e/<name>.py.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # 32-byte cookie secret (64 hex chars), shared between this test process and the
 # server subprocess so (a) the accounts cookie we mint for the owner validates

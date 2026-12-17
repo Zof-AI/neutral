@@ -81,6 +81,33 @@ async function requestAgentNavigation(serverUrl, sessionId, url) {
   return response.json();
 }
 
+const PREVIEW_DIALOGS = path.join(__dirname, "fixtures", "previewDialogs.cjs");
+
+/**
+ * A remote session's agent asking for a loopback page makes the desktop ask the
+ * person whether to trust that host. Decline, then return the agent's answer.
+ */
+async function declineLocalhostTrust(electronApp, request) {
+  let settled = false;
+  const tracked = request.finally(() => {
+    settled = true;
+  });
+  tracked.catch(() => {});
+  await eventually(
+    async () =>
+      settled || (await electronApp.evaluate(() => global.previewPromptPending)) ? true : null,
+    "localhost trust question or an answer",
+  );
+  if (!settled) {
+    const prompts = await electronApp.evaluate(() => global.previewPrompts);
+    assert.match(prompts.at(-1).message, /^Let sessions on ".+" open localhost pages\?$/);
+    assert.deepEqual(prompts.at(-1).buttons, ["Not now", "Trust this host"]);
+    assert.equal(prompts.at(-1).defaultId, 0, "declining is the default");
+    await electronApp.evaluate(() => global.answerPreviewPrompt(0));
+  }
+  return tracked;
+}
+
 it(
   "guards documents, subresources, WebSockets, and worker network requests",
   {
@@ -578,7 +605,7 @@ it(
         backend,
         scratch,
         recordDir,
-        preload: [observeAllowed],
+        preload: [observeAllowed, PREVIEW_DIALOGS],
       });
       desktop = local.desktop;
       const { window, electronApp } = desktop;
@@ -694,7 +721,7 @@ it(
       );
       const loadsBeforeMove = previewLoads;
       local.setSessionIsLocal(false);
-      const moved = await action(backend.sessionId);
+      const moved = await declineLocalhostTrust(electronApp, action(backend.sessionId));
       assert.equal(moved.ok, false, JSON.stringify(moved));
       assert.match(moved.error, /blocked/i);
       assert.equal(previewLoads, loadsBeforeMove, "a moved session sends no loopback request");
@@ -708,7 +735,7 @@ it(
       await window.goto(`${backend.serverUrl}/c/${backend.otherSessionId}`);
       await window.getByRole("button", { name: /^(Expand|Collapse) right panel$/ }).waitFor();
       const denied = await eventually(async () => {
-        const result = await action(backend.otherSessionId);
+        const result = await declineLocalhostTrust(electronApp, action(backend.otherSessionId));
         return result.error === "no browser renderer is connected" ? null : result;
       }, "remote session browser relay");
       assert.equal(denied.ok, false, JSON.stringify(denied));
@@ -803,7 +830,7 @@ it(
         backend,
         scratch,
         recordDir,
-        preload: [writeResponseObserver(scratch)],
+        preload: [writeResponseObserver(scratch), PREVIEW_DIALOGS],
       });
       desktop = local.desktop;
       const { window, electronApp } = desktop;
@@ -878,7 +905,7 @@ it(
 
       // Opt in to opening chat links in the in-app browser, then return to the session.
       mark("settings");
-      await window.getByTestId("settings-button").first().click();
+      await window.getByRole("link", { name: "Settings", exact: true }).first().click();
       const toggle = window.getByTestId("open-links-in-app-toggle");
       await toggle.scrollIntoViewIfNeeded();
       await hold(1000);
@@ -987,10 +1014,9 @@ it(
       await window.goto(`${backend.serverUrl}/c/${backend.otherSessionId}`);
       await window.getByRole("button", { name: /^(Expand|Collapse) right panel$/ }).waitFor();
       const denied = await eventually(async () => {
-        const result = await requestAgentNavigation(
-          backend.serverUrl,
-          backend.otherSessionId,
-          devUrl("remote-agent"),
+        const result = await declineLocalhostTrust(
+          electronApp,
+          requestAgentNavigation(backend.serverUrl, backend.otherSessionId, devUrl("remote-agent")),
         );
         return result.error === "no browser renderer is connected" ? null : result;
       }, "remote session browser relay");

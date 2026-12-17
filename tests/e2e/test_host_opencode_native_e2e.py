@@ -45,6 +45,7 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e import _opencode_native_helpers as oc
 from tests.e2e._native_resume_helpers import (
     cli_env,
@@ -77,7 +78,7 @@ _SHELL_PROMPT = "Run the shell command: ls -la and summarize the output."
 
 def _spawn_host_daemon(*, log_dir: Path, live_server: str) -> subprocess.Popen[bytes]:
     """Spawn a ``zof-neutral host`` daemon pointed at the test server."""
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = REPO_ROOT
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{repo_root}{os.pathsep}{env.get('PYTHONPATH', '')}"
     daemon_log = log_dir / "host-daemon.log"

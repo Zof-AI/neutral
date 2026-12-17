@@ -45,6 +45,13 @@ describe("ZipDirector", () => {
   });
 });
 
+it("says hello at most once a day", () => {
+  for (const scene of ZIP_SCENES) {
+    const spec = ZIP_SCENE_SPECS[scene];
+    if (spec.cue === "hello") expect(spec.enterOncePerDay).toBe(true);
+  }
+});
+
 describe("pointing", () => {
   it("uses the hand on the side it points to", () => {
     const hand = (angle: number) =>

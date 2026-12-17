@@ -21,7 +21,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _WEB_DIR = _REPO_ROOT / "web"
 
 

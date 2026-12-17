@@ -103,7 +103,16 @@ async def test_neutrals_own_check_of_a_tool_does_not_ask_twice(
 
 @pytest.mark.parametrize(
     "tool",
-    ["sys_terminal_launch", "sys_terminal_send", "sys_files_download", "sys_agent_download"],
+    [
+        "sys_terminal_launch",
+        "sys_terminal_send",
+        "sys_files_download",
+        "sys_agent_download",
+        "sys_session_create",
+        "sys_session_message",
+        "sys_session_send",
+        "sys_session_update",
+    ],
 )
 async def test_neutral_tools_that_write_files_or_run_commands_ask(
     client: httpx.AsyncClient, asked: list[tuple[str, str]], tool: str

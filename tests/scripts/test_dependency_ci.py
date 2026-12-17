@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.scripts.test_merge_ready_compute_gate import (
     _parse_github_output,
 )
@@ -21,7 +22,7 @@ from tests.scripts.test_merge_ready_compute_gate import (
     _run as _run_compute_gate,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 CI = ROOT / ".github/scripts/ci"
 ZOF_NEUTRAL_DEV = "dev/zof_neutral_dev/Cargo.lock"
 SIDECAR = "tests/codex_parity/sidecar/Cargo.lock"

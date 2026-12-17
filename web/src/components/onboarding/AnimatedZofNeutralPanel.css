@@ -42,10 +42,10 @@
   position: absolute;
   z-index: 1;
   /* Pinned to a fixed offset from the panel top (centers it at the 308px landing
-     height: (308 - 56) / 2). NOT top:50% — with a shrinking panel that re-centers
+     height: (308 - 120) / 2). NOT top:50% — with a shrinking panel that re-centers
      the logo into the collapsing panel so it vanishes in place; a fixed offset
      lets the panel's overflow clip slide it up and out the top instead. */
-  top: 126px;
+  top: 94px;
   left: 50%;
   display: block;
   object-fit: contain;

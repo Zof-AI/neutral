@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 pytest_plugins = ["pytester"]
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 _USER_CONFIG = "user: real\n"
 _USER_SECRETS = '{"provider-key": "real"}\n'
 

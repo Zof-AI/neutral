@@ -10,7 +10,7 @@ import {
   ZOF_SETTINGS_PATH,
   ZOF_SETUP_GUIDE_URL,
 } from "@/lib/zofThirdEye";
-import { ZofLens } from "./ZofLens";
+import { Zip } from "@/components/zip/Zip";
 
 const NOT_CONNECTED = {
   room: "Zof isn’t connected in this room yet.",
@@ -113,7 +113,7 @@ export function ThirdEyeInviteCard({
       )}
     >
       <div className="flex items-center gap-3">
-        <ZofLens />
+        <Zip scene="connect" size={76} pointAngle={90} />
         <h3 className="text-[calc(var(--text-ui)+1px)] font-medium">
           Add a third eye before you ship
         </h3>

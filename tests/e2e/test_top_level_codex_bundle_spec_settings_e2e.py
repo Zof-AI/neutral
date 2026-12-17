@@ -55,14 +55,14 @@ import sys
 import tarfile
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _CODEX_BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 

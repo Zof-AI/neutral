@@ -42,6 +42,7 @@
 //     stream, fetches the items snapshot, and merges into blocks
 //     deduping by item id.
 
+import { noteRequestArrived } from "@/lib/freshRequests";
 import { getCachedServerInfo } from "@/lib/capabilities";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
@@ -9856,6 +9857,9 @@ function contentKeyOf(content: MessageContentBlock[]): string {
  * No-op for events outside the `session.*` family.
  */
 export function handleSessionEvent(event: StreamEvent, streamConversationId?: string): void {
+  // Only the live stream comes through here; a request from a snapshot is an old one.
+  if (event.type === "elicitation_request") noteRequestArrived(event.elicitationId);
+
   // Routing is by DELIVERING STREAM, not by event payload: several events
   // (`session.input.consumed`, `session.interrupted`, `session.resource.created`)
   // carry no conversation id at all, so their contents can't say where they

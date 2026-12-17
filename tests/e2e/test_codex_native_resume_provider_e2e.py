@@ -21,6 +21,7 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import terminate_process
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle, send_user_text
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests
@@ -35,7 +36,7 @@ from zof_neutral.harnesses.codex_native.app_server import client_for_transport
 from zof_neutral.harnesses.codex_native.bridge import read_bridge_state
 from zof_neutral.harnesses.codex_native.main import _materialize_codex_agent_spec
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _MODEL = "gpt-5.4-mini"
 
 

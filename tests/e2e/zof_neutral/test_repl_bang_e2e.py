@@ -39,7 +39,7 @@ _HARNESS = "openai-agents"
 # effort e2e tests use. ``working`` is the streaming activity line; ``❯ `` is
 # the input prompt the REPL re-renders when a turn settles.
 _RUNNING_MARKER = r"working"
-_COMPLETION_MARKER = r"❯ "
+_COMPLETION_MARKER = r"› "
 
 _SPAWN_TIMEOUT = 60.0
 _BOOT_TIMEOUT = 30.0

@@ -27,6 +27,7 @@ import pytest
 from tests._helpers.approvals import shown_answer
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 from tests.server.integration.mock_llm_server import (
     anthropic_sse_text_response,
@@ -48,7 +49,7 @@ pytestmark = [
     pytest.mark.timeout(420),
 ]
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _READ_ID = "toolu_auth_lapse_read"
 _OWNER = "alice"
 _OWNER_PASSWORD = "e2e-owner-password-1234"

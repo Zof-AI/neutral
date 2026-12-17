@@ -144,7 +144,7 @@ def test_slash_search_scrolls_to_match(
         overlay_search_child,
         screen,
         stream,
-        "❯",
+        "›",
         timeout=_BOOT_TIMEOUT,
     )
 

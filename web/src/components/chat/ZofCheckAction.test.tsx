@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import * as identity from "@/lib/identity";
 import { type ZofCheck, ZOF_CHECK_COMMAND, zofCheckKey } from "@/lib/zofVerification";
@@ -508,4 +509,47 @@ it("reads a finished result card aloud in its own words, and offers no reader wh
   );
   act(() => stopReadAloud());
   vi.unstubAllGlobals();
+});
+
+it("reacts once to the result of a check you watched, and stays calm when shown again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let status: ZofCheck["status"] = "running";
+  vi.spyOn(identity, "authenticatedFetch").mockImplementation(() =>
+    Promise.resolve(Response.json({ ...base, status, result_item_id: savedMarker.id })),
+  );
+  const client = new QueryClient();
+  clients.push(client);
+  const blocks = itemsToBlocks([{ ...savedMarker, resource: { terminal: true } }]);
+  const room = (shown: boolean) => (
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <ZofCheckScope sessionId="room" enabled canStart>
+          <ZofCheckAction text={url} itemId="posted-id" />
+          {shown && <CheckedTranscript blocks={blocks} />}
+        </ZofCheckScope>
+      </QueryClientProvider>
+    </StrictMode>
+  );
+  const { container, rerender } = render(room(true));
+  const scenes = () =>
+    [...container.querySelectorAll("[data-zip-scene]")].map((zip) =>
+      zip.getAttribute("data-zip-scene"),
+    );
+  expect(await screen.findByRole("status")).toHaveTextContent("Checking commit");
+  expect(scenes()).toEqual(["checking"]);
+
+  status = "passed";
+  await act(() => vi.advanceTimersByTimeAsync(4050));
+  expect(
+    await screen.findByRole("region", { name: "Zof verification result" }),
+  ).toBeInTheDocument();
+  expect(scenes()).toEqual(["passed"]);
+
+  rerender(room(false));
+  rerender(room(true));
+  // The transcript refetches on mount before it shows the result again.
+  expect(
+    await screen.findByRole("region", { name: "Zof verification result" }),
+  ).toBeInTheDocument();
+  expect(scenes()).toEqual([]);
 });

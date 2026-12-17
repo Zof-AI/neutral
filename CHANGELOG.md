@@ -31,6 +31,9 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 - Once a room has added agents, its first agent starts no turn by itself, typing
   into its terminals is refused, its sub-agents stop, and only Land can write to
   the room's own folder.
+- A copy of a room with agents leaves out requests nobody approved, and Zof's
+  answers don't see them either. Agents never read them: a session's history
+  read by anything but a person's signed-in browser leaves them out.
 - Admins can turn rooms off in **Settings > Sharing**, without a restart. Each
   room becomes an ordinary chat with its own agent; the other agents keep their
   chats, copies and branches. `ZOF_NEUTRAL_FEATURES=-room_collaboration` turns
@@ -62,6 +65,16 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
   approve each request once.
 - In a chat others can write in, each connector call waits for the session
   owner's OK in the browser. Chats only you can write in are unchanged.
+- On servers with sign-in, starting or copying a chat, or saving an automation,
+  in a mode that asks for less approval than the default (or than the chat it
+  copies) needs a browser sign-in; a token may still start in the default mode
+  or a stricter one. A chat counts as shared for connected apps when its
+  project lets others write in it or anyone but its owner has written in it,
+  admins included, and only the owner approves those calls.
+- On servers with sign-in, a token starting a native session may pass only
+  `--model` and `--effort` and the default or a stricter mode; any other
+  command-line flag (for example `-c`, `--verbose`, `--mcp-config`) needs the
+  browser there. Servers without sign-in are unchanged.
 - On servers with sign-in (accounts or OIDC), decisions that belong to a person
   need someone signed in to the web app. A bearer token, including the one
   `zof-neutral login` saves and the desktop and mobile apps' OIDC sign-in, gets a

@@ -23,6 +23,8 @@
  */
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Zip } from "@/components/zip/Zip";
+import { useHasOwnBrand } from "@/lib/branding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { setup as setupRequest } from "@/lib/accountsApi";
@@ -31,6 +33,7 @@ import { withBasePath } from "@/lib/basePath";
 const MIN_PASSWORD_LENGTH = 8;
 
 export function SetupPage() {
+  const hasOwnBrand = useHasOwnBrand();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -76,6 +79,12 @@ export function SetupPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1 text-center">
+          {!hasOwnBrand && (
+            <>
+              <Zip scene="welcome" size={104} pointAngle={90} className="mx-auto" />
+              <p className="text-ui font-medium">Meet Neutral.</p>
+            </>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">Create the admin account</h1>
           <p className="text-ui text-muted-foreground">
             First run — pick the username and password for this server's admin. You can invite
