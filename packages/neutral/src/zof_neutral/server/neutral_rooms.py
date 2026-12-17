@@ -1137,6 +1137,7 @@ class RoomService:
         agent_store: Any = None,
         host_store: Any = None,
     ) -> dict[str, Any]:
+        from zof_neutral.server.neutral_room_mode import mode_note
         from zof_neutral.server.neutral_room_switch import requests_expired_before
         from zof_neutral.zof.copilot_client import load_settings
 
@@ -1155,6 +1156,7 @@ class RoomService:
                     "harness": native.harness,
                     "name": room_agent_title(native.harness),
                     "blocked": add_blocked_reason(native.harness, host, viewer),
+                    "note": mode_note(conv, native.harness),
                 }
                 for native in addable_agents(agent_store)
             ],

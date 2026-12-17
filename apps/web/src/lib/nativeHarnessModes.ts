@@ -35,10 +35,10 @@ const PERMISSION_MODE_CONCEPTS: Record<string, Record<string, PermissionModeConc
   },
   "codex-native": {
     default: "manual",
-    "ask-for-approval": "manual",
+    "ask-for-approval": "edit-automatic",
     "approve-for-me": "automatic",
     "full-access": "full-access",
-    "read-only": "read-only",
+    "read-only": "manual",
     bypass: "full-access",
   },
   "cursor-native": {

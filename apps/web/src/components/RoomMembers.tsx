@@ -274,6 +274,9 @@ export function RoomMembersButton({
                     {choice.blocked && (
                       <span className="block text-sm text-muted-foreground">{choice.blocked}</span>
                     )}
+                    {!choice.blocked && choice.note && (
+                      <span className="block text-sm text-muted-foreground">{choice.note}</span>
+                    )}
                   </span>
                 </button>
               ))}

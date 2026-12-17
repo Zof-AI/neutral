@@ -315,6 +315,17 @@ describe("choosing an agent to add", () => {
     return panel;
   }
 
+  it("says what Codex asks in a Manual room, and still adds it", async () => {
+    const note =
+      "Codex asks before every edit; read-only commands like listing files run without asking.";
+    const post = vi.fn();
+    const panel = await openChoices([{ harness: "codex-native", name: "Codex", note }], post);
+    const choice = within(panel).getByText(note).closest("button");
+    expect(choice).toBeEnabled();
+    fireEvent.click(choice!);
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ harness: "codex-native" }));
+  });
+
   it("shows each agent's own logo", async () => {
     const panel = await openChoices([
       { harness: "opencode-native", name: "OpenCode" },

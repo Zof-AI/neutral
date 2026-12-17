@@ -74,18 +74,22 @@ def test_harness_without_modes_is_refused(harness: str | None) -> None:
         ("codex-native", "approve-for-me", "claude-native", "auto"),
         ("claude-native", "acceptEdits", "claude-native", "acceptEdits"),
         ("codex-native", "ask-for-approval", "codex-native", "ask-for-approval"),
+        # Codex's ask-for-approval edits in the workspace without asking, like acceptEdits.
+        ("codex-native", "ask-for-approval", "claude-native", "acceptEdits"),
+        # Manual is Codex read-only + on-request, the one Codex mode that asks before edits.
+        ("claude-native", "default", "codex-native", "read-only"),
+        ("opencode-native", "default", "codex-native", "read-only"),
         # No mode of the child's harness has the same meaning.
-        ("claude-native", "acceptEdits", "codex-native", None),
-        ("codex-native", "ask-for-approval", "claude-native", None),
         ("claude-native", "auto", "antigravity-native", None),
         ("claude-native", "auto", "claude-sdk", None),
         ("claude-native", "auto", None, None),
         # A child starts at its own default rather than a parent's.
         ("claude-native", "default", "claude-native", None),
+        ("codex-native", "default", "codex-native", None),
         ("codex-native", "default", "claude-native", None),
         # A planning child would stop to ask before its first edit.
         ("claude-native", "plan", "codex-native", None),
-        ("codex-native", "read-only", "codex-native", None),
+        ("codex-native", "read-only", "codex-native", "read-only"),
         ("claude-native", "not-a-mode", "claude-native", None),
     ],
 )
