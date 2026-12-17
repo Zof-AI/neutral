@@ -39,6 +39,19 @@ _SOURCE_IDS = {
 }
 
 
+class _OwnedConversationStore(_ConversationStore):
+    """The shared fake, with the owner and labels the shell gate looks up."""
+
+    def get_session_owner(self, conversation_id: str, *, owner_only: bool = False) -> str | None:
+        del owner_only
+        return "owner@example.com" if conversation_id == _SESSION_ID else None
+
+    def get_labels(self, conversation_id: str, keys: tuple[str, ...]) -> dict[str, str]:
+        conv = self.get_conversation(conversation_id)
+        labels = conv.labels if conv is not None else {}
+        return {key: labels[key] for key in keys if key in labels}
+
+
 class _ShellPermissionStore(_StubPermissionStore):
     get_direct = _StubPermissionStore.get
 
@@ -80,7 +93,7 @@ async def codex_client(
     runner_globals_reset: None,  # noqa: F811 — imported fixture
 ) -> AsyncIterator[tuple[httpx.AsyncClient, _ShellRunnerClient, Conversation]]:
     del runner_globals_reset
-    store = _ConversationStore()
+    store = _OwnedConversationStore()
     conv = store.get_conversation(_SESSION_ID)
     assert conv is not None
     conv.harness_override = "codex-native"

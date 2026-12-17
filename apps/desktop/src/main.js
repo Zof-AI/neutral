@@ -6025,9 +6025,9 @@ function registerIpc() {
     return {
       ...status,
       customizationDisabled: databricksInternalFeaturesEnabled(),
-      // In-app install is macOS-only; the renderer must not route connect/local
-      // through an install step on platforms where it can't run.
-      installSupported: process.platform === "darwin",
+      // The in-app install only prints source steps, so every platform uses the
+      // manual install screen (with its instructions link and re-check).
+      installSupported: false,
       // start-local's own reuse test, so "Open" vs "Start Zof Neutral" matches it.
       localServerRunning: localUrl !== null,
     };
