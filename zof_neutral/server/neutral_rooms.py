@@ -1116,11 +1116,8 @@ class RoomService:
         agent_store: Any = None,
         host_store: Any = None,
     ) -> dict[str, Any]:
-<<<<<<< HEAD
         from zof_neutral.server.neutral_room_mode import mode_note
-=======
         from zof_neutral.server.neutral_room_switch import requests_expired_before
->>>>>>> origin/dev
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
