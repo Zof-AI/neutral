@@ -48,6 +48,8 @@ interface ZofNeutralSetup {
     installSupported?: boolean;
     localServerRunning?: boolean;
   }>;
+  setCliPath?: (path: string) => Promise<{ accepted?: boolean }>;
+  browseCliPath?: () => Promise<string | null>;
   startLocalServer: () => Promise<Partial<SetupResult> & { url?: string }>;
   onLocalServerSetupLog?: (cb: (line: string) => void) => () => void;
   installCli?: () => Promise<Partial<SetupResult> & { installed?: boolean }>;
@@ -188,6 +190,15 @@ export function BridgeSetupApp() {
     installed,
     installSupported,
     onRecheckCli: refreshCliStatus,
+    onSetCliPath: setupBridge()?.setCliPath
+      ? async (path) => {
+          const result = await setupBridge()?.setCliPath?.(path);
+          return result?.accepted === true && (await refreshCliStatus());
+        }
+      : undefined,
+    onBrowseCliPath: setupBridge()?.browseCliPath
+      ? async () => (await setupBridge()?.browseCliPath?.()) ?? null
+      : undefined,
     connectedBefore,
     localServerRunning,
     onConnect: async (url, onPhase) => {

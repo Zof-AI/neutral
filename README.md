@@ -97,7 +97,7 @@ These steps run Neutral from source on your own machine. They were checked on ma
 
 ### What you need
 
-- macOS or Linux. On Windows, use WSL2.
+- macOS, Linux or Windows (PowerShell). On Windows the Claude Code and Codex terminal commands need tmux, so use WSL2 for those.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer. The repo refuses older versions. uv installs Python 3.12 for you.
 - git.
 - Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
@@ -107,7 +107,17 @@ These steps run Neutral from source on your own machine. They were checked on ma
 
 ### 1. Install
 
+macOS or Linux (Terminal):
+
 ```bash
+git clone https://github.com/Zof-AI/neutral.git
+cd neutral
+uv sync --extra all --group dev
+```
+
+Windows (PowerShell):
+
+```powershell
 git clone https://github.com/Zof-AI/neutral.git
 cd neutral
 uv sync --extra all --group dev
@@ -115,21 +125,31 @@ uv sync --extra all --group dev
 
 `uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
 
+`uv sync` puts `zof-neutral` inside the clone's virtualenv, not on your PATH. Run it as `uv run zof-neutral ...` from the `neutral` folder. A bare `zof-neutral` only works after you activate the virtualenv in that terminal: `source .venv/bin/activate` (macOS, Linux) or `.venv\Scripts\Activate.ps1` (Windows). If PowerShell blocks the script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+
 ### 2. Run it
 
 Use two terminals, both in the `neutral` folder.
 
+Terminal 1, the server, with accounts turned on:
+
 ```bash
-# Terminal 1: the server, with accounts turned on
+# macOS or Linux
 ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
+```
+
+```powershell
+# Windows (PowerShell)
+$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; uv run zof-neutral server
 ```
 
 The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
+Terminal 2, in the same `neutral` folder: sign in from the CLI, then register this machine as a host. The commands are the same on macOS, Linux and Windows:
+
 ```bash
-# Terminal 2: sign in from the CLI, then register this machine as a host
 uv run zof-neutral login http://127.0.0.1:6767
 uv run zof-neutral host --server http://127.0.0.1:6767
 ```

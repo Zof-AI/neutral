@@ -131,6 +131,44 @@ it("shows manual instructions without an installer and detects the CLI after ins
   expect(startLocalServer).toHaveBeenCalledOnce();
 });
 
+it("the manual install step saves a CLI path from a clone elsewhere, then starts locally", async () => {
+  const exe = "C:\\Users\\me\\OneDrive\\Desktop\\neutral\\.venv\\Scripts\\zof-neutral.exe";
+  const getCliStatus = vi
+    .fn()
+    .mockResolvedValueOnce({ installed: false, installSupported: false })
+    .mockResolvedValueOnce({ installed: true, installSupported: false });
+  const setCliPath = vi
+    .fn()
+    .mockResolvedValueOnce({ accepted: false })
+    .mockResolvedValueOnce({ accepted: true });
+  const browseCliPath = vi.fn().mockResolvedValue(exe);
+  const startLocalServer = vi.fn().mockResolvedValue({ ok: true, url: "http://localhost:6767/" });
+  const setServerUrl = vi.fn().mockResolvedValue({});
+  stubBridge({
+    getRecentServers: async () => [],
+    getCliStatus,
+    setCliPath,
+    browseCliPath,
+    startLocalServer,
+    setServerUrl,
+  });
+  render(<BridgeSetupApp />);
+  fireEvent.click(await screen.findByRole("button", { name: /get started locally/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Install Neutral" }));
+  expect(screen.getByText(".venv\\Scripts\\zof-neutral.exe")).toBeInTheDocument();
+  const field = screen.getByLabelText("Path to the Neutral CLI");
+  fireEvent.change(field, { target: { value: "C:\\typo.exe" } });
+  fireEvent.click(screen.getByRole("button", { name: "Use path" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("doesn't run the Neutral CLI");
+  expect(startLocalServer).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+  await waitFor(() => expect(field).toHaveValue(exe));
+  fireEvent.click(screen.getByRole("button", { name: "Use path" }));
+  await waitFor(() => expect(setServerUrl).toHaveBeenCalledWith("http://localhost:6767/"));
+  expect(setCliPath).toHaveBeenLastCalledWith(exe);
+  expect(startLocalServer).toHaveBeenCalledOnce();
+});
+
 it("a remote server's manual install is rechecked, then connects this laptop and opens it", async () => {
   const getCliStatus = vi
     .fn()

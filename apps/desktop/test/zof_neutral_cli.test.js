@@ -277,13 +277,33 @@ describe("localServerHealthy", () => {
 });
 
 describe("candidatePaths", () => {
-  it("probes zof-neutral in each well-known folder, including ~/zof-neutral/.venv/bin", () => {
+  it("probes zof-neutral in each well-known folder, including ~/zof-neutral/.venv/bin and ~/neutral/.venv/bin", () => {
     const paths = candidatePaths();
     assert.ok(paths.some((p) => p.endsWith("/.local/bin/zof-neutral")));
     assert.ok(paths.includes("/opt/homebrew/bin/zof-neutral"));
     assert.ok(paths.includes("/usr/local/bin/zof-neutral"));
     assert.ok(paths.some((p) => p.endsWith("/zof-neutral/.venv/bin/zof-neutral")));
+    assert.ok(paths.some((p) => p.endsWith("/neutral/.venv/bin/zof-neutral")));
     assert.ok(paths.every((p) => p.endsWith("/zof-neutral")));
+  });
+
+  it("probes the Windows checkout venvs' Scripts\\zof-neutral.exe and the uv tool folder", () => {
+    const paths = candidatePaths("win32", "C:\\Users\\me");
+    assert.deepEqual(paths, [
+      "C:\\Users\\me\\neutral\\.venv\\Scripts\\zof-neutral.exe",
+      "C:\\Users\\me\\zof-neutral\\.venv\\Scripts\\zof-neutral.exe",
+      "C:\\Users\\me\\.local\\bin\\zof-neutral.exe",
+    ]);
+  });
+
+  it("finds a Windows checkout's zof-neutral.exe when nothing is on PATH", () => {
+    const exe = "C:\\Users\\me\\neutral\\.venv\\Scripts\\zof-neutral.exe";
+    const found = resolveCliPath(null, {
+      isExecutableFile: (p) => p === exe,
+      whichZofNeutral: () => null,
+      candidatePaths: () => candidatePaths("win32", "C:\\Users\\me"),
+    });
+    assert.deepEqual(found, { path: exe, source: "candidate" });
   });
 });
 
