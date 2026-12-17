@@ -31,7 +31,7 @@ export function RunnerStep({
 }: {
   /** Offer the remote environment, and pick it by default. */
   remoteAvailable: boolean;
-  /** Returning user (CLI installed) → "Open Zof Neutral"; new → "Install Zof Neutral". */
+  /** Returning user (CLI installed) → "Open Neutral"; new → "Install Neutral". */
   installed?: boolean;
   /** A connect error to show above the actions. */
   error?: string;
