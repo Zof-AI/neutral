@@ -289,6 +289,11 @@ function createUpdateOverlay({
       if (!parent || parent.isDestroyed()) {
         throw new Error("The update prompt no longer has an active parent window");
       }
+      // Only a download page opens, so there is no progress to follow in About.
+      if (updater.getStatus()?.manualDownload) {
+        await updater.downloadUpdate();
+        return;
+      }
       openAbout(parent);
       suppress(parent);
       try {

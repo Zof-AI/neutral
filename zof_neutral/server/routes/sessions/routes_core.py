@@ -2734,9 +2734,11 @@ def register_core_routes(
                 conversation_store=conversation_store,
                 runner_router=runner_router,
             )
-            await refuse_new_sub_agent(
-                request.app.state, conversation_store, parsed_metadata.parent_session_id
-            )
+            # A missing parent is refused as not found when the session is stored.
+            if parent_conv is not None:
+                await refuse_new_sub_agent(
+                    request.app.state, conversation_store, parsed_metadata.parent_session_id
+                )
 
         sandbox_profile = await prepare_profile(
             request,
@@ -7468,7 +7470,15 @@ def register_core_routes(
                         )
 
                         # Removing a policy takes a person, so a continuation keeps them.
-                        await asyncio.to_thread(carry_session_policies, source, fork)
+                        stored_fork = await asyncio.to_thread(
+                            conversation_store.get_conversation, fork.id
+                        )
+                        if stored_fork is None:
+                            raise ZofNeutralError(
+                                f"This session was deleted or changed hands during {command}.",
+                                code=ErrorCode.CONFLICT,
+                            )
+                        await asyncio.to_thread(carry_session_policies, source, stored_fork)
                     # Created with no grants of its own, the fork is the caller's
                     # only through the copy: a source deleted meanwhile had none.
                     try:

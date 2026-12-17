@@ -2198,7 +2198,8 @@ export interface LandingDraft {
    * copied message, replaces the text and clears it.
    */
   spaceId?: string;
-  mcpRegistryServices: string[];
+  /** This chat's own app choice; ``null`` keeps every connected app on. */
+  mcpRegistryServices: string[] | null;
   // `?project=` context the draft was composed under ("" = plain visit).
   // A draft restored under a DIFFERENT project only brings back its text and
   // attachments — the agent/host/workspace slots are discarded so the new
@@ -2969,6 +2970,7 @@ function NewChatLandingContent({
   const mcpRegistryEnabled = info !== "loading" && !!info.enabled_connections?.includes("mcp");
   const {
     selected: mcpRegistryServices,
+    choice: mcpRegistryChoice,
     toggle: toggleMcpRegistryService,
     catalog: mcpRegistryCatalog,
     selectionError: mcpSelectionError,
@@ -3351,7 +3353,7 @@ function NewChatLandingContent({
   const onScreenRef = useRef(true);
   const draftRef = useRef<LandingDraft>(null as unknown as LandingDraft);
   draftRef.current = {
-    mcpRegistryServices,
+    mcpRegistryServices: mcpRegistryChoice,
     project: projectParam,
     message,
     files,

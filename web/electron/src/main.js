@@ -44,7 +44,7 @@ const { readFindSeed } = require("./findSeed");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { zofNeutralBuild } = require("../package.json");
+const { zofNeutralBuild, zofNeutralPreview, zofNeutralMacSigned } = require("../package.json");
 const { execFile } = require("node:child_process");
 const { registerLocalhostCors } = require("./localhost_cors");
 const {
@@ -115,7 +115,7 @@ const {
 } = require("./hostIdentity");
 const { isDeveloperModeEnabled } = require("./developer_mode");
 const { getDevUserDefault } = require("./dev_preferences");
-const { appDisplayName, appIdFor, userDataDir } = require("./branding");
+const { RELEASES_URL, appDisplayName, appIdFor, userDataDir } = require("./branding");
 const {
   excludingManagedServers,
   getDatabricksInternalFeaturesEnabled,
@@ -1937,6 +1937,11 @@ const updater = createDesktopUpdater({
   // never be redirected to a repository-local update configuration.
   forceDevUpdateConfig: !app.isPackaged,
   updatesEnabled: !app.isPackaged || !isDevBuild,
+  preview: zofNeutralPreview === true,
+  // macOS only replaces an app in place when both versions carry our signature.
+  canSelfInstall:
+    !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
+  openDownloadPage: () => shell.openExternal(RELEASES_URL),
 });
 
 /** What each system-wide shortcut does, as its consent dialog names it. */
