@@ -124,13 +124,13 @@ uv run zof-neutral host --server http://127.0.0.1:6767
 
 `zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
 In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
 
-A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
+A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. When the agent asks, a card titled "Approval required" appears in the chat: choose **Approve** to let it go ahead, or **Reject**. The same question may also show in the agent's terminal, in the **Terminal** view (the `>_` button at the top right of the chat). To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
 <p align="center">
   <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />
