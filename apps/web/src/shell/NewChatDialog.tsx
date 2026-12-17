@@ -306,6 +306,7 @@ import {
   type SmartRoutingUnavailableCause,
 } from "@/lib/smartRoutingAvailability";
 import {
+  isDirectPickerAgent,
   partitionAgentsByKind,
   partitionPickerEntries,
   selectableSessionAgents,
@@ -3851,9 +3852,10 @@ function NewChatLandingContent({
   // On a first local visit the first catalog row may need a terminal the OS
   // cannot run. Only replace that implicit choice with confirmed host readiness.
   const hiddenAgents = useHiddenPickerAgents();
-  const firstLocalAgent =
+  const readyLocalAgents =
     pickedAgentId === null &&
     pickedHarness === null &&
+    !sandboxSelected &&
     !agentExplicitlySelectedRef.current &&
     projectParam === "" &&
     !siblingSourceId &&
@@ -3864,19 +3866,37 @@ function NewChatLandingContent({
     defaultEffectiveAgentId === agentList[0]?.id &&
     isNativeCodingAgent(agentList[0]) &&
     harnessReadinessOnHost(agentList[0]?.harness, harnessWarningHost).fallbackRelevant
-      ? agentList.find(
+      ? agentList.filter(
           (agent) =>
             !agent.mine &&
             agent.builtin !== false &&
             !hiddenAgents.has(agent.name) &&
             harnessReadinessOnHost(agent.harness, harnessWarningHost).reason === "ready" &&
             (isNativeCodingAgent(agent) ||
-              (agent.builtin &&
-                readLastHarness(agent.id) === null &&
-                ((agent.name === "claude-sdk-ui" && agent.harness === "claude-sdk") ||
-                  (agent.name === "codex-sdk-ui" && agent.harness === "codex")))),
+              (isDirectPickerAgent(agent) && readLastHarness(agent.id) === null)),
         )
-      : undefined;
+      : [];
+  // Prefer a positive credential check over a CLI that only reports installation.
+  const firstLocalAgent =
+    readyLocalAgents.find((agent) =>
+      [
+        "claude-native",
+        "claude-sdk",
+        "codex-native",
+        "codex",
+        "cursor-native",
+        "cursor-acp",
+        "devin-stdio",
+        "cursor",
+        "copilot",
+        "kimi",
+        "kimi-native",
+        "pi",
+        "pi-native",
+        "antigravity",
+        "antigravity-native",
+      ].includes(agent.harness ?? ""),
+    ) ?? readyLocalAgents.at(0);
   const effectiveAgentId =
     automaticHarnessFallback?.candidate?.value.id ?? firstLocalAgent?.id ?? defaultEffectiveAgentId;
   // The remembered agent is not one this deployment offers, so the configured

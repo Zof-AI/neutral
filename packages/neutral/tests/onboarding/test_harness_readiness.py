@@ -2039,3 +2039,46 @@ def test_relay_refused_harnesses_do_not_trigger_the_quick_probe(
         assert connect_mod._unavailable_harness_became_ready(previous) is False
     finally:
         connect_mod._invalidate_quick_probe_cache()
+
+
+@pytest.mark.parametrize("logged_in", [True, False])
+@pytest.mark.parametrize(
+    ("harness", "key"), [("cursor-acp", hi.CURSOR_KEY), ("devin-stdio", hi.DEVIN_KEY)]
+)
+def test_windows_acp_uses_cli_login(
+    monkeypatch: pytest.MonkeyPatch, logged_in: bool, harness: str, key: str
+) -> None:
+    import zof_neutral.onboarding.harness_readiness as readiness
+
+    monkeypatch.setattr(readiness, "IS_WINDOWS", True)
+    monkeypatch.setattr(readiness, "_binary_availability_reason", lambda name: name == key)
+    monkeypatch.setattr(
+        hi, "harness_cli_logged_in", lambda name, **kwargs: name == key and logged_in
+    )
+    assert readiness._harness_availability(f"{key}-native") is False
+    assert readiness._harness_availability(harness) == (True if logged_in else HARNESS_NEEDS_AUTH)
+
+
+@pytest.mark.parametrize(
+    ("command", "filename"),
+    [
+        ("opencode", ".opencode/bin/opencode.exe"),
+        ("cursor-agent", ".local/bin/cursor-agent.cmd"),
+        ("qwen", "AppData/Roaming/npm/qwen.cmd"),
+        ("kiro-cli", ".local/bin/kiro-cli.exe"),
+    ],
+)
+def test_windows_agent_discovery_before_path_refresh(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str, filename: str
+) -> None:
+    from zof_neutral.util import platform
+
+    home = tmp_path / "User With Spaces"
+    binary = home / filename
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    monkeypatch.setattr(platform, "IS_WINDOWS", True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    assert platform.resolve_cli_binary(command, which=lambda _: None) == str(binary)
+    assert platform.resolve_cli_binary(command, which=lambda _: "preferred") == "preferred"

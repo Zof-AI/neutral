@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
-from importlib import import_module
+from importlib import import_module, metadata
 from itertools import batched, groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -1510,10 +1510,29 @@ def _ensure_default_agents(
     if IS_WINDOWS:
         # The terminal wrappers need tmux. Keep their IDs for imports and offer
         # the same direct harnesses as the CLI for local Windows sessions.
-        for name, harness, label in (
+        direct_agents = [
             ("claude-sdk-ui", "claude-sdk", "Claude Code"),
             ("codex-sdk-ui", "codex", "Codex"),
+            ("goose-direct-ui", "goose", "Goose"),
+            ("hermes-direct-ui", "hermes", "Hermes"),
+            ("kimi-direct-ui", "kimi", "Kimi Code"),
+            ("pi-direct-ui", "pi", "Pi"),
+            ("qwen-direct-ui", "qwen", "Qwen Code"),
+        ]
+        # The base desktop installation omits these SDK extras.
+        for harness, label, distribution in (
+            ("antigravity", "Antigravity", "google-antigravity"),
+            ("copilot", "GitHub Copilot", "github-copilot-sdk"),
+            ("cursor", "Cursor", "cursor-sdk"),
         ):
+            name = f"{harness}-direct-ui"
+            packaged |= {name}
+            try:
+                metadata.version(distribution)
+            except metadata.PackageNotFoundError:
+                continue
+            direct_agents.append((name, harness, label))
+        for name, harness, label in direct_agents:
             packaged |= {name}
             if allowlist is not None and name not in allowlist:
                 continue

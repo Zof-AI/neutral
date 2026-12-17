@@ -1445,7 +1445,9 @@ def harness_cli_logged_in(key: str, timeout: float = _DEFAULT_CLI_PROBE_TIMEOUT_
         binary = resolve_cli_binary(spec.binary, env_var="ZOF_NEUTRAL_CLAUDE_PATH")
     else:
         binary = (
-            resolve_cli_binary(spec.binary) if key == GEMINI_FAMILY else shutil.which(spec.binary)
+            resolve_cli_binary(spec.binary)
+            if key in {GEMINI_FAMILY, CURSOR_KEY, DEVIN_KEY}
+            else shutil.which(spec.binary)
         )
     if binary is None:
         return False

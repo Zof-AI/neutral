@@ -1916,7 +1916,15 @@ def test_windows_sdk_agents_follow_host_platform_and_allowlist(
     monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
     stores = (seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache)
     server_app._ensure_default_agents(*stores)
-    for name, harness in (("claude-sdk-ui", "claude-sdk"), ("codex-sdk-ui", "codex")):
+    for name, harness in (
+        ("claude-sdk-ui", "claude-sdk"),
+        ("codex-sdk-ui", "codex"),
+        ("goose-direct-ui", "goose"),
+        ("hermes-direct-ui", "hermes"),
+        ("kimi-direct-ui", "kimi"),
+        ("pi-direct-ui", "pi"),
+        ("qwen-direct-ui", "qwen"),
+    ):
         row = seed_stores.agent_store.get_by_name(name)
         if not windows:
             assert row is None
@@ -1929,6 +1937,25 @@ def test_windows_sdk_agents_follow_host_platform_and_allowlist(
         suppressed = server_app._ensure_default_agents(*stores)
         assert "codex-sdk-ui" in suppressed
         assert "claude-sdk-ui" not in suppressed
+
+
+def test_windows_optional_picker_agents_require_the_sdk(
+    seed_stores: _SeedStores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def version(distribution: str) -> str:
+        if distribution == "github-copilot-sdk":
+            return "1.0"
+        raise server_app.metadata.PackageNotFoundError(distribution)
+
+    monkeypatch.setattr(server_app, "IS_WINDOWS", True)
+    monkeypatch.setattr(server_app.metadata, "version", version)
+    monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
+    store = seed_stores.agent_store
+    server_app._ensure_default_agents(store, seed_stores.artifact_store, seed_stores.agent_cache)
+    assert store.get_by_name("copilot-direct-ui") is not None
+    assert store.get_by_name("cursor-direct-ui") is None
+    assert store.get_by_name("antigravity-direct-ui") is None
+    assert store.get_by_name("cursor-acp") is not None
 
 
 def test_ensure_default_agents_includes_antigravity(seed_stores: _SeedStores) -> None:

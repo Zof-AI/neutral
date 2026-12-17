@@ -66,6 +66,14 @@ export interface AvailableAgent {
 const DISPLAY_NAMES: Record<string, string> = {
   "claude-sdk-ui": "Claude Code (SDK)",
   "codex-sdk-ui": "Codex (SDK)",
+  "goose-direct-ui": "Goose (CLI)",
+  "hermes-direct-ui": "Hermes (CLI)",
+  "kimi-direct-ui": "Kimi Code (CLI)",
+  "pi-direct-ui": "Pi (CLI)",
+  "qwen-direct-ui": "Qwen Code (CLI)",
+  "antigravity-direct-ui": "Antigravity (SDK)",
+  "copilot-direct-ui": "GitHub Copilot (SDK)",
+  "cursor-direct-ui": "Cursor (SDK)",
   // nessie is no longer seeded, but older deployments retain their row.
   nessie: "Nessie",
   polly: "Polly",

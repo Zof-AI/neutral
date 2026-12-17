@@ -1029,6 +1029,11 @@ def _harness_availability(canonical: str) -> HarnessAvailability:
     """Return picker-facing availability for one canonical harness spelling."""
     if IS_WINDOWS and canonical in NATIVE_HARNESSES:
         return False
+    if canonical == "devin-stdio":
+        return _cli_family_availability("devin-native", DEVIN_KEY)
+    if canonical == "cursor-acp":
+        # ACP uses the CLI's own login, independent of the optional Cursor SDK.
+        return _cli_family_availability("cursor-native", CURSOR_KEY)
     if _is_codex_family_harness(canonical):
         from zof_neutral.harnesses.codex_native.main import _codex_auth_unavailable_reason
 
