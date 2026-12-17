@@ -311,12 +311,30 @@ def write_peer_session_messaging_override(enabled: bool) -> None:
     )
 
 
+def _rooms_dir() -> Path:
+    """Where this server keeps its rooms setting: its own data folder, like its other state.
+
+    ``ZOF_NEUTRAL_DATA_DIR`` when set, so two servers on one computer never share it;
+    otherwise the folder the other admin settings live in.
+    """
+    explicit = os.environ.get("ZOF_NEUTRAL_DATA_DIR", "").strip()
+    return Path(explicit).expanduser() if explicit else resolve_data_dir()
+
+
+def _read_rooms_setting() -> str | None:
+    """The saved rooms setting; from before it moved into the data folder if none is there yet."""
+    raw = _read_override_text(_rooms_dir() / _ROOMS_FILE, raise_errors=True)
+    if raw is None and _rooms_dir() != resolve_data_dir():
+        raw = _read_override_text(resolve_data_dir() / _ROOMS_FILE, raise_errors=True)
+    return raw
+
+
 def rooms_enabled(flags: FeatureFlags) -> bool:
     """Whether rooms are on: the deployment allows them and no admin turned them off."""
     if not flags.enabled(Feature.ROOM_COLLABORATION):
         return False
     try:
-        raw = _read_override_text(resolve_data_dir() / _ROOMS_FILE, raise_errors=True)
+        raw = _read_rooms_setting()
     except (OSError, UnicodeError):
         logger.warning("Cannot read the rooms setting; keeping rooms off", exc_info=True)
         return False
@@ -329,36 +347,51 @@ def write_rooms_override(enabled: bool) -> None:
 
     Turning rooms back on first records when, so every request asked before stays expired.
     """
-    path = resolve_data_dir() / _ROOMS_FILE
     if enabled:
         try:
-            was = _read_override_text(path, raise_errors=True, use_cache=False)
+            _cache.pop(str(_rooms_dir() / _ROOMS_FILE), None)
+            was = _read_rooms_setting()
         except (OSError, UnicodeError):
             # Unreadable reads as off, so this turns rooms back on.
             was = "off"
         # No saved setting means on by default, so only an off-to-on change counts.
         if was is not None and was.lower() != "on":
             _write_override_text(
-                resolve_data_dir() / _ROOMS_ON_SINCE_FILE, datetime.now(UTC).isoformat()
+                _rooms_dir() / _ROOMS_ON_SINCE_FILE, datetime.now(UTC).isoformat()
             )
-    _write_override_text(path, "on" if enabled else "off")
+    _write_override_text(_rooms_dir() / _ROOMS_FILE, "on" if enabled else "off")
+
+
+def rooms_back_on_at() -> datetime | None:
+    """When an admin last turned rooms back on; now when that can't be read, so all expire.
+
+    A time kept in the old shared folder counts too: it can only expire more, never less.
+    """
+    places = {_rooms_dir(), resolve_data_dir()}
+    times = [time for time in map(_on_since_in, places) if time is not None]
+    return max(times) if times else None
+
+
+def _on_since_in(folder: Path) -> datetime | None:
+    try:
+        raw = _read_override_text(
+            folder / _ROOMS_ON_SINCE_FILE, raise_errors=True, use_cache=False
+        )
+    except (OSError, UnicodeError):
+        return datetime.now(UTC)
+    if raw is None:
+        return None
+    try:
+        since = datetime.fromisoformat(raw)
+    except ValueError:
+        return datetime.now(UTC)
+    return since if since.tzinfo is not None else datetime.now(UTC)
 
 
 def rooms_back_on_since(then: datetime) -> bool:
     """Whether an admin turned rooms back on at or after *then*; yes when that can't be read."""
-    try:
-        raw = _read_override_text(
-            resolve_data_dir() / _ROOMS_ON_SINCE_FILE, raise_errors=True, use_cache=False
-        )
-    except (OSError, UnicodeError):
-        return True
-    if raw is None:
-        return False
-    try:
-        since = datetime.fromisoformat(raw)
-    except ValueError:
-        return True
-    return since.tzinfo is None or since >= then
+    since = rooms_back_on_at()
+    return since is not None and since >= then
 
 
 def public_sharing_max_level_env_default() -> PublicSharingMaxLevel:

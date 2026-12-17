@@ -41,6 +41,9 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 - Once a room has agents, its own agent starts no turn by itself, typing into
   its terminals is refused, and its sub-agents stop with it when another agent
   joins.
+- A request asked before an admin turned rooms off shows as expired on its card
+  at once. Each server keeps its rooms setting in its own data folder
+  (`ZOF_NEUTRAL_DATA_DIR`); a setting saved before is still read until the next save.
 - Turning rooms off and back on in the admin settings expires every request
   asked before, without a restart. Removing an agent from a room needs a person
   in the browser, as adding one does. Only a room's owner can ask Zof to test

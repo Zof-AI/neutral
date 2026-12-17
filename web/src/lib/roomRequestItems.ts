@@ -11,6 +11,8 @@ export interface RoomRequest {
   files: string[];
   /** Unix epoch milliseconds. */
   expiresAt: number;
+  /** When it was asked, in Unix epoch milliseconds; NaN when the card doesn't say. */
+  createdAt: number;
   /** Names exactly this request; an answer sends it back. */
   digest: string;
 }
@@ -56,6 +58,7 @@ export function roomRequestItem(item: Record<string, unknown>): RoomRequest | nu
     text: raw.text,
     files: raw.file_names.map((name: unknown) => (nonEmpty(name) ? name : "Unnamed file")),
     expiresAt,
+    createdAt: typeof raw.created_at === "string" ? Date.parse(raw.created_at) : NaN,
     digest: raw.request_digest,
   };
 }

@@ -451,23 +451,24 @@ def create_session_mcp_servers_router(
 
         Agents someone else added run on that person's accounts, so their apps stay theirs.
         """
-        from zof_neutral.server.neutral_rooms import room_members
+        from zof_neutral.server.neutral_rooms import MAIN_LABEL, room_members
         from zof_neutral.server.permissions import session_owner_id
 
-        members = room_members(room.labels)
-        if not members:
-            return
         owner = await asyncio.to_thread(
             session_owner_id, conversation_store, permission_store, room
         )
         owner = owner or get_user_id(request, auth_provider)
-        for member in members:
-            if member.session_id in (None, room.id) or member.added_by != owner:
+        # The room's own agent works in its main-lane session, which is not a member entry.
+        targets = [room.labels[MAIN_LABEL]] if room.labels.get(MAIN_LABEL) else []
+        targets += [
+            member.session_id
+            for member in room_members(room.labels)
+            if member.session_id is not None and member.added_by == owner
+        ]
+        for target in dict.fromkeys(targets):
+            if target == room.id:
                 continue
-            assert member.session_id is not None
-            session = await asyncio.to_thread(
-                conversation_store.get_conversation, member.session_id
-            )
+            session = await asyncio.to_thread(conversation_store.get_conversation, target)
             if session is None:
                 continue
             # The label names the session; only one the owner really owns is changed.

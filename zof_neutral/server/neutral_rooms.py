@@ -1116,13 +1116,18 @@ class RoomService:
         agent_store: Any = None,
         host_store: Any = None,
     ) -> dict[str, Any]:
+<<<<<<< HEAD
         from zof_neutral.server.neutral_room_mode import mode_note
+=======
+        from zof_neutral.server.neutral_room_switch import requests_expired_before
+>>>>>>> origin/dev
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
         default = default_agent(conv, owner, main_lane=self.collaboration)
         agents = ([default] if default else []) + room_members(conv.labels)
         settings = room_settings(conv.labels)
+        expired_before = requests_expired_before(self.store)
         host = host_store.get_host(conv.host_id) if host_store and conv.host_id else None
         return {
             "people": self.people(conv.id),
@@ -1139,6 +1144,10 @@ class RoomService:
             ],
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
+            # Waiting requests asked before this were expired by an admin's rooms switch.
+            "requests_expired_before": (
+                expired_before.isoformat(timespec="milliseconds") if expired_before else None
+            ),
             "folder": stored_folder(conv.labels),
         }
 

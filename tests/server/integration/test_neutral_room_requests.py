@@ -65,6 +65,12 @@ class _Room:
 
 
 @pytest.fixture(autouse=True)
+def _rooms_setting_per_test(tmp_path, monkeypatch):
+    # The rooms switch lives in the server's data folder; each test gets its own.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / "data"))
+
+
+@pytest.fixture(autouse=True)
 def _typing_closes(monkeypatch):
     # Joining closes the room's terminals on its runner, which these tests don't have.
     if hasattr(RoomService, "_close_room_typing"):
@@ -760,3 +766,67 @@ async def test_an_agent_paging_past_a_waiting_request_still_gets_a_page(collabor
     assert page.status_code == 200, page.text
     assert page.json()["data"], page.json()
     assert ASKED not in _said(page.json()["data"])
+
+
+async def test_the_admins_switch_expires_a_waiting_request_on_its_card(collaboration, room):
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    for on in (False, True):
+        switched = await room.client.put(
+            "/v1/sharing", headers=room.cookies["admin"], json={"rooms": on}
+        )
+        assert switched.status_code == 200, switched.text
+    # Every card reads the same time the answer is checked against.
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    before = members.json()["requests_expired_before"]
+    assert before is not None
+    assert datetime.fromisoformat(before) >= datetime.fromisoformat(asked["created_at"])
+    answer = await room.decide(asked["adder"], asked["id"])
+    assert answer.status_code == 409, answer.text
+    assert "Rooms were turned off" in answer.text
+    assert room.runs == [] and room.made == []
+
+
+async def test_a_request_asked_after_the_switch_stays_open(collaboration, room):
+    for on in (False, True):
+        await room.client.put("/v1/sharing", headers=room.cookies["admin"], json={"rooms": on})
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    before = datetime.fromisoformat(members.json()["requests_expired_before"])
+    assert before < datetime.fromisoformat(asked["created_at"])
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+def test_each_servers_rooms_switch_is_its_own(tmp_path, monkeypatch):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.sharing_settings import rooms_enabled, write_rooms_override
+
+    flags = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    old = tmp_path / "old"
+    old.mkdir()
+    monkeypatch.setenv("ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH", str(old / "creds"))
+    (old / "rooms").write_text("off\n")
+    first, second = tmp_path / "first", tmp_path / "second"
+    # A server with nothing saved yet keeps the setting from before the move.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(first))
+    assert rooms_enabled(flags) is False
+    write_rooms_override(True)
+    assert (first / "rooms").read_text().strip() == "on"
+    assert (first / "rooms_on_since").exists()
+    # The old place is only read, never written.
+    assert (old / "rooms").read_text().strip() == "off"
+    assert not (old / "rooms_on_since").exists()
+    # A switch recorded there before the move still expires what was asked before it.
+    from zof_neutral.server.sharing_settings import rooms_back_on_since
+
+    later = datetime.now(UTC) + timedelta(hours=1)
+    (old / "rooms_on_since").write_text(later.isoformat() + "\n")
+    assert rooms_back_on_since(datetime.now(UTC))
+    assert rooms_enabled(flags) is True
+    # Another server on the same computer isn't touched by the first one's switch.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(second))
+    assert rooms_enabled(flags) is False
+    write_rooms_override(False)
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(first))
+    assert rooms_enabled(flags) is True

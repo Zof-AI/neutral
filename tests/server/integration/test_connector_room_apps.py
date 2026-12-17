@@ -209,3 +209,59 @@ async def test_a_shared_chats_app_prompt_names_the_owner(client, db_uri, upstrea
     prompts = [e for e in published if e.get("type") == "response.elicitation_request"]
     assert prompts, published
     assert prompts[-1]["params"]["answered_by"] == OWNER
+
+
+async def test_the_rooms_own_agent_gets_the_toggle_in_its_main_lane(client, db_uri, monkeypatch):
+    """The room's default agent replies from its main-lane session, which isn't a member entry."""
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL, MEMBER_ROOM_LABEL
+    from zof_neutral.server.routes import session_mcp_servers
+
+    reset: list[str] = []
+
+    async def record(session_id, agent_id, runner_router):
+        reset.append(session_id)
+
+    monkeypatch.setattr(session_mcp_servers, "_reset_runner_session_agent_cache", record)
+    _add_notes(db_uri)
+    room, mine, theirs = await _room_with_two_agents(client, db_uri)
+    lane = (await create_test_session(client, name="connector-agent"))["id"]
+    _only(SqlAlchemyPermissionStore(db_uri), lane, {OWNER: LEVEL_OWNER})
+    store = get_conversation_store()
+    store.set_labels(room, {MAIN_LABEL: lane})
+    store.set_labels(lane, {MEMBER_ROOM_LABEL: room})
+
+    on = await client.post(
+        f"/v1/sessions/{room}/agent/mcp-servers",
+        json={"name": "notes", "transport": "registry"},
+        headers=_as(OWNER),
+    )
+    assert on.status_code == 200, on.text
+    assert store.get_conversation(lane).labels.get(KEY) == "1"
+    assert store.get_conversation(mine).labels.get(KEY) == "1"
+    assert KEY not in store.get_conversation(theirs).labels
+    assert lane in reset and mine in reset and theirs not in reset
+
+    off = await client.delete(f"/v1/sessions/{room}/agent/mcp-servers/notes", headers=_as(OWNER))
+    assert off.status_code == 204, off.text
+    assert store.get_conversation(lane).labels.get(KEY) == "0"
+
+
+async def test_a_main_lane_someone_else_owns_is_left_alone(client, db_uri):
+    from zof_neutral.runtime import get_conversation_store
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL
+
+    _add_notes(db_uri)
+    room, _mine, _theirs = await _room_with_two_agents(client, db_uri)
+    lane = (await create_test_session(client, name="connector-agent"))["id"]
+    _only(SqlAlchemyPermissionStore(db_uri), lane, {GUEST: LEVEL_OWNER})
+    store = get_conversation_store()
+    store.set_labels(room, {MAIN_LABEL: lane})
+
+    on = await client.post(
+        f"/v1/sessions/{room}/agent/mcp-servers",
+        json={"name": "notes", "transport": "registry"},
+        headers=_as(OWNER),
+    )
+    assert on.status_code == 200, on.text
+    assert KEY not in store.get_conversation(lane).labels
