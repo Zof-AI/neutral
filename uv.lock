@@ -3499,7 +3499,7 @@ wheels = [
 
 [[package]]
 name = "zof-neutral"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "." }
 default-groups = []
 dependencies = [
@@ -3897,7 +3897,7 @@ test = [
 
 [[package]]
 name = "zof-neutral-client"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "httpx" },
@@ -3914,7 +3914,7 @@ requires-dist = [
 
 [[package]]
 name = "zof-neutral-slack"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/slack" }
 dependencies = [
     { name = "aiohttp" },
@@ -3939,7 +3939,7 @@ requires-dist = [
 
 [[package]]
 name = "zof-neutral-ui-sdk"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/sdk-ui" }
 dependencies = [
     { name = "zof-neutral-client" },
@@ -3950,7 +3950,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "zof-neutral-client", specifier = "==0.25.0.dev0" },
+    { name = "zof-neutral-client", specifier = "==0.26.0.dev0" },
     { name = "prompt-toolkit", specifier = ">=3" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "rich", specifier = ">=13" },
