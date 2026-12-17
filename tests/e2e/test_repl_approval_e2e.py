@@ -399,7 +399,7 @@ def _wait_for_turn_complete(screen: TerminalScreen, reply: str, timeout: float =
     :param timeout: Max seconds to wait for the turn to settle.
     """
     screen.wait_for(
-        lambda text: f"◆ {reply}" in text and "state: sleeping" in text,
+        lambda text: reply in text and "○ ready" in text,
         timeout=timeout,
         what=f"the turn replying {reply!r} to finish",
     )
@@ -1801,7 +1801,7 @@ def test_repl_ignores_unrelated_elicitation_resolved(
                 what="the keyboard refusal",
             )
             screen.wait_for(
-                lambda text: "Denied by policy" in text and "state: sleeping" in text,
+                lambda text: "Denied by policy" in text and "○ ready" in text,
                 timeout=10,
                 what="the refused turn to finish",
             )

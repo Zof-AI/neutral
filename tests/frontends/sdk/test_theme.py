@@ -37,9 +37,10 @@ def test_host_status_bar_style_uses_selected_theme_background() -> None:
     dark = TerminalHost(model_name="test", theme="dark")
     light = TerminalHost(model_name="test", theme="light")
 
-    assert dark._style.get_attrs_for_style_str("class:bottom-toolbar").bgcolor == "2a2a2a"
+    # The shared look never paints the background, in either theme.
+    assert dark._style.get_attrs_for_style_str("class:bottom-toolbar").bgcolor == ""
     assert light._style.get_attrs_for_style_str("class:bottom-toolbar").bgcolor == ""
-    assert light._style.get_attrs_for_style_str("class:model-name").color == "4b5563"
+    assert light._style.get_attrs_for_style_str("class:model-name").color.lower() == "67645b"
 
 
 def test_host_set_theme_updates_prompt_style() -> None:

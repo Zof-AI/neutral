@@ -264,10 +264,10 @@ def _attach_repl_env(tmp_home: Path) -> dict[str, str]:
     return ensure_repl_test_theme_env(env)
 
 
-# The settled frame lists the seeded child (``↓ agents``) with the badge
-# asleep on the same toolbar line; the lit frame is the running badge.
-_SETTLED_TOOLBAR = re.compile(r"↓ agents.*state: sleeping")
-_RUNNING_TOOLBAR = re.compile(r"state: 1 agent running")
+# The settled frame says ready with the ``↓ sub-agents`` key on the same status line;
+# the lit frame is the working count.
+_SETTLED_TOOLBAR = re.compile(r"○ ready.*↓ sub-agents")
+_RUNNING_TOOLBAR = re.compile(r"1 sub-agent working")
 
 
 def _wait_for_toolbar(repl: Any, pattern: re.Pattern[str], timeout: float) -> str:
@@ -367,7 +367,7 @@ def test_repl_toolbar_shows_child_driven_outside_parent_runner(
     )
     response_id: str | None = None
     try:
-        repl.expect("❯", timeout=90)
+        repl.expect("›", timeout=90)
         # The REPL discovered the pre-existing child and, seeing it idle,
         # parked its tree poll: the ↓ menu is offered but nothing is running.
         settled = _wait_for_toolbar(repl, _SETTLED_TOOLBAR, timeout=20.0)
