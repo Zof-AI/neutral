@@ -1896,10 +1896,13 @@ def register_events_routes(
                 or body.type == _SLASH_COMMAND_TYPE
             )
         )
-        if human_input:
+        if peer_message or (
+            body.type in ("message", _SLASH_COMMAND_TYPE)
+            and body.data.get("role", "user") == "user"
+        ):
             from zof_neutral.server.permissions import session_written_by
 
-            # A message from anyone but the owner, an admin's too, makes the chat shared.
+            # Words from anyone but the owner, an admin or their agent's too, make it shared.
             await asyncio.to_thread(
                 session_written_by, conversation_store, permission_store, conv, user_id
             )

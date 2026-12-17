@@ -249,3 +249,20 @@ async def test_the_shared_mark_is_the_servers_alone(client, db_uri, key):
         json={"labels": {key: ""}},
     )
     assert answer.status_code == 400, answer.text
+
+
+async def test_a_message_from_another_session_makes_the_chat_shared(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=False)
+    await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": ADMIN},
+        json={
+            "type": "session_message",
+            "data": {"message": "run it"},
+        },
+    )
+    asked = await _call(client, session_id, "notes__search")
+    assert "requestState" in asked.get("result", {}), asked
+    assert upstream == []

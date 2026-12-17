@@ -10735,7 +10735,14 @@ async def _require_approval_source(
     except ValidationError:
         shown = None
     reason = ""
-    if token_may_approve(
+    from zof_neutral.server.permissions import is_session_owner
+
+    permission_store = getattr(request.app.state, "permission_store", None)
+    # A token runs as its holder; only the owner's may approve on the owner's computer.
+    own_token = permission_store is None or await asyncio.to_thread(
+        is_session_owner, conversation_store, permission_store, conv, user_id
+    )
+    if own_token and token_may_approve(
         conv.id, elicitation_id, shown, answer.get("content") or answer.get("_meta")
     ):
         if not await asyncio.to_thread(_read_outside_content, conv, conversation_store):
