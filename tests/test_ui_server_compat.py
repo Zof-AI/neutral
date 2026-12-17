@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 
 from tests._helpers.compat import COMPAT_SERVER_VERSION_ENV
+from tests._helpers.repo_paths import REPO_ROOT
 
 pytest_plugins = ["pytester"]
 
@@ -20,7 +20,7 @@ def _configure(
     pinned: str | None = None,
     expect_server: bool = True,
 ) -> None:
-    root = str(Path(__file__).resolve().parents[1])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.delenv(COMPAT_SERVER_VERSION_ENV, raising=False)

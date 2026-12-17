@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.pi_native import bridge as pi_native_bridge
 
 pytestmark = pytest.mark.skipif(
@@ -190,7 +191,7 @@ def _run_extension_scenario(
     }
     return subprocess.run(
         ["node", str(script)],
-        cwd=Path(__file__).resolve().parents[3],
+        cwd=REPO_ROOT,
         env=env,
         text=True,
         capture_output=True,

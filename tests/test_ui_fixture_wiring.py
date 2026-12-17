@@ -1,15 +1,16 @@
 """Check UI fixture adapters in a separate pytest session with no live services."""
 
 import os
-from pathlib import Path
 
 import pytest
+
+from tests._helpers.repo_paths import REPO_ROOT
 
 pytest_plugins = ["pytester"]
 
 
 def test_ui_fixture_wiring(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = str(Path(__file__).resolve().parents[1])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     pytester.makeini("[pytest]\n")
@@ -89,7 +90,7 @@ def test_partial_environment_fails_before_spawn(monkeypatch, tmp_path, present):
 def test_real_claude_fixture_sees_managed_routing(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = str(Path(__file__).resolve().parents[1])
+    root = str(REPO_ROOT)
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([root, os.environ.get("PYTHONPATH", "")]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     pytester.makeini("[pytest]\n")

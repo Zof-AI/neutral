@@ -57,13 +57,13 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
 # user input, ``state: running`` appears while a turn is in
 # progress. Matching substrings rather than full lines keeps the
 # regex tolerant of the surrounding spinner/padding characters.
-STATE_SLEEPING = r"state: sleeping"
-STATE_RUNNING = r"state: running"
+STATE_SLEEPING = r"○ ready"
+STATE_RUNNING = r"● working"
 # Prompt marker fallback. In some pexpect / prompt-toolkit
 # combinations the bottom toolbar is not rendered even though the
 # input prompt itself is ready. Several REPL e2e tests already use
 # this as the visible readiness signal.
-PROMPT_READY = r"❯ "
+PROMPT_READY = r"› "
 
 
 @dataclass(frozen=True)

@@ -75,7 +75,11 @@ from zof_neutral.runner.identity import (
     token_bound_runner_id,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = next(
+    p
+    for p in Path(__file__).resolve().parents
+    if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+)
 _MOCK_SERVER = _REPO_ROOT / "tests" / "server" / "integration" / "mock_llm_server.py"
 
 _HEALTH_TIMEOUT_S = 90.0

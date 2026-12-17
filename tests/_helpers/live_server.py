@@ -56,9 +56,10 @@ import httpx
 import pytest
 
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
+from tests._helpers.repo_paths import REPO_ROOT
 
 # Project root — this file lives at tests/_helpers/live_server.py.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 def find_free_port() -> int:

@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.harnesses.cursor_native import usage
 
 # A representative cursor ``stop``-hook payload (live-captured field set).
@@ -122,7 +123,7 @@ class TestRecordUsageCli:
         # End-to-end through the real CLI the hooks.json command invokes. ``-I``
         # is dropped here (the worktree isn't pip-installed); PYTHONPATH makes it
         # importable, mirroring the installed-package resolution in production.
-        env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+        env = {"PYTHONPATH": str(REPO_ROOT)}
         proc = subprocess.run(
             [
                 sys.executable,

@@ -478,7 +478,7 @@ def test_run_zof_neutral_coding_supervisor_interactive_enters_repl(
         # the happy path.
         index = child.expect(
             [
-                r"state: sleeping",
+                r"○ ready",
                 _LEGACY_HARD_ERROR,
                 pexpect.EOF,
             ],

@@ -31,7 +31,16 @@ import sys
 from pathlib import Path
 
 # Allow ``uv run <path>`` (no package context) to import the sibling modules.
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "NOTICE").is_file() and (p / "pnpm-workspace.yaml").is_file()
+        )
+    ),
+)
 
 from dev.benchmarks.zof_neutral.environment import BenchEnvironment
 from dev.benchmarks.zof_neutral.journeys import (

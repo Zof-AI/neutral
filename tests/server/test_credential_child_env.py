@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from click.testing import CliRunner
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.deploy.test_databricks_app_lakebase_cold_start import (  # noqa: F401 — registers the fixture
     _APP_MODULE,
     _patch_migrations,
@@ -35,7 +36,7 @@ BEARER_NAMES = (
     "ZOF_CONTROL_PLANE_TOKEN",
     "ZOF_TEST_STRAY_VALUE",
 )
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _PRINT_ENV = "import json, os; print(json.dumps(dict(os.environ)))"
 
 

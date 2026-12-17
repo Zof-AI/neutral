@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from pathlib import Path
 
 import pytest
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2] / ".github" / "scripts" / "pr-size" / "compute_label.py"
-)
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / ".github" / "scripts" / "pr-size" / "compute_label.py"
 spec = importlib.util.spec_from_file_location("compute_pr_size", SCRIPT)
 assert spec and spec.loader
 module = importlib.util.module_from_spec(spec)

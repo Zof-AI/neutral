@@ -7,11 +7,11 @@ bundled file page through its visible update states.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from playwright.sync_api import Page, expect
 
-_ABOUT_PAGE = Path(__file__).parents[3] / "web" / "electron" / "about" / "index.html"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ABOUT_PAGE = REPO_ROOT / "web" / "electron" / "about" / "index.html"
 
 _ABOUT_BRIDGE = """
 (() => {

@@ -4,7 +4,8 @@ import os
 import subprocess
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
 SCRIPT = REPO_ROOT / ".github/scripts/merge-ready/compute-gate.sh"
 
 # A representative FAILED bullet list, the shape evaluate-checks.sh emits.

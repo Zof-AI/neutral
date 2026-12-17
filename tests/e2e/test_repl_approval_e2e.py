@@ -48,6 +48,7 @@ import httpx
 import pytest
 
 from tests._helpers.approvals import shown_answer
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._native_resume_helpers import poll_for_pending_elicitation
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -216,7 +217,7 @@ def repl_env(
         "ZOF_NEUTRAL_SKIP_ONBOARD": "1",
         # Test tool callables live in this repo's ``tests`` package.
         "PYTHONPATH": os.pathsep.join(
-            filter(None, (str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")))
+            filter(None, (str(REPO_ROOT), os.environ.get("PYTHONPATH")))
         ),
         # Force ANSI on — pexpect captures everything, stripping
         # happens per-assertion via _strip_ansi.
@@ -398,7 +399,7 @@ def _wait_for_turn_complete(screen: TerminalScreen, reply: str, timeout: float =
     :param timeout: Max seconds to wait for the turn to settle.
     """
     screen.wait_for(
-        lambda text: f"◆ {reply}" in text and "state: sleeping" in text,
+        lambda text: reply in text and "○ ready" in text,
         timeout=timeout,
         what=f"the turn replying {reply!r} to finish",
     )
@@ -1800,7 +1801,7 @@ def test_repl_ignores_unrelated_elicitation_resolved(
                 what="the keyboard refusal",
             )
             screen.wait_for(
-                lambda text: "Denied by policy" in text and "state: sleeping" in text,
+                lambda text: "Denied by policy" in text and "○ ready" in text,
                 timeout=10,
                 what="the refused turn to finish",
             )

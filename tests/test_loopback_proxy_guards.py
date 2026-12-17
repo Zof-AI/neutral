@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # Modules whose httpx clients are bound to the Zof Neutral server's base URL.
 # Deliberately not repo-wide: runner tool/transport clients talk to harnesses

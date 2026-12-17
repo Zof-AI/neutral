@@ -13,6 +13,7 @@ import httpx
 import psutil
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import ServerRunner, server_runner
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -36,7 +37,7 @@ pytestmark = [
     pytest.mark.min_server_version("0.18.0"),
     pytest.mark.min_runner_version("0.18.0"),
 ]
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _SERVER_BOOTSTRAP = """
 import os
 import sys

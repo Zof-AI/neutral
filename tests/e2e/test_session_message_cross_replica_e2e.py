@@ -44,6 +44,7 @@ from tests._helpers.host import isolated_host
 from tests._helpers.live_server import find_free_port
 from tests._helpers.mock_llm import captured_tool_result
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle, send_user_text
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests, set_fallback_mock_llm
@@ -53,7 +54,7 @@ from zof_neutral.testing.process_reaper import reap_leaked_zof_neutral_processes
 
 pytestmark = [pytest.mark.timeout(240), pytest.mark.min_runner_version("0.25.0")]
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 # Replicas behind a slice-keyed ingress run host-sharded; the CLI has no switch for it.
 _SHARDED_SERVER = """
 import functools

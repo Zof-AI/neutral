@@ -6,10 +6,11 @@ import socket
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import httpx
 import pytest
+
+from tests._helpers.repo_paths import REPO_ROOT
 
 
 @pytest.fixture
@@ -17,7 +18,7 @@ def demo_mcp(tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    root = Path(__file__).resolve().parents[2]
+    root = REPO_ROOT
     with (tmp_path / "demo.log").open("w+") as log:
         process = subprocess.Popen(
             [

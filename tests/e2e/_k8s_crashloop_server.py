@@ -19,9 +19,9 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._k8s_crashloop_stub_sdk import write_stub_sdk
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 AGENT_NAME = "sdk-chat-builtin"
 
 _HEALTH_TIMEOUT_S = 180.0

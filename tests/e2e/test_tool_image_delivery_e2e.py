@@ -30,12 +30,12 @@ import sys
 import threading
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import skip_if_harness_cli_missing
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -51,7 +51,7 @@ from tests.tools.fixtures.image_stdio_mcp_server import (
     TRAILING_TEXT,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _IMAGE_MCP_SERVER = _REPO_ROOT / "tests" / "tools" / "fixtures" / "image_stdio_mcp_server.py"
 
 _TURN_TIMEOUT_S = 240

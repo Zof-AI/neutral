@@ -15,7 +15,9 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _SCRIPT_PATH = _REPO_ROOT / "scripts" / "normalize_uv_lock_registry.py"
 
 # The canonical index the fixer must always produce — kept in the test as

@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 _PROMPT = "say hi in exactly 5 words"
 _TIMEOUT_SEC = 180
 
@@ -34,7 +36,7 @@ def _resolve_python() -> Path:
 
     :returns: Path to the venv Python interpreter.
     """
-    current = Path(__file__).resolve().parents[3]
+    current = REPO_ROOT
     while True:
         candidate = current / ".venv" / "bin" / "python"
         if candidate.is_file():
@@ -93,7 +95,7 @@ def _clean_env(profile: str) -> dict[str, str]:
         encoding="utf-8",
     )
     env["ZOF_NEUTRAL_CONFIG_HOME"] = str(config_home)
-    repo = str(Path(__file__).resolve().parents[3])
+    repo = str(REPO_ROOT)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = os.pathsep.join(p for p in (repo, existing) if p)
     return env
@@ -114,7 +116,7 @@ def test_run_with_claude_alias_produces_output(
         pytest.skip(f"No token for profile {profile!r} in ~/.databrickscfg")
 
     python = _resolve_python()
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = REPO_ROOT
     yaml_path = repo_root / "tests" / "resources" / "examples" / "hello_world.yaml"
 
     result = subprocess.run(

@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "azure" / "deploy.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / "deploy" / "azure" / "deploy.sh"
 COPILOT = {
     "ZOF_COPILOT_URL": "zof-copilot-url",
     "ZOF_CONTROL_PLANE_URL": "zof-control-plane-url",

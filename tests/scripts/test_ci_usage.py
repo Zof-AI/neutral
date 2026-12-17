@@ -5,16 +5,16 @@ import json
 import re
 import sys
 from email.message import Message
-from pathlib import Path
 
 import pytest
 import yaml
 
 from dev.ci_usage import chat_request, main, ocr_request_headers, probe
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.helpers import harness_model_base_url, model_base_url
 from zof_neutral.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 INVENTORY = json.loads((ROOT / ".github/model-usage.json").read_text())
 
 

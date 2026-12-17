@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import base64
-from pathlib import Path
 
 from playwright.sync_api import Locator, Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.browser_ui.files.test_file_line_navigation import (
     BrowserSession,
     _mock_markdown_files,
@@ -44,7 +44,7 @@ def _open_table(page: Page, session: BrowserSession, width: int, height: int) ->
     return table
 
 
-_FIXTURES = Path(__file__).parents[3] / "web" / "src" / "shell" / "__fixtures__"
+_FIXTURES = REPO_ROOT / "web" / "src" / "shell" / "__fixtures__"
 
 
 def _serve_binary_file(page: Page, session: BrowserSession, path: str, data: bytes) -> None:

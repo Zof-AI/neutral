@@ -71,6 +71,8 @@ from zof_neutral_ui_sdk.terminal import StreamLive
 # ``from zof_neutral_ui_sdk import FormattedItem``.
 from zof_neutral_ui_sdk.terminal._completer import FileMentionCompleter
 from zof_neutral_ui_sdk.terminal._formatter import FormattedItem
+from zof_neutral_ui_sdk.terminal._host import Card
+from zof_neutral_ui_sdk.terminal._linkify import visible_controls
 from zof_neutral_ui_sdk.terminal._theme import LIGHT_THEME, get_theme
 
 from zof_neutral.cli_diagnostics import printable
@@ -1093,11 +1095,130 @@ def _build_elicitation_content_from_schema(
     return build_accept_content_from_schema(schema)
 
 
+_APPROVAL_WORDS: dict[str, str] = {
+    **dict.fromkeys(_APPROVE_ONCE_TOKENS, "y"),
+    **dict.fromkeys(_APPROVE_ALWAYS_TOKENS, "a"),
+    "no": "n",
+    "refuse": "n",
+}
+
+
+def _rule_scope(policy_name: str | None) -> str:
+    """What "don't ask again" covers, in words: ``ask before commands`` reads ``commands``."""
+    name = visible_controls(policy_name or "", one_line=True).strip()
+    if name.lower().startswith("ask before "):
+        name = name[len("ask before ") :].strip()
+    return name or "this rule"
+
+
+def _approval_card_lines(
+    ctx: ElicitationRequestCtx,
+    fmt: RichBlockFormatter,
+    full_url: str | None,
+    *,
+    browser: bool = False,
+) -> list[Text]:
+    """The question printed into history: heading, one-line reason, the whole request, the rule."""
+    agent = fmt.agent_name or "The agent"
+    heading = Text("\n")
+    heading.append("! ", style=f"bold {fmt.warning}")
+    heading.append(
+        f"{visible_controls(agent, one_line=True)} asks before it goes on", style="bold"
+    )
+    lines = [heading]
+    if ctx.message:
+        lines.append(Text("  " + visible_controls(ctx.message, one_line=True), style=fmt.muted))
+    if ctx.content_preview:
+        # Whole and literal: the answer covers all of it.
+        lines.append(Text(""))
+        for row in visible_controls(ctx.content_preview).split("\n"):
+            lines.append(Text("    " + row))
+    facts = [f"rule: {ctx.policy_name}"] if ctx.policy_name else []
+    if facts:
+        lines.append(
+            Text("    " + visible_controls(" · ".join(facts), one_line=True), style=fmt.muted)
+        )
+    if full_url is not None:
+        lines.append(Text(""))
+        lines.append(Text("  This needs your browser, so the terminal can't say yes. Open:"))
+        lines.append(Text("  " + visible_controls(full_url, one_line=True)))
+    elif browser:
+        lines.append(Text(""))
+        lines.append(Text("  This needs your browser, so the terminal can't say yes."))
+        lines.append(Text("  Answer it in Neutral on the web."))
+    return lines
+
+
+def _approval_card(
+    ctx: ElicitationRequestCtx,
+    fmt: RichBlockFormatter,
+    state: _ApprovalState,
+    host: TerminalHost,
+    full_url: str | None,
+    *,
+    browser: bool | None = None,
+    allow_more: bool = True,
+) -> Card:
+    """The choices, No first and selected; a browser-only request offers its page, not Yes."""
+    agent = visible_controls(fmt.agent_name or "the agent", one_line=True)
+    rule = _rule_scope(ctx.policy_name)
+    needs_browser = full_url is not None if browser is None else browser
+
+    def answer(verdict: _ApprovalVerdict, said: str) -> None:
+        if state.resolve_verdict(verdict):
+            host.output(Text("  " + said, style=fmt.muted))
+
+    def choose(letter: str) -> None:
+        if letter == "o" and full_url is not None:
+            import webbrowser
+
+            opened = False
+            with contextlib.suppress(Exception):
+                opened = webbrowser.open(full_url)
+            host.card_note(
+                "Opened. This closes when the server has your answer."
+                if opened
+                else "Open the link above. This closes when the server has your answer."
+            )
+        elif letter == "n":
+            answer(_ApprovalVerdict.REFUSE, "✗ Declined")
+        elif letter == "t":
+            answer(_ApprovalVerdict.REFUSE, f"✗ Declined. Tell {agent} what to do instead:")
+        elif letter == "y" and not needs_browser:
+            answer(_ApprovalVerdict.APPROVE_ONCE, "✓ Yes, once: sent")
+        elif letter == "a" and not needs_browser and allow_more:
+            answer(
+                _ApprovalVerdict.APPROVE_ALWAYS,
+                f"✓ Yes, and not again for {rule} in this chat: sent",
+            )
+
+    if needs_browser:
+        browser_only = "Nothing was approved. It needs your browser."
+        return Card(
+            choices=[("o", "Open the page"), ("n", "No")] if full_url else [("n", "No")],
+            on_choose=choose,
+            words={"no": "n", "refuse": "n", "open": "o"},
+            blocked=dict.fromkeys([*_APPROVE_ONCE_TOKENS, *_APPROVE_ALWAYS_TOKENS], browser_only),
+        )
+    choices = [("n", "No"), ("t", f"No, and tell {agent} what to do"), ("y", "Yes, once")]
+    blocked: dict[str, str] = {}
+    if allow_more:
+        choices.append(("a", f"Yes, and don't ask again for {rule} in this chat"))
+    else:
+        # Since only the owner may allow more than one request, others aren't offered it.
+        owner_only = (
+            "Only the owner can allow more than this one request. You can still say yes once."
+        )
+        blocked = dict.fromkeys(_APPROVE_ALWAYS_TOKENS, owner_only)
+    return Card(choices=choices, on_choose=choose, words=_APPROVAL_WORDS, blocked=blocked)
+
+
 def _make_elicitation_prompt(
     host: TerminalHost,
     fmt: RichBlockFormatter,
     state: _ApprovalState,
     server_url: str | None = None,
+    can_allow_more: Callable[[], Awaitable[bool]] | None = None,
 ) -> Callable[[ElicitationRequestCtx], Awaitable[bool]]:
     """
     Build the ``on_elicitation_request`` hook for the REPL.
@@ -1155,7 +1276,13 @@ def _make_elicitation_prompt(
         :returns: ``True`` on user accept (one or always);
             ``False`` otherwise.
         """
-        if state.is_pre_approved(ctx.policy_name, ctx.phase):
+        allow_more = True
+        if can_allow_more is not None:
+            try:
+                allow_more = await can_allow_more()
+            except Exception:  # noqa: BLE001 — unknown means not the owner: offer one request only
+                allow_more = False
+        if allow_more and state.is_pre_approved(ctx.policy_name, ctx.phase):
             # Audit line — don't be silent when auto-approving,
             # the user might have forgotten they flipped it on.
             host.output(
@@ -1166,60 +1293,35 @@ def _make_elicitation_prompt(
             )
             return True
 
-        host.output(
-            Text.from_markup(
-                f"\n [{fmt.warning}]⚠ approval required · {ctx.phase}[/{fmt.warning}]",
-            ),
-        )
-        host.output(
-            Text.from_markup(
-                f"   [{fmt.muted}]policy: {ctx.policy_name}[/{fmt.muted}]",
-            ),
-        )
-        if ctx.message:
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.muted}]reason: {escape(ctx.message)}[/{fmt.muted}]",
-                ),
-            )
-        if ctx.content_preview:
-            # Whole and literal: the answer covers all of it, and markup in it could hide text.
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.muted}]request:[/{fmt.muted}] {escape(ctx.content_preview)}",
-                ),
-            )
         _is_external_url = (
             ctx.mode == "url"
             and isinstance(ctx.url, str)
             and not ctx.url.startswith("/approve/")
             and server_url is not None
         )
-        if _is_external_url:
-            assert server_url is not None
-            assert isinstance(ctx.url, str)
-            # External URL (OAuth, MCP server, etc.) — show the link,
-            # block keyboard approval.
-            full_url = f"{server_url.rstrip('/')}{ctx.url}"
-            host.output(
-                Text.from_markup(f"   [{fmt.accent}]approve:[/{fmt.accent}]"),
-            )
-            host.output(Text(full_url))
-        else:
-            # Our own URL or form mode — use keyboard y/a/n.
-            host.output(
-                Text.from_markup(
-                    f"   [{fmt.accent}]y = approve once, "
-                    f"a = approve always (this session), "
-                    f"n = refuse[/{fmt.accent}]",
-                ),
-            )
+        # Only a path on our own server may be opened or shown as the place to answer.
+        on_our_server = (
+            isinstance(ctx.url, str) and ctx.url.startswith("/") and not ctx.url.startswith("//")
+        )
+        full_url = (
+            f"{server_url.rstrip('/')}{ctx.url}"
+            if _is_external_url and on_our_server and server_url is not None
+            else None
+        )
+        for line in _approval_card_lines(ctx, fmt, full_url, browser=bool(_is_external_url)):
+            host.output(line)
         future = state.begin(
             ctx.policy_name,
             ctx.phase,
             elicitation_id=ctx.elicitation_id,
             url_mode=bool(_is_external_url),
         )
+        card = _approval_card(
+            ctx, fmt, state, host, full_url, browser=bool(_is_external_url), allow_more=allow_more
+        )
+        host.open_card(card)
+        # Only this question's card: a replaced question must not close the next one.
+        future.add_done_callback(lambda _f: host.close_card() if host.card is card else None)
         return await future
 
     return _on_elicitation_request
@@ -3171,6 +3273,32 @@ class _OutputItemRenderPlan:
 _RENDERABLE_OUTPUT_ITEM_TYPES = ("function_call", "function_call_output", "slash_command")
 
 
+def _render_room_reply(
+    item: dict[str, object], room: Any, host: TerminalHost, fmt: RichBlockFormatter
+) -> bool:
+    """Print a room agent's mirrored reply with its name line; ``False`` if the item isn't one."""
+    reply = item.get("room_agent")
+    if room is None or item.get("type") != "message" or item.get("role") != "assistant":
+        return False
+    if not isinstance(reply, dict):
+        return False
+    agent = room.agent(str(reply.get("key") or ""))
+    name = agent.name if agent else str(reply.get("name") or "Agent")
+    from rich.text import Text as _Text
+
+    host.output(_Text(""))
+    host.output(
+        fmt.agent_message(
+            name,
+            _extract_message_text(item),
+            room.whose(agent) if agent else "",
+            fmt.clock(),
+            slot=agent.slot if agent else 1,
+        )
+    )
+    return True
+
+
 def _plan_output_item_render(
     item_type: str | None,
     role: str | None,
@@ -3466,6 +3594,7 @@ async def run_repl(
     ui_name = _humanize_agent_name(agent_name)
     theme = _load_startup_theme()
     fmt = TimedFormatter(show_agent_labels=True, theme=theme)
+    fmt.agent_name = ui_name
     # Pass ``WELCOME_HINTS`` for the bottom toolbar. Without
     # this the bar only showed "esc cancel · ctrl+c exit",
     # leaving ``/help`` and the Ctrl+O overlay invisible to
@@ -3529,10 +3658,53 @@ async def run_repl(
     # normal prompt_toolkit input path avoids the stdin /
     # patch_stdout fight that a direct input() call produced.
     approval_state = _ApprovalState()
+    # A room's members, refreshed in the background; ``None`` keeps the one-agent chat look.
+    from zof_neutral.repl import _room
+
+    room_now: list[_room.Room | None] = [None]
+
+    def _room_recipient(text: str) -> tuple[str, str, int] | None:
+        room = room_now[0]
+        if room is None:
+            return None
+        agent, note = room.recipient(text)
+        target = agent or room.default_agent()
+        if target is None:
+            return None
+        detail = note or ("offline" if target.status == "offline" else "")
+        return target.name, detail, target.slot
+
+    host.pinned_rows_getter = lambda width: (
+        _room.agent_rows(room_now[0], width) if room_now[0] is not None else []
+    )
+    host.recipient_getter = _room_recipient
+
+    def _to_detail(text: str) -> str:
+        """``to Codex`` for a room message that starts with a tag."""
+        room = room_now[0]
+        if room is None or not text.startswith("@"):
+            return ""
+        agent, _note = room.recipient(text)
+        return f"to {agent.name}" if agent else ""
+
     field_input_state = _FieldInputState()
+    # Approvals and form fields both take the next line as an answer, never a message.
+    host.needs_you_getter = lambda: approval_state.pending or field_input_state.pending
+
+    async def _can_allow_more() -> bool:
+        """Whether this person may allow more than one request: the owner, or no sign-in."""
+        sid = session.session_id
+        if not sid:
+            return True
+        resp = await client._http.get(f"{client._base_url}/v1/sessions/{sid}", timeout=5.0)
+        if resp.status_code != 200:
+            return False
+        level = resp.json().get("permission_level")
+        return level is None or (isinstance(level, int) and level >= _LEVEL_OWNER)
+
     hooks = StreamHooks(
         on_elicitation_request=_make_elicitation_prompt(
-            host, fmt, approval_state, server_url=server_url
+            host, fmt, approval_state, server_url=server_url, can_allow_more=_can_allow_more
         ),
     )
     # Build the tool_callables map from the legacy ToolHandler
@@ -3811,12 +3983,17 @@ async def run_repl(
                 if tape_entry is not None:
                     _maybe_log_tape_entry(tape_entry)
                 return
+            room = room_now[0]
             if event.data.type == "message" and event.data.data.get("role") == "user":
                 if session._pending_local_user_sends > 0:
                     session._pending_local_user_sends -= 1
                 else:
                     text = _extract_message_text(event.data.data)
-                    items_out = [fmt.user_message(text)]
+                    author = None
+                    if room is not None:
+                        name, is_you = room.author(event.data.created_by)
+                        author = None if is_you else name
+                    items_out = [fmt.user_message(text, author=author, detail=_to_detail(text))]
                     if tape_entry is not None:
                         _event_tape.update_format(tape_entry, items_out)  # type: ignore[union-attr]
                     for item in items_out:
@@ -4000,6 +4177,11 @@ async def run_repl(
                             str(args_str),
                         )
                 item_type = item.get("type")
+                if _render_room_reply(item, room_now[0], host, fmt):
+                    # A room agent replies from its own session, whole: print it with its name.
+                    if tape_entry is not None:
+                        _maybe_log_tape_entry(tape_entry)
+                    return
                 if item_type == "slash_command" and _consume_pending_local_skill_slash_command(
                     session,
                     item,
@@ -4426,7 +4608,7 @@ async def run_repl(
         from rich.text import Text as RText
 
         host.output(RText.from_markup(""))
-        host.output(fmt.user_message(text, attachments=filenames))
+        host.output(fmt.user_message(text, attachments=filenames, detail=_to_detail(text)))
         # Reset per-turn debug counters so the toolbar reflects only
         # events from the current turn, not cumulative history.
         if _event_tape is not None:
@@ -4571,6 +4753,57 @@ async def run_repl(
         ),
     )
 
+    # ── Changes (Ctrl+X d or /changes) ─────────────────────────
+    from zof_neutral.repl import _changes
+
+    changes_error: list[str | None] = [None]
+    changes_cache: list[tuple[tuple[str, str, int], RenderableType] | None] = [None]
+
+    async def _changes_targets() -> list[OverlayTarget]:
+        sid = session.session_id
+        if not sid:
+            changes_error[0] = None
+            return []
+        got = await _changes.fetch_changes(client, sid)
+        changes_error[0] = got if isinstance(got, str) else None
+        files = [] if isinstance(got, str) else got
+        return [OverlayTarget(key=f.path, label=_changes.file_label(f)) for f in files]
+
+    async def _changes_builder(target: OverlayTarget | None) -> RenderableType:
+        if changes_error[0] is not None:
+            return _changes.cannot_load(changes_error[0])
+        sid = session.session_id
+        if target is None or not sid:
+            return _changes.no_changes()
+        got = await _changes.fetch_diff(client, sid, target.key)
+        if isinstance(got, str):
+            return _changes.cannot_load(got)
+        # The view refreshes every second: reuse the last render while the file is unchanged.
+        key = (sid, target.key, hash(got))
+        if changes_cache[0] is not None and changes_cache[0][0] == key:
+            return changes_cache[0][1]
+        shown = await asyncio.to_thread(
+            _changes.render_diff,
+            target.key,
+            *got,
+            good=fmt.success,
+            bad=fmt.error,
+            muted=fmt.muted,
+        )
+        changes_cache[0] = (key, shown)
+        return shown
+
+    host.add_overlay(
+        Overlay(
+            trigger=CHANGES_TRIGGER,
+            builder=_changes_builder,
+            targets_builder=_changes_targets,
+            title=" Changes",
+            close_hint="Esc back",
+            sidebar_width=36,
+        ),
+    )
+
     # ── ↓ Sub-agents menu ──────────────────────────────────────
     # While sub-agents are running, the toolbar reads ``state: N agents
     # running`` instead of ``sleeping`` (see ``build_toolbar``) and a
@@ -4637,6 +4870,34 @@ async def run_repl(
             expand_all=expand_all,
             force_expand=force,
         )
+
+    async def _room_poll_loop() -> None:
+        """Keep the room's agent list current; on a failed refresh keep the last one, marked."""
+        title, seen = "", None
+        while True:
+            sid = session.session_id
+            try:
+                if sid != seen:
+                    # Another chat or room: forget the last one's name and agents at once.
+                    title, seen, room_now[0] = "", sid, None
+                if sid:
+                    if not title:
+                        with contextlib.suppress(Exception):
+                            title = getattr(await client.sessions.get(sid), "title", "") or ""
+                    fresh, reachable = await _room.load_room(client, sid, title=title)
+                    if sid == session.session_id:
+                        if reachable:
+                            room_now[0] = fresh
+                        elif room_now[0] is not None:
+                            room_now[0] = room_now[0].marked_stale()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 — one bad reply must not stop the list for good
+                _log.debug("room refresh failed", exc_info=True)
+                if room_now[0] is not None:
+                    room_now[0] = room_now[0].marked_stale()
+            host._invalidate_prompt()
+            await asyncio.sleep(_ROOM_REFRESH_SECONDS)
 
     async def _subagent_poll_loop() -> None:
         # Periodically re-fetch the tree so nested (grandchild) levels + live
@@ -4937,10 +5198,14 @@ async def run_repl(
         # Background poll that keeps the sub-agent tree (badge + ↓ menu)
         # current at nested depths for the lifetime of ``host.run``.
         subagent_poll_task = asyncio.create_task(_subagent_poll_loop())
+        room_poll_task = asyncio.create_task(_room_poll_loop())
         try:
             await host.run(on_input)
         finally:
             subagent_poll_task.cancel()
+            room_poll_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await room_poll_task
             with contextlib.suppress(asyncio.CancelledError):
                 await subagent_poll_task
             if auto_send_task is not None and not auto_send_task.done():
@@ -5078,6 +5343,43 @@ def _cmd(
     return _register
 
 
+# The server's owner level (zof_neutral.server.auth.LEVEL_OWNER); only the owner may allow
+# more than one request in a shared chat.
+_LEVEL_OWNER = 4
+
+# How often a room's agent list is refreshed while the chat is open.
+_ROOM_REFRESH_SECONDS = 5.0
+
+# Opens the changes view; the slash command and the key share it.
+CHANGES_TRIGGER = "c-x d"
+
+# Keys shown at the top of /help and ``?``; every one already works in the chat.
+_HELP_KEYS: tuple[tuple[str, str], ...] = (
+    ("Enter", "send"),
+    ("Ctrl+J", "new line (also Shift+Enter, Esc Enter, \\ Enter)"),
+    ("Esc", "stop the reply"),
+    ("Ctrl+R", "search what you typed before"),
+    ("Ctrl+T", "show or hide tool output"),
+    ("Ctrl+O", "overview of this chat"),
+    ("Ctrl+X d", "what changed in this chat (/changes)"),
+    ("↓", "sub-agents, when there are any"),
+    ("@", "attach a file"),
+    ("!", "run a shell command on this computer"),
+    ("Ctrl+C", "twice to leave; the agent keeps working"),
+)
+
+
+@_cmd("/changes", "See what changed in this chat")
+async def _cmd_changes(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,  # noqa: ARG001
+    client: ZofNeutralClient,  # noqa: ARG001
+    host: TerminalHost,
+    fmt: RichBlockFormatter,  # noqa: ARG001
+) -> None:
+    host.open_overlay(CHANGES_TRIGGER)
+
+
 @_cmd("/help", "Show this help")
 async def _cmd_help(
     arg: str,  # noqa: ARG001 — dispatch-contract params (see COMMANDS docstring)
@@ -5105,7 +5407,9 @@ async def _cmd_help(
         groups.append(("Other", leftover))
 
     name_width = max((len(n) for n in visible), default=0)
-    lines: list[str] = []
+    lines: list[str] = [f"  [{fmt.muted}]Keys[/{fmt.muted}]"]
+    for key, desc in _HELP_KEYS:
+        lines.append(f"    {key.ljust(name_width)}  [{fmt.muted}]{desc}[/{fmt.muted}]")
     for title, names in groups:
         rows = [(n, visible[n]) for n in names if n in visible]
         if not rows:
@@ -6263,6 +6567,7 @@ async def _refresh_session_metadata(
     new_name = session.model
     if new_name != old_name:
         host.set_model_name(_humanize_agent_name(new_name))
+        fmt.agent_name = _humanize_agent_name(new_name)
         host.output(
             Text.from_markup(
                 f"  [{fmt.muted}]Agent switched: {_humanize_agent_name(old_name)} → "
@@ -8573,8 +8878,6 @@ def _render_message_history_item(
     :param fmt: The :class:`RichBlockFormatter` used for styling
         and for the Markdown ``code_theme``.
     """
-    from rich.markdown import Markdown
-    from rich.padding import Padding
     from rich.text import Text
 
     if item.get("is_meta") is True:
@@ -8593,29 +8896,9 @@ def _render_message_history_item(
         if not text.strip():
             return
         model = item.get("model", "")
-        host.output(Text.from_markup(f" [{fmt.assistant}]◆ {model}[/{fmt.assistant}]"))
-        # Match the live stream's per-paragraph Markdown rendering
-        # (see ``RichBlockFormatter._markdown_replace``): split on
-        # blank-line paragraph boundaries, render each non-empty
-        # paragraph as a padded Markdown panel using the
-        # formatter's ``code_theme`` so resumed output is visually
-        # identical to what the user originally saw — full
-        # foreground color, syntax-highlighted code fences,
-        # rendered headings.
-        for paragraph in text.split("\n\n"):
-            if not paragraph.strip():
-                continue
-            host.output(
-                Padding(
-                    Markdown(paragraph, code_theme=fmt.code_theme),
-                    # (top, right, bottom, left): no vertical
-                    # padding (paragraphs already separate),
-                    # 1 right and 3 left = same indentation the
-                    # live stream's ``_markdown_replace`` uses, so
-                    # resumed paragraphs align with live ones.
-                    (0, 1, 0, 3),
-                ),
-            )
+        name = fmt.agent_name or (_humanize_agent_name(model) if isinstance(model, str) else "")
+        host.output(Text(""))
+        host.output(fmt.agent_message(name or "Agent", text))
 
 
 def _render_function_call_history_item(

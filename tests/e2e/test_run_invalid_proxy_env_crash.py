@@ -34,8 +34,9 @@ import httpx
 import pytest
 
 from tests._helpers.live_server import isolated_local_server
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # The crash reproduces within seconds of launch (right after the local server
 # boots). Post-fix the run proceeds into runner bring-up, which can take up to

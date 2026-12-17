@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 SCRIPT = ROOT / ".github/scripts/uv_lock_format.py"
 
 LOCK_REV3 = textwrap.dedent("""\

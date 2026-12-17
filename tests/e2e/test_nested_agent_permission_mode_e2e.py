@@ -9,7 +9,6 @@ import shutil
 import tempfile
 import time
 from dataclasses import dataclass
-from pathlib import Path
 
 import httpx
 import pytest
@@ -18,6 +17,7 @@ import yaml
 from tests._helpers.mock_llm import captured_tool_result
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests._helpers.session import bundle_files, post_session_bundle, send_user_text
 from tests.e2e._harness_probes import cli_unavailable_reason
@@ -31,7 +31,7 @@ from zof_neutral._wrapper_labels import (
 from zof_neutral.harnesses.pi_native.main import _materialize_pi_agent_spec
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _OPENAI_MODEL = "gpt-4o"
 _ANTHROPIC_MODEL = "claude-sonnet-4-5"
 # Each later marker extends the earlier one, so the mock routes a resent

@@ -179,7 +179,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
-from zof_neutral.server.routes._browser_session import needs_browser_session
+from zof_neutral.server.routes._browser_session import needs_browser_session, person_in_browser
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -5067,6 +5067,7 @@ def register_events_routes(
                 # scoping would hide co-viewers on other agents.
                 presence_root_id=conv.root_conversation_id,
                 conversation_store=conversation_store,
+                without_requests=not person_in_browser(request, auth_provider),
             ),
             media_type="text/event-stream",
             headers={

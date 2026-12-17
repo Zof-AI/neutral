@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 
 import pytest
 
-REQUIRED = Path(__file__).resolve().parents[2] / ".github/scripts/merge-ready/required.sh"
+from tests._helpers.repo_paths import REPO_ROOT
+
+REQUIRED = REPO_ROOT / ".github/scripts/merge-ready/required.sh"
 
 
 def _is_allow_skip(name: str, *, filler_entries: int = 0) -> int:

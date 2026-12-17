@@ -13,6 +13,7 @@ REPL pexpect suite — "Multi-line input".
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ _SECOND_LINE = "line-two-beta"
 
 # Visible turn-synchronization markers.
 _RUNNING_MARKER = r"working"
-_COMPLETION_MARKER = r"❯ "
+_COMPLETION_MARKER = r"› "
 
 _SPAWN_TIMEOUT = 60.0
 _BOOT_TIMEOUT = 30.0
@@ -110,8 +111,11 @@ def test_repl_multiline_ctrl_j_insert(
         # The turn banners are glyphs now, not the legacy "You>"/"Agent>"
         # text labels: the user prompt echoes under "❯" and the assistant
         # reply under "◆" (e.g. "❯ line-one-alpha" / "◆ <reply>").
-        "user_banner_present": "❯" in combined_stripped,
-        "agent_banner_present": "◆" in combined_stripped,
+        "user_banner_present": "You" in combined_stripped,
+        "agent_banner_present": re.search(
+            r"^  (?!You )\S[^\n]*  \d{2}:\d{2}$", combined_stripped, re.M
+        )
+        is not None,
     }
     diffs = compare_snapshot("test_repl_multiline", observed)
     assert diffs == [], (

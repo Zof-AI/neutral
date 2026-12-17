@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-_WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_WORKFLOW = REPO_ROOT / ".github/workflows/release.yml"
 _BASE_SHA = "a" * 40
 _REPO = "example/project"
 
