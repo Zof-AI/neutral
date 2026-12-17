@@ -307,6 +307,8 @@ exclude = [
   "tests/scripts/test_restructure_move_map.py",
   "tests/server/test_neutral_room_activity.py",
   "tests/server/test_zof_repository_binding.py",
+  "tests/frontends/sdk/_chat_look_driver.py",
+  "tests/frontends/sdk/test_chat_look_tmux.py",
 ]
 
 # The feature map names tests by path, and its test collects one case per named test.

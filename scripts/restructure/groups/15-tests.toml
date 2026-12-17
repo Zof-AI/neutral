@@ -39,19 +39,8 @@ new = 'ROOT = Path(__file__).resolve().parents[5]'
 
 [[edit]]
 file = "packages/neutral/tests/frontends/sdk/test_chat_look_tmux.py"
-old = 'for p in ("", "packages/sdk-ui", "packages/sdk-python")'
+old = 'for p in ("", "sdks/ui", "sdks/python-client")'
 new = 'for p in ("packages/neutral/src", "packages/sdk-ui", "packages/sdk-python")'
-
-# A sample path the screen shows, not a file here; the path pass lengthened it past the screen width.
-[[edit]]
-file = "packages/neutral/tests/frontends/sdk/_chat_look_driver.py"
-old = '"packages/neutral/tests/login.test.ts"'
-new = '"tests/login.test.ts"'
-
-[[edit]]
-file = "packages/neutral/tests/frontends/sdk/test_chat_look_tmux.py"
-old = '"packages/neutral/tests/login.test.ts  '
-new = '"tests/login.test.ts  '
 
 # The package sits under src/ now, and deploy/ at the top of the checkout.
 [[edit]]
