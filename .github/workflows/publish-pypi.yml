@@ -59,6 +59,10 @@ jobs:
               sys.exit(f"not a PEP 440 version: {raw!r}")
           if v.is_devrelease or v.local is not None or str(v) != raw:
               sys.exit(f"release version must be a normalized, non-.dev, non-local version: {raw!r}")
+          import tomllib
+          repo = Version(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])
+          if v.base_version != repo.base_version:
+              sys.exit(f"{raw} does not match the repo version {repo}; release from the matching commit")
           PY
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -196,7 +200,8 @@ jobs:
     name: Publish to PyPI
     needs: [build, test]
     # Explicit event checks: on other events inputs.dry_run is null, which equals false.
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)
+    # A manual upload runs only from main; also limit the pypi environment to main and v* tags.
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -213,3 +218,5 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
+          # Lets a run whose upload stopped part-way be re-run.
+          skip-existing: true

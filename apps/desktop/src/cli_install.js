@@ -54,7 +54,9 @@ function runStreaming(command, args, deps = {}) {
       // a bare child.kill() would leave running past a timeout.
       child = spawnFn(command, args, {
         stdio: ["ignore", "pipe", "pipe"],
-        detached: true,
+        // Windows has no process groups, and detached there opens a console window.
+        detached: process.platform !== "win32",
+        windowsHide: true,
         env: deps.env ?? process.env,
       });
     } catch (error) {
