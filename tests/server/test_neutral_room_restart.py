@@ -79,7 +79,7 @@ def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkey
         async def _wait_turn(self, session, cursor, sent=None):
             return [reply]
 
-        async def _post_changes(self, room, agent, start=None):
+        async def _post_changes(self, room, agent, start=None, *, turn=None):
             self.posted_changes += 1
 
     service = _Restarted(store, _snapshots("a" * 40))
