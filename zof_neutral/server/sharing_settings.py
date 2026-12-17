@@ -36,6 +36,7 @@ import os
 import tempfile
 from collections.abc import Callable, Iterator
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,8 @@ _PUBLIC_SHARING_MAX_LEVEL_FILE = "public_sharing_max_level"
 _DEFAULT_PUBLIC_SESSIONS_FILE = "default_public_sessions"
 _PEER_SESSION_MESSAGING_FILE = "peer_session_messaging"
 _ROOMS_FILE = "rooms"
+# When an admin last turned rooms back on; requests asked before then stay expired.
+_ROOMS_ON_SINCE_FILE = "rooms_on_since"
 _SIBLING_SESSION_DESTINATIONS_FILE = "sibling_session_destinations"
 # Public sharing is enabled unless a value explicitly says otherwise, so a typo
 # or a stray value fails OPEN (never silently disables a working feature).
@@ -322,8 +325,40 @@ def rooms_enabled(flags: FeatureFlags) -> bool:
 
 
 def write_rooms_override(enabled: bool) -> None:
-    """Persist the admin rooms setting atomically."""
-    _write_override_text(resolve_data_dir() / _ROOMS_FILE, "on" if enabled else "off")
+    """Persist the admin rooms setting atomically.
+
+    Turning rooms back on first records when, so every request asked before stays expired.
+    """
+    path = resolve_data_dir() / _ROOMS_FILE
+    if enabled:
+        try:
+            was = _read_override_text(path, raise_errors=True, use_cache=False)
+        except (OSError, UnicodeError):
+            # Unreadable reads as off, so this turns rooms back on.
+            was = "off"
+        # No saved setting means on by default, so only an off-to-on change counts.
+        if was is not None and was.lower() != "on":
+            _write_override_text(
+                resolve_data_dir() / _ROOMS_ON_SINCE_FILE, datetime.now(UTC).isoformat()
+            )
+    _write_override_text(path, "on" if enabled else "off")
+
+
+def rooms_back_on_since(then: datetime) -> bool:
+    """Whether an admin turned rooms back on at or after *then*; yes when that can't be read."""
+    try:
+        raw = _read_override_text(
+            resolve_data_dir() / _ROOMS_ON_SINCE_FILE, raise_errors=True, use_cache=False
+        )
+    except (OSError, UnicodeError):
+        return True
+    if raw is None:
+        return False
+    try:
+        since = datetime.fromisoformat(raw)
+    except ValueError:
+        return True
+    return since.tzinfo is None or since >= then
 
 
 def public_sharing_max_level_env_default() -> PublicSharingMaxLevel:

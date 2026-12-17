@@ -1286,6 +1286,13 @@ def register_events_routes(
             and not _has_bound_runner_authority(request, conv)
         )
 
+    async def _owns_room(conv: Conversation, user_id: str | None) -> bool:
+        """Whether *user_id* owns the room; without accounts there is one person, who does."""
+        if rooms is None or rooms.permissions is None:
+            return True
+        owner = await asyncio.to_thread(rooms.owner, conv.id)
+        return user_id is not None and user_id == owner
+
     def _room_joining(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
     ) -> bool:
@@ -2262,6 +2269,16 @@ def register_events_routes(
         elif body.type == _CLEAR_TYPE and _room_runner_closed(request, conv):
             # A native /clear is typed into the room's own runner, which takes no input now.
             raise ZofNeutralError("/clear isn't available in a room.", code=ErrorCode.CONFLICT)
+        elif (
+            body.type == _RETRY_SESSION_TYPE
+            and _room_runner_closed(request, conv)
+            and not await _owns_room(conv, user_id)
+        ):
+            # Restarting the room's runner can hand it saved input; only its owner may.
+            raise ZofNeutralError(
+                "Only the room's owner can restart its agent. Send a message in the room.",
+                code=ErrorCode.FORBIDDEN,
+            )
         elif body.type in _TURN_CONTINUING_EVENT_TYPES and _room_runner_closed(request, conv):
             # Its open turn was stopped when the first member joined; nothing may resume it.
             raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)

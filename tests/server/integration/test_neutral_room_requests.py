@@ -341,14 +341,15 @@ async def test_an_offline_computer_leaves_the_request_open(collaboration, room, 
 
 
 async def test_steps_before_the_waiting_one_run_and_later_ones_dont(collaboration, room):
-    text = "@Codex, add retries. @Claude Code, review it. @Zof, retest."
-    assert (await room.say(LEILA, text)).status_code == 202
-    assert [run[0] for run in room.runs] == [[("codex", "@Codex, add retries.")]]
+    # The owner sends it: only the room's owner may ask Zof for a combined check.
+    text = "@Claude Code, add retries. @Codex, review it. @Zof, retest."
+    assert (await room.say("admin", text)).status_code == 202
+    assert [run[0] for run in room.runs] == [[("claude", "@Claude Code, add retries.")]]
     asked = await room.request()
-    assert (asked["adder"], asked["text"]) == ("admin", "@Claude Code, review it.")
-    items = (await room.client.get(f"{room.base}/items", headers=room.cookies[LEILA])).json()
+    assert (asked["adder"], asked["text"]) == (LEILA, "@Codex, review it.")
+    items = (await room.client.get(f"{room.base}/items", headers=room.cookies["admin"])).json()
     said = [i["content"][0]["text"] for i in items["data"] if i.get("model") == "zof"]
-    assert "Zof's retest didn't run because Claude Code is waiting for an OK." in said
+    assert "Zof's retest didn't run because Codex is waiting for an OK." in said
 
 
 async def test_a_resent_message_asks_once(collaboration, room):
@@ -617,6 +618,69 @@ async def test_a_server_records_that_it_started_with_rooms_on(
     collaboration, accounts_app, monkeypatch
 ):
     assert await _started(accounts_app.app, monkeypatch) == [True]
+
+
+async def test_turning_rooms_off_and_on_live_expires_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    # What an admin's switch writes while the server runs, with no restart between.
+    write_rooms_override(False)
+    write_rooms_override(True)
+    answer = await room.decide(asked["adder"], asked["id"])
+    assert answer.status_code == 409, answer.text
+    assert "Rooms were turned off" in answer.text
+    assert room.runs == []
+
+
+async def test_a_first_save_of_rooms_on_keeps_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    # Rooms are on by default; saving "on" for the first time changes nothing.
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    write_rooms_override(True)
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+async def test_rooms_saved_on_again_keep_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    write_rooms_override(True)
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    # Saving the settings page with rooms still on changes nothing.
+    write_rooms_override(True)
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+async def test_an_agent_cant_remove_a_room_agent(collaboration, room):
+    removed = await room.client.delete(
+        f"{room.base}/agents/codex", headers={**room.cookies[LEILA], **AGENT_HEADER}
+    )
+    assert removed.status_code == 403, removed.text
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    assert "codex" in [agent["key"] for agent in members.json()["agents"]]
+
+
+@pytest.mark.parametrize("text", ["@Zof test this", "@Zof, retest"])
+async def test_only_the_rooms_owner_asks_zof_for_a_combined_check(collaboration, room, text):
+    refused = await room.say(THEO, text)
+    assert refused.status_code == 403, refused.text
+    assert room.runs == [] and room.made == []
+    assert (await room.say("admin", text)).status_code == 202
+    assert room.runs and room.runs[0][0][0][0] == "zof"
+
+
+async def test_a_teammate_cant_restart_a_closed_rooms_agent(collaboration, room):
+    retried = await room.client.post(
+        f"{room.base}/events",
+        headers=room.cookies[THEO],
+        json={"type": "retry_session", "data": {}},
+    )
+    assert retried.status_code == 403, retried.text
+    assert room.runs == [] and room.made == []
 
 
 async def _read_as_agent(room, token):

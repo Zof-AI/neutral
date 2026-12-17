@@ -18,6 +18,33 @@ give every copy the same `ZOF_NEUTRAL_BROWSER_SESSION_KEY`.
 
 ### Added
 
+- Connectors work on a fresh local install with nothing to configure. The
+  README explains how to add one on your own machine.
+- Test an MCP server and see what it offers before you add it.
+- A Connectors menu in the composer turns connectors on or off for a chat that
+  has already started.
+- An allowlist can admit a plain-HTTP MCP server running on your own machine.
+- Rooms with several coding agents, now on by default: a Land button that puts
+  the agents' combined work in the room's folder after Zof's check passes, a conflict check on your computer after every turn, handing work to
+  another agent on the same branch, and agents starting each turn from the
+  latest landed work.
+- A local model relay that Codex, OpenCode and Pi can use, so the model
+  credential stays out of the agent's process. It is off unless you configure
+  it.
+- Land works without Zof. Neutral checks the agents' work for conflicts on your
+  computer, shows you what will land, and lands it once you confirm. The room
+  always says the work was not checked by Zof. Where Zof is connected, its check is still required.
+- In a room with agents, a message to an agent someone else added waits for that
+  person. They see the exact text and approve or decline it; an approval runs it
+  once on their account. Still behind the room collaboration flag. Turning
+  rooms off expires every request still waiting.
+- Once a room has agents, its own agent starts no turn by itself, typing into
+  its terminals is refused, and its sub-agents stop with it when another agent
+  joins.
+- Turning rooms off and back on in the admin settings expires every request
+  asked before, without a restart. Removing an agent from a room needs a person
+  in the browser, as adding one does. Only a room's owner can ask Zof to test
+  its agents' work together, or restart the room's own agent once it has agents.
 - Rooms with several coding agents, on by default. Each agent works in its own
   copy of the folder, and the room checks for conflicts after every turn. Hand
   work to another agent on the same branch, and land the combined work in the
