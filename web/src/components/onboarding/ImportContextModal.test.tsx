@@ -130,10 +130,11 @@ describe("ImportContextModal – harness tabs", () => {
 });
 
 describe("ImportContextModal – import band", () => {
-  it("points the harness icons at the decorative Zof mark", () => {
+  it("points the harness icons at Zip, as decoration", () => {
     renderModal();
-    const mark = document.querySelector("svg[data-mascot='zof']");
-    expect(mark).toHaveAttribute("aria-hidden", "true");
+    const zip = document.querySelector("[data-zip-scene='connect']");
+    expect(zip).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector("svg[data-mascot='zof']")).toBeNull();
     expect(document.querySelector("img[src*='starfish']")).toBeNull();
   });
 });
