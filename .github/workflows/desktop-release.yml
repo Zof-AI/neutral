@@ -20,6 +20,8 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: 22 }
-      - run: git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter ./web/electron
-      - working-directory: web/electron
+      - run: |
+          D=web/electron; [ -d apps/desktop ] && D=apps/desktop; echo "D=$D" >> "$GITHUB_ENV"
+          git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter "./$D"
+      - working-directory: ${{ env.D }}
         run: node --test 2>&1 | tee "$RUNNER_TEMP/u.tap" | grep -E '^\s*not ok|^# (tests|pass|fail)'; s=${PIPESTATUS[0]}; echo "GATE unit exit=$s"; exit $s
