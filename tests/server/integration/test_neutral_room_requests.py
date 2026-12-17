@@ -817,6 +817,12 @@ def test_each_servers_rooms_switch_is_its_own(tmp_path, monkeypatch):
     # The old place is only read, never written.
     assert (old / "rooms").read_text().strip() == "off"
     assert not (old / "rooms_on_since").exists()
+    # A switch recorded there before the move still expires what was asked before it.
+    from zof_neutral.server.sharing_settings import rooms_back_on_since
+
+    later = datetime.now(UTC) + timedelta(hours=1)
+    (old / "rooms_on_since").write_text(later.isoformat() + "\n")
+    assert rooms_back_on_since(datetime.now(UTC))
     assert rooms_enabled(flags) is True
     # Another server on the same computer isn't touched by the first one's switch.
     monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(second))

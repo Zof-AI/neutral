@@ -363,10 +363,19 @@ def write_rooms_override(enabled: bool) -> None:
 
 
 def rooms_back_on_at() -> datetime | None:
-    """When an admin last turned rooms back on; now when that can't be read, so all expire."""
+    """When an admin last turned rooms back on; now when that can't be read, so all expire.
+
+    A time kept in the old shared folder counts too: it can only expire more, never less.
+    """
+    places = {_rooms_dir(), resolve_data_dir()}
+    times = [time for time in map(_on_since_in, places) if time is not None]
+    return max(times) if times else None
+
+
+def _on_since_in(folder: Path) -> datetime | None:
     try:
         raw = _read_override_text(
-            _rooms_dir() / _ROOMS_ON_SINCE_FILE, raise_errors=True, use_cache=False
+            folder / _ROOMS_ON_SINCE_FILE, raise_errors=True, use_cache=False
         )
     except (OSError, UnicodeError):
         return datetime.now(UTC)

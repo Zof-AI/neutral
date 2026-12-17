@@ -1140,7 +1140,9 @@ class RoomService:
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
             # Waiting requests asked before this were expired by an admin's rooms switch.
-            "requests_expired_before": expired_before.isoformat() if expired_before else None,
+            "requests_expired_before": (
+                expired_before.isoformat(timespec="milliseconds") if expired_before else None
+            ),
             "folder": stored_folder(conv.labels),
         }
 
