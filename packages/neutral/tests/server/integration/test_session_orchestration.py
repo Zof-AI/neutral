@@ -2170,12 +2170,12 @@ async def test_custom_native_parent_passes_on_its_mode(auth_client, peers, db_ur
             ["--permission-mode", "plan"],
             id="spec-over-parent",
         ),
-        # A bundled Codex or Cursor child keeps its headless default over the parent's mode.
+        # A bundled Codex child is never looser than its Auto parent; Cursor keeps its default.
         pytest.param(
             "codex-native",
             {},
-            ["--dangerously-bypass-approvals-and-sandbox"],
-            id="codex-headless-default",
+            PERMISSION_LAUNCH_ARGS["codex-native"]["approve-for-me"],
+            id="codex-capped-to-parent",
         ),
         pytest.param("cursor-native", {}, ["--yolo"], id="cursor-headless-default"),
     ],
