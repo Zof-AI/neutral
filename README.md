@@ -125,7 +125,7 @@ uv sync --extra all --group dev
 
 `uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
 
-`uv sync` puts `zof-neutral` inside the clone's virtualenv, not on your PATH. Run it as `uv run zof-neutral ...` from the `neutral` folder. A bare `zof-neutral` only works after you activate the virtualenv in that terminal: `source .venv/bin/activate` (macOS, Linux) or `.venv\Scripts\Activate.ps1` (Windows).
+`uv sync` puts `zof-neutral` inside the clone's virtualenv, not on your PATH. Run it as `uv run zof-neutral ...` from the `neutral` folder. A bare `zof-neutral` only works after you activate the virtualenv in that terminal: `source .venv/bin/activate` (macOS, Linux) or `.venv\Scripts\Activate.ps1` (Windows). If PowerShell blocks the script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
 ### 2. Run it
 

@@ -75,7 +75,7 @@ export function CliInstallStep({
           <div className="flex gap-2">
             <Input
               aria-label="Path to the Neutral CLI"
-              placeholder="/path/to/neutral/.venv/bin/zof-neutral"
+              placeholder="Path to zof-neutral"
               value={cliPath}
               onChange={(e) => setCliPath(e.target.value)}
               autoComplete="off"
