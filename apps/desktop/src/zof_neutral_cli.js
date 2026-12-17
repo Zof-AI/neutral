@@ -272,23 +272,31 @@ const CLI_NAMES = ["zof-neutral"];
 
 /**
  * Well-known CLI locations, in priority order, including the README's
- * `~/zof-neutral` checkout venv. A GUI-launched app's PATH usually omits these folders.
+ * `~/neutral` and `~/zof-neutral` checkout venvs. A GUI-launched app's PATH
+ * usually omits these folders. A Windows venv keeps the CLI in `Scripts\zof-neutral.exe`.
  *
+ * @param {NodeJS.Platform} [platform]
+ * @param {string} [home]
  * @returns {string[]}
  */
-function candidatePaths() {
-  const home = os.homedir();
+function candidatePaths(platform = process.platform, home = os.homedir()) {
+  const checkouts = ["neutral", "zof-neutral"];
+  if (platform === "win32") {
+    const win = path.win32;
+    return [
+      ...checkouts.map((dir) => win.join(home, dir, ".venv", "Scripts", "zof-neutral.exe")),
+      win.join(home, ".local", "bin", "zof-neutral.exe"),
+    ];
+  }
   const dirs = [
     path.join(home, ".local", "bin"),
     path.join(home, ".cargo", "bin"),
     "/opt/homebrew/bin",
     "/usr/local/bin",
   ];
-  const checkoutPaths = [
-    path.join(home, "neutral", ".venv", "bin"),
-    path.join(home, "zof-neutral", ".venv", "bin"),
-  ];
-  return [...checkoutPaths, ...dirs].map((dir) => path.join(dir, "zof-neutral"));
+  return [...checkouts.map((dir) => path.join(home, dir, ".venv", "bin")), ...dirs].map((dir) =>
+    path.join(dir, "zof-neutral"),
+  );
 }
 
 /**

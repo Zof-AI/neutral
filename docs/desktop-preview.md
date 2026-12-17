@@ -5,6 +5,19 @@ are **not signed** yet, so your system warns you before the first launch. Signed
 follow once Apple and Microsoft have verified the company. Until then, check the download
 against `SHA256SUMS.txt` before you open it.
 
+## Before you start
+
+The desktop app connects to a running Neutral server. Either join a server someone already
+runs (you need its address), or start your own with the
+[Quick start](https://github.com/Zof-AI/neutral#quick-start) in the README.
+
+To run agents on this computer, the app also needs the `zof-neutral` CLI from your clone. It
+looks in `~/neutral` and `~/zof-neutral`. If it says "Neutral CLI not found", set the path on
+the install screen (or the settings gear on the server screen):
+
+- macOS and Linux: `<your clone>/.venv/bin/zof-neutral`
+- Windows: `<your clone>\.venv\Scripts\zof-neutral.exe`
+
 ## Download
 
 From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.2),
