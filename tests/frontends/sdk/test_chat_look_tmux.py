@@ -55,7 +55,11 @@ def _capture(
             now = subprocess.run(
                 [*tmux, "capture-pane", "-p", *flags, "-t", "t"], capture_output=True, text=True
             ).stdout
-            same = same + 1 if now == last and "?" in now else 0
+            same = (
+                same + 1
+                if now == last and ("? keys" in now or "Esc back" in now or "Enter confirm" in now)
+                else 0
+            )
             last = now
             if same >= 4:
                 break
@@ -159,3 +163,13 @@ def test_browser_approval_shows_the_link_and_no_yes() -> None:
     assert "› o  Open the page" in screen
     assert "    n  No" in screen
     assert "Yes" not in screen
+
+
+def test_changes_view_lists_files_and_numbers_the_change() -> None:
+    screen = _capture("changes", 100, 24)
+    assert "tests/login.test.ts  +2 -1" in screen
+    assert "tests/helpers/session.ts  new" in screen
+    assert "tests/login.test.ts  changed · Added 2 lines, removed 1" in screen
+    assert "    2 - await sleep(500)" in screen
+    assert "    2 + await cookieSaved()" in screen
+    assert "Esc back" in screen

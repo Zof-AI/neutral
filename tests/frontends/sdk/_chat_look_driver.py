@@ -136,6 +136,48 @@ def _show_approval(host: TerminalHost, fmt: RichBlockFormatter, *, browser: bool
     host.open_card(_repl._approval_card(ctx, fmt, state, host, url))
 
 
+def _add_changes(host: TerminalHost, fmt: RichBlockFormatter) -> None:
+    from zof_neutral_ui_sdk.terminal import Overlay, OverlayTarget
+
+    from zof_neutral.repl import _changes, _repl
+
+    files = {
+        "tests/login.test.ts": (
+            "await page.goto('/login')\nawait sleep(500)\nexpect(user).ok()\n",
+            "await page.goto('/login')\nawait cookieSaved()\nexpect(user).ok()\n"
+            "expect(cookie).set()\n",
+        ),
+        "tests/helpers/session.ts": (None, "export const cookieSaved = () => waitFor('sid')\n"),
+    }
+
+    async def targets() -> list[OverlayTarget]:
+        rows = [
+            _changes.ChangedFile("tests/login.test.ts", "modified", 2, 1),
+            _changes.ChangedFile("tests/helpers/session.ts", "created", None, None),
+        ]
+        return [OverlayTarget(key=f.path, label=_changes.file_label(f)) for f in rows]
+
+    async def builder(target: OverlayTarget | None) -> object:
+        if target is None:
+            return _changes.no_changes()
+        before, after = files[target.key]
+        return _changes.render_diff(
+            target.key, before, after, good=fmt.success, bad=fmt.error, muted=fmt.muted
+        )
+
+    host.add_overlay(
+        Overlay(
+            trigger=_repl.CHANGES_TRIGGER,
+            builder=builder,
+            targets_builder=targets,
+            title=" Changes",
+            close_hint="Esc back",
+            sidebar_width=36,
+        )
+    )
+    host.open_overlay(_repl.CHANGES_TRIGGER)
+
+
 def _report(task: asyncio.Task[None]) -> None:
     # The pane is the only output; a driver failure must show there, not vanish.
     if not task.cancelled() and task.exception() is not None:
@@ -149,6 +191,8 @@ async def main() -> None:
     fmt = RichBlockFormatter(theme="dark")
     fmt.agent_name = "Claude Code"
     fmt.clock = lambda: "10:38"
+    if state == "changes":
+        _add_changes(host, fmt)
     async with host:
         task = asyncio.create_task(_drive(host, fmt, state))
         task.add_done_callback(_report)
