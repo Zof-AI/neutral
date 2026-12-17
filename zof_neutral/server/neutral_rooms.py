@@ -2530,7 +2530,12 @@ class RoomService:
             snap = await self._post_changes(
                 room, agent, before, turn=sent.id if own_session else None
             )
-            if snap is not None:
+            # Shared once: by whichever server removes the turn's record, here or a recovery.
+            won = pending is None or await asyncio.to_thread(
+                self._forget_turn, room, agent.key, pending
+            )
+            pending = None
+            if snap is not None and won:
                 self.after_turn(room, agent, snap)
             if await self._failure_labels(session, failed_before):
                 return f"{agent.name}'s turn failed"
@@ -2852,12 +2857,15 @@ class RoomService:
         snap = await self._post_changes(
             room, agent, start if isinstance(start, dict) else None, turn=sent
         )
-        if snap is not None:
+        # Only the server that removes the record shares the work, so it's pushed once.
+        if await asyncio.to_thread(self._forget_turn, room, key, value) and snap is not None:
             self.after_turn(room, agent, snap)
-        await asyncio.to_thread(self._forget_turn, room, key, value)
 
-    def _forget_turn(self, room: str, key: str, value: str) -> None:
-        self.store.replace_label_if(room, TURN_LABEL_PREFIX + key, expected=value, value=None)
+    def _forget_turn(self, room: str, key: str, value: str) -> bool:
+        """Remove the turn's record if it still holds *value*; whether this call removed it."""
+        return self.store.replace_label_if(
+            room, TURN_LABEL_PREFIX + key, expected=value, value=None
+        )
 
     async def _mirror_reply(
         self,
