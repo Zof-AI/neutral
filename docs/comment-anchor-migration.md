@@ -48,14 +48,14 @@ production removal requires the staged deprecation procedure in
 
 ## Verification
 
-`uv run --no-sync pytest tests/db/test_migration_comment_anchor_metadata.py
-tests/db/test_migration_connections.py` verifies the migration chain has one
+`uv run --no-sync pytest packages/neutral/tests/db/test_migration_comment_anchor_metadata.py
+packages/neutral/tests/db/test_migration_connections.py` verifies the migration chain has one
 head, preserves existing comments, accepts old writers, round-trips compressed
 anchors, and preserves comment bodies on downgrade. The lifecycle runs on SQLite;
 deployment CI exercises the migration on the other configured database engines.
 
-`uv run --no-sync pytest tests/db/test_db_models.py::TestSqlComment
-tests/db/test_compression.py -k 'SqlComment or max_stored_bytes'` verifies typed
+`uv run --no-sync pytest packages/neutral/tests/db/test_db_models.py::TestSqlComment
+packages/neutral/tests/db/test_compression.py -k 'SqlComment or max_stored_bytes'` verifies typed
 anchor writes reject values over 1,024 stored bytes and the codec accepts values
 exactly at its configured limit. Raw SQL and reflected writes bypass the codec
 and are not subject to the application limit.

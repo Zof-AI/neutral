@@ -27,10 +27,10 @@ cd "${REPO_ROOT}"
 # dir, end up in the main wheel, and push it over the 10 MB Workspace
 # upload cap. Always start from a clean slate.
 echo "==> Cleaning stale static assets and build outputs"
-rm -rf zof_neutral/server/static/web-ui dist build zof_neutral.egg-info
+rm -rf packages/neutral/src/zof_neutral/server/static/web-ui dist build zof_neutral.egg-info
 
 if [[ "${SKIP_WEB_UI:-}" != "1" ]]; then
-    echo "==> Building web SPA into zof_neutral/server/static/web-ui/"
+    echo "==> Building web SPA into packages/neutral/src/zof_neutral/server/static/web-ui/"
     pnpm install --frozen-lockfile --filter web
     pnpm --filter web run build
     if [[ "${EXTERNALIZE_WEB_UI:-}" == "1" ]]; then
@@ -41,8 +41,8 @@ if [[ "${SKIP_WEB_UI:-}" != "1" ]]; then
         mkdir -p "${REPO_ROOT}/dist"
         rm -rf "${REPO_ROOT}/dist/web-ui" "${REPO_ROOT}/dist/web-ui.tar.gz"
         tar -czf "${REPO_ROOT}/dist/web-ui.tar.gz" \
-            -C "${REPO_ROOT}/zof_neutral/server/static/web-ui" .
-        rm -rf "${REPO_ROOT}/zof_neutral/server/static/web-ui"
+            -C "${REPO_ROOT}/packages/neutral/src/zof_neutral/server/static/web-ui" .
+        rm -rf "${REPO_ROOT}/packages/neutral/src/zof_neutral/server/static/web-ui"
         # Prevent setup.py from putting the archived SPA back into the wheel.
         export ZOF_NEUTRAL_SKIP_WEB_UI=true
     fi
@@ -53,10 +53,10 @@ else
 fi
 
 echo "==> Building zof-neutral-client wheel"
-uv build --wheel --out-dir dist/ sdks/python-client/
+uv build --wheel --out-dir dist/ packages/sdk-python/
 
 echo "==> Building zof-neutral-ui-sdk wheel"
-uv build --wheel --out-dir dist/ sdks/ui/
+uv build --wheel --out-dir dist/ packages/sdk-ui/
 
 echo "==> Building zof-neutral wheel"
 uv build --wheel --out-dir dist/ .

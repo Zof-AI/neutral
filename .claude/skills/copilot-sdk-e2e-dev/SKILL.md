@@ -1,6 +1,6 @@
 ---
 name: copilot-sdk-e2e-dev
-description: Spin up a live local Zof Neutral server and exercise the GitHub Copilot SDK harness end-to-end — build copilot agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the copilot harness (zof_neutral/inner/copilot_executor.py, copilot_harness.py, zof_neutral/onboarding/copilot_auth.py) or its auth / model / tool-bridge behavior.
+description: Spin up a live local Zof Neutral server and exercise the GitHub Copilot SDK harness end-to-end — build copilot agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the copilot harness (packages/neutral/src/zof_neutral/inner/copilot_executor.py, copilot_harness.py, packages/neutral/src/zof_neutral/onboarding/copilot_auth.py) or its auth / model / tool-bridge behavior.
 ---
 
 # Copilot SDK harness: end-to-end dev & testing
@@ -60,7 +60,7 @@ mkdir -p /tmp/copilot-dev
 cat > /tmp/copilot-dev/config.yaml <<'YAML'
 spec_version: 1
 name: copilot-dev
-description: Copilot SDK dev/test agent.
+description: Copilot SDK scripts/dev/test agent.
 executor:
   type: zof-neutral
   config:
@@ -108,13 +108,13 @@ not just a standalone agent — it dispatches to sub-agents via the bridged
 `sys_*` tools and synthesizes their results. Two ways to exercise it:
 
 **1. Committed regression guard (brain smoke).**
-`tests/e2e/test_polly_copilot_e2e.py` boots a local server from your checkout and
+`packages/neutral/tests/e2e/test_polly_copilot_e2e.py` boots a local server from your checkout and
 runs `examples/polly` with `--harness copilot --model auto`, asserting the brain
 boots and replies. It is **skipped** unless a Copilot token is configured (so CI
 without one skips it). Run it with:
 
 ```bash
-.venv/bin/python -m pytest -o addopts="" tests/e2e/test_polly_copilot_e2e.py -v
+.venv/bin/python -m pytest -o addopts="" packages/neutral/tests/e2e/test_polly_copilot_e2e.py -v
 ```
 
 **2. Full orchestration (dispatch → collect → synthesize).** Use the
@@ -170,17 +170,17 @@ final answer lands server-side — read it over the AP API
 
 ## Code & tests
 
-- **Executor (SDK bridge):** `zof_neutral/inner/copilot_executor.py`
-- **Wrap (HARNESS_COPILOT_* env → executor):** `zof_neutral/inner/copilot_harness.py`
-- **Auth / token resolution:** `zof_neutral/onboarding/copilot_auth.py`
-- **Spawn env:** `_build_copilot_spawn_env` in `zof_neutral/runtime/workflow.py`
+- **Executor (SDK bridge):** `packages/neutral/src/zof_neutral/inner/copilot_executor.py`
+- **Wrap (HARNESS_COPILOT_* env → executor):** `packages/neutral/src/zof_neutral/inner/copilot_harness.py`
+- **Auth / token resolution:** `packages/neutral/src/zof_neutral/onboarding/copilot_auth.py`
+- **Spawn env:** `_build_copilot_spawn_env` in `packages/neutral/src/zof_neutral/runtime/workflow.py`
 
 ```bash
 uv run --frozen --group test python -m pytest \
-  tests/inner/test_copilot_executor.py \
-  tests/inner/test_copilot_harness.py \
-  tests/runtime/test_copilot_spawn_env.py \
-  tests/onboarding/test_copilot_auth.py -q
+  packages/neutral/tests/inner/test_copilot_executor.py \
+  packages/neutral/tests/inner/test_copilot_harness.py \
+  packages/neutral/tests/runtime/test_copilot_spawn_env.py \
+  packages/neutral/tests/onboarding/test_copilot_auth.py -q
 ```
 
 ## Bug-bash (fan out)

@@ -67,7 +67,7 @@ host.
 ## Verification
 
 ```sh
-uv run --no-sync pytest -q tests/inner/test_terminal.py tests/runner/test_resource_registry.py
+uv run --no-sync pytest -q packages/neutral/tests/inner/test_terminal.py packages/neutral/tests/runner/test_resource_registry.py
 ```
 
 Run `zof-neutral-dev` and explicitly close a disposable terminal. Verify that

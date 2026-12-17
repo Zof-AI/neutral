@@ -49,7 +49,7 @@ def start_mock_server(port, log):
                 "--log-level",
                 "warning",
             ],
-            cwd=ROOT,
+            cwd=ROOT / "packages" / "neutral",
             pass_fds=(listener.fileno(),),
             stdout=log,
             stderr=subprocess.STDOUT,

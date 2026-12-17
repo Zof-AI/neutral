@@ -1,7 +1,8 @@
 # Agent guidance
 
 Guidance for AI agents (Claude Code, Copilot, Cursor, etc.) working in this
-repository. See `CONTRIBUTING.md` for the full contributor workflow.
+repository. See `CONTRIBUTING.md` for the full contributor workflow and
+`docs/LAYOUT.md` for where the code lives.
 
 ## Reuse and design
 
@@ -11,8 +12,8 @@ repository. See `CONTRIBUTING.md` for the full contributor workflow.
 
 ## Test changes
 
-Before adding test setup, read [the test guide](tests/README.md) and
-[primitive catalog](tests/_helpers/README.md), then inspect the nearest scenario.
+Before adding test setup, read [the test guide](packages/neutral/tests/README.md) and
+[primitive catalog](packages/neutral/tests/_helpers/README.md), then inspect the nearest scenario.
 Reuse sufficient coverage unchanged or extend a compatible scenario. Keep input
 matrices at the lowest reliable layer; retain E2E for distinct process, transport
 or browser boundaries. Reuse primitives with explicit caller inputs and keep
@@ -87,7 +88,7 @@ label yourself; a human maintainer adds it after checking the mirror.
 ## Committing
 
 New text and filenames must follow the reference policy in
-`dev/lint/lint_reference_policy.py`. Use generic names and reserved example
+`scripts/dev/lint/lint_reference_policy.py`. Use generic names and reserved example
 domains, including in tests and fixtures; do not add deployment-specific
 identifiers or access instructions. The local `reference-policy` hook checks
 staged changes and pushed commits; CI checks the branch diff. Push checks require
@@ -205,19 +206,19 @@ them exactly what to do.
 For web UI changes, give the user these commands to run themselves, from the
 checkout or worktree that has the change:
 
-- `just dev ui` (or `just dev ui --server <url>`) when only `web/` changed: it
+- `just dev ui` (or `just dev ui --server <url>`) when only `apps/web/` changed: it
   runs this checkout's UI against a server they already use. Use `just dev`
   when the server or host changed too. Add `--prod` when the behavior depends on
   the production build (bundling, load performance) and `--https` when it
   depends on HTTP/2 (for example, many streams to one origin).
 - For a flag listed in `OVERRIDABLE_UI_FEATURES`
-  (`web/src/lib/uiFeatureOverrides.ts`), tell them to turn it on for their
+  (`apps/web/src/lib/uiFeatureOverrides.ts`), tell them to turn it on for their
   browser: ⌘K (Ctrl+K) → **Override UI feature flag…** → the flag → On. If that
   command is missing, search ⌘K for **Enable feature preview: new QuickPick
   command palette** first. Other flags need `ZOF_NEUTRAL_FEATURES` on the server
-  (see `designs/FEATURE_FLAGS.md`).
+  (see `docs/design/FEATURE_FLAGS.md`).
 
-Use `feature-map/README.md` and the relevant maps as references for user-facing
+Use `docs/features/README.md` and the relevant maps as references for user-facing
 behavior, following the local-code-only verification preference above.
 
 ## Deprecating features
@@ -255,7 +256,7 @@ instructions:
 
 - Agent-spec and per-request instructions are user-authored. Framework-owned
   instructions are additive runtime behavior and are appended after them in
-  `zof_neutral/runtime/prompt.py`.
+  `packages/neutral/src/zof_neutral/runtime/prompt.py`.
 - Keep the canonical instruction text and lifecycle gate in the owning framework
   module. Harness adapters should only transport the composed instructions; do
   not duplicate policy across adapters or add lifecycle metadata to `AgentSpec`.

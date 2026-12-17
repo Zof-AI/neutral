@@ -1,0 +1,113 @@
+# Layout move rules. Checked top-down; the first match wins. `move_map.py check` fails if a tracked
+# file matches no rule, two files share a destination, or a rule matches nothing.
+
+[[rule]]
+from = "zof_neutral/**"
+to = "packages/neutral/src/zof_neutral/**"
+
+[[rule]]
+from = "tests/**"
+to = "packages/neutral/tests/**"
+
+[[rule]]
+from = "web/electron/**"
+to = "apps/desktop/**"
+
+[[rule]]
+from = "web/android/**"
+to = "apps/mobile/android/**"
+
+[[rule]]
+from = "web/ios/**"
+to = "apps/mobile/ios/**"
+
+# Only the iOS project reads it (project.pbxproj: ../platform-assets/AppIcon.icon).
+[[rule]]
+from = "web/platform-assets/**"
+to = "apps/mobile/platform-assets/**"
+
+[[rule]]
+from = "web/**"
+to = "apps/web/**"
+
+[[rule]]
+from = "editors/vscode/**"
+to = "apps/vscode/**"
+
+[[rule]]
+from = "sdks/python-client/**"
+to = "packages/sdk-python/**"
+
+[[rule]]
+from = "sdks/ui/**"
+to = "packages/sdk-ui/**"
+
+[[rule]]
+from = "sdks/web-extension/**"
+to = "packages/web-extension/**"
+
+[[rule]]
+from = "sdks/README.md"
+to = "packages/README.md"
+
+[[rule]]
+from = "integrations/slack/**"
+to = "packages/slack/**"
+
+[[rule]]
+from = "designs/**"
+to = "docs/design/**"
+
+[[rule]]
+from = "feature-map/**"
+to = "docs/features/**"
+
+[[rule]]
+from = "specs/**"
+to = "docs/specs/**"
+
+[[rule]]
+from = "dev/zof_neutral_dev/**"
+to = "scripts/zof_neutral_dev/**"
+
+[[rule]]
+from = "dev/**"
+to = "scripts/dev/**"
+
+[[rule]]
+from = "scripts/**"
+keep = true
+
+[[rule]]
+from = "docs/**"
+keep = true
+
+[[rule]]
+from = "examples/**"
+keep = true
+
+[[rule]]
+from = "deploy/**"
+keep = true
+
+[[rule]]
+from = "patches/**"
+keep = true
+
+[[rule]]
+from = ".github/**"
+keep = true
+
+[[rule]]
+from = ".claude/**"
+keep = true
+
+[[rule]]
+from = ".oss-scanner/**"
+keep = true
+
+# Root files (LICENSE, NOTICE, build and workspace files, dotfiles) keep their place. A new
+# top-level directory on dev matches nothing here, so `check` names it.
+[[rule]]
+from = "*"
+keep = true

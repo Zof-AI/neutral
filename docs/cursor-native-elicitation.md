@@ -4,7 +4,7 @@
 **Supersedes:** [`cursor-native-tui-mirror-plan.md`](./cursor-native-tui-mirror-plan.md) (pane-scrape design)
 **Code:** `zof_neutral/cursor_native_permissions.py`, the `cursor-permission-request` hook in
 `zof_neutral/server/routes/sessions.py`, runner wiring in
-`zof_neutral/runner/native/orchestration.py`, `web/.../ApprovalCard.tsx`.
+`packages/neutral/src/zof_neutral/runner/native/orchestration.py`, `web/.../ApprovalCard.tsx`.
 
 ## Goal / behavior
 

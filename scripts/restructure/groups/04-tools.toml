@@ -1,0 +1,4 @@
+[modules]
+client_tools = "tools.client"
+mcp_disabled_servers = "tools.mcp_disabled_servers"
+mcp_inheritance = "tools.mcp_inheritance"

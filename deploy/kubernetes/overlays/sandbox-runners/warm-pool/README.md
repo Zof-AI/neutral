@@ -158,7 +158,7 @@ ZOF_NEUTRAL_WARM_POOL_E2E=1 \
   ZOF_NEUTRAL_WARM_POOL_CONTEXT=YOUR_TEST_CONTEXT \
   ZOF_NEUTRAL_WARM_POOL_NAMESPACE=zof-neutral-sandboxes \
   ZOF_NEUTRAL_WARM_POOL_NAME=zof-neutral-default-v1 \
-  .venv/bin/python -m pytest tests/e2e/test_agent_sandbox_warm_pool.py -v
+  .venv/bin/python -m pytest packages/neutral/tests/e2e/test_agent_sandbox_warm_pool.py -v
 ```
 
 The test records Pod UIDs before creating an empty managed session. It verifies

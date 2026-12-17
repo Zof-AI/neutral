@@ -1,6 +1,6 @@
 name: "Run UI compat tests (smoke or full suite)"
 description: >
-  Run tests/e2e_ui/ in one of two cross-version configurations:
+  Run packages/neutral/tests/e2e_ui/ in one of two cross-version configurations:
 
   Config A — new SPA + new runner, old server (server_version set):
     The server subprocess is pinned to the released tag while the SPA is
@@ -8,7 +8,7 @@ description: >
     lags behind the frontend.
 
   Config B — old SPA, new server + new runner (ui_version set):
-    The SPA is built from the released tag's web/ source and the HEAD
+    The SPA is built from the released tag's apps/web/ source and the HEAD
     server is pointed at it via ZOF_NEUTRAL_WEB_UI_DIST. Tests cached-SPA
     scenarios where a user's browser has an older bundle after a server
     upgrade.
@@ -17,7 +17,7 @@ description: >
 
   Two run modes:
   - full_suite=false (default): run only @pytest.mark.compat_smoke tests.
-  - full_suite=true: run the complete tests/e2e_ui/ suite, sharded.
+  - full_suite=true: run the complete packages/neutral/tests/e2e_ui/ suite, sharded.
 
 inputs:
   server_version:
@@ -28,14 +28,14 @@ inputs:
     default: ""
   ui_version:
     description: >
-      Release tag whose web/ source is used to build the OLD SPA (e.g.
+      Release tag whose apps/web/ source is used to build the OLD SPA (e.g.
       v0.9.0). Server and runner stay on HEAD; ZOF_NEUTRAL_WEB_UI_DIST is
       set to the old built bundle. Mutually exclusive with server_version.
     required: false
     default: ""
   full_suite:
     description: >
-      "true" = run the full tests/e2e_ui/ suite with sharding (overnight matrix).
+      "true" = run the full packages/neutral/tests/e2e_ui/ suite with sharding (overnight matrix).
       "false" (default) = run only @pytest.mark.compat_smoke tests (PR gate).
     required: false
     default: "false"
@@ -142,7 +142,7 @@ runs:
         echo "ZOF_NEUTRAL_COMPAT_SERVER_VERSION=${tag#v}" >> "$GITHUB_ENV"
 
     - name: "Build old SPA from release tag (Config B: old SPA / new server)"
-      # Check out the old tag's web/ source into a temp dir, build it there,
+      # Check out the old tag's apps/web/ source into a temp dir, build it there,
       # then set ZOF_NEUTRAL_WEB_UI_DIST so the HEAD server serves that bundle.
       if: ${{ inputs.ui_version != '' }}
       shell: bash
@@ -157,12 +157,12 @@ runs:
         src="$RUNNER_TEMP/ui-spa-src"
         git worktree add --detach "$src" "$tag"
         # Build the old SPA in its own directory. pnpm install uses the
-        # old lock file; the build output lands in web/dist/ inside src.
+        # old lock file; the build output lands in apps/web/dist/ inside src.
         cd "$src"
         pnpm install --frozen-lockfile --filter web
         pnpm --filter web run build
         # vite.config.ts writes to ../zof_neutral/server/static/web-ui relative
-        # to web/ — resolve to the absolute path inside the old checkout.
+        # to apps/web/ — resolve to the absolute path inside the old checkout.
         built=$(cd web && node -e "const p=require('./vite.config.ts')" 2>/dev/null \
           || echo "$src/zof_neutral/server/static/web-ui")
         # Fall back to checking both known locations.
@@ -189,7 +189,7 @@ runs:
       run: |
         mkdir -p "$E2E_TMP_BASE"
         if [[ "$FULL_SUITE" == "true" ]]; then
-          uv run pytest tests/e2e_ui/ \
+          uv run pytest packages/neutral/tests/e2e_ui/ \
             -m "not visual and not nightly" \
             --ui-skip-build \
             --splits="$NUM_SHARDS" \
@@ -203,7 +203,7 @@ runs:
             --junitxml="$E2E_TMP_BASE/junit.xml" \
             || { rc=$?; [ "$rc" -eq 5 ] && echo "::notice::No tests collected in this shard; treating as a pass." || exit "$rc"; }
         else
-          uv run pytest tests/e2e_ui/ \
+          uv run pytest packages/neutral/tests/e2e_ui/ \
             -m compat_smoke \
             --ui-skip-build \
             -v --tb=long --showlocals --log-level=INFO \

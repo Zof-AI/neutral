@@ -7,6 +7,16 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Changed
+
+- The repository layout changed. If you run from a git clone, run `uv sync
+  --extra all --group dev` after `git pull` (or `pip install -e .` again if you
+  installed with pip). Until then `zof-neutral` fails with
+  `ModuleNotFoundError: No module named 'zof_neutral'`.
+- Python modules are grouped into folders. Old import paths, plugins and saved
+  settings keep working until 1.0; an old import now warns and names the new
+  path. See [docs/LAYOUT.md](docs/LAYOUT.md).
+
 ## [2026-12-16] — Meet Neutral
 
 The first version of Neutral. Update the server first, then restart or update every
