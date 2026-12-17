@@ -28,7 +28,7 @@ the settings gear):
 
 ## Download
 
-From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.5),
+From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.24.0-preview.6),
 open **Assets** and take the file for your computer. Each name ends in
 `-preview.<n>-…-unsigned`.
 
