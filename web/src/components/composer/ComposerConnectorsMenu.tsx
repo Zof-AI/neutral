@@ -94,7 +94,7 @@ function ConnectorsMenu({
           <h3 className="text-sm font-medium">Connectors</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {editable
-              ? "Restart the session to apply changes."
+              ? "Changes apply from the agents' next reply, including agents you add later."
               : "Only the session owner can change connectors."}
           </p>
         </div>

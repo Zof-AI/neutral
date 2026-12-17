@@ -98,7 +98,11 @@ describe("ComposerConnectorsMenu", () => {
     expect(tracker).toBeChecked();
     expect(screen.getByRole("switch", { name: "Team docs" })).not.toBeChecked();
     expect(screen.getByText("Needs sign-in")).toBeInTheDocument();
-    expect(screen.getByText("Restart the session to apply changes.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Changes apply from the agents' next reply, including agents you add later.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage connectors" })).toHaveAttribute(
       "href",
       "/settings/integrations?tab=apps",

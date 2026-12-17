@@ -2191,12 +2191,27 @@ class RoomService:
                 raise
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
-        await self._label_new_session(
-            str(session.id),
-            session.id,
-            {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key, **mode_labels},
-        )
+        labels = {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key, **mode_labels}
+        labels.update(await asyncio.to_thread(self._room_apps_for, conv, adder))
+        await self._label_new_session(str(session.id), session.id, labels)
         return str(session.id)
+
+    def _room_apps_for(self, conv: Conversation, adder: str) -> dict[str, str]:
+        """The room's connected-app choice for an agent its owner adds; none for anyone else.
+
+        Blocking: reads the room's grants.
+        """
+        from zof_neutral.mcp_selection import FACTORY_MCP_SELECTION, MCP_SELECTION_PREFIX
+
+        owner = self.owner(conv.id) if self.permissions is not None else adder
+        if owner != adder:
+            return {}
+        room = self.store.get_conversation(conv.id) or conv
+        return {
+            key: value
+            for key, value in room.labels.items()
+            if key.startswith(MCP_SELECTION_PREFIX) and key != FACTORY_MCP_SELECTION
+        }
 
     # -- running turns ----------------------------------------------------
 

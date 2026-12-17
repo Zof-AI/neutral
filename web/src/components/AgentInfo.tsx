@@ -786,6 +786,11 @@ function McpServerManagerDialog({
     );
   }
 
+  // Connected apps reach the agent at its next reply; only custom servers need a restart.
+  function notifyApplied() {
+    showToast(<span className="text-ui">Changes apply from the agent's next reply.</span>);
+  }
+
   function handleSave() {
     const error = validateMcpForm(form);
     if (error) {
@@ -838,8 +843,8 @@ function McpServerManagerDialog({
             busy={!registryEditable || saving || deleteServer.isPending}
             onToggle={(name, enabled) =>
               enabled
-                ? createServer.mutate({ name, transport: "registry" }, { onSuccess: notifyRestart })
-                : deleteServer.mutate(name, { onSuccess: notifyRestart })
+                ? createServer.mutate({ name, transport: "registry" }, { onSuccess: notifyApplied })
+                : deleteServer.mutate(name, { onSuccess: notifyApplied })
             }
           />
         )}
