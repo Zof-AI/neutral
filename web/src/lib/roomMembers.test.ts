@@ -63,6 +63,8 @@ describe("parseRoomMembers", () => {
       // Sharing stays off, and settings locked, unless the server says otherwise.
       settings: { push: false, base: null },
       canManage: false,
+      // No switch to read means nothing expired by one.
+      requestsExpiredBefore: null,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
   });

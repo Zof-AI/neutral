@@ -53,6 +53,8 @@ export interface RoomMembers {
   settings?: RoomSettings;
   /** The viewer owns or manages the room, so may change its settings. */
   canManage?: boolean;
+  /** Waiting requests asked before this (epoch ms) expired when rooms were turned off. */
+  requestsExpiredBefore?: number | null;
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -112,6 +114,10 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
     }),
     settings: parseRoomSettings(body.settings),
     canManage: body.can_manage === true,
+    requestsExpiredBefore:
+      typeof body.requests_expired_before === "string"
+        ? Date.parse(body.requests_expired_before)
+        : null,
   };
 }
 
