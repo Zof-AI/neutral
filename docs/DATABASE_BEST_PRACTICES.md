@@ -51,7 +51,7 @@ for maintainers instead of inventing an exception or a speculative blocker.
 ## Storage layer and workload design
 
 **Required:** New features must use the existing application storage
-abstractions. In Zof Neutral, these are the stores under `zof_neutral/stores/`, managed
+abstractions. In Zof Neutral, these are the stores under `packages/neutral/src/zof_neutral/stores/`, managed
 SQLAlchemy sessions, and Alembic migrations. Use
 `make_named_managed_session_maker` and stable operation names as described in
 [`AGENTS.md`](../AGENTS.md#database-query-names). Use the artifact store for
@@ -400,7 +400,7 @@ guide, not instead of it.
   keys, named indexes, and a cleanup path for every row.
 - **Isolation.** A beta table has no foreign keys and no columns or indexes on
   core tables. Core code never reads, writes, or joins it; only the beta
-  feature's own package (for example `zof_neutral/factory/beta/`) does, and core
+  feature's own package (for example `packages/neutral/src/zof_neutral/factory/beta/`) does, and core
   paths reach that package only through gated hooks that cannot fail or slow
   the core request.
 - **Off means no queries.** While the feature's flag is off for a user, no beta

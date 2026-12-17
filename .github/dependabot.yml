@@ -2,7 +2,7 @@
 # Keep only cross-pinned MLflow packages together so they can resolve in lockstep.
 # Weekly version updates retain the seven-day cooldown and existing PR limits.
 #
-# Layout invariants (tests/scripts/test_dependabot_config.py checks them):
+# Layout invariants (packages/neutral/tests/scripts/test_dependabot_config.py checks them):
 #   - Declare each lockfile once, at its workspace root, so manifests and locks
 #     update together: the pnpm workspace is one root pnpm-lock.yaml, the uv
 #     workspace one root uv.lock.
@@ -94,8 +94,8 @@ updates:
   # ── Rust: the zof-neutral-dev tool and the codex-parity test sidecar ─────────────
   - package-ecosystem: cargo
     directories:
-      - "/dev/zof_neutral_dev"
-      - "/tests/codex_parity/sidecar"
+      - "/scripts/zof_neutral_dev"
+      - "/packages/neutral/tests/codex_parity/sidecar"
     schedule:
       interval: weekly
       day: monday
@@ -110,7 +110,7 @@ updates:
 
   # ── Android app (Gradle, version catalog) ────────────────────────────────
   - package-ecosystem: gradle
-    directory: "/web/android"
+    directory: "/apps/mobile/android"
     schedule:
       interval: weekly
       day: monday
@@ -124,7 +124,7 @@ updates:
 
   # ── iOS app tooling (Bundler) ────────────────────────────────────────────
   - package-ecosystem: bundler
-    directory: "/web/ios"
+    directory: "/apps/mobile/ios"
     schedule:
       interval: weekly
       day: monday

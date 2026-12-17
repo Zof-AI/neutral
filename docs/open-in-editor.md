@@ -16,7 +16,7 @@ Remote controls require the host to be online and a standard SSH alias the UI
 can infer. It infers one only for recognized managed cloud workspaces and
 sandboxes, from the host's sandbox provider or, for user-connected hosts without
 one, from the host's machine-type label read through the existing authenticated
-session file API. The rules are in `web/src/lib/editorLinks.ts`. The alias must
+session file API. The rules are in `apps/web/src/lib/editorLinks.ts`. The alias must
 exist in your local SSH configuration. Display names, including IP-based
 hostnames and custom names, do not determine the machine type.
 Discovery is cached per session and host for five minutes and shared by the

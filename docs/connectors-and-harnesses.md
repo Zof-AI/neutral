@@ -31,5 +31,5 @@ annotations changed, goes back to its default rule and waits for review. If a
 list cannot be refreshed, the old list stays, the connector's health shows the error, and once
 the list is older than 72 hours every call to the connector is blocked until a refresh succeeds.
 
-`tests/harnesses/test_connectors_reach_relay.py` checks the OpenCode, Pi and Qwen paths without
+`packages/neutral/tests/harnesses/test_connectors_reach_relay.py` checks the OpenCode, Pi and Qwen paths without
 a model.

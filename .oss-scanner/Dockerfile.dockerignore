@@ -17,10 +17,10 @@ dist
 **/*.py[cod]
 **/*.egg-info
 .pytest_cache
-zof_neutral/_build_info.py
-zof_neutral/server/static/web-ui
-web/storybook-static
-dev/zof_neutral_dev/target
+packages/neutral/src/zof_neutral/_build_info.py
+packages/neutral/src/zof_neutral/server/static/web-ui
+apps/web/storybook-static
+scripts/zof_neutral_dev/target
 
 # Local databases, sessions and run output
 **/*.db

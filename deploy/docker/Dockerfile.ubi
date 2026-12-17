@@ -30,13 +30,14 @@ WORKDIR /web
 # structurally complete, but we --filter web to avoid downloading Electron.
 COPY pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY patches/ ./patches/
-COPY web/package.json ./web/
-COPY web/electron/package.json ./web/electron/
+COPY apps/web/package.json ./apps/web/
+COPY apps/desktop/package.json ./apps/desktop/
 
 RUN npm install -g pnpm@11.15.1
 RUN pnpm install --frozen-lockfile --filter web
 
-COPY web/ ./web/
+COPY apps/web/ ./apps/web/
+COPY apps/desktop/src/ ./apps/desktop/src/
 RUN pnpm --filter web run build
 
 # ── Python builder (shared: server + host) ──────────────
@@ -58,8 +59,9 @@ WORKDIR /build
 
 COPY pyproject.toml setup.py ./
 COPY LICENSE NOTICE ./
-COPY sdks/ ./sdks/
-COPY zof_neutral/ ./zof_neutral/
+COPY packages/sdk-python/ ./packages/sdk-python/
+COPY packages/sdk-ui/ ./packages/sdk-ui/
+COPY packages/neutral/src/zof_neutral/ ./packages/neutral/src/zof_neutral/
 COPY examples/ ./examples/
 
 RUN python -m venv /opt/venv
@@ -73,8 +75,8 @@ FROM builder AS server-builder
 
 ARG PYPI_INDEX_URL=https://pypi.org/simple
 
-COPY --from=web-builder /web/zof_neutral/server/static/web-ui ./zof_neutral/server/static/web-ui
-RUN test -f ./zof_neutral/server/static/web-ui/index.html \
+COPY --from=web-builder /web/packages/neutral/src/zof_neutral/server/static/web-ui ./packages/neutral/src/zof_neutral/server/static/web-ui
+RUN test -f ./packages/neutral/src/zof_neutral/server/static/web-ui/index.html \
     || (echo "ERROR: SPA bundle missing after web-builder stage — check the web build." && exit 1)
 
 RUN uv pip install --no-cache-dir --index-url ${PYPI_INDEX_URL} 'psycopg[binary]>=3.1,<4'
@@ -157,7 +159,7 @@ ENV AGY_VERSION=${AGY_VERSION} \
 
 # GitHub CLI (`gh`) — the read-only "GitHub" side panel shells out to it (and
 # agents reach for it), authenticated per-user from the credential broker (see
-# zof_neutral/runner/github_resource.py). Not an npm package, so fetch the immutable
+# packages/neutral/src/zof_neutral/runner/github_resource.py). Not an npm package, so fetch the immutable
 # per-arch tarball from the versioned GitHub release, verify sha256, install the
 # binary on the shared PATH, and assert the version. Mirrors the block in
 # deploy/docker/Dockerfile — keep GH_VERSION + both SHA256s in sync with it.

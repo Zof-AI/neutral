@@ -164,7 +164,7 @@ ZOF_NEUTRAL_E2E_GENSEE_SERVER_URL=https://zof-neutral.example.com \
 ZOF_NEUTRAL_E2E_GENSEE_AGENT_ID=ag_example \
 ZOF_NEUTRAL_E2E_GENSEE_SERVER_TOKEN='<optional-zof-neutral-bearer-token>' \
 GENSEE_CONTROLLER_API_TOKEN='<token>' \
-.venv/bin/python -m pytest tests/e2e/integrations/deploy/gensee/test_managed_lifecycle.py -v
+.venv/bin/python -m pytest packages/neutral/tests/e2e/integrations/deploy/gensee/test_managed_lifecycle.py -v
 ```
 
 Omit `ZOF_NEUTRAL_E2E_GENSEE_SERVER_TOKEN` when the test server has authentication disabled. Set `GENSEE_CONTROLLER_URL` if the server uses a non-default controller endpoint, and set `ZOF_NEUTRAL_E2E_GENSEE_WORKSPACE_ROOT` if its configured `workspace_root` differs from the default. The test is skipped unless `ZOF_NEUTRAL_E2E_GENSEE=1` is set and always attempts to delete the session it created.

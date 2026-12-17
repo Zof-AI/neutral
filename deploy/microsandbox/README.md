@@ -111,10 +111,10 @@ Inspect VMs with `msb ls` / `msb logs <name>`; the in-VM host logs to `/tmp/zof-
 
 ## Smoke test
 
-`tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py` drives the real launcher end to end (provision, exec, file shipping, streaming, port-forward relay, stop/resume, terminate) against a small stock image:
+`packages/neutral/tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py` drives the real launcher end to end (provision, exec, file shipping, streaming, port-forward relay, stop/resume, terminate) against a small stock image:
 
 ```bash
-python tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py
+python packages/neutral/tests/e2e/integrations/deploy/microsandbox/microsandbox_smoke_test.py
 ```
 
 Pass `--image ghcr.io/zof-ai/zof-neutral-host:latest` to smoke the real host image (first pull takes a few minutes).

@@ -8,7 +8,7 @@ The custom editor requires `automations_v2`. Servers advertise support through
 new sandbox sessions; these are fixed capabilities, with no rollout switch. Against
 an older server that omits one, the client keeps the hourly limit where that server
 needs it, without rewriting saved schedules.
-See the [rollout guidance](../zof_neutral/server/scheduled/README.md#sub-hour-schedule-rollout).
+See the [rollout guidance](../packages/neutral/src/zof_neutral/server/scheduled/README.md#sub-hour-schedule-rollout).
 
 An automation is a saved instruction that fires an agent session on a recurring schedule. Each firing starts or continues a real session, bound to an agent, that runs a stored prompt -- so "triage new issues every weekday at 9" or "summarize yesterday's alerts each morning" runs without anyone at the keyboard.
 

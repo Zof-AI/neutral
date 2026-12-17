@@ -93,12 +93,12 @@ were checked against `695db899f` on `main`.
 
 | Contract | Source |
 | --- | --- |
-| Child-only by-ID dispatch | [`_send_to_existing_session`](../zof_neutral/runner/tool_dispatch.py) |
-| Claude routed-tool exemption | [`_ROUTED_SPAWN_ALLOWED_TOOLS`](../zof_neutral/runner/native/orchestration.py) |
-| Codex routed-tool exemption | [`framework_approved_tools`](../zof_neutral/harnesses/codex_native/app_server.py) |
-| Cursor MCP and CLI exemptions, independent of Smart Routing | [`_CURSOR_AUTO_APPROVE_TOOLS`, `build_mcp_config`, `allow_mcp_tools_in_cli_config`](../zof_neutral/harnesses/cursor_native/bridge.py) |
-| Server ALLOW leaves native consent independent | [`evaluation_response_to_hook_output`](../zof_neutral/native/native_policy_hook.py) |
-| Peer delivery and server authorization | [Peer helper](../zof_neutral/runner/session_message.py), [server gate](../zof_neutral/server/session_orchestration.py) |
+| Child-only by-ID dispatch | [`_send_to_existing_session`](../packages/neutral/src/zof_neutral/runner/tool_dispatch.py) |
+| Claude routed-tool exemption | [`_ROUTED_SPAWN_ALLOWED_TOOLS`](../packages/neutral/src/zof_neutral/runner/native/orchestration.py) |
+| Codex routed-tool exemption | [`framework_approved_tools`](../packages/neutral/src/zof_neutral/harnesses/codex_native/app_server.py) |
+| Cursor MCP and CLI exemptions, independent of Smart Routing | [`_CURSOR_AUTO_APPROVE_TOOLS`, `build_mcp_config`, `allow_mcp_tools_in_cli_config`](../packages/neutral/src/zof_neutral/harnesses/cursor_native/bridge.py) |
+| Server ALLOW leaves native consent independent | [`evaluation_response_to_hook_output`](../packages/neutral/src/zof_neutral/native/native_policy_hook.py) |
+| Peer delivery and server authorization | [Peer helper](../packages/neutral/src/zof_neutral/runner/session_message.py), [server gate](../packages/neutral/src/zof_neutral/server/session_orchestration.py) |
 
 The natural-language smoke on the unification branch initially failed because
 Codex chose standalone CLI/server setup to **create** a top-level worker. A
@@ -111,8 +111,8 @@ or have verified destination-aware approval. Before expanding an automatically
 approved tool's scope, checks must cover native Chat and terminal paths: denied
 peer consent produces no destination event; child completion/wake still works;
 lookup failures never grant approval; and the actual generated Claude/Codex/Cursor
-configuration matches the intended scope. Existing [Claude launch](../tests/runner/test_app_claude_native_launch_args.py),
-[Codex profile](../tests/harnesses/codex_native/app_server/test_session_profiles.py),
-[Cursor MCP/CLI configuration](../tests/inner/test_cursor_native_executor.py),
-and [dispatch](../tests/runner/test_runner_dispatch.py) scenarios are the starting
+configuration matches the intended scope. Existing [Claude launch](../packages/neutral/tests/runner/test_app_claude_native_launch_args.py),
+[Codex profile](../packages/neutral/tests/harnesses/codex_native/app_server/test_session_profiles.py),
+[Cursor MCP/CLI configuration](../packages/neutral/tests/inner/test_cursor_native_executor.py),
+and [dispatch](../packages/neutral/tests/runner/test_runner_dispatch.py) scenarios are the starting
 points, not proof of an unimplemented approval mechanism.

@@ -36,7 +36,7 @@ closure. Retirement is captured before disconnect cleanup, so cleanup itself
 does not become the explanation.
 
 `host_ping_timeout` is emitted by the server's `_ping_loop` in
-`zof_neutral/server/routes/host_tunnel.py` when no host frame has arrived for more
+`packages/neutral/src/zof_neutral/server/routes/host_tunnel.py` when no host frame has arrived for more
 than `PING_INTERVAL_S * PING_MISS_THRESHOLD` (currently 90 seconds). Any host
 frame counts as liveness, not just pongs. It records the silence, actual
 application keepalive budget, pending sends/queue, last ping/pong observations,
@@ -541,9 +541,9 @@ during a later reconnect gap.
 Run the focused checks with:
 
 ```sh
-uv run --no-sync pytest -q tests/runner/transports/ws_tunnel/test_tunnel_renewal.py \
-  tests/runner/test_runner_auth_renewal.py
-uv run --no-sync pytest -q tests/e2e/test_runner_tunnel_renewal_e2e.py \
+uv run --no-sync pytest -q packages/neutral/tests/runner/transports/ws_tunnel/test_tunnel_renewal.py \
+  packages/neutral/tests/runner/test_runner_auth_renewal.py
+uv run --no-sync pytest -q packages/neutral/tests/e2e/test_runner_tunnel_renewal_e2e.py \
   --override-ini addopts=''
 ```
 
@@ -553,7 +553,7 @@ Databricks App deploys append the checked-out commit to the stamped version
 (`0.16.0.post1790000000+g1a2b3c4`, with `.dirty` when the tree has
 uncommitted or untracked non-ignored files, which only `--allow-dirty`
 permits). The stamp is written to the pyprojects and to
-`zof_neutral/version.py`, the constant the runtime imports, so `app_version` on
+`packages/neutral/src/zof_neutral/version.py`, the constant the runtime imports, so `app_version` on
 every row and `version` on the server's `runner_tunnel` connected row name
 the build. The generated version is itself valid for
 `--skip-build --version <version>`.
@@ -564,9 +564,9 @@ Host diagnostics, including real WebSocket abrupt/clean close and reconnect,
 server ping timeout, blocked sends, and connection replacement:
 
 ```sh
-uv run --no-sync pytest -q tests/host/test_connect.py tests/host/test_frames.py \
-  tests/server/test_host_registry.py tests/server/integration/test_host_tunnel_route.py \
-  tests/runner/transports/ws_tunnel/test_diagnostics.py --reruns 0
+uv run --no-sync pytest -q packages/neutral/tests/host/test_connect.py packages/neutral/tests/host/test_frames.py \
+  packages/neutral/tests/server/test_host_registry.py packages/neutral/tests/server/integration/test_host_tunnel_route.py \
+  packages/neutral/tests/runner/transports/ws_tunnel/test_diagnostics.py --reruns 0
 ```
 
 For a local host check, run `zof-neutral host` against a disposable local server,
@@ -578,16 +578,16 @@ snapshots and verify that the reconnect uses a different ID. Healthy idle
 connections should add no `host_tunnel_health` rows.
 
 ```sh
-uv run --no-sync pytest -q tests/runner/transports/ws_tunnel/test_serve.py \
-  tests/runner/transports/ws_tunnel/test_diagnostics.py \
-  tests/runner/transports/ws_tunnel/test_frames.py \
-  tests/server/integration/test_runner_tunnel_route.py \
-  tests/server/routes/test_sessions_runner_relay.py \
-  tests/server/integration/test_sessions_tunnel_three_layer.py \
-  tests/server/routes/test_subagent_status.py \
-  tests/server/test_runner_session_init.py \
-  tests/runner/test_suppress_recovery_turn.py \
-  tests/deploy/test_databricks_deploy_version.py
+uv run --no-sync pytest -q packages/neutral/tests/runner/transports/ws_tunnel/test_serve.py \
+  packages/neutral/tests/runner/transports/ws_tunnel/test_diagnostics.py \
+  packages/neutral/tests/runner/transports/ws_tunnel/test_frames.py \
+  packages/neutral/tests/server/integration/test_runner_tunnel_route.py \
+  packages/neutral/tests/server/routes/test_sessions_runner_relay.py \
+  packages/neutral/tests/server/integration/test_sessions_tunnel_three_layer.py \
+  packages/neutral/tests/server/routes/test_subagent_status.py \
+  packages/neutral/tests/server/test_runner_session_init.py \
+  packages/neutral/tests/runner/test_suppress_recovery_turn.py \
+  packages/neutral/tests/deploy/test_databricks_deploy_version.py
 ```
 
 Against a live server and runner with the debug sink configured: drop the
@@ -597,7 +597,7 @@ the events above, ordered by `client_time`, must tell the four apart and show
 whether the original turn survived.
 
 For a credential-free recovery check, run
-`uv run --no-sync pytest -q tests/e2e/test_runner_tunnel_mid_turn_reconnect_grace_e2e.py`.
+`uv run --no-sync pytest -q packages/neutral/tests/e2e/test_runner_tunnel_mid_turn_reconnect_grace_e2e.py`.
 This uses real server and runner processes with a mock LLM, including a
 45-second tunnel blackout and reconnects to another replica. The original
 turn must complete without a failed status edge.

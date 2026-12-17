@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads the sherpa-onnx models the server dictation engine expects
-# (designs/server-dictation.md) into ~/.zof-neutral/models/dictation/:
+# (docs/design/server-dictation.md) into ~/.zof-neutral/models/dictation/:
 #   asr/    streaming Nemotron transducer (int8, ~650 MB) — the recognizer
 #   punct/  online CNN-BiLSTM punctuation (int8, ~38 MB) — live re-punctuation
 #

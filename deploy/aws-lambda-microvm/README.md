@@ -167,7 +167,7 @@ Use a quiet test account and a server plus host image built from the candidate
 revision. Run the manual driver with an existing configured agent:
 
 ```sh
-python tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py \
+python packages/neutral/tests/e2e/integrations/deploy/lambda_microvm/e2e_managed.py \
   --server https://your-test-server --suspend --timeout 600
 ```
 

@@ -6,7 +6,7 @@ through the parent, and stores a visit count in extension-scoped IndexedDB.
 
 The generated `dist/extension.js` and `dist/extension.css` files are committed so
 the Python package is installable without Node.js. Rebuild them after changing
-`web/src/`:
+`apps/web/src/`:
 
 ```bash
 pnpm --filter @zof-neutral/extension-sdk build
