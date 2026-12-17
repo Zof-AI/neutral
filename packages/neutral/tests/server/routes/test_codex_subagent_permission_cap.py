@@ -87,3 +87,11 @@ def test_spec_mode_within_automatic_parent_starts(monkeypatch: pytest.MonkeyPatc
     spec = _spec(permission_mode="ask-for-approval")
     args = _CODEX["ask-for-approval"]
     assert _asking_parent_overrides_headless(parent, spec, list(args)) == args
+
+
+def test_spec_mode_under_unreadable_parent_keeps_its_choice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parent = _parent(monkeypatch, None, [])
+    spec = _spec(yolo=True)
+    assert _asking_parent_overrides_headless(parent, spec, list(_HEADLESS)) == _HEADLESS

@@ -381,6 +381,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _RunnerForwardResult,
     _scope_muted_label_seed,
     _seed_missing_title_from_user_message,
+    _session_live_permission_mode,
     _session_model_and_context_window,
     _session_status_from_cache,
     _session_status_with_child_rollup,
@@ -13750,16 +13751,84 @@ _SPEC_PERMISSION_MODE_KEYS = ("permission_mode", "yolo", "exec_mode")
 def _asking_parent_overrides_headless(
     parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
 ) -> list[str] | None:
-    """*args*, or Codex read-only when a Codex child whose spec chose nothing has a parent
-    that asks before edits (or whose mode can't be read): never the headless bypass then."""
-    from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+    """*args* for a Codex child, capped to its parent's mode: never looser than the parent.
+
+    A spec that chooses nothing starts in the cap. A spec that chooses a looser mode than a
+    parent's known mode is refused, so the person changes the parent's mode instead.
+    """
+    from zof_neutral.native.permission_modes import (
+        PERMISSION_LAUNCH_ARGS,
+        loosens_permission_mode,
+    )
 
     if spec is None or _spec_harness(spec) != "codex-native":
         return args
-    if not _spec_leaves_permission_mode_open(spec):
+    cap, parent_mode_known = _codex_child_mode_cap(parent)
+    if cap is None:
         return args
-    inherited = _inherited_parent_permission_launch_args(parent, "codex-native", None)
-    return inherited if inherited == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"] else args
+    cap_args = list(PERMISSION_LAUNCH_ARGS["codex-native"][cap])
+    if _spec_leaves_permission_mode_open(spec):
+        return cap_args
+    # Headless orchestrators (SDK parents) have no readable mode; their workers' own
+    # explicit choice stands, as before.
+    if not parent_mode_known:
+        return args
+    mode = _codex_mode_of_args(args)
+    if mode is None:
+        return cap_args
+    if loosens_permission_mode("codex-native", cap, mode):
+        raise ZofNeutralError(
+            f"This sub-agent's spec asks for Codex {mode!r}, which allows more than its "
+            f"parent's current permission mode (at most {cap!r}). Change the parent's "
+            "permission mode first, or remove the sub-agent's own permission setting.",
+            code=ErrorCode.FORBIDDEN,
+        )
+    return args
+
+
+# The loosest Codex mode a child may start in, by its parent's permission concept.
+_CODEX_CHILD_CAP_BY_PARENT_CONCEPT = {
+    "read-only": "read-only",
+    "manual": "read-only",
+    "edit-automatic": "ask-for-approval",
+    "automatic": "approve-for-me",
+}
+
+
+def _codex_child_mode_cap(parent: Conversation | None) -> tuple[str | None, bool]:
+    """The loosest Codex mode *parent*'s child may start in (``None`` when the parent skips
+    approvals), and whether the parent's mode was read. A parent that is gone or unreadable
+    caps the child to read-only; Codex's flag-free Default may not ask, so it does too."""
+    from zof_neutral.native.permission_modes import (
+        APPROVAL_SKIPPING_PERMISSION_MODES,
+        PERMISSION_MODE_CONCEPTS,
+    )
+    from zof_neutral.server.neutral_room_mode import room_mode
+
+    if parent is None:
+        return "read-only", False
+    live = _session_live_permission_mode(parent) or room_mode(parent)
+    if live is None:
+        return "read-only", False
+    harness, mode = live
+    concept = PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode, "")
+    if mode in APPROVAL_SKIPPING_PERMISSION_MODES or concept == "full-access":
+        return None, True
+    return _CODEX_CHILD_CAP_BY_PARENT_CONCEPT.get(concept, "read-only"), True
+
+
+def _codex_mode_of_args(args: list[str] | None) -> str | None:
+    """The Codex mode *args* name; ``"bypass"`` for any that skip approvals and the sandbox,
+    ``None`` for none (Codex's own config)."""
+    from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+    if not args:
+        return None
+    if "--dangerously-bypass-approvals-and-sandbox" in args:
+        return "bypass"
+    named = [m for m, flags in PERMISSION_LAUNCH_ARGS["codex-native"].items() if flags == args]
+    # Flags that name no mode can't be shown to ask, so they count as the loosest.
+    return named[0] if named else "bypass"
 
 
 def _spec_leaves_permission_mode_open(spec: AgentSpec | None) -> bool:
