@@ -11,12 +11,20 @@ The desktop app connects to a running Neutral server. Either join a server someo
 runs (you need its address), or start your own with the
 [Quick start](https://github.com/Zof-AI/neutral#quick-start) in the README.
 
-To run agents on this computer, the app also needs the `zof-neutral` CLI from your clone. It
-looks in `~/neutral` and `~/zof-neutral`. If it says "Neutral CLI not found", set the path on
-the install screen (or, on the classic setup screen, with the settings gear):
+To run agents on this computer, the app also needs the `zof-neutral` CLI. Install it with one
+command:
 
-- macOS and Linux: `<your clone>/.venv/bin/zof-neutral`
-- Windows: `<your clone>\.venv\Scripts\zof-neutral.exe`
+- macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh`
+- Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install.ps1 | iex"`
+
+If the app says "Neutral CLI not found", it can run that install for you from **Get started
+locally**, or you can set the path on the install screen (or, on the classic setup screen, with
+the settings gear):
+
+- Installed with the command above: `~/.local/bin/zof-neutral` (macOS, Linux) or
+  `%USERPROFILE%\.local\bin\zof-neutral.exe` (Windows)
+- Installed from source: `<your clone>/.venv/bin/zof-neutral` (macOS, Linux) or
+  `<your clone>\.venv\Scripts\zof-neutral.exe` (Windows)
 
 ## Download
 

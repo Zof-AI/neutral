@@ -1,0 +1,251 @@
+# Publishes zof-neutral and its lockstep SDK packages to PyPI with trusted
+# publishing (OIDC, no tokens). The wheel carries the prebuilt web UI, so users
+# need no Node.js to run it. Steps to cut a release: CONTRIBUTING.md, "Releasing".
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, e.g. 0.25.0 (no .dev versions)
+        required: true
+        type: string
+      dry_run:
+        description: Build and test only; skip the PyPI upload
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build sdists and wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # The tag (release) or the input (manual run) sets the version; the repo
+      # keeps a .dev version between releases, so a release build never ships it.
+      - name: Resolve release version
+        id: version
+        shell: bash
+        env:
+          RAW_VERSION: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.version }}
+        run: |
+          version="${RAW_VERSION#v}"
+          uv run --no-project --with packaging python - "$version" <<'PY'
+          import sys
+          from packaging.version import InvalidVersion, Version
+          raw = sys.argv[1]
+          try:
+              v = Version(raw)
+          except InvalidVersion:
+              sys.exit(f"not a PEP 440 version: {raw!r}")
+          if v.is_devrelease or v.local is not None or str(v) != raw:
+              sys.exit(f"release version must be a normalized, non-.dev, non-local version: {raw!r}")
+          import tomllib
+          repo = Version(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])
+          if v.base_version != repo.base_version:
+              sys.exit(f"{raw} does not match the repo version {repo}; release from the matching commit")
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp the version across all packages
+        run: uv run --no-project --with packaging python scripts/update_versions.py pre-release --new-version "${{ steps.version.outputs.version }}"
+
+      # No dependency cache in release jobs: a restored cache could be poisoned.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Build the web UI into the package
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web
+          pnpm --filter web run build
+          test -f packages/neutral/src/zof_neutral/server/static/web-ui/index.html
+
+      - name: Build zof-neutral
+        run: uv build --sdist --wheel --out-dir dist
+
+      - name: Build the SDK packages
+        run: uv run --no-project --with build python scripts/build_subpackages.py zof-neutral-client zof-neutral-ui-sdk zof-neutral-slack --out-dir dist
+
+      - name: Check the built files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ls -l dist
+          uvx twine check --strict dist/*
+          python3 - <<'PY'
+          import os, pathlib, sys, zipfile
+          version = os.environ["VERSION"]
+          dist = pathlib.Path("dist")
+          names = ["zof_neutral", "zof_neutral_client", "zof_neutral_ui_sdk", "zof_neutral_slack"]
+          for name in names:
+              for pattern in (f"{name}-{version}-*.whl", f"{name}-{version}.tar.gz"):
+                  if len(list(dist.glob(pattern))) != 1:
+                      sys.exit(f"expected one {pattern} in dist/")
+          wheel = next(dist.glob(f"zof_neutral-{version}-*.whl"))
+          files = set(zipfile.ZipFile(wheel).namelist())
+          required = [
+              "zof_neutral/server/static/web-ui/index.html",
+              "zof_neutral/resources/examples/polly/config.yaml",
+              "zof_neutral/_build_info.py",
+          ]
+          missing = [f for f in required if f not in files]
+          if missing:
+              sys.exit(f"{wheel.name} is missing {missing}")
+          print(f"{wheel.name}: {len(files)} files, web UI and examples bundled")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    name: Install test (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      # Only the installers are checked out; the package comes from the built files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      # The one-command installers, pointed at the built files instead of PyPI.
+      - name: Install with install_oss.sh
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          export UV_FIND_LINKS="$PWD/dist"
+          sh scripts/install_oss.sh --non-interactive --version "$VERSION"
+          uv tool dir --bin >> "$GITHUB_PATH"
+
+      - name: Install with install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ZOF_NEUTRAL_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $env:UV_FIND_LINKS = Join-Path $PWD "dist"
+          ./scripts/install.ps1
+          (uv tool dir --bin) | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Run the CLI
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          zof-neutral --version | tee version.txt
+          grep -F "$VERSION" version.txt
+          zof-neutral server --help
+
+      # The server must serve the bundled web UI, not the API-only page.
+      - name: Serve the web UI
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export ZOF_NEUTRAL_DATA_DIR="$RUNNER_TEMP/zof-neutral-data"
+          zof-neutral server --port 8765 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8765/ -o index.html; then break; fi
+            sleep 2
+          done
+          kill %1 || true
+          if ! grep -qi '<script' index.html; then
+            cat server.log
+            exit 1
+          fi
+          echo "web UI served"
+
+  publish-companions:
+    name: Publish ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: zof_neutral_client
+            environment: pypi-client
+          - package: zof_neutral_ui_sdk
+            environment: pypi-ui-sdk
+          - package: zof_neutral_slack
+            environment: pypi-slack
+    needs: [build, test]
+    # Explicit event checks: on other events inputs.dry_run is null, which equals false.
+    # A manual upload runs only from main; also limit the pypi environment to main and v* tags.
+    if: (github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ matrix.environment }}
+    permissions:
+      id-token: write
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps: &publish-package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: artifacts
+
+      - name: Select this project's wheel and source distribution
+        run: |
+          mkdir dist
+          cp artifacts/"$PACKAGE"-*.whl artifacts/"$PACKAGE"-*.tar.gz dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          # Lets a run whose upload stopped part-way be re-run.
+          skip-existing: true
+
+  publish:
+    name: Publish zof-neutral
+    needs: [build, publish-companions]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/zof-neutral/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    env:
+      PACKAGE: zof_neutral
+    steps: *publish-package

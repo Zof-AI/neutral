@@ -411,6 +411,26 @@ Frontend changes follow the same expectation with a different toolchain:
 - Styling/formatting-only changes, copy tweaks with no flow change, and
   refactors with no behaviour change are exempt, same as the backend.
 
+## Releasing to PyPI
+
+`zof-neutral`, `zof-neutral-client`, `zof-neutral-ui-sdk` and `zof-neutral-slack`
+release together at one version. The repo keeps a `.devN` version between
+releases; the release workflow stamps the real one, so no version commit is needed.
+
+1. Optional dry run: run **Publish to PyPI** (`.github/workflows/publish-pypi.yml`)
+   from the Actions tab with the version, e.g. `0.25.0`, and **dry run** ticked. It
+   builds the wheels with the web app inside and installs them on Linux, macOS and
+   Windows, without uploading.
+2. Publish a GitHub release whose tag is the version, e.g. `v0.25.0`. The workflow
+   rejects `.dev` and local versions, builds, tests, then uploads with trusted
+   publishing. Each pending publisher needs a distinct environment. Publish the
+   client, UI SDK and Slack packages through `pypi-client`, `pypi-ui-sdk` and
+   `pypi-slack` respectively, then the main package through `pypi`. Restrict
+   all four to the `main` branch and `v*` tags. A manual run from `main` with
+   **dry run** unticked does the same.
+3. After the release, bump `main` to the next dev version with
+   `python scripts/update_versions.py post-release --new-version 0.25.0` and `uv lock`.
+
 ## Developer Certificate of Origin
 
 To contribute to this repository, you must sign off your commits to certify

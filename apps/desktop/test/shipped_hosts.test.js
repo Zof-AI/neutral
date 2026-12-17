@@ -31,6 +31,8 @@ const ALLOWED_HOSTS = {
   // uv's own installer and docs (cli_install.js); never run on its own.
   "astral.sh": "uv installer, run only from the user's own CLI setup.",
   "docs.astral.sh": "Text in an install error message.",
+  // Setup page, only while the CLI is missing: a HEAD request, no user data.
+  "pypi.org": "Checks zof-neutral is published before offering the in-app install.",
   // Not requests.
   "www.w3.org": "XML/SVG namespace, never fetched.",
 };
