@@ -248,7 +248,9 @@ def test_adding_codex_to_a_manual_room_says_what_it_asks(store):
 
     conv = _room(store, {}, CLAUDE_ASKS)
     service = _FolderRoom(store, [])
-    members = service.members(conv, "leila", agent_store=_registered("claude-native", "codex-native"))
+    members = service.members(
+        conv, "leila", agent_store=_registered("claude-native", "codex-native")
+    )
     notes = {choice["harness"]: choice.get("note") for choice in members["addable"]}
     assert notes["codex-native"] == (
         "Codex asks before every edit; read-only commands like listing files run without asking."

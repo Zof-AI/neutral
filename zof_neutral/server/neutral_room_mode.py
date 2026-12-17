@@ -116,6 +116,22 @@ def member_mode(room: tuple[str, str] | None, harness: str, *, exact: bool = Fal
     return strictest_permission_mode(harness)
 
 
+CODEX_MANUAL_NOTE = (
+    "Codex asks before every edit; read-only commands like listing files run without asking."
+)
+
+
+def mode_note(conv: Conversation, harness: str) -> str | None:
+    """What a person should know before adding *harness* to room *conv*, in its mode."""
+    if harness != _CODEX:
+        return None
+    try:
+        mode = member_mode(room_mode(conv), harness)
+    except Exception:  # noqa: BLE001 - a note must never stop the member list
+        return None
+    return CODEX_MANUAL_NOTE if mode == "read-only" else None
+
+
 def member_start(
     conv: Conversation, harness: str, *, exact: bool = False
 ) -> tuple[list[str] | None, dict[str, str]]:

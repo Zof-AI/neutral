@@ -174,6 +174,11 @@ export function RoomHandoffDialog({
               ))}
             </SelectContent>
           </Select>
+          {addable.find((choice) => choice.harness === harness)?.note && (
+            <p className="text-sm text-muted-foreground">
+              {addable.find((choice) => choice.harness === harness)?.note}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-1.5">
