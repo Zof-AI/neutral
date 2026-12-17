@@ -50,7 +50,7 @@ describe("permissionModeConcept", () => {
   });
 
   it("supports native harness aliases", () => {
-    expect(permissionModeConcept("native-codex", "read-only")).toBe("read-only");
+    expect(permissionModeConcept("native-codex", "read-only")).toBe("manual");
     expect(permissionModeConcept("native-agy", "skip")).toBe("full-access");
   });
 

@@ -1859,13 +1859,16 @@ def _add_named(service, store, room, harness, name=None):
 
 
 def test_addable_lists_every_registered_native_agent(store):
+    from zof_neutral.server.neutral_room_mode import CODEX_MANUAL_NOTE
+
     service = RoomService(store, None)
     room = _codex_room(store)
     agent_store = _registered("cursor-native", "claude-native", "codex-native")
     assert service.members(room, "leila", agent_store=agent_store)["addable"] == [
-        {"harness": "claude-native", "name": "Claude Code", "blocked": None},
-        {"harness": "codex-native", "name": "Codex", "blocked": None},
-        {"harness": "cursor-native", "name": "Cursor", "blocked": None},
+        {"harness": "claude-native", "name": "Claude Code", "blocked": None, "note": None},
+        # The Codex room is in Codex's Default, so an added Codex asks before every edit.
+        {"harness": "codex-native", "name": "Codex", "blocked": None, "note": CODEX_MANUAL_NOTE},
+        {"harness": "cursor-native", "name": "Cursor", "blocked": None, "note": None},
     ]
     # Without the agent list, nothing can be offered.
     assert service.members(room, "leila", agent_store=None)["addable"] == []
