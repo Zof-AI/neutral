@@ -69,6 +69,18 @@ describe("unsigned preview config", () => {
 });
 
 describe("unsigned preview workflow", () => {
+  it("names only folders and files that exist in this repository", () => {
+    const repo = path.join(ROOT, "..", "..");
+    const named = [
+      ...workflow.matchAll(/working-directory: (\S+)/g),
+      ...workflow.matchAll(/--filter \.\/(\S+)/g),
+      ...workflow.matchAll(/require\("\.\/([^"]+)"\)/g),
+      ...workflow.matchAll(/node (\S+\.js) /g),
+    ].map((match) => match[1].replace(/\/dist$/, ""));
+    assert.ok(named.length >= 4, named.join(", "));
+    for (const name of named) assert.ok(fs.existsSync(path.join(repo, name)), name);
+  });
+
   it("runs only by hand", () => {
     const triggers = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\npermissions:"));
     assert.match(triggers.trim(), /^on:\n  workflow_dispatch:(\n    .*)*$/);
