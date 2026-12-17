@@ -12458,10 +12458,15 @@ def _inherited_parent_permission_launch_args(
     if spec is not None and _spec_harness(spec) == harness:
         if any(spec.executor.config.get(key) is not None for key in _SPEC_PERMISSION_KEYS):
             return None
-    live = _session_live_permission_mode(parent)
+    from zof_neutral.server.neutral_room_mode import room_mode
+
+    # Codex and OpenCode parents by the flags a person set, a label only tightening them.
+    live = _session_live_permission_mode(parent) or room_mode(parent)
     if live is None:
-        return None
-    mode = inherited_permission_mode(live[0], live[1], harness)
+        # A Codex child never falls back to its own config, which may not ask at all.
+        mode = "read-only" if harness == _CODEX_NATIVE_HARNESS else None
+    else:
+        mode = inherited_permission_mode(live[0], live[1], harness)
     if mode is None:
         return None
     try:

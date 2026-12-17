@@ -31,7 +31,14 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyCon
 
 CLAUDE_ASKS = ["--permission-mode", "default"]
 # Codex's one mode that asks before every edit: Manual everywhere.
-CODEX_ASKS = ["--sandbox", "read-only", "--ask-for-approval", "on-request"]
+CODEX_ASKS = [
+    "--sandbox",
+    "read-only",
+    "--ask-for-approval",
+    "on-request",
+    "-c",
+    'approvals_reviewer="user"',
+]
 CODEX_EDITS = [
     "--sandbox",
     "workspace-write",
@@ -86,7 +93,7 @@ def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
             None,
             "codex-native",
             (
-                ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+                CODEX_ASKS,
                 {CODEX_MODE: "read-only"},
             ),
         ),

@@ -40,7 +40,15 @@ PERMISSION_LAUNCH_ARGS: dict[str, dict[str, list[str]]] = {
             'approvals_reviewer="auto_review"',
         ],
         "full-access": ["--sandbox", "danger-full-access", "--ask-for-approval", "never"],
-        "read-only": ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+        # The person approves, never Codex's own reviewer from a user's config.
+        "read-only": [
+            "--sandbox",
+            "read-only",
+            "--ask-for-approval",
+            "on-request",
+            "-c",
+            'approvals_reviewer="user"',
+        ],
         "bypass": [],
     },
     "cursor-native": {
