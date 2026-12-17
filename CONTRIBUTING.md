@@ -423,8 +423,11 @@ releases; the release workflow stamps the real one, so no version commit is need
    Windows, without uploading.
 2. Publish a GitHub release whose tag is the version, e.g. `v0.25.0`. The workflow
    rejects `.dev` and local versions, builds, tests, then uploads with trusted
-   publishing (environment `pypi`, no tokens). A manual run with **dry run**
-   unticked does the same.
+   publishing. Each pending publisher needs a distinct environment. Publish the
+   client, UI SDK and Slack packages through `pypi-client`, `pypi-ui-sdk` and
+   `pypi-slack` respectively, then the main package through `pypi`. Restrict
+   all four to the `main` branch and `v*` tags. A manual run from `main` with
+   **dry run** unticked does the same.
 3. After the release, bump `main` to the next dev version with
    `python scripts/update_versions.py post-release --new-version 0.25.0` and `uv lock`.
 
