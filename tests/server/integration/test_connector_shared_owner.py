@@ -226,6 +226,7 @@ async def test_a_message_from_an_admin_makes_the_chat_shared(client, db_uri, ups
     ],
 )
 async def test_only_the_owner_changes_a_mode(client, db_uri, edit):
+    _add_notes(ConnectorStore(db_uri))
     session_id = await _session_with(client, db_uri, shared=True)
     answer = await client.patch(
         f"/v1/sessions/{session_id}", headers={"X-Forwarded-Email": GUEST}, json=edit
@@ -234,6 +235,7 @@ async def test_only_the_owner_changes_a_mode(client, db_uri, edit):
 
 
 async def test_only_the_owner_reports_leaving_plan_mode(client, db_uri):
+    _add_notes(ConnectorStore(db_uri))
     session_id = await _session_with(client, db_uri, shared=True)
     answer = await client.post(
         f"/v1/sessions/{session_id}/events",
@@ -245,6 +247,7 @@ async def test_only_the_owner_reports_leaving_plan_mode(client, db_uri):
 
 @pytest.mark.parametrize("key", ["zof_neutral.written_by_others", "ZOF_NEUTRAL.Written_By_Others"])
 async def test_the_shared_mark_is_the_servers_alone(client, db_uri, key):
+    _add_notes(ConnectorStore(db_uri))
     session_id = await _session_with(client, db_uri, shared=False)
     answer = await client.patch(
         f"/v1/sessions/{session_id}",
