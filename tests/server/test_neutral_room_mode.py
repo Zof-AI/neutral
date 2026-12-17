@@ -96,9 +96,8 @@ def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
 
 
 def test_a_codex_room_in_its_flag_free_default_never_leaves_codex_to_its_own_config(store):
-    # Codex's flag-free default can't be told from bypass, so it reads as unknown.
     room = _room(store, {CODEX_MODE: "default"}, agent=CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
 
 
 def test_the_rooms_own_agent_keeps_the_rooms_exact_mode_in_its_own_copy(store):
@@ -196,5 +195,36 @@ def test_a_member_follows_the_rooms_new_mode_at_its_next_turn(store):
 
 def test_the_own_copy_of_a_room_whose_mode_cant_be_told_takes_the_rooms_own_flags(store):
     # Never None: that would let the agent's own spec choose its mode.
+    room = _room(store, {}, ["--yolo"], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native", exact=True) == (["--yolo"], {})
+
+
+def _unused_own_copy_case(store):
     room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
     assert member_start(room, "codex-native", exact=True) == ([], {})
+
+
+def test_a_codex_room_created_in_its_default_mode_lets_agents_work_asking_first(store):
+    # The room's picker sends no flags for Codex's Default; agents still edit, after asking.
+    room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
+    assert member_start(room, "codex-native", exact=True) == ([], {CODEX_MODE: "default"})
+
+
+def test_a_codex_room_set_to_bypass_never_passes_it_on(store):
+    from zof_neutral.stores.conversation_store import CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY
+
+    room = _room(
+        store, {CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY: "1"}, [], CODEX_NATIVE_CODING_AGENT
+    )
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+
+
+def test_an_opencode_label_never_looser_than_the_rooms_mode(store):
+    # A stale "skip" label on a room that was set to ask.
+    room = _room(store, {OPENCODE_NATIVE_MODE_LABEL_KEY: "skip"}, [], OPENCODE_NATIVE_CODING_AGENT)
+    assert member_start(room, "opencode-native", exact=True) == (
+        [],
+        {OPENCODE_NATIVE_MODE_LABEL_KEY: "default"},
+    )
