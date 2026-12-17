@@ -24,7 +24,7 @@ function stubBridge(over: Record<string, unknown>) {
 it("reserves a full-width 48px desktop title-bar band", async () => {
   stubBridge({});
   const { container } = render(<BridgeSetupApp />);
-  await screen.findByRole("button", { name: /open zof neutral/i });
+  await screen.findByRole("button", { name: /open neutral/i });
   expect(container.firstElementChild).toHaveStyle({
     position: "fixed",
     top: "0px",
@@ -60,7 +60,7 @@ it("tags a connect with a request ID, shows only its phases, and cancels it", as
     },
   });
   render(<BridgeSetupApp />);
-  const openButton = await screen.findByRole("button", { name: /open zof neutral/i });
+  const openButton = await screen.findByRole("button", { name: /open neutral/i });
   await waitFor(() => expect(openButton).toBeEnabled());
   fireEvent.click(openButton);
   await waitFor(() => expect(setServerUrl).toHaveBeenCalledTimes(1));
@@ -90,7 +90,7 @@ it("a cancel from the shell (workspace picker closed) fails the terminal with Re
   });
   render(<BridgeSetupApp />);
   fireEvent.click(await screen.findByRole("button", { name: /join your team/i }));
-  fireEvent.click(await screen.findByRole("button", { name: /open zof neutral/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /open neutral/i }));
   expect(await screen.findByText("Connection cancelled.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   expect(screen.queryByText(/server ready/i)).not.toBeInTheDocument();

@@ -7,11 +7,11 @@ afterEach(cleanup);
 describe("AnimatedZofNeutralPanel", () => {
   it("shows the Zof mascot when no operator logo is given", () => {
     render(<AnimatedZofNeutralPanel />);
-    const region = screen.getByRole("region", { name: "Zof Neutral onboarding" });
+    const region = screen.getByRole("region", { name: "Neutral onboarding" });
     const mark = screen.getByRole("img", { name: "Zof" });
     expect(region).toContainElement(mark);
     expect(mark).toHaveClass("zof-neutral-panel-logo");
-    expect(screen.queryByAltText("Zof Neutral")).toBeNull();
+    expect(screen.queryByAltText("Neutral")).toBeNull();
   });
 
   it("shows the operator logo instead of the mascot", () => {

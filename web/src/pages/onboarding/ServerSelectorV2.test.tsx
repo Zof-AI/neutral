@@ -35,7 +35,7 @@ describe("ServerSelectorV2", () => {
     // Local/Cloud switcher was replaced by a single local intro; install starts
     // only after clicking Install Neutral.
     expect(
-      screen.getByRole("heading", { name: /set up zof neutral locally/i }),
+      screen.getByRole("heading", { name: /set up neutral locally/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/starting the local server/i)).not.toBeInTheDocument();
   });
@@ -43,7 +43,7 @@ describe("ServerSelectorV2", () => {
   it("Install Neutral from the local intro starts the install", () => {
     render(<ServerSelectorV2 setup={makeSetup()} />);
     fireEvent.click(screen.getByRole("button", { name: /get started locally/i }));
-    fireEvent.click(screen.getByRole("button", { name: /install zof neutral/i }));
+    fireEvent.click(screen.getByRole("button", { name: /install neutral/i }));
     expect(screen.getByText(/starting the local server/i)).toBeInTheDocument();
   });
 
@@ -567,7 +567,7 @@ describe("ServerSelectorV2", () => {
   async function installFromRunnerStep(
     over: Partial<ServerSelectorV2Setup>,
     pick?: string | RegExp,
-    action: string | RegExp = /(install|open) zof neutral/i,
+    action: string | RegExp = /(install|open) neutral/i,
   ) {
     render(
       <ServerSelectorV2
@@ -739,7 +739,7 @@ describe("ServerSelectorV2", () => {
         })}
       />,
     );
-    return screen.getByRole("button", { name: /open zof neutral/i });
+    return screen.getByRole("button", { name: /open neutral/i });
   }
 
   it("a direct connect shows its sign-in phase and Cancelling…, then goes idle", async () => {
@@ -1124,7 +1124,7 @@ describe("ServerSelectorV2", () => {
     const onStartLocal = vi.fn(() => new Promise<{ ok: boolean }>(() => {}));
     render(<ServerSelectorV2 setup={makeSetup({ installed: true, onStartLocal })} />);
     fireEvent.click(screen.getByRole("button", { name: /get started locally/i }));
-    fireEvent.click(screen.getByRole("button", { name: /^(start|open) zof neutral$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^(start|open) neutral$/i }));
     await waitFor(() => expect(onStartLocal).toHaveBeenCalledOnce());
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });

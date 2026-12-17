@@ -57,7 +57,7 @@ export function AnimatedZofNeutralPanel({
     <section
       className={`zof-neutral-card${autoHeight ? " zof-neutral-card--auto" : ""}`}
       style={{ width: CARD_WIDTH, ...(autoHeight ? {} : { height }) }}
-      aria-label={`${branding?.name ?? "Zof Neutral"} onboarding`}
+      aria-label={`${branding?.name ?? "Neutral"} onboarding`}
     >
       <div className="zof-neutral-animated-panel" style={{ height: panelHeight, ...maskStyle }}>
         {!branding?.logo && <BlobGraphic />}
