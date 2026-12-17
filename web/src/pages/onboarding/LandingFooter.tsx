@@ -1,4 +1,4 @@
-// Landing-screen footer: a link to the Zof Neutral repo + a "Built by" note.
+// Landing-screen footer: a link to the Neutral repo + a "Built by" note.
 // Links open in the user's real browser (window.open on the file:// page is
 // routed out by the shell's popup policy, same as the Cloud-docs button).
 

@@ -32,3 +32,19 @@ def approved_request(
     if asked is None or decided is None or decided.get("status") != "approved":
         return None
     return asked if isinstance(asked.get("text"), str) else None
+
+
+def is_room_request(item: object) -> bool:
+    """Whether an item, as the API shows it, is a room request or one of its cards.
+
+    A runner replaying history leaves these out whatever the server sent: an agent never
+    reads a request it can't tell was approved.
+    """
+    from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
+
+    if not isinstance(item, dict):
+        return False
+    response = item.get("response_id")
+    return (isinstance(response, str) and response.startswith(ROOM_REQUEST_RESPONSE_PREFIX)) or (
+        item.get("event_type") in (REQUEST_EVENT, DECISION_EVENT)
+    )

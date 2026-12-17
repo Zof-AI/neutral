@@ -14,7 +14,7 @@ describe("LandingFooter", () => {
     expect(screen.queryByText(/databricks/i)).not.toBeInTheDocument();
   });
 
-  it("links only to the Zof Neutral repo", () => {
+  it("links only to the Neutral repo", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     render(<LandingFooter />);
     const buttons = screen.getAllByRole("button");

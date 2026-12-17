@@ -5,6 +5,7 @@ export const ZIP_SCENES = [
   "connecting",
   "failed",
   "new-chat",
+  "back",
   "welcome",
   "checking",
   "passed",
@@ -56,7 +57,14 @@ export const ZIP_SCENE_SPECS: Record<ZipScene, ZipSceneSpec> = {
     idleEverySeconds: [12, 28],
     cue: "hello",
   },
-  welcome: { enter: [only("wave"), only("wave", "wink")], hold: ["point"], cue: "hello" },
+  // Someone returned to a Zip that had fallen asleep.
+  back: {
+    enter: [only("wake")],
+    idle: [{ actions: ["look"], weight: 3 }, only("wink"), only("think")],
+    idleEverySeconds: [12, 28],
+    cue: "wake",
+  },
+  welcome: { enter: [only("wave"), only("wave", "wink")], hold: ["point"] },
   checking: { hold: ["scan"] },
   passed: {
     enter: [only("celebrate"), only("celebrate", "wink")],

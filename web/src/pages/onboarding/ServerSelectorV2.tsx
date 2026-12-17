@@ -616,6 +616,6 @@ function terminalRunningCopy(
   }
   if (kind === "connect") return { label: "Connecting", hint: "Connecting to the server…" };
   return localServerRunning
-    ? { label: "Opening Zof Neutral", hint: "Connecting to the local server…" }
-    : { label: "Starting Zof Neutral", hint: "Starting the local server…" };
+    ? { label: "Opening Neutral", hint: "Connecting to the local server…" }
+    : { label: "Starting Neutral", hint: "Starting the local server…" };
 }

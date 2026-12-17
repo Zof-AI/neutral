@@ -1903,6 +1903,16 @@ def register_events_routes(
                 or body.type == _SLASH_COMMAND_TYPE
             )
         )
+        if peer_message or (
+            body.type in ("message", _SLASH_COMMAND_TYPE)
+            and body.data.get("role", "user") == "user"
+        ):
+            from zof_neutral.server.permissions import session_written_by
+
+            # Words from anyone but the owner, an admin or their agent's too, make it shared.
+            await asyncio.to_thread(
+                session_written_by, conversation_store, permission_store, conv, user_id
+            )
         zof_human_actor = None
         if isinstance(request, StartupInputContext) and request.zof_human_input:
             zof_human_actor = user_id
@@ -1969,6 +1979,7 @@ def register_events_routes(
             )
         if body.type in {
             _EXTERNAL_CODEX_APPROVAL_MODE_CHANGE_TYPE,
+            _EXTERNAL_CODEX_COLLABORATION_MODE_CHANGE_TYPE,
             _EXTERNAL_PERMISSION_MODE_CHANGE_TYPE,
         } and not _has_bound_runner_authority(request, conv):
             # Owner-authenticated local forwarders also report native settings.
