@@ -100,6 +100,10 @@ async function openHomeComposer(serverUrl, fakeMicPreload, clipName) {
     preload: [fakeMicPreload],
   });
   try {
+    // The app loads more files than the browser's default 250 timing entries, which
+    // would drop the /v1/info entry that capabilityProbeDone looks for.
+    await launched.window.addInitScript(() => performance.setResourceTimingBufferSize(5000));
+    await launched.window.reload();
     const composer = launched.window.getByLabel(COMPOSER_LABEL).first();
     await composer.waitFor({ state: "visible", timeout: 45_000 });
     return { ...launched, composer };

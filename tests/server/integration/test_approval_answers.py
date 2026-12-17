@@ -1031,3 +1031,29 @@ async def test_a_child_session_cannot_redraw_its_parents_card(person, bearer):
     await _stream_prompt(child, prompt_id, "Read README?")
     assert await _card(person, parent, prompt_id) == before
     await _stop(*(parents_call, childs_call))
+
+
+async def test_only_the_owners_token_approves_on_the_owners_computer(app, db_uri, person):
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
+    from zof_neutral.server.passwords import hash_password
+
+    teammate = {"username": "teammate", "password": "teammate-pw-12345"}
+    SqlAlchemyAccountStore(db_uri).create_user_with_password(
+        teammate["username"], hash_password(teammate["password"])
+    )
+    session_id = await _claude_session(person)
+    shared = await person.put(
+        f"/v1/sessions/{session_id}/permissions",
+        json={"user_id": teammate["username"], "level": 2},
+    )
+    assert shared.status_code == 200, shared.text
+    hook_call, asked = await _parked(
+        person, session_id, "permission-request", _claude_prompt("Bash", command="ls")
+    )
+    async with _client(app) as login:
+        answer = await login.post("/auth/login", json={**teammate, "issue_refresh": True})
+    async with _client(app, authorization=f"Bearer {answer.json()['token']}") as theirs:
+        refused = await _answer(theirs, session_id, asked, "accept")
+    assert refused.status_code == 403, refused.text
+    assert (await _answer(person, session_id, asked, "accept")).status_code == 202
+    assert (await hook_call).status_code == 200
