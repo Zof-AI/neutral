@@ -23,6 +23,8 @@ export const BUILTIN_AGENTS = new Set([
   "qwen-native-ui", // Qwen Code
   "kimi-native-ui", // Kimi
   "devin-native-ui", // Devin
+  "claude-sdk-ui",
+  "codex-sdk-ui",
   "polly",
   "debby",
 ]);
@@ -70,6 +72,8 @@ export const AGENT_DISPLAY_ORDER = [
   "Antigravity",
   "Qwen Code",
   "Kimi",
+  "Claude Code (SDK)",
+  "Codex (SDK)",
   "Polly",
   "Debby",
 ];

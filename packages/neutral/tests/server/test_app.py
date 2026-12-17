@@ -1908,6 +1908,29 @@ def test_ensure_default_antigravity_agent_seeds_card(seed_stores: _SeedStores) -
     assert loaded.spec.executor.config.get("harness") == "antigravity-native"
 
 
+@pytest.mark.parametrize("windows", [False, True])
+def test_windows_sdk_agents_follow_host_platform_and_allowlist(
+    seed_stores: _SeedStores, monkeypatch: pytest.MonkeyPatch, windows: bool
+) -> None:
+    monkeypatch.setattr(server_app, "IS_WINDOWS", windows)
+    monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
+    stores = (seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache)
+    server_app._ensure_default_agents(*stores)
+    for name, harness in (("claude-sdk-ui", "claude-sdk"), ("codex-sdk-ui", "codex")):
+        row = seed_stores.agent_store.get_by_name(name)
+        if not windows:
+            assert row is None
+            continue
+        assert row is not None
+        loaded = seed_stores.agent_cache.load(row.id, row.bundle_location, expand_env=False)
+        assert loaded.spec.executor.config["harness"] == harness
+    if windows:
+        monkeypatch.setenv(SEEDED_AGENTS_ENV, "claude-sdk-ui")
+        suppressed = server_app._ensure_default_agents(*stores)
+        assert "codex-sdk-ui" in suppressed
+        assert "claude-sdk-ui" not in suppressed
+
+
 def test_ensure_default_agents_includes_antigravity(seed_stores: _SeedStores) -> None:
     """
     The startup seeder registers the antigravity built-in alongside the others.

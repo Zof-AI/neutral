@@ -6617,6 +6617,53 @@ describe("NewChatLandingScreen", () => {
     expect(screen.getByTestId("new-chat-landing-agent-a2")).toBeTruthy();
   });
 
+  it("uses a ready Codex on a first local visit without saving a preference", () => {
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": "needs-auth", "codex-native": true },
+      },
+    ]);
+    renderLanding();
+    const picker = screen.getByTestId("new-chat-landing-agent-select");
+    expect(picker).toHaveAccessibleName(/Codex/);
+    expect(localStorage.getItem(LAST_AGENT_KEY)).toBeNull();
+  });
+
+  it("keeps a first local visit on its default when host readiness is ambiguous", () => {
+    mockHosts([
+      { ...host("online"), configured_harnesses: { "claude-native": false, "codex-native": true } },
+      host("online", 2),
+    ]);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
+  });
+
+  it.each([
+    ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
+    ["codex-sdk-ui", "Codex (SDK)", "codex"],
+  ])("uses %s on a first local visit without native terminals", (name, label, harness) => {
+    mockAgents([
+      ...DEFAULT_LANDING_AGENTS,
+      testAgent(name, name, { builtin: true, display_name: label, harness }),
+    ]);
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: {
+          "claude-native": false,
+          "codex-native": false,
+          [harness]: true,
+        },
+      },
+    ]);
+    renderLanding();
+    expect(
+      screen.getByTestId("new-chat-landing-agent-select").getAttribute("aria-label"),
+    ).toContain(label);
+    expect(screen.queryByTestId("new-chat-landing-harness-warning")).toBeNull();
+  });
+
   it("falls back from an unavailable remembered native harness to the first ready harness", () => {
     localStorage.setItem(LAST_AGENT_KEY, "a1");
     mockHosts([

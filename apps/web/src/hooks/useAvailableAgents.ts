@@ -64,6 +64,8 @@ export interface AvailableAgent {
 }
 
 const DISPLAY_NAMES: Record<string, string> = {
+  "claude-sdk-ui": "Claude Code (SDK)",
+  "codex-sdk-ui": "Codex (SDK)",
   // nessie is no longer seeded, but older deployments retain their row.
   nessie: "Nessie",
   polly: "Polly",

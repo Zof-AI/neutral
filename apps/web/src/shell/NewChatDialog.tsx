@@ -3848,7 +3848,37 @@ function NewChatLandingContent({
               (agentList.find((agent) => agent.name === curation.defaultAgentName)?.id ??
               agentList[0]?.id ??
               null);
-  const effectiveAgentId = automaticHarnessFallback?.candidate?.value.id ?? defaultEffectiveAgentId;
+  // On a first local visit the first catalog row may need a terminal the OS
+  // cannot run. Only replace that implicit choice with confirmed host readiness.
+  const hiddenAgents = useHiddenPickerAgents();
+  const firstLocalAgent =
+    pickedAgentId === null &&
+    pickedHarness === null &&
+    !agentExplicitlySelectedRef.current &&
+    projectParam === "" &&
+    !siblingSourceId &&
+    !curation.defaultAgentName &&
+    !curation.restrictToAgentNames.size &&
+    isCurrentServerLocal() &&
+    harnessWarningHost?.host_id === thisMachineHostId &&
+    defaultEffectiveAgentId === agentList[0]?.id &&
+    isNativeCodingAgent(agentList[0]) &&
+    harnessReadinessOnHost(agentList[0]?.harness, harnessWarningHost).fallbackRelevant
+      ? agentList.find(
+          (agent) =>
+            !agent.mine &&
+            agent.builtin !== false &&
+            !hiddenAgents.has(agent.name) &&
+            harnessReadinessOnHost(agent.harness, harnessWarningHost).reason === "ready" &&
+            (isNativeCodingAgent(agent) ||
+              (agent.builtin &&
+                readLastHarness(agent.id) === null &&
+                ((agent.name === "claude-sdk-ui" && agent.harness === "claude-sdk") ||
+                  (agent.name === "codex-sdk-ui" && agent.harness === "codex")))),
+        )
+      : undefined;
+  const effectiveAgentId =
+    automaticHarnessFallback?.candidate?.value.id ?? firstLocalAgent?.id ?? defaultEffectiveAgentId;
   // The remembered agent is not one this deployment offers, so the configured
   // default runs in its place. Drives the harness re-seed below: an override
   // belongs to the agent it was stored under, not to whatever runs instead.

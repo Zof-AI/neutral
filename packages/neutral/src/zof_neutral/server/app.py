@@ -259,7 +259,7 @@ from zof_neutral.telemetry.debug_logging import (
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.checkout import source_checkout_root
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
-from zof_neutral.util.platform import resolve_repo_symlink
+from zof_neutral.util.platform import IS_WINDOWS, resolve_repo_symlink
 from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
 from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
@@ -1507,6 +1507,28 @@ def _ensure_default_agents(
         | _ensure_default_debby_agent(agent_store, artifact_store, agent_cache, allowlist)
         | _ensure_default_polly_agent(agent_store, artifact_store, agent_cache, allowlist)
     )
+    if IS_WINDOWS:
+        # The terminal wrappers need tmux. Keep their IDs for imports and offer
+        # the same direct harnesses as the CLI for local Windows sessions.
+        for name, harness, label in (
+            ("claude-sdk-ui", "claude-sdk", "Claude Code"),
+            ("codex-sdk-ui", "codex", "Codex"),
+        ):
+            packaged |= {name}
+            if allowlist is not None and name not in allowlist:
+                continue
+            _ensure_builtin_agent(
+                agent_store,
+                artifact_store,
+                agent_cache,
+                name=name,
+                bundle_bytes=_build_picker_bundle(
+                    name=name,
+                    harness=harness,
+                    prompt=f"You are {label}, running through Zof Neutral. "
+                    "Help the user with software engineering tasks.",
+                ),
+            )
     extras = _ensure_extra_builtin_agents(agent_store, artifact_store, agent_cache)
     # Outside the allowlist: only hidden tasks run it, and GET /v1/agents never lists it.
     _ensure_default_proactive_agent(agent_store, artifact_store, agent_cache)
@@ -1746,6 +1768,11 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
         slug (e.g. ``"devin"``, ``"grok"``), never a display label with spaces.
     :returns: Gzipped tarball bytes suitable for the artifact store.
     """
+    return _build_picker_bundle(harness=harness, name=name, prompt=_ACP_AGENT_PROMPT)
+
+
+def _build_picker_bundle(*, harness: str, name: str, prompt: str) -> bytes:
+    """Build a standalone picker agent. The selected host supplies credentials at launch."""
     import tempfile
 
     import yaml
@@ -1755,7 +1782,7 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
     raw = {
         "spec_version": 1,
         "name": name,
-        "prompt": _ACP_AGENT_PROMPT,
+        "prompt": prompt,
         "executor": {"type": "zof-neutral", "config": {"harness": harness}},
         "os_env": {"type": "caller_process", "cwd": ".", "sandbox": {"type": "none"}},
     }
