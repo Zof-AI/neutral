@@ -20,9 +20,11 @@ from zof_neutral.server.neutral_rooms import (
     ZOF_NOT_CONNECTED,
     RoomAgent,
     RoomService,
+    Turn,
     encode_member,
     member_label,
     room_members,
+    wants_check,
 )
 from zof_neutral.server.schemas import UpdateSessionRequest
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -117,11 +119,18 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             )
             assert unknown.status_code == 400
 
+            # Only the room's owner may ask Zof for a combined check.
+            check = await client.post(
+                f"{base}/events",
+                headers=cookies[theo],
+                json=message("@Claude Code, reuse the payment ID. @Zof, retest."),
+            )
+            assert check.status_code == 403, check.text
             # Theo tags his own agent, which needs no OK; Zof then waits for it.
             sent = await client.post(
                 f"{base}/events",
                 headers=cookies[theo],
-                json=message("@Claude Code, reuse the payment ID. @Zof, retest."),
+                json=message("@Claude Code, reuse the payment ID. @Zof, what changed?"),
             )
             assert sent.status_code == 202, sent.text
             actor, turns, sessions = runs[-1]
@@ -759,7 +768,10 @@ async def _send_room_kind(app, db_uri, monkeypatch, kind, expected):
         base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
         async with install_recording_runner(monkeypatch, on_native).client:
             # From the person whose agent takes it, so it doesn't wait for an OK.
-            owners = isinstance(expected, list) and ("agent", "claude") in expected
+            # Only the room's owner may ask Zof for a combined check.
+            owners = (isinstance(expected, list) and ("agent", "claude") in expected) or (
+                wants_check(Turn("zof", "zof", kind))
+            )
             sent = await client.post(
                 f"{base}/events",
                 headers=cookies["admin" if owners else leila],
