@@ -121,7 +121,7 @@ def member_start(
     room = room_mode(conv)
     if exact and room is None:
         # The room's own agent in its own copy: the very flags the room runs with.
-        return list(conv.terminal_launch_args or []) or None, {}
+        return list(conv.terminal_launch_args or []), {}
     mode = member_mode(room, harness, exact=exact)
     if mode is None:
         raise ZofNeutralError(
