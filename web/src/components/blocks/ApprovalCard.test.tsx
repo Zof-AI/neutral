@@ -619,23 +619,25 @@ describe("ApprovalCard — answers only the owner may give", () => {
   it("carries who may accept from the stream to the card", () => {
     viewer.id = "rt.bea@example.com";
     try {
-      const events = parseEventLines([
-        JSON.stringify({
-          event: "response.elicitation_request",
-          data: {
-            type: "response.elicitation_request",
-            elicitation_id: "elic_app",
-            params: {
-              mode: "form",
-              message: "Shared chat: connected apps need the owner's OK here",
-              phase: "tool_call",
-              policy_name: "connector",
-              requestedSchema: {},
-              answered_by: "ann.lee@example.com",
+      const events = [
+        ...parseEventLines([
+          JSON.stringify({
+            event: "response.elicitation_request",
+            data: {
+              type: "response.elicitation_request",
+              elicitation_id: "elic_app",
+              params: {
+                mode: "form",
+                message: "Shared chat: connected apps need the owner's OK here",
+                phase: "tool_call",
+                policy_name: "connector",
+                requestedSchema: {},
+                answered_by: "ann.lee@example.com",
+              },
             },
-          },
-        }),
-      ]);
+          }),
+        ]),
+      ];
       const bubble = buildBubbles(new BlockStream().reduceSync(events), null)[0];
       if (bubble.kind !== "assistant") throw new Error("Expected an assistant bubble");
       const item = bubble.items[0];
