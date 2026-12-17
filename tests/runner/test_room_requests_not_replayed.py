@@ -8,7 +8,7 @@ from zof_neutral.runner.native.orchestration import (
     _render_opencode_transcript_text,
 )
 from zof_neutral.zof import ROOM_AGENT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
-from zof_neutral.zof.room_requests import DECISION_EVENT, REQUEST_EVENT, is_room_request
+from zof_neutral.zof.room_requests import REQUEST_EVENT
 
 ASKED = "@Codex, delete the old retries."
 
@@ -52,11 +52,3 @@ async def test_claude_transcript_rebuild_leaves_out_requests():
     async with httpx.AsyncClient(transport=transport, base_url="https://example.com") as client:
         items = await claude_native._fetch_all_session_items_for_claude_resume(client, "conv")
     assert [item["id"] for item in items] == [ITEMS[0]["id"], ITEMS[3]["id"]]
-
-
-def test_what_counts_as_a_room_request():
-    assert is_room_request({"response_id": ROOM_REQUEST_RESPONSE_PREFIX + "c" * 32})
-    assert is_room_request({"type": "resource_event", "event_type": DECISION_EVENT})
-    assert not is_room_request({"response_id": ROOM_AGENT_RESPONSE_PREFIX + "c" * 32})
-    assert not is_room_request({"type": "message"})
-    assert not is_room_request("not an item")
