@@ -36,6 +36,16 @@ def _room(store):
     return room, member, codex
 
 
+class _Inputs(_Startup):
+    """Each message gets its own id, as stored inputs do."""
+
+    async def enqueue(self, session, event, **kwargs):
+        from types import SimpleNamespace
+        from uuid import uuid4
+
+        return SimpleNamespace(id=uuid4().hex)
+
+
 class _CutOff(_TurnRoom):
     """The server goes down while the agent works: the turn's task is cancelled."""
 
@@ -44,7 +54,7 @@ class _CutOff(_TurnRoom):
 
 
 def test_a_turn_cut_off_by_a_restart_is_remembered(store, monkeypatch):
-    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
     room, _member, codex = _room(store)
     service = _CutOff(store, _snapshots("a" * 40))
     with pytest.raises(asyncio.CancelledError):
@@ -54,7 +64,7 @@ def test_a_turn_cut_off_by_a_restart_is_remembered(store, monkeypatch):
 
 
 def test_a_finished_turn_leaves_nothing_to_recover(store, monkeypatch):
-    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
     room, _member, codex = _room(store)
     service = _TurnRoom(store, _snapshots("a" * 40))
     asyncio.run(service.agent_turn(None, room, codex, "@Codex add a test", "leila"))
@@ -62,7 +72,7 @@ def test_a_finished_turn_leaves_nothing_to_recover(store, monkeypatch):
 
 
 def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkeypatch):
-    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
     room, member, codex = _room(store)
     asyncio.run(
         _TurnRoom(store, _snapshots("a" * 40)).agent_turn(None, room, codex, "hi", "leila")
@@ -100,7 +110,7 @@ def test_after_a_restart_the_room_gets_the_reply_and_its_card_once(store, monkey
 
 
 def _cut_off_with_reply(store, monkeypatch):
-    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Startup())
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
     room, member, codex = _room(store)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(_CutOff(store, _snapshots("a" * 40)).agent_turn(None, room, codex, "go", "x"))
@@ -146,3 +156,28 @@ def test_recovery_posts_nothing_once_the_adder_lost_access(store, monkeypatch):
     asyncio.run(recover())
     assert "Added the test." not in _room_texts(store, room)
     assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
+
+
+def test_two_servers_recovering_at_once_share_the_work_once(store, monkeypatch):
+    room, _codex, reply = _cut_off_with_reply(store, monkeypatch)
+    shared: list = []
+
+    class _Restarted(_TurnRoom):
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [reply]
+
+        async def _post_changes(self, room, agent, start=None, *, turn=None):
+            return {"commit": "b" * 40}
+
+        def after_turn(self, room, agent, snap):
+            shared.append(agent.key)
+
+    async def both():
+        conv = store.get_conversation(room)
+        first, second = (_Restarted(store, _snapshots("a" * 40)) for _ in range(2))
+        await first.recover_turns(conv)
+        await second.recover_turns(conv)
+        await asyncio.gather(*first._tasks, *second._tasks)
+
+    asyncio.run(both())
+    assert shared == ["codex"]
