@@ -27,6 +27,8 @@ import {
   closeBrowserView,
   openAgentBrowserTab,
   openBrowserTab,
+  readBrowserTabsState,
+  useBrowserOpenTabRequests,
   useBrowserTabs,
 } from "./useBrowserTabs";
 
@@ -986,6 +988,58 @@ describe("browser soft tabs", () => {
     gridRail.unmount();
     expect(stopOpenTabs).not.toHaveBeenCalled();
     otherSessionRail.unmount();
+    expect(stopOpenTabs).toHaveBeenCalledTimes(1);
+    expect(browserSetOpenTabSupported.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("opens Cmd/Ctrl-clicked links for the tabs sidebar, which has no classic rail mounted", async () => {
+    let openTab!: (request: { conversationId: string; url: string }) => void;
+    const stopOpenTabs = vi.fn();
+    const browserOpenOrNavigate = vi.fn().mockResolvedValue({ ok: true });
+    const browserSetOpenTabSupported = vi.fn().mockResolvedValue({ ok: true });
+    Object.assign(window, {
+      zofNeutralDesktop: {
+        browserOpenOrNavigate,
+        browserSetOpenTabSupported,
+        onBrowserOpenTab: vi.fn((callback: typeof openTab) => {
+          openTab = callback;
+          return stopOpenTabs;
+        }),
+      },
+    });
+    vi.mocked(getSessionSlim).mockImplementation(
+      async (id: string) => ({ id, hostId: "this-mac", labels: {} }) as unknown as Session,
+    );
+    openBrowserTab("session-a", "clicked");
+    const opened = vi.fn();
+    const sidebar = renderHook(() => useBrowserOpenTabRequests(opened));
+    expect(browserSetOpenTabSupported.mock.calls).toEqual([[true]]);
+
+    await act(async () => {
+      openTab({
+        conversationId: browserViewId("session-a", "clicked"),
+        url: "http://localhost:3000/linked",
+      });
+    });
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    const [sessionId, tabId] = opened.mock.calls[0] as [string, string];
+    expect(sessionId).toBe("session-a");
+    expect(browserOpenOrNavigate.mock.calls[0]?.[0]).toBe(browserViewId("session-a", tabId));
+    expect(readBrowserTabsState("session-a").tabs).toEqual(["clicked", tabId]);
+    expect(readBrowserTabsState("session-a").selected).toBe("clicked");
+
+    browserOpenOrNavigate.mockResolvedValueOnce({ ok: false, error: "browser view cap reached" });
+    await act(async () => {
+      openTab({ conversationId: "session-a", url: "https://example.com/refused" });
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't open the link in a new tab: browser view cap reached",
+      ),
+    );
+    expect(opened).toHaveBeenCalledTimes(1);
+
+    sidebar.unmount();
     expect(stopOpenTabs).toHaveBeenCalledTimes(1);
     expect(browserSetOpenTabSupported.mock.calls).toEqual([[true], [false]]);
   });

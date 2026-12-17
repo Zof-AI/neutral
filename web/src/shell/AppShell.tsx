@@ -144,7 +144,11 @@ import {
 } from "@/hooks/useChildSessions";
 import { useDebugMode } from "@/hooks/useDebugMode";
 import { useBrowserAgentRelay } from "@/hooks/useBrowserAgentRelay";
-import { browserViewOwnerId, openBrowserTab } from "@/hooks/useBrowserTabs";
+import {
+  browserViewOwnerId,
+  openBrowserTab,
+  useBrowserOpenTabRequests,
+} from "@/hooks/useBrowserTabs";
 import { agentBrowserTabId } from "@/components/BrowserPane/agentTools/agentTabs";
 import { useRevealBrowserOnAgentTabs } from "@/components/BrowserPane/agentTools/useRevealBrowserOnAgentTabs";
 import { resyncBrowserSuppression } from "@/hooks/useSuppressBrowserView";
@@ -2639,6 +2643,10 @@ function AppShellImpl() {
       unsubscribeAction();
     };
   }, [conversationId, handleRightRailTabChange, setRightPanelOpenAnimated, revealTabsSidebar]);
+  // The tabs sidebar mounts no classic rail, so it takes Cmd/Ctrl-clicked links here, unselected.
+  useBrowserOpenTabRequests((sessionId, tabId) => {
+    if (tabsModeRef.current) void showWorkspaceBrowserView(sessionId, tabId, { background: true });
+  });
   // An agent opening or selecting a tab (browser_tabs) surfaces the pane.
   useRevealBrowserOnAgentTabs(conversationId, (request) => {
     if (tabsModeRef.current) {

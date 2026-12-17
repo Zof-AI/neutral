@@ -84,6 +84,8 @@ function releaseConfig(base, env, { allowPartial = false } = {}) {
     // No identity means electron-builder signs with the CSC_LINK certificate.
     delete config.mac.identity;
     config.mac.notarize = true;
+    // The app installs its own macOS updates only when this is set.
+    config.extraMetadata = { ...config.extraMetadata, zofNeutralMacSigned: true };
     config.dmg = { ...config.dmg, sign: true };
   }
   if (win.signed) {
@@ -100,12 +102,38 @@ function releaseConfig(base, env, { allowPartial = false } = {}) {
   return config;
 }
 
+// Unsigned installers for a GitHub pre-release. The "-preview.N" version sorts
+// below the signed release, so Windows and Linux previews update to it.
+function previewConfig(base, baseVersion, previewNumber) {
+  if (!/^[1-9]\d*$/.test(String(previewNumber ?? ""))) {
+    throw new Error("Set PREVIEW_NUMBER to a whole number above 0.");
+  }
+  const config = structuredClone(base);
+  config.extraMetadata = {
+    ...config.extraMetadata,
+    version: `${baseVersion}-preview.${previewNumber}`,
+    zofNeutralPreview: true,
+  };
+  // Without this, a "-preview" version looks for preview.yml instead of latest.yml.
+  config.detectUpdateChannel = false;
+  // Apple silicon runs no unsigned code and calls a broken seal "damaged", so
+  // seal the app ad hoc. The hardened runtime needs a real identity.
+  config.mac.identity = "-";
+  config.mac.hardenedRuntime = false;
+  config.mac.target = config.mac.target.filter(({ target }) => target === "dmg");
+  for (const section of [config.mac, config.dmg, config.nsis, config.linux]) {
+    section.artifactName = section.artifactName.replace(".${ext}", "-unsigned.${ext}");
+  }
+  return config;
+}
+
 module.exports = {
   FEED_ENV,
   PLATFORMS,
   SIGNING_ENV,
   isPublishRef,
   missingEnv,
+  previewConfig,
   releaseConfig,
   releaseProblems,
   signingStatus,

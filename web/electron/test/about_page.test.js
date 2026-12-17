@@ -126,6 +126,28 @@ describe("About page desktop update flow", () => {
     assert.equal(page.calls.download, 1);
   });
 
+  it("says when this copy can't update itself and opens the downloads page", async () => {
+    const page = makePage({
+      state: "available",
+      info: { version: "0.14.0" },
+      manualDownload: true,
+    });
+    await flushPromises();
+    const button = page.elements["desktop-update-now"];
+    assert.equal(button.textContent, "Open downloads page");
+    assert.match(page.elements["desktop-result"].textContent, /0\.14\.0.*can't update itself/);
+
+    await button.listeners.get("click")();
+    assert.equal(page.calls.download, 1);
+    assert.equal(button.disabled, false, "the page can be opened again");
+  });
+
+  it("doesn't call a preview up to date", async () => {
+    const page = makePage({ state: "none", preview: true });
+    await flushPromises();
+    assert.match(page.elements["desktop-result"].textContent, /This is a preview/);
+  });
+
   it("does not let a stale snapshot overwrite live download progress", async () => {
     let resolveSnapshot;
     const snapshot = new Promise((resolve) => {

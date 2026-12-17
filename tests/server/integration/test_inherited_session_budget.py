@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from tests.server.helpers import create_test_agent
+from tests.server.helpers import create_test_agent, room_state
 from zof_neutral.runtime import _globals, get_caps
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.runtime.caps import RuntimeCaps
@@ -136,6 +136,7 @@ async def test_descendant_checks_inherited_budget_independently(
 
 
 async def test_descendant_without_inherited_policies_gets_allow_window(
+    app: FastAPI,
     client: httpx.AsyncClient,
     db_uri: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -150,6 +151,8 @@ async def test_descendant_without_inherited_policies_gets_allow_window(
         native_hook_allow_cache_seconds=lambda: 60.0,
     )
     monkeypatch.setattr("zof_neutral.server.routes.sessions.get_caps", lambda: caps)
+    # With rooms on every call is asked about, so no window is given at all.
+    room_state(app.state, "flag_off")
     agent = await create_test_agent(client)
     response = await client.post("/v1/sessions", json={"agent_id": agent["id"]})
     assert response.status_code == 201, response.text
