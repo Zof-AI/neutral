@@ -89,6 +89,22 @@ def rooms_off_since(store: ConversationStore, then: datetime) -> bool:
     return since is None or since >= then
 
 
+def requests_expired_before(store: ConversationStore) -> datetime | None:
+    """Requests asked before this time expired when rooms were turned off; blocking.
+
+    The same records the answer to a request reads, so a card never offers what would expire.
+    """
+    from zof_neutral.server.sharing_settings import rooms_back_on_at
+
+    times = [rooms_back_on_at()]
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        value = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
+    if value is not None:
+        times.append(_on_since(value) or datetime.now(UTC))
+    known = [time for time in times if time is not None]
+    return max(known) if known else None
+
+
 def update_sentence(name: str | None) -> str:
     return f"Update Neutral on {name or "the room's computer"} to use rooms."
 
