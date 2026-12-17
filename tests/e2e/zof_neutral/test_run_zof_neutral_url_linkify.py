@@ -198,7 +198,7 @@ def test_run_zof_neutral_url_linkify_emits_osc_8_in_pty(
             # Boot signal — same workaround as the other
             # e2e tests: bottom-toolbar status doesn't always
             # paint under pexpect, so we anchor on ``❯``.
-            child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+            child.expect(r"› ", timeout=_BOOT_TIMEOUT)
             submit_prompt(child, "go")
             child.expect("DONE", timeout=_RUN_COMPLETE_TIMEOUT)
             clean_exit(child, timeout=_EXIT_TIMEOUT)

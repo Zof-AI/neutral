@@ -211,7 +211,7 @@ def test_overlay_tab_repaints_without_followup_keystroke(
         overlay_driver_child,
         screen,
         stream,
-        "❯",
+        "›",
         timeout=_BOOT_TIMEOUT,
     )
 
@@ -263,7 +263,7 @@ def test_overlay_shift_tab_repaints_without_followup_keystroke(
         overlay_driver_child,
         screen,
         stream,
-        "❯",
+        "›",
         timeout=_BOOT_TIMEOUT,
     )
     overlay_driver_child.sendcontrol("o")

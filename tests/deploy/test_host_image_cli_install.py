@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_ROOT = REPO_ROOT
 
 
 @pytest.mark.parametrize(

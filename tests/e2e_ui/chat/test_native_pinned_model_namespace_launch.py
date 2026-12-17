@@ -62,8 +62,9 @@ from playwright.sync_api import Page, expect
 
 from tests._helpers.live_server import find_free_port
 from tests._helpers.native_session import create_native_session
+from tests._helpers.repo_paths import REPO_ROOT
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Boot budget for the spawned server + runner pair.
 _HEALTH_TIMEOUT_S = 90.0

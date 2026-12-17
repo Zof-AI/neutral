@@ -41,17 +41,17 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import _create_native_codex_session
 from tests.e2e_ui.messages.test_message_render_parity import _ensure_chat_view, _send
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Boot budget for the spawned server + runner pair.
 _HEALTH_TIMEOUT_S = 60.0

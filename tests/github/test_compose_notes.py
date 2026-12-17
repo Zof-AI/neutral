@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".github/scripts/changelog/compose_notes.py"
+from tests._helpers.repo_paths import REPO_ROOT
+
+SCRIPT = REPO_ROOT / ".github/scripts/changelog/compose_notes.py"
 compose_notes = runpy.run_path(str(SCRIPT))["compose_notes"]
 REPO = "o/o"
 CREDITS = [

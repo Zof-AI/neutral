@@ -69,6 +69,7 @@ import pytest
 import yaml
 
 from tests._helpers.compat import apply_runner_env, compat_runner_cwd, runner_executable
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e._harness_probes import cli_unavailable_reason
 from tests.e2e.helpers import POLL_INTERVAL_S
 from tests.e2e.test_pi_native_unmanaged_model import (
@@ -84,7 +85,7 @@ from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
 # Worktree root (this file lives at <worktree>/tests/e2e/). Used to build an
 # absolute PYTHONPATH for the daemon so the runner it spawns -- whose cwd is
 # the session workspace, not this worktree -- can still import zof_neutral.
-_WORKTREE = Path(__file__).resolve().parents[2]
+_WORKTREE = REPO_ROOT
 
 # The model the host's Pi is logged in with (seeded into models-store.json).
 # Any usable Pi model keeps the launch happy; the journey never runs a turn.

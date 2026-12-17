@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import create_runner_bound_session, register_inline_agent
 from tests.integration._stdio_image_tool import (
     BETWEEN_TEXT,
@@ -45,7 +46,7 @@ def isolated_http_client(
         patch.setenv("ZOF_NEUTRAL_DISABLE_KEYRING", "1")
         # The live runner is a sibling Python process; pytest's pythonpath
         # setting does not propagate to it or its MCP subprocess.
-        repo_root = Path(__file__).resolve().parents[2]
+        repo_root = REPO_ROOT
         sdk_root = repo_root / "sdks"
         patch.setenv(
             "PYTHONPATH",

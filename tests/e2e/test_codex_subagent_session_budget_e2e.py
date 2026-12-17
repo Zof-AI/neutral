@@ -27,6 +27,7 @@ import httpx
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import server_runner
 from tests.e2e.conftest import (
     configure_mock_llm,
@@ -37,7 +38,7 @@ from tests.e2e.conftest import (
 )
 
 pytestmark = pytest.mark.timeout(300, method="signal")
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _PARENT_MODEL = "mock-budget-parent"
 _CHILD_MODEL = "mock-budget-child"
 

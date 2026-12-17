@@ -70,7 +70,7 @@ _SEARCH_TIMEOUT = 15.0
 
 def _turn_finished(response: str) -> Callable[[str], bool]:
     """Match a committed response once the REPL is idle again."""
-    return lambda screen: f"◆ {response}" in screen and "state: sleeping" in screen
+    return lambda screen: response in screen and "○ ready" in screen
 
 
 def _input_line(screen: str) -> str | None:
@@ -80,7 +80,7 @@ def _input_line(screen: str) -> str | None:
     if toolbar is None:
         return None
     for line in reversed(lines[:toolbar]):
-        if line.strip().startswith("❯"):
+        if line.strip().startswith("›"):
             return line.strip()
     return None
 
@@ -91,12 +91,12 @@ def _search_state(screen: str) -> tuple[bool, bool]:
         line.startswith(_SEARCH_PROMPT_MARKER) and line.endswith(_NEEDLE)
         for line in screen.splitlines()
     )
-    return searching, searching and _input_line(screen) == f"❯ {_PROMPT}"
+    return searching, searching and _input_line(screen) == f"› {_PROMPT}"
 
 
 def _search_accepted(screen: str) -> bool:
     """Search has ended and the match stays in the input area for editing."""
-    return _SEARCH_PROMPT_MARKER not in screen and _input_line(screen) == f"❯ {_PROMPT}"
+    return _SEARCH_PROMPT_MARKER not in screen and _input_line(screen) == f"› {_PROMPT}"
 
 
 def test_repl_ctrl_r_reverse_search(
@@ -144,7 +144,7 @@ def test_repl_ctrl_r_reverse_search(
     screen = TerminalScreen(child)
     try:
         screen.wait_for(
-            lambda text: "❯" in text and "state: sleeping" in text,
+            lambda text: "›" in text and "○ ready" in text,
             timeout=_BOOT_TIMEOUT,
             what="the idle prompt",
         )

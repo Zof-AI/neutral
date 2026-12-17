@@ -355,7 +355,7 @@ async def test_attaches_racing_the_join_cannot_type_after_it(room: _Room) -> Non
 
 async def test_several_attaching_at_once_beside_a_busy_viewer_cannot_type(room: _Room) -> None:
     watching = room.attach("-r")
-    await asyncio.sleep(0.5)
+    await asyncio.sleep(0.5)  # custom-lint: disable=sleep-then-assert -- the viewer attaches first
     await room.join()
     assert watching.attached
     for _ in range(3):
@@ -653,7 +653,7 @@ async def test_the_runner_stops_its_agent_while_people_keep_pasting(room: _Room)
     own = room.instance()
     # The terminal's program shows each key it is given.
     await own._tmux_output("respawn-pane", "-k", "-t", own.tmux_target, "cat -vu >> keys")
-    await asyncio.sleep(0.5)
+    await asyncio.sleep(0.5)  # custom-lint: disable=sleep-then-assert -- cat starts first
     for _ in range(5):
         people = [room.attach() for _ in range(2)]
         for _ in range(6):

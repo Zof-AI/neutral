@@ -21,7 +21,9 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import Page, Route, expect
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 _STORYBOOK_ROOT = _REPO_ROOT / "web" / "storybook-static"
 _STORY_INDEX = _STORYBOOK_ROOT / "index.json"
 _STORYBOOK_SNAPSHOT_ROOT = (

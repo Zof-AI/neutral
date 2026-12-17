@@ -38,6 +38,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner import bwrap_sandbox
 from zof_neutral.inner.bwrap_sandbox import (
     _ALLOWED_SOCKET_FAMILIES,
@@ -254,7 +255,7 @@ def _repo_root() -> Path:
     :returns: The directory containing the ``zof-neutral`` package.
     """
     # tests/inner/test_bwrap_sandbox.py → tests/inner/ → tests/ → repo root
-    return Path(__file__).resolve().parents[2]
+    return REPO_ROOT
 
 
 # ---------------------------------------------------------------------------

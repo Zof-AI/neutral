@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/lint.yml"
+from tests._helpers.repo_paths import REPO_ROOT
+
+WORKFLOW = REPO_ROOT / ".github/workflows/lint.yml"
 pytestmark = pytest.mark.posix_only
 
 

@@ -18,10 +18,10 @@ export function CliInstallStep({
     setError(undefined);
     try {
       if (!(await onRecheck?.())) {
-        setError("Zof Neutral CLI not found. Make sure zof-neutral is on your PATH, then check again.");
+        setError("Neutral CLI not found. Make sure zof-neutral is on your PATH, then check again.");
       }
     } catch {
-      setError("Could not check for the Zof Neutral CLI. Please try again.");
+      setError("Could not check for the Neutral CLI. Please try again.");
     } finally {
       setChecking(false);
     }
@@ -29,7 +29,7 @@ export function CliInstallStep({
 
   return (
     <div className="flex h-full flex-col gap-4 px-2 pb-1 pt-8">
-      <OnboardingHeading>Install the Zof Neutral CLI</OnboardingHeading>
+      <OnboardingHeading>Install the Neutral CLI</OnboardingHeading>
       <p className="text-base text-muted-foreground">
         Automatic installation is unavailable on this platform. Follow the installation instructions
         for your operating system, then return here and check again.

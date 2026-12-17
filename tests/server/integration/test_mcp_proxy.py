@@ -817,8 +817,17 @@ async def test_claude_sdk_advisory_diff_belongs_to_the_saved_editor(
             lambda *args: engine,
         )
 
+        from zof_neutral.server.routes._sessions.helpers import _record_approval_answer
+
         async def decide(**kwargs):
             decisions.append(list(read_calls))
+            if scenario == "approved":
+                # The server keeps the editor's answer, as its approval route does.
+                _record_approval_answer(
+                    kwargs["conversation_id"],
+                    {"elicitation_id": kwargs["elicitation_id"], "action": "accept"},
+                    editor,
+                )
             return pending_approvals.Verdict(approved=scenario == "approved")
 
         monkeypatch.setattr(pending_approvals, "wait_for_user_verdict", decide)

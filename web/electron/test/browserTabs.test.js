@@ -277,7 +277,7 @@ describe("one page per tab", () => {
       opts: { force: true },
     });
     assert.deepEqual([typed.ok, typed.elsewhere], [false, true]);
-    assert.match(typed.error, /open in another Zof Neutral window/);
+    assert.match(typed.error, /open in another Neutral window/);
     assert.deepEqual(log, []);
   });
 
@@ -295,7 +295,7 @@ describe("one page per tab", () => {
         params: { selector: "#buy" },
       });
       assert.equal(r.ok, false);
-      assert.match(r.error, /more than one Zof Neutral window/);
+      assert.match(r.error, /more than one Neutral window/);
     }
     assert.deepEqual(log, [], "neither page was touched");
     // Closing the tab closes every copy, so none lives on unseen.
@@ -457,7 +457,7 @@ describe("one page per tab", () => {
     withRecord(main, b);
     const typed = await main.call(b, OPEN_PAGE, { conversationId: T2, url: "https://b.example/" });
     assert.deepEqual([typed.ok, typed.elsewhere], [false, true]);
-    assert.match(typed.error, /This session's browser tabs are open in another Zof Neutral window/);
+    assert.match(typed.error, /This session's browser tabs are open in another Neutral window/);
     const agent = await main.call(b, OPEN_PAGE, {
       conversationId: T2,
       url: "https://agent.example/",
@@ -504,7 +504,7 @@ describe("one page per tab", () => {
       opts: { agent: true },
     });
     assert.equal(split.ok, false);
-    assert.match(split.error, /open in more than one Zof Neutral window/);
+    assert.match(split.error, /open in more than one Neutral window/);
     assert.equal(log.length, 2);
   });
 

@@ -190,7 +190,7 @@ def test_run_zof_neutral_wrapped_url_links_full_destination(
         child.logfile_read = captured
 
         try:
-            child.expect(r"❯ ", timeout=_BOOT_TIMEOUT)
+            child.expect(r"› ", timeout=_BOOT_TIMEOUT)
             submit_prompt(child, "go")
             child.expect("DONE", timeout=_RUN_COMPLETE_TIMEOUT)
             clean_exit(child, timeout=_EXIT_TIMEOUT)

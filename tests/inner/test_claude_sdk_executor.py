@@ -18,6 +18,7 @@ import pytest
 
 from tests._helpers.live_server import terminate_process
 from tests._helpers.managed_mcp import expand_entry_value
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.stdio_jsonrpc import read_json_line, write_json_line
 from zof_neutral.inner.claude_sdk_executor import _to_anthropic_content_blocks
 from zof_neutral.inner.executor import (
@@ -5572,9 +5573,7 @@ def test_seatbelt_relay_answers_with_its_control_socket_dir_still_uncreated(
         sandbox=OSEnvSandboxSpec(type="darwin_seatbelt", allow_network=True),
     )
     # The checkout is an editable install outside the venv; grant it as an install would be.
-    base = with_additional_read_roots(
-        resolve_sandbox(spec, workspace), [Path(__file__).resolve().parents[2]]
-    )
+    base = with_additional_read_roots(resolve_sandbox(spec, workspace), [REPO_ROOT])
     loop = asyncio.new_event_loop()
 
     async def tool_executor(name: str, arguments: dict) -> dict:

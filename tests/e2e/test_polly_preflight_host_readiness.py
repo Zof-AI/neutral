@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import yaml
 
-_POLLY = Path(__file__).resolve().parents[2] / "examples" / "polly"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_POLLY = REPO_ROOT / "examples" / "polly"
 
 
 def _polly_prompt() -> str:

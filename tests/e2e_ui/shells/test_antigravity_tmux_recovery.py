@@ -36,6 +36,7 @@ import psutil
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import _find_free_port
 from tests.e2e_ui.shells.test_terminal_direct_attach import _BLOCK_LOOPBACK_DIALS
 from zof_neutral._wrapper_labels import (
@@ -60,7 +61,7 @@ pytestmark = [
     pytest.mark.timeout(600),
 ]
 
-_ROOT = Path(__file__).resolve().parents[3]
+_ROOT = REPO_ROOT
 
 
 @pytest.fixture

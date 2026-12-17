@@ -18,6 +18,8 @@ from pathlib import Path
 import psutil
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 _HTTP_CANARIES = (
     "synthetic-url-user",
     "synthetic-url-pass",
@@ -188,7 +190,7 @@ async def _start_runner(
         *(["stall"] if stall else []),
         env={
             "PATH": os.environ.get("PATH", os.defpath),
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2]),
+            "PYTHONPATH": str(REPO_ROOT),
             "ZOF_NEUTRAL_HARNESS_STDERR_ENABLED": "1" if enabled else "0",
             **(
                 {"ZOF_NEUTRAL_DIAGNOSTIC_TEST_BASE_URL": provider_base_url}

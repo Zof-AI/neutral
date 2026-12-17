@@ -28,6 +28,7 @@ import pytest
 from fastapi import WebSocketDisconnect
 
 from tests._helpers.polling import poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.terminal import create_terminal_instance
 from zof_neutral.terminals.control_bridge import (
@@ -1059,7 +1060,7 @@ async def test_native_pbcopy_uses_consent_transport_not_host_clipboard(
     native_copy = native_bin / "pbcopy"
     native_copy.write_text(f"#!/bin/sh\ncat > {shlex.quote(str(bypass_marker))}\n")
     native_copy.chmod(0o700)
-    read_paths = [str(Path(__file__).resolve().parents[2])]
+    read_paths = [str(REPO_ROOT)]
     if sandbox != "none":
         # An isolated worktree may share an editable venv with another checkout.
         source_query = (

@@ -34,6 +34,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 # Env keys that would add ambient credential detections (or zof-neutral config)
 # from the CI machine into the listing under test.
 _AMBIENT_ENV_PREFIXES = ("ZOF_NEUTRAL_", "OPENAI_", "ANTHROPIC_", "GEMINI_", "GOOGLE_")
@@ -41,7 +43,7 @@ _AMBIENT_ENV_KEYS = ("LLM_API_KEY", "CLAUDE_CODE_USE_VERTEX", "CLOUD_ML_REGION")
 
 # The checkout under test. Pinned onto the subprocess PYTHONPATH so the child
 # imports THIS tree's zof-neutral, not a site-packages install of another tree.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 def _clean_env(fake_home: Path) -> dict[str, str]:

@@ -30,6 +30,7 @@ TOKEN = "ZOF_NEUTRAL_PLANE_TOKEN"
 INTERNAL_SOCKET = "ZOF_NEUTRAL_PLANE_INTERNAL_SOCKET"
 PROJECT_SOCKET = "ZOF_NEUTRAL_PLANE_PROJECT_SOCKET"
 PUBLIC_FD = "ZOF_NEUTRAL_PLANE_PUBLIC_FD"
+BROWSER_KEY_FD = "ZOF_NEUTRAL_PLANE_BROWSER_KEY_FD"
 PAIR_REAP_S = 2.0
 PAIR_STOP_MARGIN_S = 2.0
 
@@ -58,16 +59,25 @@ class ChildTransport:
     database_uri: str | None = None
     conversation_database_uri: str | None = None
     artifact_location: str | None = None
+    browser_session_key: bytes | None = None
 
 
 def consume_child_transport(*, supervised: bool) -> ChildTransport | None:
     """Remove private startup values before application code can spawn descendants."""
     values = {
         key: os.environ.pop(key, None)
-        for key in (TOKEN, INTERNAL_SOCKET, PROJECT_SOCKET, PARENT_FD, PUBLIC_FD)
+        for key in (TOKEN, INTERNAL_SOCKET, PROJECT_SOCKET, PARENT_FD, PUBLIC_FD, BROWSER_KEY_FD)
     }
     if not supervised:
         return None
+    try:
+        browser_key = (
+            _read_browser_key(int(values[BROWSER_KEY_FD]))
+            if values[BROWSER_KEY_FD] is not None
+            else None
+        )
+    except (ValueError, OSError):
+        raise click.UsageError("Invalid supervisor browser key descriptor.") from None
     token, internal, project, parent, public = (
         values[key] for key in (TOKEN, INTERNAL_SOCKET, PROJECT_SOCKET, PARENT_FD, PUBLIC_FD)
     )
@@ -83,9 +93,36 @@ def consume_child_transport(*, supervised: bool) -> ChildTransport | None:
             os.environ.pop("ZOF_NEUTRAL_DATABASE_URI", None),
             os.environ.pop("ZOF_NEUTRAL_CONVERSATION_DATABASE_URI", None),
             os.environ.pop("ZOF_NEUTRAL_ARTIFACT_LOCATION", None),
+            browser_key,
         )
     except ValueError:
         raise click.UsageError("Invalid supervisor file descriptor.") from None
+
+
+def _read_browser_key(descriptor: int) -> bytes:
+    """Read the pair's browser session key from its pipe, then close the pipe."""
+    from zof_neutral.server.browser_session_key import KEY_BYTES
+
+    chunks: list[bytes] = []
+    try:
+        while chunk := os.read(descriptor, 4096):
+            chunks.append(chunk)
+    finally:
+        os.close(descriptor)
+    key = b"".join(chunks)
+    if len(key) < KEY_BYTES:
+        raise ValueError("short browser session key")
+    return key
+
+
+def _browser_key_pipe(key: bytes) -> int:
+    """Return the read end of a pipe that holds *key* and is already closed for writing."""
+    read_end, write_end = os.pipe()
+    try:
+        os.write(write_end, key)
+    finally:
+        os.close(write_end)
+    return read_end
 
 
 def _process(entry: dict[str, Any]) -> psutil.Process | None:
@@ -534,6 +571,11 @@ def run_pair(
     previous = {}
     for signum in (signal.SIGINT, signal.SIGTERM):
         previous[signum] = signal.signal(signum, lambda *_: shutdown.set())
+    from zof_neutral.server import browser_session_key
+
+    # Both planes verify browser cookies with one key. It travels over a pipe, never the
+    # environment, which processes of the same OS user can read.
+    browser_key = browser_session_key.current()
     env = {
         **os.environ,
         TOKEN: secrets.token_hex(32),
@@ -546,17 +588,22 @@ def run_pair(
     try:
         for plane in ("project", "session"):
             child_env = dict(env)
-            descriptors = [read_fd]
+            key_fd = _browser_key_pipe(browser_key)
+            child_env[BROWSER_KEY_FD] = str(key_fd)
+            descriptors = [read_fd, key_fd]
             if plane == "session" and listener is not None:
                 descriptors.append(listener.fileno())
                 child_env[PUBLIC_FD] = str(listener.fileno())
             child_args, child_env = child_command(plane, arguments, child_env)
-            child = subprocess.Popen(
-                child_args,
-                env=child_env,
-                pass_fds=tuple(descriptors),
-                start_new_session=True,
-            )
+            try:
+                child = subprocess.Popen(
+                    child_args,
+                    env=child_env,
+                    pass_fds=tuple(descriptors),
+                    start_new_session=True,
+                )
+            finally:
+                os.close(key_fd)
             children.append(child)
             lease.write(children, url, ready=False)
             if plane == "project":

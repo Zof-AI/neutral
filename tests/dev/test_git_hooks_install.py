@@ -7,11 +7,12 @@ red on push instead of on commit. These pin the two places that wire it up.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import yaml
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 
 def test_pre_commit_config_installs_the_commit_and_push_hooks() -> None:

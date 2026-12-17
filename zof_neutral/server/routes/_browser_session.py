@@ -58,6 +58,11 @@ def needs_browser_session(request: object, auth_provider: AuthProvider | None) -
     return user_id is None or not auth_provider.has_browser_session(request, user_id)
 
 
+def person_in_browser(request: object, auth_provider: AuthProvider | None) -> bool:
+    """Whether a person reads in their own signed-in browser; never true without sign-in."""
+    return has_sign_in(auth_provider) and not needs_browser_session(request, auth_provider)
+
+
 def browser_refusal(
     request: Request, auth_provider: AuthProvider | None, action: str, page: str
 ) -> str | None:

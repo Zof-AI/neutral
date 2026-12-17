@@ -126,7 +126,7 @@ async function startDesignBackend(tmpDir) {
       ],
       { ...providerEnv, ZOF_NEUTRAL_WEB_UI_DIST: WEB_UI_DIST },
     );
-    await eventually(() => jsonRequest(`${serverUrl}/health`), "real Zof Neutral server", 60_000);
+    await eventually(() => jsonRequest(`${serverUrl}/health`), "real Neutral server", 60_000);
 
     const bindingToken = randomBytes(32).toString("hex");
     const runnerId = `runner_token_${createHash("sha256").update(`zof-neutral-runner:${bindingToken}`).digest("hex").slice(0, 32)}`;
@@ -246,17 +246,29 @@ async function startFormFixture() {
 async function launchDesignDesktop(tmpDir, recordDir, serverUrl, env = {}) {
   const { _electron } = require("playwright");
   const userDataDir = path.join(tmpDir, "user-data");
-  fs.mkdirSync(userDataDir);
+  // A development build ignores --user-data-dir and uses <appData>/Zof Neutral Dev,
+  // so move appData too; otherwise the test reads the developer's own profile.
+  for (const profile of [userDataDir, path.join(userDataDir, "Zof Neutral Dev")]) {
+    fs.mkdirSync(profile, { recursive: true });
+    fs.writeFileSync(
+      path.join(profile, "settings.json"),
+      JSON.stringify({
+        server_url: serverUrl,
+        update_mode: "none",
+        update_auto_install: false,
+      }),
+    );
+  }
+  const isolateProfile = path.join(tmpDir, "isolate-profile.cjs");
   fs.writeFileSync(
-    path.join(userDataDir, "settings.json"),
-    JSON.stringify({
-      server_url: serverUrl,
-      update_mode: "none",
-      update_auto_install: false,
-    }),
+    isolateProfile,
+    `require("electron").app.setPath("appData", ${JSON.stringify(userDataDir)});\n`,
   );
   const executablePath = process.env.ZOF_NEUTRAL_DESKTOP_EXECUTABLE;
-  const args = [...(executablePath ? [] : [APP_ROOT]), `--user-data-dir=${userDataDir}`];
+  const args = [
+    ...(executablePath ? [] : ["-r", isolateProfile, APP_ROOT]),
+    `--user-data-dir=${userDataDir}`,
+  ];
   if (process.env.ZOF_NEUTRAL_PW_NO_SANDBOX) args.push("--no-sandbox", "--disable-dev-shm-usage");
   const electronApp = await _electron.launch({
     ...(executablePath ? { executablePath } : {}),
@@ -293,7 +305,7 @@ async function startMacCapture(electronApp, windowId, recordDir) {
       const mediaSourceId = window.getMediaSourceId?.();
       if (mediaSourceId?.startsWith("window:")) return mediaSourceId.split(":")[1];
       const title = window.getTitle();
-      const captureTitle = `Zof Neutral design prompt regression ${process.pid}`;
+      const captureTitle = `Neutral design prompt regression ${process.pid}`;
       window.setTitle(captureTitle);
       try {
         const sources = await desktopCapturer.getSources({

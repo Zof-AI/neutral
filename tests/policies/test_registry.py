@@ -11,10 +11,10 @@ from __future__ import annotations
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.policies.builtins import cel
 from zof_neutral.policies.registry import (
     get_params_schema,
@@ -397,7 +397,7 @@ def test_validate_cel_rejects_malformed_duration_without_blocking() -> None:
             "assert error is not None, 'Malformed duration was accepted'\n"
             "assert 'fails to evaluate a request event' in error, error\n",
         ],
-        cwd=Path(__file__).resolve().parents[2],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=10,

@@ -53,7 +53,7 @@ function createTrustedRemoteHostRequests({ isTrusted, add } = {}) {
     hint(serverUrl, hostId) {
       const key = keyFor(serverUrl, hostId);
       if (key === null || !declined.has(key)) return null;
-      return "Trust for this host was declined; restart Zof Neutral to be asked again.";
+      return "Trust for this host was declined; restart Neutral to be asked again.";
     },
   };
 }

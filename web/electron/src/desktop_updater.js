@@ -135,6 +135,10 @@ function describeUpdateError(err) {
  * @param {boolean} [deps.forceDevUpdateConfig] Enable the development update
  *   config in an unpackaged build (main.js sets this from !app.isPackaged).
  * @param {boolean} [deps.updatesEnabled] Disable the production feed for dev packages.
+ * @param {boolean} [deps.preview] Whether this is an unsigned preview build.
+ * @param {boolean} [deps.canSelfInstall] False when the OS would refuse an in-place
+ *   update (macOS without our signature); a new version then opens its download page.
+ * @param {() => Promise<void>} [deps.openDownloadPage] Open the page new versions are on.
  * @param {() => string} [deps.getCurrentVersion] Version shown in update UI.
  *   Defaults to Electron's real app version.
  * @param {(installReady: boolean) => void} [deps.onInstallReadyChange]
@@ -165,11 +169,19 @@ function createDesktopUpdater({
   iconPath,
   forceDevUpdateConfig = false,
   updatesEnabled = true,
+  preview = false,
+  canSelfInstall = true,
+  openDownloadPage = async () => {},
   getCurrentVersion = () => app.getVersion(),
   onInstallReadyChange = () => {},
 }) {
   let updateCheckTimer = null;
-  let currentUpdateStatus = { state: "idle" };
+  // Sent with every status so the update UI can say how this build gets new versions.
+  const installFacts = {
+    ...(preview ? { preview: true } : {}),
+    ...(canSelfInstall ? {} : { manualDownload: true }),
+  };
+  let currentUpdateStatus = { state: "idle", ...installFacts };
   let installPending = false;
   // A user-initiated ("Check for Updates…") check in flight — lets the error
   // handler surface a failure to the user only when they explicitly asked.
@@ -201,7 +213,8 @@ function createDesktopUpdater({
     return currentUpdateStatus;
   }
 
-  function broadcast(status) {
+  function broadcast(nextStatus) {
+    const status = { ...nextStatus, ...installFacts };
     const wasInstallReady = currentUpdateStatus.state === "downloaded";
     currentUpdateStatus = status;
     const installReady = status.state === "downloaded";
@@ -376,6 +389,7 @@ function createDesktopUpdater({
       reportUnavailableInDev();
       return Promise.reject(unavailableInDevError());
     }
+    if (!canSelfInstall) return openDownloadPage();
     // Enter the progress state immediately instead of waiting for the first
     // provider event. Fast downloads and slow-loading About windows then still
     // get a truthful starting state from the cached updater snapshot.
@@ -413,21 +427,21 @@ function createDesktopUpdater({
 
     const copy = {
       download: {
-        message: "Download a Zof Neutral update?",
+        message: "Download a Neutral update?",
         detail:
-          `${host} wants to download a desktop update for this Zof Neutral app.\n\n` +
+          `${host} wants to download a desktop update for this Neutral app.\n\n` +
           `Only allow servers you trust.`,
       },
       install: {
-        message: "Restart Zof Neutral to install an update?",
+        message: "Restart Neutral to install an update?",
         detail:
-          `${host} wants to restart Zof Neutral and install the downloaded desktop update.\n\n` +
+          `${host} wants to restart Neutral and install the downloaded desktop update.\n\n` +
           `Only allow servers you trust.`,
       },
       config: {
-        message: "Change Zof Neutral update settings?",
+        message: "Change Neutral update settings?",
         detail:
-          `${host} wants to change how this Zof Neutral app checks for and installs updates.\n\n` +
+          `${host} wants to change how this Neutral app checks for and installs updates.\n\n` +
           `Only allow servers you trust.`,
       },
     }[action];
@@ -437,7 +451,7 @@ function createDesktopUpdater({
     const { response } = await dialog.showMessageBox(win, {
       type: "warning",
       icon: icon.isEmpty() ? undefined : icon,
-      title: "Zof Neutral",
+      title: "Neutral",
       message: copy.message,
       detail: copy.detail,
       buttons: ["Don't Allow", "Allow Once"],
@@ -477,6 +491,11 @@ function createDesktopUpdater({
       if (!canUseFeed()) {
         reportUnavailableInDev();
         throw unavailableInDevError();
+      }
+      // Opening our own download page changes nothing on this computer.
+      if (!canSelfInstall) {
+        await downloadUpdate();
+        return;
       }
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!(await confirmControl(win, "download"))) {

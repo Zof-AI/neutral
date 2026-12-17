@@ -657,7 +657,13 @@ class UnifiedAuthProvider(AuthProvider):
             claims = jwt.decode(token, config.cookie_secret, algorithms=["HS256"])
         except jwt.InvalidTokenError:
             return False
-        return claims.get("sub") == user_id and claims.get("browser_session") is True
+        from zof_neutral.server import browser_session_key
+
+        return (
+            claims.get("sub") == user_id
+            and claims.get("browser_session") is True
+            and browser_session_key.is_proven(claims)
+        )
 
     def mint_runner_token(self, user_id: str, ttl_seconds: int) -> str | None:
         """
@@ -777,6 +783,16 @@ class UnifiedAuthProvider(AuthProvider):
         user_id = payload.get("sub")
         if not isinstance(user_id, str) or not user_id or user_id in _RESERVED_USERS:
             return None
+        # A browser cookie whose proof this server did not mint was issued before a
+        # restart, or re-signed by someone holding the cookie secret. Either way the
+        # person signs in again rather than keeping a session without its browser rights.
+        if "browser_session" in payload or "browser_proof" in payload:
+            from zof_neutral.server import browser_session_key
+
+            if payload.get("browser_session") is not True or not browser_session_key.is_proven(
+                payload
+            ):
+                return None
 
         # Machine-issued tokens carry ``grant_id`` (store-backed grant),
         # ``scope`` (restricted authority), or both. Each claim gets its own
@@ -1054,6 +1070,23 @@ def create_auth_provider() -> AuthProvider:
         oidc_config=oidc_config,
         accounts_config=accounts_config,
     )
+
+
+def create_server_auth_provider() -> AuthProvider:
+    """Build the serving process's auth provider, then take its signing secrets out of the env.
+
+    Every server start path calls this instead of :func:`create_auth_provider`, so the
+    processes a server starts never inherit the cookie secrets or the browser session key.
+
+    :returns: Configured auth provider.
+    :raises RuntimeError: On invalid config, including a malformed
+        browser session key.
+    """
+    from zof_neutral.server.browser_session_key import take_server_secrets_from_environment
+
+    provider = create_auth_provider()
+    take_server_secrets_from_environment()
+    return provider
 
 
 # Backwards-compatible re-export of forward-referenced config

@@ -23,6 +23,7 @@ from zof_neutral.native.native_coding_agents import NATIVE_CODING_AGENTS
 from zof_neutral.runtime import pending_inputs
 from zof_neutral.server import zof_repository_binding
 from zof_neutral.server.auth import LEVEL_EDIT, AuthProvider
+from zof_neutral.server.neutral_room_requests import approved_step
 from zof_neutral.server.neutral_rooms import typed_message
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._sessions.helpers import (
@@ -52,7 +53,7 @@ from zof_neutral.session_level_cap import ZOF_SPEAKER_CLAIM
 from zof_neutral.stores.agent_store import AgentStore
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID, ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
-from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
+from zof_neutral.zof import DIRECT_RESPONSE_PREFIX, ROOM_REQUEST_RESPONSE_PREFIX
 from zof_neutral.zof.copilot_client import (
     ADVISORY_NOTICE,
     ZofCopilotError,
@@ -229,6 +230,12 @@ def _room_transcript(store: ConversationStore, room: str, source: str) -> list[d
             or not isinstance(data, MessageData)
             or data.is_meta
         ):
+            continue
+        if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
+            # Only what was approved counts as said to anyone; the rest Zof never sees.
+            asked = approved_step(store, room, item.id)
+            if asked is not None:
+                messages.append({"role": data.role, "text": str(asked["text"])})
             continue
         # Serialize through the same projection as GET /items; a saved verification
         # may contain receipt details the room renders only as a link.

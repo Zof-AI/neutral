@@ -233,6 +233,7 @@ def create_connector_oauth_router(
             "nonce": nonce,
             "url": connector.url,
             "token_url": info.token_url,
+            "revocation_url": info.revocation_url,
             "issuer": info.issuer,
             "resource": info.resource,
             "client_slot": list(client.slot or slots.registered),
@@ -410,6 +411,7 @@ def create_connector_oauth_router(
         metadata = {
             **registry.metadata(tokens),
             "token_url": pending["token_url"],
+            "revocation_url": pending.get("revocation_url"),
             "client_slot": slot,
             "client_id": client.client_id,
             "auth_method": client.auth_method,

@@ -120,6 +120,7 @@ describe(
         start_selector: "#card",
         end_selector: "#drop",
       });
+      assert.equal(html.ok, true, html.error);
       assert.deepEqual(JSON.parse(html.result), { ok: true, html_drag: true });
       assert.equal(await pageValue(window, "drop.textContent"), "Dropped card");
       const pointer = await perform(window, "drag", {

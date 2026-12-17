@@ -159,7 +159,7 @@ describe("popupPolicy — everything else keeps leaving the shell", () => {
 
   // Popups can come from untrusted frames in the window (e.g. HTML previews);
   // chat routes its own session links in the renderer instead.
-  it("asks before opening a Zof Neutral session link, even to the window's own server", () => {
+  it("asks before opening a Neutral session link, even to the window's own server", () => {
     const decision = decideWindowOpen(
       {
         url: `zof-neutral://${new URL(PINNED).host}/c/abc`,

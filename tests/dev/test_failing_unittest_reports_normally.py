@@ -8,7 +8,9 @@ import sys
 import textwrap
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 _PROBE_SOURCE = textwrap.dedent(
     """

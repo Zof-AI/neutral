@@ -47,7 +47,7 @@ it("shows the latest phase after the native loading page is ready without replac
   const { parent, windows, loading } = harness();
   const attempt = {};
   loading.show(parent, attempt, "Signing in…");
-  loading.show(parent, attempt, "Opening Zof Neutral…");
+  loading.show(parent, attempt, "Opening Neutral…");
   assert.equal(windows.length, 1);
   assert.equal(windows[0].options.parent, parent);
   assert.equal(windows[0].visible, undefined);
@@ -55,7 +55,7 @@ it("shows the latest phase after the native loading page is ready without replac
   assert.equal(windows[0].visible, undefined);
   t.mock.timers.tick(300);
   assert.equal(windows[0].visible, true);
-  assert.deepEqual(windows[0].sent, ["Opening Zof Neutral…"]);
+  assert.deepEqual(windows[0].sent, ["Opening Neutral…"]);
   loading.hide(parent, attempt);
   assert.equal(windows[0].destroyed, true);
   assert.equal(parent.listenerCount("resize"), 0);
@@ -65,7 +65,7 @@ it("a load that finishes within the show delay never shows the indicator", (t) =
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { parent, windows, loading } = harness();
   const attempt = {};
-  loading.show(parent, attempt, "Opening Zof Neutral…");
+  loading.show(parent, attempt, "Opening Neutral…");
   windows[0].webContents.emit("did-finish-load");
   t.mock.timers.tick(299);
   loading.hide(parent, attempt);
@@ -79,7 +79,7 @@ it("a superseded attempt cannot dismiss a newer window's loading state", () => {
   const old = {},
     next = {};
   loading.show(parent, old, "Signing in…");
-  loading.show(parent, next, "Opening Zof Neutral…");
+  loading.show(parent, next, "Opening Neutral…");
   loading.hide(parent, old);
   assert.equal(windows[0].destroyed, false);
   loading.hide(parent, next);
@@ -88,7 +88,7 @@ it("a superseded attempt cannot dismiss a newer window's loading state", () => {
 
 it("closing a parent before the overlay loads leaves no orphan or late popup", () => {
   const { parent, windows, loading } = harness();
-  loading.show(parent, {}, "Opening Zof Neutral…");
+  loading.show(parent, {}, "Opening Neutral…");
   parent.emit("closed");
   windows[0].webContents.emit("did-finish-load");
   assert.equal(windows[0].destroyed, true);
@@ -104,10 +104,25 @@ it("keeps concurrent parent windows independent", () => {
   });
   const first = {},
     second = {};
-  loading.show(parent, first, "Opening Zof Neutral…");
+  loading.show(parent, first, "Opening Neutral…");
   loading.show(other, second, "Signing in…");
   loading.hide(parent, first);
   assert.equal(windows[0].destroyed, true);
   assert.equal(windows[1].destroyed, false);
   other.emit("closed");
+});
+
+it("shows Zip on the loading page from a packaged file, loading nothing else", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "..", "connection-loading");
+  const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  const img = html.match(/<img[^>]*src="([^"]+)"[^>]*>/);
+  assert.ok(img, "the loading page shows Zip");
+  assert.match(img[0], /alt=""/);
+  assert.ok(fs.existsSync(path.join(dir, img[1])), img[1]);
+  const csp = html.match(/content="(default-src[^"]+)"/)[1];
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /img-src 'self'(;|$)/);
+  assert.doesNotMatch(csp, /https?:|\*/);
 });

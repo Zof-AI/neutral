@@ -28,7 +28,7 @@ from tests.e2e.zof_neutral._pexpect_harness import (
 from tests.e2e.zof_neutral._snapshot import compare_snapshot
 from tests.e2e.zof_neutral.conftest import configure_mock_llm
 
-_PROMPT_MARKER = r"❯ "
+_PROMPT_MARKER = r"› "
 
 _MODEL = "mock-model"
 _HARNESS = "openai-agents"

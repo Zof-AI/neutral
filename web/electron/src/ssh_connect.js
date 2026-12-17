@@ -150,7 +150,7 @@ function hostScript(serverUrl) {
  */
 function missingCliMessage(destination) {
   return (
-    `Zof Neutral isn't installed on ${destination}. On ${destination}, run ` +
+    `Neutral isn't installed on ${destination}. On ${destination}, run ` +
     `\`cd ~ && ${SOURCE_INSTALL_COMMAND}\` (see ${INSTALL_DOCS_URL}), then connect again.`
   );
 }
@@ -773,8 +773,8 @@ async function runSshConnect(ctx) {
       return {
         ok: false,
         error: host.timedOut
-          ? `Starting the Zof Neutral host on ${destination} timed out.`
-          : `Starting the Zof Neutral host on ${destination} failed: ${detail || `exit code ${host.code}`}`,
+          ? `Starting the Neutral host on ${destination} timed out.`
+          : `Starting the Neutral host on ${destination} failed: ${detail || `exit code ${host.code}`}`,
       };
     }
     const identity = readArcaIdentity(host.stdout, serverUrl, full.onIdentityUnavailable);

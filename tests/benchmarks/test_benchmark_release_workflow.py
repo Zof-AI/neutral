@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.benchmarks.test_compare import _journey, _skipped_journey
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = REPO_ROOT
 WORKFLOW = yaml.safe_load((REPO / ".github/workflows/benchmark-release.yml").read_text())
 COMPARE_STEP = next(s for s in WORKFLOW["jobs"]["benchmark"]["steps"] if s.get("id") == "compare")
 
