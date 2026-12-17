@@ -1,13 +1,9 @@
 """Tests for the Policy type hierarchy and PolicyEngine."""
 
 import asyncio
-import sys
 import unittest
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tests.resources.examples._shared.rate_limit_policy import (
     max_tool_calls_per_turn,

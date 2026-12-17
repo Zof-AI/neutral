@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authorizeRegistryService, type RegistryService } from "@/lib/mcpRegistry";
-import { useRegistrySignIn } from "./useMcpRegistry";
+import { authorizeRegistryService, registryRequest, type RegistryService } from "@/lib/mcpRegistry";
+import { useMcpRegistrySelection, useRegistrySignIn } from "./useMcpRegistry";
 
 vi.mock("@/lib/mcpRegistry", () => ({
   registryRequest: vi.fn(),
@@ -137,5 +137,66 @@ describe("useRegistrySignIn", () => {
 
     act(() => result.current.clearError());
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe("useMcpRegistrySelection", () => {
+  const linear = { ...tracker, id: "linear", title: "Linear", connected: true };
+  const notion = { ...tracker, id: "notion", title: "Notion", connected: true };
+  beforeEach(() => {
+    vi.mocked(registryRequest).mockReset();
+    window.localStorage.clear();
+  });
+  afterEach(cleanup);
+
+  it("turns on every connected app in a new chat", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({ data: [linear, notion, tracker] });
+    const { result } = renderHook(() => useMcpRegistrySelection(undefined, true));
+    await waitFor(() => expect(result.current.servicesForLaunch).toEqual(["linear", "notion"]));
+    expect(result.current.selected).toEqual(["linear", "notion"]);
+    expect(result.current.choice).toBeNull();
+  });
+
+  it("holds the launch until it knows which apps are connected", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(registryRequest).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useMcpRegistrySelection(undefined, true));
+    expect(result.current.selectionError).not.toBeNull();
+    await act(async () => finish({ data: [linear] }));
+    expect(result.current.selectionError).toBeNull();
+    expect(result.current.servicesForLaunch).toEqual(["linear"]);
+  });
+
+  it("turns an app off for this chat only", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({ data: [linear, notion] });
+    const first = renderHook(() => useMcpRegistrySelection(undefined, true));
+    await waitFor(() => expect(first.result.current.selected).toHaveLength(2));
+    act(() => first.result.current.toggle("linear", false));
+    expect(first.result.current.servicesForLaunch).toEqual(["notion"]);
+    expect(first.result.current.choice).toEqual(["notion"]);
+    first.unmount();
+    const next = renderHook(() => useMcpRegistrySelection(undefined, true));
+    await waitFor(() => expect(next.result.current.servicesForLaunch).toEqual(["linear", "notion"]));
+  });
+
+  it("keeps a restored chat's own choice", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({ data: [linear, notion] });
+    const { result } = renderHook(() => useMcpRegistrySelection(["notion"], true));
+    await waitFor(() => expect(result.current.catalog.loading).toBe(false));
+    expect(result.current.servicesForLaunch).toEqual(["notion"]);
+  });
+
+  it("turns nothing on when the catalog cannot be read", async () => {
+    vi.mocked(registryRequest).mockRejectedValue(new Error("Catalog unavailable"));
+    const { result } = renderHook(() => useMcpRegistrySelection(undefined, true));
+    await waitFor(() => expect(result.current.catalog.error).not.toBeNull());
+    expect(result.current.servicesForLaunch).toEqual([]);
+    expect(result.current.selectionError).toBeNull();
+  });
+
+  it("turns nothing on when connected apps are off on this server", () => {
+    const { result } = renderHook(() => useMcpRegistrySelection(undefined, false));
+    expect(result.current.servicesForLaunch).toEqual([]);
+    expect(registryRequest).not.toHaveBeenCalled();
   });
 });

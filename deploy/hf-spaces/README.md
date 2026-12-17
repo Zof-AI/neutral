@@ -33,7 +33,7 @@ files plus two secrets.
    | `PORT` | variable | `8000` (pin it so the app and `app_port` agree) |
    | `HOST` | variable | `0.0.0.0` |
    | `DATABASE_URL` | variable | `sqlite:////data/artifacts/chat.db` |
-   | `ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET` | secret | `openssl rand -hex 32` (pin it: ephemeral disk would otherwise drop sessions on restart) |
+   | `ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET` | secret | `openssl rand -hex 32` (pin it: ephemeral disk would otherwise drop CLI logins on restart; browser sessions end on every restart) |
 
 4. The Space builds + boots. No admin credential is auto-generated: first boot
    prints a "No admin yet" line to the Space **Logs**, and the Space serves a

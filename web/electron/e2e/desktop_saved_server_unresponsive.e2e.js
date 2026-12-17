@@ -95,7 +95,7 @@ it(
     }
     assert.ok(
       state.shellUrl && !state.loadingIndicatorVisible,
-      `still on "Opening Zof Neutral…" ${LEAVE_LOADING_WITHIN_MS / 1000}s after launch: ${JSON.stringify(state)}`,
+      `still on "Opening Neutral…" ${LEAVE_LOADING_WITHIN_MS / 1000}s after launch: ${JSON.stringify(state)}`,
     );
     const setup = new URL(state.shellUrl);
     assert.equal(setup.protocol, "file:");
