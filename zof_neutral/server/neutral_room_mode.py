@@ -71,7 +71,9 @@ def room_mode(conv: Conversation) -> tuple[str, str] | None:
     if mode is None:
         return None
     label = conv.labels.get(_labels().get(harness, ""))
-    if label is not None and not loosens_permission_mode(harness, mode, label):
+    # Codex's Default asks like ask-for-approval, so a stricter label is still compared.
+    current = "ask-for-approval" if harness == _CODEX and mode == "default" else mode
+    if label is not None and not loosens_permission_mode(harness, current, label):
         mode = label
     return (harness, mode) if mode in PERMISSION_LAUNCH_ARGS.get(harness, {}) else None
 
