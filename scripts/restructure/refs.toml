@@ -1603,8 +1603,8 @@ new = "REPO_ROOT / \"packages\" / \"neutral\" / \"src\" / \"zof_neutral\" / \"to
 # The one CHANGELOG line (plan: Review Focus 7; error text recorded by G-CLONE).
 [[edit]]
 file = "CHANGELOG.md"
-old = "## Unreleased\n\n### Added\n"
-new = "## Unreleased\n\n### Changed\n\n- The repository layout changed. If you run from a git clone, run `uv sync\n  --extra all --group dev` after `git pull` (or `pip install -e .` again if you\n  installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n\n### Added\n"
+old = "## Unreleased\n\n"
+new = "## Unreleased\n\n### Changed\n\n- The repository layout changed. If you run from a git clone, run `uv sync\n  --extra all --group dev` after `git pull` (or `pip install -e .` again if you\n  installed with pip). Until then `zof-neutral` fails with\n  `ModuleNotFoundError: No module named 'zof_neutral'`.\n\n"
 
 # protoc, buf and pyrefly need the import root (packages/neutral/src), not the checkout root.
 
