@@ -1,0 +1,8 @@
+[modules]
+process_logging = "telemetry.process_logging"
+debug_logging = "telemetry.debug_logging"
+crash_handler = "telemetry.crash_handler"
+crash_ui = "telemetry.crash_ui"
+diagnostics = "telemetry.diagnostics"
+_startup_events = "telemetry._startup_events"
+_startup_profile = "telemetry._startup_profile"

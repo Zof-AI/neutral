@@ -62,7 +62,7 @@ init_style() {
     BOLD="${ESC}[1m"
     DIM="${ESC}[2m"
     # Brand accent — Otto's magenta-pink (#F43BA6), matching the Python CLI
-    # palette in zof_neutral/inner/ui.py so the installer and the tool agree.
+    # palette in packages/neutral/src/zof_neutral/inner/ui.py so the installer and the tool agree.
     MAGENTA="${ESC}[38;2;244;59;166m"
     GREEN="${ESC}[32m"
     YELLOW="${ESC}[33m"

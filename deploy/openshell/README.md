@@ -405,5 +405,5 @@ and the managed-config parsing:
 
 ```bash
 uv sync --extra openshell --group test
-uv run --no-sync pytest tests/onboarding/sandboxes/test_openshell.py tests/server/test_managed_hosts.py
+uv run --no-sync pytest packages/neutral/tests/onboarding/sandboxes/test_openshell.py packages/neutral/tests/server/test_managed_hosts.py
 ```

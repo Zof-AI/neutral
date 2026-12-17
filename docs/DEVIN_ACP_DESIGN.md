@@ -22,7 +22,7 @@ This document is three things:
 3. **[Follow-ups](#follow-ups)** — the roadmap, with the open PRs that carry it.
 
 > Current as of 2026-08-26. Grounded in `harness_capabilities()` on `main`, the
-> harness bench (`tests/harness_bench`), and live `devin acp` probes (Devin Pro,
+> harness bench (`packages/neutral/tests/harness_bench`), and live `devin acp` probes (Devin Pro,
 > v3000.x). Devin authenticates itself (`devin auth login`); Zof Neutral stores no
 > Devin credential.
 
@@ -30,7 +30,7 @@ This document is three things:
 
 ## State of the world
 
-Devin rides the generic executor (`zof_neutral/inner/acp_executor.py`), so it starts
+Devin rides the generic executor (`packages/neutral/src/zof_neutral/inner/acp_executor.py`), so it starts
 with everything that path already does and adds a Devin-specific sub-agent layer.
 The table is Devin-centric: **✓** works on `main`, **~** partial/caveated, **✗**
 absent. Where a gap has a tracking PR it is named; those are expanded under
@@ -78,16 +78,16 @@ kilocode, Qwen, and every BYO `acp:<slug>` agent already share.
 ### The mental model
 
 ```
-AcpSubAgentSource   (Protocol, generic)        zof_neutral/inner/acp_subagents.py
+AcpSubAgentSource   (Protocol, generic)        packages/neutral/src/zof_neutral/inner/acp_subagents.py
    read(update) -> Sequence[SubAgentStart | SubAgentEnd]
         ▲ implements
 DevinSubAgentSource                            zof_neutral/inner/devin/subagents.py   ← vendor
         │ held by
-AcpExtension(name, subagent_sources=(...))     zof_neutral/inner/acp_extension.py     ← the seam
+AcpExtension(name, subagent_sources=(...))     packages/neutral/src/zof_neutral/inner/acp_extension.py     ← the seam
    NO_ACP_EXTENSION    = ("acp",   ())         ← generic default: reads no vendor field
    DEVIN_ACP_EXTENSION = ("devin", (DevinSubAgentSource(),))   zof_neutral/inner/devin/__init__.py
         │ injected via  create_app(extension=...)
-AcpExecutor(config, *, extension=NO_ACP_EXTENSION)   zof_neutral/inner/acp_executor.py  ← generic
+AcpExecutor(config, *, extension=NO_ACP_EXTENSION)   packages/neutral/src/zof_neutral/inner/acp_executor.py  ← generic
    consumes ext.subagent_sources — no vendor name anywhere
 ```
 
@@ -130,7 +130,7 @@ records the sub-agent's summary + status on the child.
 
 ### Key code
 
-The seam — `zof_neutral/inner/acp_extension.py`:
+The seam — `packages/neutral/src/zof_neutral/inner/acp_extension.py`:
 
 ```python
 @dataclass(frozen=True)
@@ -164,7 +164,7 @@ def create_app():
 ```
 
 The generic executor consumes it with no vendor name in sight —
-`zof_neutral/inner/acp_executor.py`:
+`packages/neutral/src/zof_neutral/inner/acp_executor.py`:
 
 ```python
 for sub in read_subagent_events(update, self._extension.subagent_sources):
@@ -311,7 +311,7 @@ flowchart TB
 The package is deliberately shaped like a community harness plugin — a folder of
 vendor code plus a `create_app()`, the same layout as
 [`zof-neutral-rovo`](https://github.com/Zof-AI/zof-neutral#readme) and the
-[Harness Plugin Interface](../designs/harness-plugin-interface.md). Moving Devin to
+[Harness Plugin Interface](design/harness-plugin-interface.md). Moving Devin to
 its own repo is a **move, not a rewrite**: relocate the folder, add an
 `zof_neutral.community.harness` entry point, and delete the builtin catalog row (a
 plugin may not override a builtin harness name). The one dependency it keeps is the

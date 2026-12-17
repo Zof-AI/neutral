@@ -283,20 +283,20 @@ trade-offs; one is inherent to the embedded-terminal UX.
 
 | New file | Role |
 |---|---|
-| `zof_neutral/inner/qwen_native_executor.py` | `submit` via input-file; `supports_streaming=False`, `supports_live_message_queue=True` |
-| `zof_neutral/inner/qwen_native_harness.py` | `create_app()` factory |
+| `packages/neutral/src/zof_neutral/inner/qwen_native_executor.py` | `submit` via input-file; `supports_streaming=False`, `supports_live_message_queue=True` |
+| `packages/neutral/src/zof_neutral/inner/qwen_native_harness.py` | `create_app()` factory |
 | `zof_neutral/qwen_native_bridge.py` | input-file append (`submit` / `confirmation_response`), tmux.json, `inject_interrupt` (Escape), `kill_session`, `build_qwen_native_spawn_env` |
 | `zof_neutral/qwen_native_forwarder.py` | tail `--json-file`, mirror transcript, drive the permission gate |
 | `zof_neutral/qwen_native.py` | `zof-neutral qwen` wrapper (clone `goose_native.py`) |
 
 ## Registration touch-points (one-liners, beside the goose entries)
 
-- `zof_neutral/runtime/harnesses/__init__.py` → `"qwen-native": "zof_neutral.inner.qwen_native_harness"`
-- `zof_neutral/harness_aliases.py` → add `qwen-native` + `native-qwen` to `NATIVE_HARNESSES`
-- `zof_neutral/native_coding_agents.py` + `zof_neutral/_wrapper_labels.py` → `QWEN_NATIVE_*`
-- `zof_neutral/onboarding/harness_install.py` → `_HARNESS_NAME_TO_KEY` → existing `QWEN_KEY`
-- `zof_neutral/runner/app.py` → `_auto_create_qwen_terminal` + the ~7 goose-native dispatch sites
-- `zof_neutral/cli.py` → `zof-neutral qwen` command
+- `packages/neutral/src/zof_neutral/runtime/harnesses/__init__.py` → `"qwen-native": "zof_neutral.inner.qwen_native_harness"`
+- `packages/neutral/src/zof_neutral/harness_aliases.py` → add `qwen-native` + `native-qwen` to `NATIVE_HARNESSES`
+- `zof_neutral/native_coding_agents.py` + `packages/neutral/src/zof_neutral/_wrapper_labels.py` → `QWEN_NATIVE_*`
+- `packages/neutral/src/zof_neutral/onboarding/harness_install.py` → `_HARNESS_NAME_TO_KEY` → existing `QWEN_KEY`
+- `packages/neutral/src/zof_neutral/runner/app.py` → `_auto_create_qwen_terminal` + the ~7 goose-native dispatch sites
+- `packages/neutral/src/zof_neutral/cli.py` → `zof-neutral qwen` command
 
 > Naming: keep `qwen` = ACP (piped); add `qwen-native` / `native-qwen` for the TUI,
 > mirroring how `goose` and `goose-native` coexist. The default can be flipped later.

@@ -27,7 +27,7 @@ SKIP_FILES = {
     "LICENSE",
     "NOTICE",
     "scripts/rename_to_zof_neutral.py",
-    "zof_neutral/spec/legacy_names.py",
+    "packages/neutral/src/zof_neutral/spec/legacy_names.py",
 }
 
 # Applied migrations (immutable): they move with the package, and only their imports of
@@ -399,7 +399,7 @@ def rewrite(text: str, rel: str = "", path_mode: bool = False) -> str:
         return f"\x00{len(kept) - 1}\x00"
 
     s = _KEEP_RE.sub(stash, text)
-    mount_re = _SLACK_MOUNT_RE if rel.startswith("integrations/slack/") else _MOUNT_RE
+    mount_re = _SLACK_MOUNT_RE if rel.startswith("packages/slack/") else _MOUNT_RE
     s = mount_re.sub(lambda m: stash(m) if _is_workspace_mount(s, m) else m.group(0), s)
     if not path_mode:
         if rel.endswith(_DOC_SUFFIXES):

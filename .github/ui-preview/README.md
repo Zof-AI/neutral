@@ -2,7 +2,7 @@
 
 Deploy a live, per-PR preview of the Zof Neutral web UI as a
 [Databricks App](https://docs.databricks.com/aws/en/dev-tools/databricks-apps/)
-when a PR changes the frontend (`web/`).
+when a PR changes the frontend (`apps/web/`).
 
 ## How it works
 
@@ -34,7 +34,7 @@ step instead of triggering recreation. The final failed app is left for
 inspection; closing the PR still cleans it up.
 
 To verify the retry behavior without touching Databricks, run
-`uv run --no-sync python -m pytest tests/test_ui_preview_workflow.py`.
+`uv run --no-sync python -m pytest packages/neutral/tests/test_ui_preview_workflow.py`.
 These tests execute the workflow's shell with a fake CLI and no real sleeps.
 After a live deployment, check the `Create or update app` log for the attempt
 number and confirm the preview URL posted on the PR opens successfully.

@@ -9,8 +9,8 @@ features without changing the dispatcher or frontend registry.
 
 Set the descriptor's `facets.pull_requests` to a module exposing
 `PULL_REQUESTS: PullRequestFacet`. The protocol and payload fields are documented
-in `zof_neutral/runner/git_providers/__init__.py`; the GitHub implementation is in
-`zof_neutral/runner/git_providers/github.py`.
+in `packages/neutral/src/zof_neutral/runner/git_providers/__init__.py`; the GitHub implementation is in
+`packages/neutral/src/zof_neutral/runner/git_providers/github.py`.
 
 `zof_neutral.runner.pr_resource` owns selection, association persistence, branch
 inference, title caching, and routing. A facet implements workspace and linked
@@ -226,7 +226,7 @@ canonical thread. New drafts retain text and coordinates per session, PR and
 file; a revision change requires explicit reselection before posting.
 
 Resolving/reopening threads remains follow-up work.
-See the [browser verification recipe](../feature-map/pull-request-conversations.md).
+See the [browser verification recipe](features/pull-request-conversations.md).
 
 ### Provider regression checks
 

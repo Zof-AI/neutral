@@ -1,6 +1,6 @@
 ---
 name: pi-native-e2e-dev
-description: Spin up a live local Zof Neutral server + runner and exercise the native Pi TUI harness (pi-native) end-to-end — launch the real `pi` CLI via `zof-neutral pi`, drive turns through the web/bridge, smoke-test, and bug-bash. Load when developing, testing, or debugging the pi-native harness (zof_neutral/inner/pi_native_executor.py, pi_native_harness.py, zof_neutral/pi_native.py, pi_native_bridge.py, pi_native_credentials.py) or its bridge / extension / auth / model behavior.
+description: Spin up a live local Zof Neutral server + runner and exercise the native Pi TUI harness (pi-native) end-to-end — launch the real `pi` CLI via `zof-neutral pi`, drive turns through the apps/web/bridge, smoke-test, and bug-bash. Load when developing, testing, or debugging the pi-native harness (packages/neutral/src/zof_neutral/inner/pi_native_executor.py, pi_native_harness.py, packages/neutral/src/zof_neutral/pi_native.py, pi_native_bridge.py, pi_native_credentials.py) or its bridge / extension / auth / model behavior.
 ---
 
 # Pi native harness: end-to-end dev & testing (local server/runner)
@@ -118,7 +118,7 @@ is configured (see `pi_native_credentials.py`).
 
 ## Step 3 — drive a turn (and smoke-test)
 
-**Via the web/bridge path (exercises `PiNativeExecutor`).** Post a user message
+**Via the apps/web/bridge path (exercises `PiNativeExecutor`).** Post a user message
 to the running session; the runner routes it through the harness → bridge inbox →
 extension → `pi.sendUserMessage`:
 
@@ -186,7 +186,7 @@ that wires Pi's provider/model. Key env vars: `HARNESS_PI_NATIVE_BRIDGE_DIR`,
 2. **`config.yaml`'s `server:` defaults to a remote server.** Always pass
    `--server "$SERVER"` (or `--server ""` to auto-spawn local). If a *local*
    server rejects `pi-native`, it's running stale code — restart it from your
-   checkout (allowlist: `zof_neutral/spec/_zof_neutral_compat.py`).
+   checkout (allowlist: `packages/neutral/src/zof_neutral/spec/_zof_neutral_compat.py`).
 3. **No live LLM without auth.** If the Prereq-5 probe prints `None` and `pi`
    isn't logged in, turns won't get a real answer. Configure a provider via
    `zof-neutral setup` or `pi` `/login`.
@@ -198,23 +198,23 @@ that wires Pi's provider/model. Key env vars: `HARNESS_PI_NATIVE_BRIDGE_DIR`,
 
 ## Code & tests
 
-- **Executor (bridge enqueue):** `zof_neutral/inner/pi_native_executor.py`
-- **Harness wrap (`harness: pi-native`):** `zof_neutral/inner/pi_native_harness.py`
-- **CLI launch / daemon-runner / tmux attach:** `zof_neutral/pi_native.py`
-  (`run_pi_native`); CLI command `pi(...)` in `zof_neutral/cli.py`
-- **Bridge (inbox, extension/config writers):** `zof_neutral/pi_native_bridge.py`
-- **Auth/model → Pi `models.json`:** `zof_neutral/pi_native_credentials.py`
+- **Executor (bridge enqueue):** `packages/neutral/src/zof_neutral/inner/pi_native_executor.py`
+- **Harness wrap (`harness: pi-native`):** `packages/neutral/src/zof_neutral/inner/pi_native_harness.py`
+- **CLI launch / daemon-runner / tmux attach:** `packages/neutral/src/zof_neutral/pi_native.py`
+  (`run_pi_native`); CLI command `pi(...)` in `packages/neutral/src/zof_neutral/cli.py`
+- **Bridge (inbox, extension/config writers):** `packages/neutral/src/zof_neutral/pi_native_bridge.py`
+- **Auth/model → Pi `models.json`:** `packages/neutral/src/zof_neutral/pi_native_credentials.py`
 - **Extension (JS, polls inbox, posts events/policies):**
-  `zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js`
-- **Readiness gate:** `zof_neutral/onboarding/harness_readiness.py`
+  `packages/neutral/src/zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.js`
+- **Readiness gate:** `packages/neutral/src/zof_neutral/onboarding/harness_readiness.py`
 
 ```bash
 .venv/bin/python -m pytest \
-  tests/harnesses/pi_native/test_pi_native_bridge.py \
-  tests/harnesses/pi_native/test_pi_native_credentials.py \
-  tests/harnesses/pi_native/test_pi_native_extension.py \
-  tests/harnesses/pi_native/test_pi_native_interrupt_replay_e2e.py -q   # interrupt e2e needs `node`
-# JS unit tests: node zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.test.js
+  packages/neutral/tests/harnesses/pi_native/test_pi_native_bridge.py \
+  packages/neutral/tests/harnesses/pi_native/test_pi_native_credentials.py \
+  packages/neutral/tests/harnesses/pi_native/test_pi_native_extension.py \
+  packages/neutral/tests/harnesses/pi_native/test_pi_native_interrupt_replay_e2e.py -q   # interrupt e2e needs `node`
+# JS unit tests: node packages/neutral/src/zof_neutral/resources/pi_native/zof_neutral_pi_native_extension.test.js
 ```
 
 ## Bug-bash (fan out)

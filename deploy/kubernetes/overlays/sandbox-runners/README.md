@@ -81,10 +81,10 @@ Whichever condition fails, the omission is logged — check these first when a
 runner Pod unexpectedly carries no credential:
 
 - Failing the built-in gate logs from `resolve_managed_agent_label`
-  (`zof_neutral/server/managed_hosts.py`), e.g. "agent … is not a genuine built-in;
+  (`packages/neutral/src/zof_neutral/server/managed_hosts.py`), e.g. "agent … is not a genuine built-in;
   omitting agent label".
 - A name that is not a valid label value logs a `WARNING` from
-  `build_job_manifest` (`zof_neutral/onboarding/sandboxes/kubernetes.py`), e.g.
+  `build_job_manifest` (`packages/neutral/src/zof_neutral/onboarding/sandboxes/kubernetes.py`), e.g.
   "agent … is not a valid neutral.zof.ai/agent value; runner Pod … stays
   unclassified". Note the gate upstream will already have logged this agent as
   classified, so this is the line that explains the missing label.
@@ -396,7 +396,7 @@ Caveats:
   OS-level sandbox (OmniBox path grants are separate).
 
 To verify `host_config` end to end against a live cluster, run
-`python tests/e2e/integrations/deploy/kubernetes/e2e_managed_host_config.py
+`python packages/neutral/tests/e2e/integrations/deploy/kubernetes/e2e_managed_host_config.py
 --server <url>` — it creates a managed session and asserts the injected
 config inside the runner Pod.
 

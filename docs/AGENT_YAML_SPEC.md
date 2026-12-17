@@ -748,7 +748,7 @@ os_env:
 both explicitly disable the sandbox. For the full set of sandbox options, how
 to share one policy across `sys_os_*` and terminals, and how to set up network
 egress rules, see the `sandbox:` examples below and the sandbox source under
-`zof_neutral/inner/`.
+`packages/neutral/src/zof_neutral/inner/`.
 
 Runner-local `sys_os_read`, `sys_os_write` and `sys_os_edit` calls reuse a helper
 within a session when the environment spec, sandbox mounts and inherited
@@ -838,7 +838,7 @@ The credential-proxy machinery lets sandboxed framework tools authenticate to
 external hosts without the real secret ever entering the sandbox: the mandatory
 L7 egress proxy attaches the credential on the way out. It requires `egress_rules` and a
 network-isolating backend (`linux_bwrap` or `darwin_seatbelt`). See
-`designs/SANDBOX_CREDENTIAL_PROXY.md` for the full type table.
+`docs/design/SANDBOX_CREDENTIAL_PROXY.md` for the full type table.
 
 Inner workers accept `sandbox.credential_proxy` with Codex's supported brokered
 gateway configuration or Claude SDK's owned worker environment and credential

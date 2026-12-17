@@ -24,7 +24,7 @@ given capability:
 2. **The `Executor` capability flags** — `supports_streaming()`,
    `supports_live_message_queue()`, `supports_tool_boundary_interrupt()`,
    `supports_stepwise_internal_turns()`, `handles_tools_internally()` in
-   `zof_neutral/inner/executor.py:541`.
+   `packages/neutral/src/zof_neutral/inner/executor.py:541`.
 3. **`zof_neutral/model_override.py`** — already encodes per-harness facts
    declaratively (`_SDK_MODEL_OVERRIDE_HARNESSES`, the `_*_FAMILY_HARNESSES`
    sets, single- vs multi-model rules).
@@ -57,7 +57,7 @@ production surprise.
 ## Key constraint: registration is a hardcoded dict today
 
 Harnesses register via a literal `_HARNESS_MODULES: dict[str, str]` mapping
-harness name to module path in `zof_neutral/runtime/harnesses/__init__.py:34`.
+harness name to module path in `packages/neutral/src/zof_neutral/runtime/harnesses/__init__.py:34`.
 There is **no entry-point / plugin discovery** mechanism. An out-of-repo harness
 cannot even register without editing that file — the same shared-file conflict
 pain tracked in #899, whose proposed fix was per-harness self-registration.
@@ -129,7 +129,7 @@ list" to "discover"; probes, profiles, and reports are untouched.
 The implementation has three layers plus reporting:
 
 ```
-tests/harness_bench/
+packages/neutral/tests/harness_bench/
   profile.py             # BenchProfile and profile-name resolution
   manifest.py            # official profiles derived from capabilities + e2e metadata
   verdict.py             # verdict vocabulary, priority, and drift reconciliation
@@ -165,7 +165,7 @@ being reimplemented under tests.
 
 ### Build on `HarnessProbe`, don't reinvent it
 
-`tests/e2e/_harness_probes.py` already gives per-harness rows
+`packages/neutral/tests/e2e/_harness_probes.py` already gives per-harness rows
 (name, model, env_prefix, marker, cli_binary) and CLI-gating that every e2e test
 parametrizes over. `BenchProfile` should extend / subsume that row so adding a
 harness there flows into both the existing e2e suite and the bench.

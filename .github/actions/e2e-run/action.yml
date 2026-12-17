@@ -1,6 +1,6 @@
 name: "Run e2e suite"
 description: >
-  Run the tests/e2e suite exactly as the e2e.yml gate does (mock LLM,
+  Run the packages/neutral/tests/e2e suite exactly as the e2e.yml gate does (mock LLM,
   sharded). When `server_version` is set, the zof-neutral SERVER subprocess is
   pinned to that released tag (built into an isolated venv) while the client,
   runner, and tests stay on the checked-out ref — the server-version
@@ -132,7 +132,7 @@ runs:
       # isolated venv (all three packages editable so the old ==<old> SDK
       # cross-pins resolve without an index) and points the server subprocess
       # at it via ZOF_NEUTRAL_COMPAT_SERVER_PYTHON. The redirect also drops the
-      # worktree PYTHONPATH/CWD shadow (see tests/_helpers/compat.py) so the
+      # worktree PYTHONPATH/CWD shadow (see packages/neutral/tests/_helpers/compat.py) so the
       # pinned install actually resolves. Requires fetch-depth 0 in the caller.
       if: ${{ inputs.server_version != '' }}
       shell: bash
@@ -212,7 +212,7 @@ runs:
         # pty/subprocess children don't get SIGALRM. --max-worker-restart=0
         # fails the shard fast instead of letting loadscope requeue deadlock
         # the controller (the 2026-06-11 shard-2 wedge).
-        uv run pytest tests/e2e/ \
+        uv run pytest packages/neutral/tests/e2e/ \
           -n "$WORKERS" \
           --dist=loadscope \
           --max-worker-restart=0 \

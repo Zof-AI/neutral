@@ -15,9 +15,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 LEGAL_FILES = ("LICENSE", "NOTICE")
 LICENSE_FILES_DECLARATION = 'license-files = ["LICENSE", "NOTICE"]'
 PACKAGE_DIRS = {
-    "zof-neutral-client": Path("sdks/python-client"),
-    "zof-neutral-ui-sdk": Path("sdks/ui"),
-    "zof-neutral-slack": Path("integrations/slack"),
+    "zof-neutral-client": Path("packages/sdk-python"),
+    "zof-neutral-ui-sdk": Path("packages/sdk-ui"),
+    "zof-neutral-slack": Path("packages/slack"),
 }
 
 
