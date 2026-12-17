@@ -139,3 +139,53 @@ def test_an_added_agent_never_starts_in_its_own_config_when_the_mode_is_unknown(
     body, session = _started(store, {})
     assert body.terminal_launch_args == ["--permission-mode", "plan"]
     assert session.labels[CLAUDE_MODE] == "plan"
+
+
+def test_a_label_never_loosens_the_mode_the_room_was_set_to(store):
+    # The room was set to ask; a label reported later says approve-for-me.
+    room = _room(store, {CODEX_MODE: "approve-for-me"}, CODEX_ASKS, CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "codex-native", exact=True) == (
+        CODEX_ASKS,
+        {CODEX_MODE: "ask-for-approval"},
+    )
+    assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
+
+
+def test_a_stricter_label_is_kept(store):
+    room = _room(store, {CLAUDE_MODE: "plan"}, CLAUDE_ASKS)
+    assert member_start(room, "claude-native")[0] == ["--permission-mode", "plan"]
+
+
+@pytest.mark.parametrize("harness", ["cursor-native", "antigravity-native", "kiro-native"])
+def test_an_agent_whose_mode_cant_be_set_is_refused(store, harness):
+    from zof_neutral.errors import ZofNeutralError
+
+    with pytest.raises(ZofNeutralError, match="can't join this room"):
+        member_start(_room(store, {}, CLAUDE_ASKS), harness)
+
+
+def test_a_member_follows_the_rooms_new_mode_at_its_next_turn(store):
+    conv = _folder_room(store)
+    store.update_conversation(conv.id, terminal_launch_args=CODEX_ASKS)
+    conv = store.get_conversation(conv.id)
+    member = store.create_conversation(
+        title="Claude", terminal_launch_args=["--permission-mode", "acceptEdits"]
+    )
+    store.set_labels(member.id, {CLAUDE_MODE: "acceptEdits"})
+    agent = RoomAgent("claude", "claude-native", "leila", member.id, added_at=1)
+    service = _FolderRoom(store, [])
+    stopped: list = []
+
+    async def stop(app, stopping):
+        stopped.append(stopping.key)
+        return True
+
+    async def no_runner(session):
+        return None
+
+    service._stop = stop
+    service._runner = no_runner
+    assert asyncio.run(service.follow_room_mode(None, conv.id, agent)) is None
+    after = store.get_conversation(member.id)
+    assert after.terminal_launch_args == CLAUDE_ASKS
+    assert after.labels[CLAUDE_MODE] == "default"
