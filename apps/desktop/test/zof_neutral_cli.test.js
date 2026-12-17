@@ -277,12 +277,13 @@ describe("localServerHealthy", () => {
 });
 
 describe("candidatePaths", () => {
-  it("probes zof-neutral in each well-known folder, including ~/zof-neutral/.venv/bin", () => {
+  it("probes zof-neutral in each well-known folder, including ~/zof-neutral/.venv/bin and ~/neutral/.venv/bin", () => {
     const paths = candidatePaths();
     assert.ok(paths.some((p) => p.endsWith("/.local/bin/zof-neutral")));
     assert.ok(paths.includes("/opt/homebrew/bin/zof-neutral"));
     assert.ok(paths.includes("/usr/local/bin/zof-neutral"));
     assert.ok(paths.some((p) => p.endsWith("/zof-neutral/.venv/bin/zof-neutral")));
+    assert.ok(paths.some((p) => p.endsWith("/neutral/.venv/bin/zof-neutral")));
     assert.ok(paths.every((p) => p.endsWith("/zof-neutral")));
   });
 });

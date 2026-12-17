@@ -284,8 +284,11 @@ function candidatePaths() {
     "/opt/homebrew/bin",
     "/usr/local/bin",
   ];
-  const checkoutBin = path.join(home, "zof-neutral", ".venv", "bin");
-  return [checkoutBin, ...dirs].map((dir) => path.join(dir, "zof-neutral"));
+  const checkoutPaths = [
+    path.join(home, "neutral", ".venv", "bin"),
+    path.join(home, "zof-neutral", ".venv", "bin"),
+  ];
+  return [...checkoutPaths, ...dirs].map((dir) => path.join(dir, "zof-neutral"));
 }
 
 /**

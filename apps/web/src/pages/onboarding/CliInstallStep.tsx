@@ -31,8 +31,9 @@ export function CliInstallStep({
     <div className="flex h-full flex-col gap-4 px-2 pb-1 pt-8">
       <OnboardingHeading>Install the Neutral CLI</OnboardingHeading>
       <p className="text-base text-muted-foreground">
-        Automatic installation is unavailable on this platform. Follow the installation instructions
-        for your operating system, then return here and check again.
+        Automatic installation isn&apos;t available yet. Install Neutral from source using the quick
+        start steps (uv, git, and Node.js 22.13 or newer with pnpm), then return here and check
+        again.
       </p>
       <Button asChild variant="outline">
         <a
@@ -44,7 +45,8 @@ export function CliInstallStep({
         </a>
       </Button>
       <p className="text-sm text-muted-foreground">
-        Check that <code>zof-neutral --version</code> works in a new terminal.
+        Check that <code>zof-neutral --version</code> works in a new terminal, or leave the checkout
+        at <code>~/neutral</code> (or <code>~/zof-neutral</code>).
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">

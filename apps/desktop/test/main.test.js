@@ -4049,6 +4049,13 @@ describe("recent-server startup wiring (src/main.js)", () => {
       /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,300}Promise\.all\(\[[\s\S]{0,120}zofNeutralCli\.localServerHealthy\(\),[\s\S]{0,600}localServerRunning:\s*localUrl !== null/,
     );
   });
+
+  it("routes every platform to manual CLI installation because installCli only prints steps", () => {
+    assert.match(
+      liveCode,
+      /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,1200}installSupported:\s*false/,
+    );
+  });
 });
 
 // Guard for the deep-link path join in createWindow. A basename-less SPA path
