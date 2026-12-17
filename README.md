@@ -18,10 +18,7 @@ Neutral is an open-source group chat for people and AI agents. Bring Claude Code
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/neutral-home-dark.png" />
-    <img src="docs/images/neutral-home-light.png" alt="Neutral's opening screen: Zip, the mascot, above the box where you start a new session" width="900" />
-  </picture>
+  <img src="docs/images/neutral-home-light.png" alt="Neutral's opening screen: Zip, the mascot, above the box where you start a new session" width="900" />
 </p>
 
 <p align="center">
@@ -211,7 +208,7 @@ Anyone you give **Can edit** can give those agents work, and that work runs on y
 - **Let them work side by side.** Once a second agent joins, each works in its own copy of the folder, so they don't overwrite each other. If the room's folder isn't in a git repository, the room makes one inside it, under `rooms/`. When two agents' changes don't fit together, the room says which agents, files and lines.
 - **See who changed what.** Each reply names its agent and lists the files it changed. In the side panel's **Diffs** tab, pick a turn to see what it changed. **All changes** shows the room's folder, so work that hasn't landed isn't in it.
 
-  <img src="docs/images/neutral-changes.png" alt="The changes panel beside a room, showing the lines an agent added to tip.py" width="880" />
+  <img src="docs/images/neutral-changes.png" alt="The Diffs tab of the side panel, showing the lines an agent added to tip.py" width="600" />
 - **Hand work over.** Choose **Hand off** next to an agent you added, pick the next agent, check the brief and press **Start**. The next agent continues on the same branch and files, and the first takes no more work. If it may still be running a command, Neutral asks before stopping it.
 - **Land the work.** **Land** puts the agents' work in the room's folder. It's at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can use it. Zof checks the work first; for that, Neutral pushes the combined work to the room's own branch on the folder's git remote. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows whose work will land and how many files it changes, and lands it once you confirm. The room then says the work was not checked by Zof.
 
