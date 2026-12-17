@@ -124,7 +124,7 @@ uv run zof-neutral host --server http://127.0.0.1:6767
 
 `zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 

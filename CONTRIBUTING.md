@@ -184,7 +184,7 @@ line), after verifying that its query builder sends visibility.
 When touching `apps/web/`:
 
 ```bash
-cd web && pnpm install && pnpm run lint && pnpm run type-check && pnpm run build
+cd apps/web && pnpm install && pnpm run lint && pnpm run type-check && pnpm run build
 ```
 
 When touching `apps/vscode/`:
@@ -298,7 +298,7 @@ uv run zof-neutral server
 uv run zof-neutral host --server http://localhost:6767
 
 # Terminal 3: frontend dev server
-cd web
+cd apps/web
 pnpm run dev
 ```
 
