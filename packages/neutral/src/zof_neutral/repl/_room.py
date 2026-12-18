@@ -7,12 +7,16 @@ unchanged: typed text goes to the room session, and the server applies the room'
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from zof_neutral_ui_sdk.terminal import _look
 
 _MAX_ROWS = 4
+# Bounds the reads of your own agents' sessions on each refresh.
+_MAX_WAITING_READS = 8
+_STATE_WORDS = {"waiting": "waiting for approval"}
+_STATE_MARKS = {"waiting": "needs"}
 _LEADING_TAG = re.compile(r"^@(\S+)")
 
 
@@ -25,6 +29,10 @@ class RoomAgent:
     owner_name: str
     default: bool
     slot: int
+    # The agent's own session, which the server names only to the person who added it.
+    session_id: str | None = None
+    # It handed its work on and takes no more turns.
+    handed_off: bool = False
 
 
 @dataclass(frozen=True)
@@ -42,9 +50,17 @@ class Room:
         self._by_key.update({a.key: a for a in self.agents})
 
     def marked_stale(self) -> Room:
-        return Room(
-            people=self.people, agents=self.agents, me=self.me, title=self.title, stale=True
+        return replace(self, stale=True, _by_key={})
+
+    def with_waiting(self, keys: set[str]) -> Room:
+        """The same room with *keys* waiting for their adder's approval."""
+        if not keys:
+            return self
+        agents = tuple(
+            replace(a, status="waiting") if a.key in keys and a.status != "offline" else a
+            for a in self.agents
         )
+        return replace(self, agents=agents, _by_key={})
 
     @property
     def is_room(self) -> bool:
@@ -125,6 +141,8 @@ def room_from_members(body: dict[str, Any], me: str | None, title: str = "") -> 
                 owner_name=str(raw.get("added_by_name") or ""),
                 default=bool(raw.get("default")),
                 slot=slot,
+                session_id=raw["session_id"] if isinstance(raw.get("session_id"), str) else None,
+                handed_off=raw.get("idle") is True,
             )
         )
     return Room(people=people, agents=tuple(agents), me=me, title=title)
@@ -159,7 +177,26 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
     except Exception:  # noqa: BLE001 — without an identity, others' messages still show their names
         me = None
     room = room_from_members(body if isinstance(body, dict) else {}, me, title)
-    return (room if room.is_room else None), True
+    if not room.is_room:
+        return None, True
+    return room.with_waiting(await _waiting_for_approval(client, room, timeout)), True
+
+
+async def _waiting_for_approval(client: Any, room: Room, timeout: Any) -> set[str]:
+    """Your own agents whose sessions hold an approval; others' sessions aren't yours to read."""
+    waiting: set[str] = set()
+    mine = [a for a in room.agents if a.session_id and a.status != "offline"]
+    for agent in mine[:_MAX_WAITING_READS]:
+        try:
+            resp = await client._http.get(
+                f"{client._base_url}/v1/sessions/{agent.session_id}", timeout=timeout
+            )
+            count = resp.json().get("pending_elicitations_count") if resp.status_code == 200 else 0
+        except Exception:  # noqa: BLE001 — unknown reads as not waiting; the card still shows
+            continue
+        if isinstance(count, int) and count > 0:
+            waiting.add(agent.key)
+    return waiting
 
 
 def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
@@ -183,20 +220,26 @@ def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
         title.append(("class:muted", "  " + facts))
     if columns < 60:
         working = sum(a.status == "working" for a in room.agents)
-        line = _look.fit(f"Agents: {working} working, {count - working} not", room_for - 4)
-        return [title, [("class:muted", "    " + line)]]
-    rank = {"working": 0, "idle": 1, "offline": 2}
+        waiting = sum(a.status == "waiting" for a in room.agents)
+        parts = [f"{working} working"] + ([f"{waiting} waiting"] if waiting else [])
+        line = f"Agents: {', '.join(parts)}, {count - working - waiting} not"
+        return [title, [("class:muted", "    " + _look.fit(line, room_for - 4))]]
+    rank = {"waiting": 0, "working": 1, "idle": 2, "offline": 3}
     ordered = sorted(room.agents, key=lambda a: (rank[a.status], room.whose(a) != "yours"))
     rows = [title]
-    name_width = min(24, max(8, room_for - 4 - 11 - 2 - 2 - 8))
-    for agent in ordered[:_MAX_ROWS]:
-        state = f"{_look.mark(agent.status)} {agent.status}"
-        style = "class:state-working" if agent.status == "working" else "class:muted"
-        used = 4 + 11 + 2 + name_width + 2
+    shown = ordered[:_MAX_ROWS]
+    state_width = max(11, *(len(state_label(a.status)) for a in shown)) if shown else 11
+    name_width = min(24, max(8, room_for - 4 - state_width - 2 - 2 - 8))
+    for agent in shown:
+        state = state_label(agent.status)
+        style = {"working": "class:state-working", "waiting": "class:state-needs"}.get(
+            agent.status, "class:muted"
+        )
+        used = 4 + state_width + 2 + name_width + 2
         rows.append(
             [
                 ("", "    "),
-                (style, state.ljust(11)),
+                (style, state.ljust(state_width)),
                 ("", "  "),
                 (
                     f"class:agent-{(agent.slot - 1) % 5 + 1}",
@@ -209,3 +252,25 @@ def agent_rows(room: Room, columns: int) -> list[list[tuple[str, str]]]:
     if rest:
         rows.append([("class:muted", f"    and {len(rest)} more")])
     return rows
+
+
+def state_label(status: str) -> str:
+    """``● working``, ``○ idle``, ``◌ offline`` or ``! waiting for approval``."""
+    return f"{_look.mark(_STATE_MARKS.get(status, status))} {_STATE_WORDS.get(status, status)}"
+
+
+def who_is_here(room: Room) -> list[str]:
+    """Everyone in the room for ``/people``: the people, then every agent with its state."""
+    people = [
+        f"{_look.clean(name)} (you)" if pid == room.me else _look.clean(name)
+        for pid, name in room.people.items()
+    ]
+    lines = [f"{_look.clean(room.title) or 'Room'}", f"  People  {', '.join(people) or 'none'}"]
+    width = max((len(_look.clean(a.name)) for a in room.agents), default=0)
+    for agent in room.agents:
+        state = "handed off" if agent.handed_off else state_label(agent.status)
+        default = "  gets untagged messages" if agent.default else ""
+        lines.append(
+            f"  {state:<22}  {_look.clean(agent.name).ljust(width)}  {room.whose(agent)}{default}"
+        )
+    return lines
