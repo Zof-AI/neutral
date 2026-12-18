@@ -73,6 +73,10 @@ from zof_neutral.harness_plugins import (
     native_provider_for_key,
 )
 from zof_neutral.host.launch_audit import request_client_audit_attributes
+from zof_neutral.native.permission_modes import (
+    CODEX_SDK_ASKING_APPROVAL_POLICY,
+    CODEX_SDK_ASKING_SANDBOX_MODE,
+)
 from zof_neutral.resources import examples as _examples_resources
 from zof_neutral.resources import proactive as _proactive_resources
 from zof_neutral.runner.chrome_browser_profile import (
@@ -1546,6 +1550,7 @@ def _ensure_default_agents(
                     harness=harness,
                     prompt=f"You are {label}, running through Zof Neutral. "
                     "Help the user with software engineering tasks.",
+                    config=_ASKING_SDK_CONFIG,
                 ),
             )
     extras = _ensure_extra_builtin_agents(agent_store, artifact_store, agent_cache)
@@ -1790,7 +1795,17 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
     return _build_picker_bundle(harness=harness, name=name, prompt=_ACP_AGENT_PROMPT)
 
 
-def _build_picker_bundle(*, harness: str, name: str, prompt: str) -> bytes:
+# Picker SDK agents run unsandboxed, so they ask before every tool, whichever SDK harness runs.
+_ASKING_SDK_CONFIG: dict[str, str] = {
+    "permission_mode": "default",
+    "approval_policy": CODEX_SDK_ASKING_APPROVAL_POLICY,
+    "sandbox_mode": CODEX_SDK_ASKING_SANDBOX_MODE,
+}
+
+
+def _build_picker_bundle(
+    *, harness: str, name: str, prompt: str, config: Mapping[str, str] | None = None
+) -> bytes:
     """Build a standalone picker agent. The selected host supplies credentials at launch."""
     import tempfile
 
@@ -1802,7 +1817,7 @@ def _build_picker_bundle(*, harness: str, name: str, prompt: str) -> bytes:
         "spec_version": 1,
         "name": name,
         "prompt": prompt,
-        "executor": {"type": "zof-neutral", "config": {"harness": harness}},
+        "executor": {"type": "zof-neutral", "config": {**(config or {}), "harness": harness}},
         "os_env": {"type": "caller_process", "cwd": ".", "sandbox": {"type": "none"}},
     }
     with tempfile.TemporaryDirectory() as tmpdir:

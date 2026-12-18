@@ -9,6 +9,7 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_MODE_LABEL_KEY,
     PERMISSION_LAUNCH_ARGS,
     PERMISSION_MODE_CONCEPTS,
+    asking_harnesses,
     created_session_launch_args,
     inherited_permission_mode,
     opencode_mode_labels,
@@ -129,3 +130,34 @@ def test_opencode_mode_labels(
     harness: str | None, args: list[str] | None, labels: dict[str, str]
 ) -> None:
     assert opencode_mode_labels(harness, args) == labels
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        ({"permission_mode": "default"}, ["claude-sdk"]),
+        ({"permission_mode": "plan"}, ["claude-sdk"]),
+        ({"permission_mode": "auto"}, []),
+        ({}, []),
+        ({"approval_policy": "on-request", "sandbox_mode": "read-only"}, ["codex"]),
+        ({"approval_policy": "on-request", "sandbox_mode": "workspace-write"}, []),
+        ({"approval_policy": "on-request"}, []),
+        (
+            {
+                "permission_mode": "default",
+                "approval_policy": "on-request",
+                "sandbox_mode": "read-only",
+            },
+            ["claude-sdk", "codex"],
+        ),
+    ],
+)
+def test_asking_harnesses_reads_the_launch_config(
+    config: dict[str, object], expected: list[str]
+) -> None:
+    assert asking_harnesses(config, contained=False) == expected
+
+
+def test_contained_codex_does_not_count_as_asking() -> None:
+    config = {"approval_policy": "on-request", "sandbox_mode": "read-only"}
+    assert asking_harnesses(config, contained=True) == []

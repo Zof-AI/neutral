@@ -306,6 +306,7 @@ import {
   type SmartRoutingUnavailableCause,
 } from "@/lib/smartRoutingAvailability";
 import {
+  agentAsksBeforeTools,
   isDirectPickerAgent,
   partitionAgentsByKind,
   partitionPickerEntries,
@@ -472,6 +473,9 @@ const AGENT_PICKER_DESCRIPTIONS: Record<string, string> = {
 // landing composer. Deliberately an allowlist while the pattern proves
 // out — other agents keep the "/" menu as the only skill surface.
 const SKILL_PILL_AGENTS = new Set(["polly", "debby"]);
+// Mode shown for an agent whose spec, not the composer, decides whether tools ask first.
+const ASKS_BEFORE_TOOLS_LABEL = "Asks before tools";
+const RUNS_WITHOUT_ASKING_LABEL = "Runs without asking";
 
 function createdHarnessOptions({
   harness,
@@ -3872,8 +3876,11 @@ function NewChatLandingContent({
             agent.builtin !== false &&
             !hiddenAgents.has(agent.name) &&
             harnessReadinessOnHost(agent.harness, harnessWarningHost).reason === "ready" &&
+            // An SDK agent is picked for a new user only when it asks before every tool.
             (isNativeCodingAgent(agent) ||
-              (isDirectPickerAgent(agent) && readLastHarness(agent.id) === null)),
+              (isDirectPickerAgent(agent) &&
+                readLastHarness(agent.id) === null &&
+                agentAsksBeforeTools(agent))),
         )
       : [];
   // Prefer a positive credential check over a CLI that only reports installation.
@@ -4315,11 +4322,27 @@ function NewChatLandingContent({
         devinPermissionMode;
       return [{ label: "Permission mode", value: devinValue }, ...routingRow];
     }
+    // Agents without a mode picker still show how their session treats tool calls.
+    const fixedModeRow: { label: string; value: string }[] =
+      selectedAgent?.asking_harnesses === undefined
+        ? []
+        : [
+            {
+              label: "Permission mode",
+              value: agentAsksBeforeTools(selectedAgent, pickedHarness ?? selectedAgent.harness)
+                ? ASKS_BEFORE_TOOLS_LABEL
+                : RUNS_WITHOUT_ASKING_LABEL,
+            },
+          ];
     if (selectedAgent?.harness != null && selectedAgent.harness in brainHarnessLabelsAll) {
       const active = pickedHarness ?? selectedAgent.harness;
-      return [{ label: "SDK", value: brainHarnessLabelsAll[active] ?? active }, ...routingRow];
+      return [
+        { label: "SDK", value: brainHarnessLabelsAll[active] ?? active },
+        ...fixedModeRow,
+        ...routingRow,
+      ];
     }
-    return routingRow;
+    return [...fixedModeRow, ...routingRow];
   }, [
     sandboxHasModelCatalog,
     sandboxCatalog,
@@ -8451,6 +8474,9 @@ function NewChatLandingContent({
                         <ComposerPermissionPicker
                           label={visiblePermissionRow.label}
                           value={visiblePermissionRow.value}
+                          // The agent itself fixes this mode; there is nothing to choose.
+                          disabled={selectedNativeHarness === null && !smartRoutingHarnessSelected}
+                          disabledReason={`${visiblePermissionRow.label}: ${visiblePermissionRow.value}`}
                           harness={selectedNativeHarness}
                           selectedValue={
                             selectedNativeHarness === "claude-native"

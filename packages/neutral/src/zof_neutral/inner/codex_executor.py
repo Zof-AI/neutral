@@ -3049,6 +3049,58 @@ def _latest_buffered_agent_message(message_buffers: dict[str, str]) -> str:
     return next(reversed(message_buffers.values()))
 
 
+CODEX_ASKING_APPROVAL_POLICY = "on-request"
+_CODEX_APPROVAL_POLICIES = frozenset({"never", CODEX_ASKING_APPROVAL_POLICY})
+_CODEX_SANDBOX_MODES = frozenset({"read-only", "workspace-write", "danger-full-access"})
+_CODEX_COMMAND_APPROVAL_METHOD = "item/commandExecution/requestApproval"
+_CODEX_FILE_CHANGE_APPROVAL_METHOD = "item/fileChange/requestApproval"
+_CODEX_PERMISSIONS_APPROVAL_METHOD = "item/permissions/requestApproval"
+_CODEX_APPROVAL_REQUEST_METHODS = frozenset(
+    {
+        _CODEX_COMMAND_APPROVAL_METHOD,
+        _CODEX_FILE_CHANGE_APPROVAL_METHOD,
+        _CODEX_PERMISSIONS_APPROVAL_METHOD,
+    }
+)
+CodexApprovalHandler: TypeAlias = Callable[[str, CodexParams], Awaitable[bool]]
+
+
+async def _approved(
+    handler: CodexApprovalHandler | None, tool_name: str, tool_input: CodexParams
+) -> bool:
+    """Ask the person; no way to ask, or a failure while asking, is a refusal."""
+    if handler is None:
+        return False
+    try:
+        return bool(await handler(tool_name, tool_input))
+    except Exception:  # A broken approval path must refuse, not run the tool.
+        logger.warning("Codex approval request failed; declining", exc_info=True)
+        return False
+
+
+def _approval_tool_name(method: str) -> str:
+    if method == _CODEX_COMMAND_APPROVAL_METHOD:
+        return "Bash"
+    if method == _CODEX_FILE_CHANGE_APPROVAL_METHOD:
+        return "Edit"
+    return "Permissions"
+
+
+def _approval_response(method: str, params: CodexParams, *, allowed: bool) -> CodexParams:
+    """Codex's reply shape for one approval request."""
+    if method == _CODEX_PERMISSIONS_APPROVAL_METHOD:
+        requested = params.get("permissions")
+        granted: CodexParams = {}
+        if allowed and isinstance(requested, dict):
+            granted = {
+                key: value
+                for key in ("network", "fileSystem")
+                if (value := requested.get(key)) is not None
+            }
+        return {"permissions": granted, "scope": "turn"}
+    return {"decision": "accept" if allowed else "decline"}
+
+
 def _sandbox_mode(spec: OSEnvSpec | None) -> str:
     if spec is None:
         return "read-only"
@@ -4238,9 +4290,12 @@ class _CodexAppServerSession:
         cwd: str,
         sandbox: str,
         reasoning_effort: str | None = None,
+        approval_policy: str = "never",
+        approval_handler: CodexApprovalHandler | None = None,
     ) -> AsyncIterator[ExecutorEvent]:
         await self.start()
         assert self._proc is not None
+        asks = approval_policy == CODEX_ASKING_APPROVAL_POLICY
         if self._containment_confirmed:
             sandbox = "danger-full-access"
 
@@ -4258,11 +4313,14 @@ class _CodexAppServerSession:
         is_new_thread = self.thread_id is None
         if is_new_thread:
             params: CodexParams = {
-                "approvalPolicy": "never",
+                "approvalPolicy": approval_policy,
                 "cwd": cwd,
                 "model": model,
                 "sandbox": sandbox,
             }
+            if asks:
+                # The person approves, never Codex's own reviewer from a user's config.
+                params["approvalsReviewer"] = "user"
             if self._thread_model_provider is not None:
                 params["modelProvider"] = self._thread_model_provider
             if system_prompt:
@@ -4590,7 +4648,13 @@ class _CodexAppServerSession:
                         args=tool_args,
                         metadata={"call_id": call_id},
                     )
-                    result = await self._execute_dynamic_tool(tool_name, tool_args)
+                    if asks and not await _approved(approval_handler, tool_name, tool_args):
+                        result: CodexToolResult = {
+                            "error": f"Zof Neutral tool {tool_name!r} was not approved",
+                            "blocked": True,
+                        }
+                    else:
+                        result = await self._execute_dynamic_tool(tool_name, tool_args)
                     classification = classify_tool_result(result)
                     duration_ms = (time.monotonic() - started) * 1000
                     pending_tool_results[call_id] = _PendingToolResult(
@@ -4622,6 +4686,21 @@ class _CodexAppServerSession:
                         duration_ms=duration_ms,
                         metadata={"call_id": call_id},
                     )
+                    continue
+
+                if (
+                    method is not None
+                    and method in _CODEX_APPROVAL_REQUEST_METHODS
+                    and ("id" in message)
+                ):
+                    # Answer every approval request: an unanswered one stalls the turn.
+                    allowed = asks and await _approved(
+                        approval_handler, _approval_tool_name(method), dict(params)
+                    )
+                    await self._send_response(
+                        int(message["id"]), _approval_response(method, params, allowed=allowed)
+                    )
+                    last_progress_at = time.monotonic()
                     continue
 
                 if method == "item/agentMessage/delta":
@@ -5252,6 +5331,8 @@ class CodexExecutor(Executor):
         skills_dir: Path | None = None,
         signer_launch_config: SignerLaunchConfig | None = None,
         active_harnesses: Collection[str] | None = None,
+        approval_policy: str = "never",
+        sandbox_mode: str | None = None,
     ) -> None:
         """Create a CodexExecutor.
 
@@ -5328,7 +5409,18 @@ class CodexExecutor(Executor):
             When set, the default session factory creates a fresh signer for
             each session and Codex is pinned to its endpoint and placeholder.
         :param skills_dir: Runtime-owned skills directory granted only to this session.
+        :param approval_policy: ``"on-request"`` asks the person before a command or edit
+            the sandbox does not allow; ``"never"`` runs without asking.
+        :param sandbox_mode: Codex's own sandbox, e.g. ``"read-only"``; ``None`` derives it
+            from *os_env*.
+        :raises ValueError: An unknown *approval_policy* or *sandbox_mode*.
         """
+        if approval_policy not in _CODEX_APPROVAL_POLICIES:
+            raise ValueError(f"unsupported Codex approval_policy {approval_policy!r}")
+        if sandbox_mode is not None and sandbox_mode not in _CODEX_SANDBOX_MODES:
+            raise ValueError(f"unsupported Codex sandbox_mode {sandbox_mode!r}")
+        self._approval_policy = approval_policy
+        self._sandbox_mode_override = sandbox_mode
         self._cwd = cwd
         self._os_env_spec = os_env
         self._model_override = model
@@ -5540,6 +5632,11 @@ class CodexExecutor(Executor):
                 ),
             )
 
+    async def _ask_person(self, tool_name: str, tool_input: CodexParams) -> bool:
+        # The adapter installs its approval-card bridge after construction.
+        handler = getattr(self, "_elicitation_handler", None)
+        return await _approved(handler, tool_name, tool_input)
+
     def supports_streaming(self) -> bool:
         return True
 
@@ -5747,7 +5844,8 @@ class CodexExecutor(Executor):
             signature=signature,
             effective_cwd=effective_cwd,
         )
-        sandbox_mode = _sandbox_mode(self._os_env_spec)
+        sandbox_mode = self._sandbox_mode_override or _sandbox_mode(self._os_env_spec)
+        asks = self._approval_policy == CODEX_ASKING_APPROVAL_POLICY
 
         try:
             async for event in app_session.run_turn(
@@ -5758,6 +5856,8 @@ class CodexExecutor(Executor):
                 cwd=effective_cwd,
                 sandbox=sandbox_mode,
                 reasoning_effort=reasoning_effort,
+                approval_policy=self._approval_policy,
+                approval_handler=self._ask_person if asks else None,
             ):
                 yield event
         except (
