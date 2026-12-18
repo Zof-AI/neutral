@@ -278,6 +278,30 @@ describe("RoomLandButton", () => {
     expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
   });
 
+  it("shows an outcome as a dismissible banner, not squeezed into the header", async () => {
+    const sentence =
+      "The project folder has changes that aren't landed work. Commit or clear them first.";
+    mockServer(baseMembers, () =>
+      Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 }),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await waitFor(() => expect(status()).toHaveTextContent(sentence));
+    expect(status()).toHaveAttribute("data-layout", "banner");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(status()).toHaveTextContent("");
+    expect(status()).toHaveAttribute("data-layout", "inline");
+  });
+
+  it("keeps progress on one line beside the button", async () => {
+    mockServer();
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await screen.findByText("Zof is checking the combined work…");
+    expect(status()).toHaveAttribute("data-layout", "inline");
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+
   it("shows the server's sentence on a 503, and lets you retry", async () => {
     let calls = 0;
     const fetch = mockServer(baseMembers, () => {

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useContext, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyBlock } from "@/lib/blocks";
+import type { RoomWorkView } from "@/shell/RoomWorkView";
 import type { TurnDiffReview } from "@/shell/TurnDiffReview";
 import { useChatStore } from "@/store/chatStore";
 
@@ -108,6 +109,15 @@ vi.mock("@/shell/TurnDiffReview", () => ({
   TurnDiffReview: ({ files, revealPath }: ComponentProps<typeof TurnDiffReview>) => (
     <div data-testid="turn-diff">
       {files.map((file) => file.path).join(",")} at {revealPath}
+    </div>
+  ),
+}));
+const roomCopies = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/hooks/useRoomHasAgentCopies", () => ({ useRoomHasAgentCopies: roomCopies }));
+vi.mock("@/shell/RoomWorkView", () => ({
+  RoomWorkView: ({ room, revealPath }: ComponentProps<typeof RoomWorkView>) => (
+    <div data-testid="room-changes">
+      {room} at {revealPath}
     </div>
   ),
 }));
@@ -873,6 +883,20 @@ describe("a turn's changes", () => {
   it("says how to find a turn the chat hasn't loaded", () => {
     renderView({ kind: "changes", turn: "evt_old" });
     expect(screen.getByText(/This turn isn't loaded in the chat/)).toBeInTheDocument();
+  });
+});
+
+describe("a room's changes", () => {
+  afterEach(() => roomCopies.mockReturnValue(false));
+
+  it("shows every agent's work by author, and a linked comparison as before", async () => {
+    roomCopies.mockReturnValue(true);
+    renderView({ kind: "changes", path: "src/app.ts" });
+    expect(await screen.findByTestId("room-changes")).toHaveTextContent("conv_1 at src/app.ts");
+    cleanup();
+    renderView({ kind: "changes", range: { base: "main" } });
+    await waitFor(() => expect(captured.review?.requestedRange?.base).toBe("main"));
+    expect(screen.queryByTestId("room-changes")).toBeNull();
   });
 });
 

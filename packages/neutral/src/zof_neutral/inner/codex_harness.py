@@ -56,6 +56,10 @@ Env vars read at startup:
   ``OSEnvSpec(type="caller_process", sandbox=type="none")`` so
   Zof Neutral mode parity with the legacy non-AP path holds for
   specs that don't declare an ``os_env:`` block.
+- ``HARNESS_CODEX_APPROVAL_POLICY``: ``"on-request"`` to ask the person before a
+  command or edit the sandbox does not allow; unset keeps ``"never"``.
+- ``HARNESS_CODEX_SANDBOX_MODE``: Codex's own sandbox, e.g. ``"read-only"``; unset
+  derives it from ``HARNESS_CODEX_OS_ENV``.
 - ``HARNESS_CODEX_RETRY_POLICY``: JSON-encoded
   :class:`RetryPolicy` (from :meth:`RetryPolicy.to_json`)
   carrying the spec's ``llm.retry`` budget. When set, the
@@ -129,6 +133,8 @@ _ENV_ENABLE_WEB_SEARCH = "HARNESS_CODEX_ENABLE_WEB_SEARCH"
 _ENV_DISABLE_NATIVE_TOOLS = "HARNESS_CODEX_DISABLE_NATIVE_TOOLS"
 _ENV_OS_ENV = "HARNESS_CODEX_OS_ENV"
 _ENV_RETRY_POLICY = "HARNESS_CODEX_RETRY_POLICY"
+_ENV_APPROVAL_POLICY = "HARNESS_CODEX_APPROVAL_POLICY"
+_ENV_SANDBOX_MODE = "HARNESS_CODEX_SANDBOX_MODE"
 _ENV_SKILLS_FILTER = "HARNESS_CODEX_SKILLS_FILTER"
 _ENV_SKILLS_DIR = "HARNESS_CODEX_SKILLS_DIR"
 _ENV_BUNDLE_DIR = "HARNESS_CODEX_BUNDLE_DIR"
@@ -396,6 +402,8 @@ def _build_codex_executor() -> Executor:
         if (raw_skills_dir := os.environ.get(_ENV_SKILLS_DIR))
         else None,
         signer_launch_config=signer_launch_config,
+        approval_policy=os.environ.get(_ENV_APPROVAL_POLICY, "").strip() or "never",
+        sandbox_mode=os.environ.get(_ENV_SANDBOX_MODE, "").strip() or None,
     )
 
 

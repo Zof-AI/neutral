@@ -10,6 +10,8 @@ import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
+vi.mock("@/shell/RoomWorkView", () => ({ RoomWorkView: () => null }));
+
 const ROOM = "conv_room";
 const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
 const collaborationOff = { features: { room_collaboration: false } } as unknown as ServerInfo;
@@ -505,5 +507,17 @@ describe("RoomTypingIndicator", () => {
     const event = parseEvent("room.members_changed", { conversation_id: ROOM });
     act(() => handleSessionEvent(event!, ROOM));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the room's work on phones and tablets", () => {
+  const managed = { ...members, settings: { push: false, base: null }, can_manage: true };
+
+  it("opens the room's changes and activity over the screen", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(managed));
+    renderButton({ compact: true });
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Changes and activity" }));
+    expect(await screen.findByRole("dialog", { name: "Changes and activity" })).toBeInTheDocument();
   });
 });

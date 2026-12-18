@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
-from importlib import import_module
+from importlib import import_module, metadata
 from itertools import batched, groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -73,6 +73,10 @@ from zof_neutral.harness_plugins import (
     native_provider_for_key,
 )
 from zof_neutral.host.launch_audit import request_client_audit_attributes
+from zof_neutral.native.permission_modes import (
+    CODEX_SDK_ASKING_APPROVAL_POLICY,
+    CODEX_SDK_ASKING_SANDBOX_MODE,
+)
 from zof_neutral.resources import examples as _examples_resources
 from zof_neutral.resources import proactive as _proactive_resources
 from zof_neutral.runner.chrome_browser_profile import (
@@ -259,7 +263,7 @@ from zof_neutral.telemetry.debug_logging import (
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.checkout import source_checkout_root
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
-from zof_neutral.util.platform import resolve_repo_symlink
+from zof_neutral.util.platform import IS_WINDOWS, resolve_repo_symlink
 from zof_neutral.workspace.spaces.access import PermissionStoreSpaceAccess, SpaceAccess
 from zof_neutral.workspace.spaces.accounts import DeletedAccountSpaces
 
@@ -1507,6 +1511,48 @@ def _ensure_default_agents(
         | _ensure_default_debby_agent(agent_store, artifact_store, agent_cache, allowlist)
         | _ensure_default_polly_agent(agent_store, artifact_store, agent_cache, allowlist)
     )
+    if IS_WINDOWS:
+        # The terminal wrappers need tmux. Keep their IDs for imports and offer
+        # the same direct harnesses as the CLI for local Windows sessions.
+        direct_agents = [
+            ("claude-sdk-ui", "claude-sdk", "Claude Code"),
+            ("codex-sdk-ui", "codex", "Codex"),
+            ("goose-direct-ui", "goose", "Goose"),
+            ("hermes-direct-ui", "hermes", "Hermes"),
+            ("kimi-direct-ui", "kimi", "Kimi Code"),
+            ("pi-direct-ui", "pi", "Pi"),
+            ("qwen-direct-ui", "qwen", "Qwen Code"),
+        ]
+        # The base desktop installation omits these SDK extras.
+        for harness, label, distribution in (
+            ("antigravity", "Antigravity", "google-antigravity"),
+            ("copilot", "GitHub Copilot", "github-copilot-sdk"),
+            ("cursor", "Cursor", "cursor-sdk"),
+        ):
+            name = f"{harness}-direct-ui"
+            packaged |= {name}
+            try:
+                metadata.version(distribution)
+            except metadata.PackageNotFoundError:
+                continue
+            direct_agents.append((name, harness, label))
+        for name, harness, label in direct_agents:
+            packaged |= {name}
+            if allowlist is not None and name not in allowlist:
+                continue
+            _ensure_builtin_agent(
+                agent_store,
+                artifact_store,
+                agent_cache,
+                name=name,
+                bundle_bytes=_build_picker_bundle(
+                    name=name,
+                    harness=harness,
+                    prompt=f"You are {label}, running through Zof Neutral. "
+                    "Help the user with software engineering tasks.",
+                    config=_ASKING_SDK_CONFIG,
+                ),
+            )
     extras = _ensure_extra_builtin_agents(agent_store, artifact_store, agent_cache)
     # Outside the allowlist: only hidden tasks run it, and GET /v1/agents never lists it.
     _ensure_default_proactive_agent(agent_store, artifact_store, agent_cache)
@@ -1746,6 +1792,21 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
         slug (e.g. ``"devin"``, ``"grok"``), never a display label with spaces.
     :returns: Gzipped tarball bytes suitable for the artifact store.
     """
+    return _build_picker_bundle(harness=harness, name=name, prompt=_ACP_AGENT_PROMPT)
+
+
+# Picker agents run unsandboxed, so each harness that has an asking mode starts in it.
+_ASKING_SDK_CONFIG: dict[str, str] = {
+    "permission_mode": "default",
+    "approval_policy": CODEX_SDK_ASKING_APPROVAL_POLICY,
+    "sandbox_mode": CODEX_SDK_ASKING_SANDBOX_MODE,
+}
+
+
+def _build_picker_bundle(
+    *, harness: str, name: str, prompt: str, config: Mapping[str, str] | None = None
+) -> bytes:
+    """Build a standalone picker agent. The selected host supplies credentials at launch."""
     import tempfile
 
     import yaml
@@ -1755,8 +1816,8 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
     raw = {
         "spec_version": 1,
         "name": name,
-        "prompt": _ACP_AGENT_PROMPT,
-        "executor": {"type": "zof-neutral", "config": {"harness": harness}},
+        "prompt": prompt,
+        "executor": {"type": "zof-neutral", "config": {**(config or {}), "harness": harness}},
         "os_env": {"type": "caller_process", "cwd": ".", "sandbox": {"type": "none"}},
     }
     with tempfile.TemporaryDirectory() as tmpdir:

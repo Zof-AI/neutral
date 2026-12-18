@@ -323,6 +323,30 @@ describe("ApprovalCard — binary approve/reject", () => {
     expect(screen.getByRole("button", { name: /reject/i })).toBeDefined();
   });
 
+  it("names a cut Codex command once, without the raw markdown title", () => {
+    const command = "/bin/zsh -lc \"python3 -c 'print(1)\nprint(2)'\"";
+    render(
+      <ApprovalCard
+        elicitationId="elic_cut"
+        message={`Codex wants to run **${command}**`}
+        phase="codex_command_approval"
+        policyName="codex_native_command_approval"
+        contentPreview={JSON.stringify({ command })}
+        requestedSchema={{}}
+        status="pending"
+        response={null}
+        requestShortened
+        requestDigest="cut"
+        codexCommand={{ command, cwd: null, reason: null, execPolicyAmendment: null }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Show full request" })).toBeVisible();
+    expect(screen.getByText("Codex wants to run this command.")).toBeDefined();
+    expect(screen.queryByText(/\*\*/)).toBeNull();
+    expect(screen.getAllByText((_, node) => node?.textContent === command)).toHaveLength(1);
+  });
+
   it("shows the exact Codex rule prefix and binds the remember choice to this request", () => {
     const submitSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ submitApproval: submitSpy } as Partial<

@@ -2910,8 +2910,9 @@ def test_stale_login_cache_cannot_shadow_claude_sdk_fallback(
     # binary path). Binary resolution is stubbed so the cache is hit — and the
     # status subprocess never spawns — on machines with no claude install.
     fake_binary = "/fake/bin/claude"
+    # Claude resolves through the same ladder the SDK launches with.
     monkeypatch.setattr(
-        harness_install, "shutil", SimpleNamespace(which=lambda _name: fake_binary)
+        harness_install, "resolve_cli_binary", lambda _name, **_kwargs: fake_binary
     )
     harness_install._LOGIN_PROBE_CACHE[("anthropic", fake_binary)] = time.monotonic() + 3600.0
     monkeypatch.setenv("HOME", str(config_home))
@@ -2942,3 +2943,14 @@ def test_stale_login_cache_cannot_shadow_claude_sdk_fallback(
     assert env["HARNESS_CLAUDE_SDK_GATEWAY"] == "true"
     assert env["HARNESS_CLAUDE_SDK_GATEWAY_BASE_URL"] == "https://anthropic.example.com/v1"
     assert env["HARNESS_CLAUDE_SDK_GATEWAY_AUTH_COMMAND"] == "printf %s sk-ant-secret"
+
+
+def test_codex_forwards_the_asking_approval_policy(config_home: Path) -> None:
+    _write_config(config_home, _openai_default_config())
+    spec = _make_spec(harness="codex")
+    assert "HARNESS_CODEX_APPROVAL_POLICY" not in _build_codex_spawn_env(spec)
+    spec.executor.config["approval_policy"] = "on-request"
+    spec.executor.config["sandbox_mode"] = "read-only"
+    env = _build_codex_spawn_env(spec)
+    assert env["HARNESS_CODEX_APPROVAL_POLICY"] == "on-request"
+    assert env["HARNESS_CODEX_SANDBOX_MODE"] == "read-only"
