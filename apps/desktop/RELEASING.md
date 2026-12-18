@@ -35,14 +35,17 @@ Windows and Linux, signs only what is configured, and keeps the installers as
 workflow artifacts for 14 days. It never publishes. (An older unsigned-only
 workflow is kept as `ci/desktop-build-workflow.patch`; it is not installed.)
 
-## Unsigned preview
+## Preview
 
-Run **Actions → Desktop unsigned preview → Run workflow**. It builds installers
-named `…-<version>-preview.<run>-…-unsigned`, with `SHA256SUMS.txt`, as the
-`desktop-preview` artifact (the checksums are also in the run summary). Tick
-**draft** to also put them on a draft pre-release, which a person checks and
-publishes; nothing reaches the update feed. What users see and do on each
-system: [docs/desktop-preview.md](../../docs/desktop-preview.md).
+Run **Actions → Desktop preview → Run workflow**. It builds a Windows installer
+signed with Trusted Signing (the `desktop-release` environment; the run fails if
+it is not validly signed) and unsigned macOS and Linux ones named
+`…-<version>-preview.<n>-…-unsigned`, with `SHA256SUMS.txt`, as the
+`desktop-preview` artifact (the checksums are also in the run summary). `<n>` is
+the **preview_number** input, or the run number when blank. Tick **draft** to
+also put them on a draft pre-release, which a person checks and publishes;
+nothing reaches the update feed. What users see and do on each system:
+[docs/desktop-preview.md](../../docs/desktop-preview.md) and `docs/download/`.
 
 ## Icons
 
