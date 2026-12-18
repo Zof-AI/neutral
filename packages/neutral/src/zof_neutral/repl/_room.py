@@ -45,6 +45,7 @@ SHELL_OFF = (
 COMMAND_OFF = "Open your agent's own session to change this. /help lists what works in a room."
 VIEW_ONLY = "You can only view this room, so nothing was sent. Ask its owner for edit access."
 ACCESS_UNKNOWN = "Couldn't check your access to this room, so nothing was sent. Try again."
+LOADING = "This chat's room hasn't loaded yet, so nothing was sent. Try again in a moment."
 _ZOF = "zof"
 
 _STATE_MARKS = {"waiting": "needs"}
@@ -180,6 +181,23 @@ def _aliases(agent: RoomAgent) -> set[str]:
     elif not agent.key.split("-")[-1].isdigit():
         names |= {first, f"{first}-code", f"{first}code"}
     return {name for name in names if name}
+
+
+def closed(room: Room | None, loaded: bool) -> bool:
+    """Whether room rules apply: a room, or a chat whose room isn't known yet (fails closed)."""
+    return room is not None or not loaded
+
+
+def gate_refusal(room: Room | None, loaded: bool, text: str) -> str | None:
+    """:func:`input_refusal` for a loaded room; until the room loads, only room commands go."""
+    if room is not None:
+        return input_refusal(room, text)
+    if loaded:
+        return None
+    first = text.split()[0] if text.split() else ""
+    if first.startswith("/") and "/" not in first[1:] and first.lower() in ROOM_COMMANDS:
+        return None
+    return LOADING
 
 
 def input_refusal(room: Room, text: str) -> str | None:

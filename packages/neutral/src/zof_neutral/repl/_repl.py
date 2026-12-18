@@ -3299,6 +3299,30 @@ def _render_room_reply(
     return True
 
 
+async def _stop_turn(room_closed: bool, session: Any, host: TerminalHost) -> None:
+    """After Esc: stop the reply on the server, except in a room or one not loaded yet."""
+    from rich.text import Text as _Text
+
+    if room_closed:
+        # Esc never stops a room's agent; only its adder or the owner may, on purpose.
+        host.output(_Text("\n  Stopped following this reply here; the agent keeps working."))
+        return
+    # Best-effort — server may already have finished.
+    with contextlib.suppress(Exception):
+        await asyncio.shield(session.cancel())
+
+
+def _overview_attach(
+    room_closed: Callable[[], bool], open_terminal: Callable[..., Awaitable[None]]
+) -> Callable[[OverlayTarget], Awaitable[None]]:
+    """Ctrl+O's writable attach; read-only in a room, or before the chat's room is known."""
+
+    async def attach(target: OverlayTarget) -> None:
+        await open_terminal(target, read_only=room_closed())
+
+    return attach
+
+
 def _render_room_notice(
     item: dict[str, object],
     room: Any,
@@ -3693,6 +3717,12 @@ async def run_repl(
     from zof_neutral.repl import _room
 
     room_now: list[_room.Room | None] = [None]
+    # The session whose room question the server last answered; until then room rules apply.
+    room_loaded_for: list[str | None] = [None]
+
+    def _room_closed() -> bool:
+        sid = session.session_id
+        return _room.closed(room_now[0], sid is None or room_loaded_for[0] == sid)
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
@@ -4542,12 +4572,14 @@ async def run_repl(
             return
 
         # In a room, typed text follows the room's rules, as on the web.
-        if room_now[0] is not None:
-            refusal = _room.input_refusal(room_now[0], text)
-            if refusal is not None:
-                host.output(Text(""))
-                host.output(Text("! " + refusal, style=fmt.warning))
-                return
+        sid_now = session.session_id
+        refusal = _room.gate_refusal(
+            room_now[0], sid_now is None or room_loaded_for[0] == sid_now, text
+        )
+        if refusal is not None:
+            host.output(Text(""))
+            host.output(Text("! " + refusal, style=fmt.warning))
+            return
 
         # A line starting with "!" runs a shell command (Claude Code parity);
         # its output is buffered and folded into the next agent turn. "!!"
@@ -4688,15 +4720,9 @@ async def run_repl(
             # that will never come.
             approval_state.cancel()
             field_input_state.cancel()
-            if room_now[0] is not None:
-                # Esc never stops a room's agent; only its adder or the owner may, on purpose.
-                host.output(
-                    RText("\n  Stopped following this reply here; the agent keeps working.")
-                )
+            await _stop_turn(_room_closed(), session, host)
+            if _room_closed():
                 raise
-            # Best-effort — server may already have finished.
-            with contextlib.suppress(Exception):
-                await asyncio.shield(session.cancel())
             from rich.text import Text as RText
 
             host.output(RText.from_markup(f"\n  [{fmt.muted}]cancelled[/{fmt.muted}]"))
@@ -4794,9 +4820,7 @@ async def run_repl(
             read_only=read_only,
         )
 
-    async def _attach_read_write(target: OverlayTarget) -> None:
-        # In a room, typing reaches agents only through the room, so terminals open read-only.
-        await _attach_handler(target, read_only=room_now[0] is not None)
+    _attach_read_write = _overview_attach(_room_closed, _attach_handler)
 
     async def _attach_read_only(target: OverlayTarget) -> None:
         await _attach_handler(target, read_only=True)
@@ -4941,6 +4965,7 @@ async def run_repl(
                 if sid != seen:
                     # Another chat or room: forget the last one's name and agents at once.
                     title, seen, room_now[0] = "", sid, None
+                    room_loaded_for[0] = None
                 if sid:
                     if not title:
                         with contextlib.suppress(Exception):
@@ -4949,6 +4974,7 @@ async def run_repl(
                     if sid == session.session_id:
                         if reachable:
                             room_now[0] = fresh
+                            room_loaded_for[0] = sid
                         elif room_now[0] is not None:
                             room_now[0] = room_now[0].marked_stale()
             except asyncio.CancelledError:

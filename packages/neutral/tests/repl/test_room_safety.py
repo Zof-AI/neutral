@@ -150,3 +150,69 @@ async def test_the_room_reads_your_level_and_fails_closed() -> None:
     assert _room.input_refusal(room, "hi") == _room.ACCESS_UNKNOWN
     room, _ = await _room.load_room(_client("owner"), "r1")
     assert room is not None and not room.access_known
+
+
+@pytest.mark.parametrize("text", ["hello", "!ls", "/model gpt", "/cancel", "@codex go"])
+def test_before_the_room_loads_nothing_goes(text: str) -> None:
+    assert _room.gate_refusal(None, False, text) == _room.LOADING
+    assert _room.closed(None, False)
+
+
+@pytest.mark.parametrize("command", ["/people", "/quit", "/help", "/switch"])
+def test_before_the_room_loads_room_commands_still_work(command: str) -> None:
+    assert _room.gate_refusal(None, False, command) is None
+
+
+def test_a_loaded_plain_chat_is_open_and_a_loaded_room_has_its_rules() -> None:
+    assert _room.gate_refusal(None, True, "!ls") is None and not _room.closed(None, True)
+    assert _room.gate_refusal(_room_of(), True, "!ls") == _room.SHELL_OFF
+    assert _room.closed(_room_of(), True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [(503, {}), httpx.ConnectError("down")])
+async def test_members_unreadable_keeps_the_chat_closed(answer: Any) -> None:
+    async def get(url: str, timeout: Any) -> httpx.Response:
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer[0], json=answer[1])
+
+    client = SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
+    room, loaded = await _room.load_room(client, "r1")
+    assert (room, loaded) == (None, False)
+    assert _room.gate_refusal(room, loaded, "!rm -rf .") == _room.LOADING
+
+
+class _Session:
+    def __init__(self) -> None:
+        self.cancelled = 0
+
+    async def cancel(self) -> None:
+        self.cancelled += 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("room_closed", "cancels"), [(True, 0), (False, 1)])
+async def test_esc_stops_the_server_reply_only_outside_a_room(
+    room_closed: bool, cancels: int
+) -> None:
+    from zof_neutral.repl._repl import _stop_turn
+
+    session, printed = _Session(), []
+    await _stop_turn(room_closed, session, SimpleNamespace(output=printed.append))  # type: ignore[arg-type]
+    assert session.cancelled == cancels
+    assert bool(printed) is room_closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("room_closed", [True, False])
+async def test_ctrl_o_attaches_read_only_in_a_room_or_before_it_loads(room_closed: bool) -> None:
+    from zof_neutral.repl._repl import _overview_attach
+
+    opened: list[bool] = []
+
+    async def open_terminal(target: Any, *, read_only: bool) -> None:
+        opened.append(read_only)
+
+    await _overview_attach(lambda: room_closed, open_terminal)(SimpleNamespace(key="t"))  # type: ignore[arg-type]
+    assert opened == [room_closed]
