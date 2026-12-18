@@ -2182,7 +2182,11 @@ class RoomService:
         session = await self._create_session(
             request, conv, replace(default, model=conv.model_override), exact_mode=True
         )
-        await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
+        from zof_neutral.server.neutral_room_carry import CARRY_LABEL
+
+        # The first lane takes the edits its agent made in the room folder before (see carry).
+        first = {} if MAIN_LABEL in conv.labels else {CARRY_LABEL: session}
+        await self._label_new_session(session, conv.id, {MAIN_LABEL: session, **first})
         # Its first turn gets the room's last messages.
         await asyncio.to_thread(
             self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY
@@ -2567,6 +2571,10 @@ class RoomService:
                 pass
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
+            if agent.main_lane and self.collaboration:
+                from zof_neutral.server.neutral_room_carry import carry_into_lane
+
+                await carry_into_lane(self, app, room, agent)
             if own_session and (refused := await self.follow_room_mode(app, room, agent)):
                 await self.post_zof(room, f"{agent.name} didn't start: {refused}")
                 return f"{agent.name} didn't start"
