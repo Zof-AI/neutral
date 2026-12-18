@@ -647,7 +647,7 @@ describe("pinning the Files tree", () => {
     renderView({ kind: "files", path: "a.ts" });
     await pinFromPopover();
     cleanup();
-    pageWidth.value = 400;
+    pageWidth.value = 360;
     renderView({ kind: "files", path: "a.ts" });
     expect(screen.queryByTestId("file-tree")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
@@ -703,8 +703,18 @@ describe("pinning the Files tree", () => {
     expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["a 1280px window's default rail", 459],
+    ["the narrowest page with room for the tree and the file", 400],
+  ])("docks the tree beside the file on %s", (_label, width) => {
+    pageWidth.value = width;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(docked()).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+  });
+
   it("opens the tree as a popover with no pin on a page too narrow to dock it", async () => {
-    pageWidth.value = 400;
+    pageWidth.value = 360;
     renderView({ kind: "files", path: "a.ts" });
     expect(screen.queryByTestId("file-tree")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));

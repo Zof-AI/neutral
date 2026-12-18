@@ -12,9 +12,9 @@ the filesystem PUT endpoint (no agent run); the width rules are in the unit test
 With no file open, the tree always shows, with no toggle, and Go to file shows beside it
 only on a page wide enough to dock it.
 
-On a real host's repository, the trees follow the rail: a 1280px window's default rail is too
-narrow to dock the Files tree, a wider rail docks it, both trees widen with the rail at the
-same share, and hiding the tree leaves the toolbar in place.
+On a real host's repository, the trees follow the rail: a 1280px window's default rail docks
+the Files tree beside a file, both trees widen with the rail at the same share, and hiding the
+tree leaves the toolbar in place.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from tests._helpers.polling import poll_until
 from tests.e2e_ui.files._files_page import (
-    NARROW_RAIL,
+    NARROW_RAIL_PX,
     is_mac,
     open_workspace,
     run_palette,
@@ -280,7 +280,7 @@ def test_a_narrow_page_opens_the_tree_popover_from_the_chord(
     page: Page, readme_session: tuple[str, str]
 ) -> None:
     base_url, session_id = readme_session
-    sidebar = open_workspace(page, base_url, session_id, viewport=NARROW_RAIL)
+    sidebar = open_workspace(page, base_url, session_id, rail_width=NARROW_RAIL_PX)
     _open_readme(page, sidebar, full_screen=False)
     popover = page.get_by_role("dialog", name="Workspace files")
     expect(popover).to_have_count(0)
@@ -308,28 +308,17 @@ def _open_base_file(page: Page, sidebar: Locator) -> Locator:
     return place
 
 
-def test_the_default_layout_docks_no_files_tree_until_the_rail_is_widened(
+def test_the_default_layout_docks_the_files_tree_beside_a_file(
     page: Page,
     git_session: tuple[str, str],  # noqa: F811 — pytest injects the imported fixture
 ) -> None:
-    """In a 1280px window the default rail is too narrow to dock the tree beside a file, so it
-    opens as a popover; a wider rail docks it."""
+    """A 1280px window's default rail has room for the tree and the file, so it docks unpinned."""
     base_url, session_id = git_session
     sidebar = open_workspace(page, base_url, session_id, viewport={"width": 1280, "height": 860})
     place = _open_base_file(page, sidebar)
-    handle = page.get_by_role("separator", name=_HANDLE)
-    expect(handle).to_have_count(0)
-    # The toolbar's toggle opens the tree as a popover beside the file.
-    place.get_by_role("button", name="Show Files tree").click()
-    popover = page.get_by_role("dialog", name="Workspace files")
-    expect(popover).to_be_visible(timeout=10_000)
-    page.keyboard.press("Escape")
-    expect(popover).to_have_count(0)
-
-    page.set_viewport_size({"width": 1920, "height": 1000})
-    set_rail_width(page, sidebar, 820)
-    expect(handle).to_have_count(1, timeout=10_000)
+    expect(page.get_by_role("separator", name=_HANDLE)).to_have_count(1, timeout=10_000)
     expect(place.get_by_test_id("files-page-tree-header")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Workspace files")).to_have_count(0)
 
 
 def test_the_files_tree_widens_with_the_rail_and_keeps_its_share(
