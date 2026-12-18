@@ -33,6 +33,12 @@ import type {
 } from "./types";
 
 /** Provider-native tool item types. */
+/** A room's agent as an approval card names it: its key in the room, and its name. */
+export interface RoomAgentRef {
+  key: string;
+  name: string;
+}
+
 export const NATIVE_TOOL_TYPES = new Set<string>([
   "web_search_call",
   "file_search_call",
@@ -203,6 +209,8 @@ export interface ElicitationRequest {
    * a sub-agent prompt into its parent chat.
    */
   targetSessionId?: string | null;
+  /** The room agent that asked, when the server mirrored its prompt into a room. */
+  roomAgent?: RoomAgentRef;
   message: string;
   /** A restricted subset of JSON Schema. Empty `{}` for binary approve/reject. */
   requestedSchema: Record<string, unknown>;

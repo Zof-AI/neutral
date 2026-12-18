@@ -130,6 +130,34 @@ describe("RoomLanes", () => {
     expect(parseEvent("room.agent_activity", { conversation_id: ROOM })).toBeNull();
   });
 
+  it("shows an agent whose approval card the viewer sees as waiting for approval", async () => {
+    const card = parseEvent("response.elicitation_request", {
+      elicitation_id: "elicit_1",
+      params: {
+        message: "Codex wants to run a command",
+        target_session_id: "conv_codex",
+        room_agent: { key: "codex", name: "Codex" },
+      },
+    });
+    expect(card).toMatchObject({ roomAgent: { key: "codex", name: "Codex" } });
+    useChatStore.setState({
+      conversationId: ROOM,
+      blocks: [
+        {
+          type: "elicitation",
+          elicitationId: "elicit_1",
+          status: "pending",
+          roomAgent: { key: "codex", name: "Codex" },
+        } as never,
+      ],
+    });
+    show(room([agent("claude", "Claude Code"), agent("codex", "Codex")]));
+    await screen.findByText("1 agent waiting for approval");
+    expect(lanes()).toEqual(["Codex waiting for approval"]);
+    useChatStore.setState({ blocks: [] });
+    await screen.findByText("No agent is working");
+  });
+
   it("stops one agent, and says why when it can't", async () => {
     const fetch = show(
       room([agent("claude", "Claude Code", busy(null)), agent("codex", "Codex")]),

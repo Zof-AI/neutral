@@ -109,6 +109,10 @@ async def test_an_agents_approval_request_shows_in_the_room(accounts_app, db_uri
         assert [(p["elicitation_id"], p["params"]["target_session_id"]) for p in prompts] == [
             ("elicit_room_1", session)
         ]
+        # The card names the room agent that asked, not "a sub-agent".
+        assert prompts[0]["params"]["room_agent"]["name"] == (
+            "Claude Code" if main_lane else "Codex"
+        )
 
         # Resolved on the agent's session, it leaves the room too.
         pending_elicitations.resolve(session, "elicit_room_1")
@@ -130,6 +134,7 @@ async def test_a_room_reload_shows_a_request_its_live_mirror_missed(accounts_app
         )
         prompts = await _room_prompts(client, room, cookies)
         assert [p["params"]["target_session_id"] for p in prompts] == [session]
+        assert prompts[0]["params"]["room_agent"] == {"key": "codex", "name": "Codex"}
 
 
 async def test_a_session_the_room_does_not_list_shows_nothing_there(accounts_app, db_uri):

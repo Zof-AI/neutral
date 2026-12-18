@@ -1,3 +1,4 @@
+import type { RoomAgentRef } from "./events";
 import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
@@ -162,6 +163,7 @@ export type RenderItem =
       itemId: string | null;
       elicitationId: string;
       targetSessionId?: string | null;
+      roomAgent?: RoomAgentRef;
       message: string;
       phase: string;
       policyName: string;
@@ -2028,6 +2030,7 @@ function buildAssistantItems(
         itemId: b.ctx.itemId,
         elicitationId: b.elicitationId,
         targetSessionId: b.targetSessionId,
+        ...(b.roomAgent ? { roomAgent: b.roomAgent } : {}),
         message: b.message,
         phase: b.phase,
         policyName: b.policyName,

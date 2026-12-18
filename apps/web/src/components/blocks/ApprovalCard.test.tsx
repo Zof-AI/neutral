@@ -2765,6 +2765,17 @@ describe("ElicitationCard — prompts mirrored from a sub-agent", () => {
     );
   });
 
+  it("names the room agent that asked instead of a sub-agent", () => {
+    renderCard(
+      elicitationItem({
+        targetSessionId: "conv_codex",
+        roomAgent: { key: "codex-2", name: "Codex 2" },
+      }),
+      {},
+    );
+    expect(screen.getByTestId("approval-card-requester")).toHaveTextContent("Requested by Codex 2");
+  });
+
   it("finds a deeper descendant in the cached tree", () => {
     renderCard(elicitationItem({ targetSessionId: "conv_grandchild" }), {
       conv_parent: [childSession()],

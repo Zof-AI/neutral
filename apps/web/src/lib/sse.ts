@@ -93,6 +93,7 @@ import type {
   ToolCall,
   ToolOutputDelta,
   ToolResult,
+  RoomAgentRef,
 } from "./events";
 import { NATIVE_TOOL_TYPES } from "./events";
 import { fileEditRequestFromWire } from "./toolEditDiff";
@@ -1210,6 +1211,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       elicitationId,
       targetSessionId:
         typeof targetSessionId === "string" && targetSessionId ? targetSessionId : null,
+      ...parseRoomAgentRef(p.room_agent),
       message: String(p.message ?? ""),
       requestedSchema:
         requestedSchema && typeof requestedSchema === "object" && !Array.isArray(requestedSchema)
@@ -1601,4 +1603,12 @@ function parseErrorInfo(raw: unknown): ErrorInfo {
     return info;
   }
   return { code: "", message: String(raw ?? "") };
+}
+
+function parseRoomAgentRef(raw: unknown): { roomAgent?: RoomAgentRef } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const { key, name } = raw as Record<string, unknown>;
+  return typeof key === "string" && key && typeof name === "string" && name
+    ? { roomAgent: { key, name } }
+    : {};
 }
