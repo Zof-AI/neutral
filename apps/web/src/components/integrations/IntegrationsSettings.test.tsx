@@ -13,8 +13,8 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   authenticatedFetch: vi.fn(),
 }));
 
-const server = vi.hoisted(() => ({ login_url: "/login" as string | null }));
-vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => server }));
+const mockServerInfo = vi.hoisted(() => ({ login_url: "/login" as string | null }));
+vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => mockServerInfo }));
 
 const chatTemplate: ConnectorTemplate = {
   ...notesTemplate,
@@ -773,7 +773,7 @@ describe("what Ask is worth", () => {
     ["/login", false],
     [null, true],
   ])("with sign-in at %s, warns that Ask is only a reminder: %s", async (loginUrl, warns) => {
-    server.login_url = loginUrl;
+    mockServerInfo.login_url = loginUrl;
     serve({ "GET /v1/connectors": json({ data: [app("notes", "Notes", notesTemplate.id)] }) });
     renderPage(`/settings/integrations?tab=apps&item=${notesTemplate.id}`);
     await screen.findByRole("heading", { name: "What agents can do" });

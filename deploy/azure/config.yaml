@@ -5,7 +5,7 @@ branding:
   logo:
     main: logo.png
     loading: favicon.png
-    favicon: favicon.png
+    favicon: zip-tab.png
   powered_by: true
 default_agent_name: zof
 restrict_to_agent_names: [zof, codex-native-ui, opencode-native-ui, pi-native-ui]

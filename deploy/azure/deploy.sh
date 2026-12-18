@@ -107,7 +107,7 @@ fi
 if [[ $dry == false ]]; then
     mkdir "$tmp/source"
     git -C "$root" archive "$sha" | tar -xf - -C "$tmp/source"
-    for packaged in config.yaml branding-assets/logo.png branding-assets/favicon.png branding-assets/logo-dark.png \
+    for packaged in config.yaml branding-assets/logo.png branding-assets/favicon.png branding-assets/zip-tab.png branding-assets/logo-dark.png \
         agents/zof/config.yaml agents/claude-advisory/config.yaml; do
         [[ -s "$tmp/source/deploy/azure/$packaged" ]] || die "Missing from committed image source: deploy/azure/$packaged"
     done
