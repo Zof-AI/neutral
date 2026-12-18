@@ -50,6 +50,21 @@ describe("integrationLists", () => {
     ]);
   });
 
+  it("keeps a retry copy manageable and favors the signed-in app", () => {
+    const retry = { ...fromTemplate, id: "notes-2" };
+    const lists = (services: RegistryService[]) =>
+      integrationLists({
+        connectors: [retry, fromTemplate],
+        templates: [notesTemplate],
+        services,
+        includeTemplates: true,
+      });
+    expect(lists([]).apps.map((i) => i.key)).toEqual(["notes"]);
+    expect(lists([]).servers.map((i) => i.title)).toEqual(["Notes (notes-2)"]);
+    expect(lists([service("notes-2", true)]).apps.map((i) => i.key)).toEqual(["notes-2"]);
+    expect(lists([service("notes-2", true), service("notes", true)]).apps).toHaveLength(2);
+  });
+
   it("offers templates only when asked, so members never see apps they can't add", () => {
     const lists = integrationLists({
       connectors: [],

@@ -161,6 +161,7 @@ class _Key(_Body):
 
 
 class CreateFromTemplate(_Body):
+    reuse_existing: bool = False
     template_id: str = Field(min_length=1, max_length=64)
     id: str | None = Field(default=None, max_length=64)
 
@@ -626,11 +627,32 @@ def create_connectors_router(
             )
         return result
 
+    template_lock = asyncio.Lock()
+
     async def from_template(body: CreateFromTemplate, admin: str) -> JSONResponse:
+        # Two tabs can both start sign-in before either catalog reload completes.
+        async with template_lock:
+            return await add_template(body, admin)
+
+    async def add_template(body: CreateFromTemplate, admin: str) -> JSONResponse:
         template = catalog.templates.get(body.template_id)
         if template is None:
             raise ConnectorApiError(404, "template_not_found", "No such ready-made connector.")
         now = int(time.time())
+        if body.reuse_existing and body.id is None:
+            existing, _ = await asyncio.to_thread(store.list_readable)
+            for row in existing:
+                if (
+                    row.source is ConnectorSource.TEMPLATE
+                    and row.template_id == template.id
+                    and row.template_version == template.version
+                    and row.title == template.title
+                    and row.url == str(template.url)
+                    and row.sign_in == template.sign_in
+                    and not row.disabled
+                    and not row.shared_account
+                ):
+                    return await asyncio.to_thread(created_view, row.id, admin)
         connector_id = await asyncio.to_thread(resolve_id, body.id, template.id)
         connector = Connector(
             id=connector_id,

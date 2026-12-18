@@ -255,7 +255,7 @@ describe("Settings > Integrations > Apps", () => {
     );
     expect(server.calls).toContainEqual({
       key: "POST /v1/connectors",
-      body: { template_id: "slack" },
+      body: { template_id: "slack", reuse_existing: true },
     });
     expect(server.calls).toContainEqual({
       key: "POST /v1/connectors/slack/connect",
@@ -613,7 +613,7 @@ describe("Settings > Integrations > apps an admin must set up", () => {
         key: "POST /v1/connectors/oauth-client/check",
         body: { template_id: "slack", client_id: "app-1", client_secret: "s3cret" },
       },
-      { key: "POST /v1/connectors", body: { template_id: "slack" } },
+      { key: "POST /v1/connectors", body: { template_id: "slack", reuse_existing: true } },
       {
         key: "PUT /v1/connectors/slack/oauth-client",
         body: { client_id: "app-1", client_secret: "s3cret" },

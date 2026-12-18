@@ -296,6 +296,7 @@ class McpRegistry:
     ) -> None:
         from zof_neutral.tools.connectors.catalog import ConnectorCatalog
 
+        self.local_connector_base: str | None = None
         self.config = config
         self.egress = egress or EgressBoundary(mode="public")
         # Seams for tests; production resolves with the system resolver and real sockets.
@@ -528,13 +529,25 @@ class McpRegistry:
             verify=verify,
         )
 
+    def set_local_connector_base(self, host: str, port: int, prefix: str) -> None:
+        """Only a known loopback listener can supply a default. Never trust request headers."""
+        self.local_connector_base = None
+        if host in {"127.0.0.1", "localhost"} and 0 < port <= 65535:
+            path = prefix.strip().strip("/")
+            self.local_connector_base = f"http://{host}:{port}/" + path
+
     def connector_redirect_uri(self) -> str | None:
         """The one callback for every connector sign-in, or ``None`` when it cannot be built.
 
         ``public_url`` from the registry YAML wins, else the server's
         ``ZOF_NEUTRAL_ACCOUNTS_BASE_URL``; plain HTTP is accepted only on localhost.
         """
-        base = self.config.public_url or os.environ.get("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", "")
+        base = (
+            self.config.public_url
+            or os.environ.get("ZOF_NEUTRAL_ACCOUNTS_BASE_URL")
+            or self.local_connector_base
+            or ""
+        )
         parsed = urlsplit(base.strip())
         if (
             parsed.scheme not in {"http", "https"}
