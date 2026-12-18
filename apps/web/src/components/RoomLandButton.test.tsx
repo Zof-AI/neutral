@@ -119,6 +119,14 @@ describe("RoomLandButton", () => {
     expect(await screen.findByRole("button", { name: "Land" })).toBeEnabled();
   });
 
+  it("never shrinks, so a crowded header can't cover it", async () => {
+    mockServer();
+    renderButton();
+    await screen.findByRole("button", { name: "Land" });
+    expect(screen.getByTestId("room-land")).toHaveClass("shrink-0");
+    expect(screen.getByTestId("room-land")).not.toHaveClass("shrink");
+  });
+
   it("is hidden from people who can't manage the room", async () => {
     const fetch = mockServer({ ...baseMembers, can_manage: false });
     const { container } = renderButton();

@@ -189,10 +189,18 @@ export function RoomMembersButton({
             type="button"
             data-testid="room-members-trigger"
             aria-label={`Room members: ${summary}`}
-            className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+            data-layout="header"
+            className="flex min-w-0 shrink items-center gap-2 rounded-md px-1 py-0.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <span className="whitespace-nowrap">{summary}</span>
-            <AvatarStack items={stack} overlap />
+            {/* The header narrows as side panels open: the summary goes first, then the avatars. */}
+            <UsersIcon className="size-4 shrink-0 @[30rem]/chat-header:hidden" aria-hidden />
+            <span className="tabular-nums @[30rem]/chat-header:hidden" aria-hidden>
+              {stack.length}
+            </span>
+            <span className="hidden truncate whitespace-nowrap @[44rem]/chat-header:inline">
+              {summary}
+            </span>
+            <AvatarStack items={stack} overlap className="hidden @[30rem]/chat-header:flex" />
           </button>
         )}
       </PopoverTrigger>

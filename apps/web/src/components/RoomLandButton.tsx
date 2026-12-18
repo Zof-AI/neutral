@@ -107,7 +107,8 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
     });
 
   return (
-    <div className="relative flex min-w-0 shrink items-center gap-1.5" data-testid="room-land">
+    // Never shrinks: in a narrow header the members summary and title give way, not Land.
+    <div className="relative flex shrink-0 items-center gap-1.5" data-testid="room-land">
       <Button
         type="button"
         variant="ghost"
@@ -128,7 +129,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
           "items-start gap-1.5",
           banner
             ? "absolute top-full left-0 z-30 mt-2 flex w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border bg-card px-3 py-2 shadow-md"
-            : "flex min-w-0",
+            : "flex max-w-48 min-w-0 max-@[44rem]/chat-header:sr-only",
         )}
       >
         <span
