@@ -2374,7 +2374,7 @@ async def test_members_name_no_file_to_a_viewer(collaboration, accounts_app, db_
 INTERRUPT = {"type": "interrupt", "data": {}}
 
 
-async def test_only_the_rooms_owner_can_interrupt_its_agent(
+async def test_an_editor_cannot_interrupt_the_rooms_agent(
     collaboration, accounts_app, db_uri, monkeypatch
 ):
     from zof_neutral.server.routes.sessions.routes_events import ROOM_INTERRUPT_OWNER_ONLY
@@ -2385,6 +2385,11 @@ async def test_only_the_rooms_owner_can_interrupt_its_agent(
     assert sent.status_code == 403, sent.text
     assert ROOM_INTERRUPT_OWNER_ONLY in sent.text
     assert runs == [] and native_inputs == []
+
+
+async def test_the_rooms_owner_can_interrupt_its_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
     sent, _, _ = await _send_to_room(
         accounts_app.app, db_uri, monkeypatch, INTERRUPT, sender="admin"
     )
