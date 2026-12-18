@@ -127,7 +127,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
         className={cn(
           "items-start gap-1.5",
           banner
-            ? "absolute top-full right-0 z-30 mt-2 flex w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border bg-card px-3 py-2 shadow-md"
+            ? "absolute top-full left-0 z-30 mt-2 flex w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border bg-card px-3 py-2 shadow-md"
             : "flex min-w-0",
         )}
       >
