@@ -4049,6 +4049,13 @@ describe("recent-server startup wiring (src/main.js)", () => {
       /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,300}Promise\.all\(\[[\s\S]{0,120}zofNeutralCli\.localServerHealthy\(\),[\s\S]{0,600}localServerRunning:\s*localUrl !== null/,
     );
   });
+
+  it("offers the in-app CLI install only when the CLI is missing and PyPI has the package", () => {
+    assert.match(
+      liveCode,
+      /ipcMain\.handle\("zof-neutral:get-cli-status"[\s\S]{0,1200}installSupported:\s*status\.installed !== true && \(await cliInstall\.packageOnPyPI\(/,
+    );
+  });
 });
 
 // Guard for the deep-link path join in createWindow. A basename-less SPA path

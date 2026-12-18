@@ -30,7 +30,16 @@ from zof_neutral.server.routes._sessions.common import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 CLAUDE_ASKS = ["--permission-mode", "default"]
+# Codex's one mode that asks before every edit: Manual everywhere.
 CODEX_ASKS = [
+    "--sandbox",
+    "read-only",
+    "--ask-for-approval",
+    "on-request",
+    "-c",
+    'approvals_reviewer="user"',
+]
+CODEX_EDITS = [
     "--sandbox",
     "workspace-write",
     "--ask-for-approval",
@@ -56,7 +65,7 @@ def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
     [
         # Manual in the room is manual for every agent, each in its own words.
         ({}, CLAUDE_ASKS, "claude-native", (CLAUDE_ASKS, {CLAUDE_MODE: "default"})),
-        ({}, CLAUDE_ASKS, "codex-native", (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})),
+        ({}, CLAUDE_ASKS, "codex-native", (CODEX_ASKS, {CODEX_MODE: "read-only"})),
         (
             {},
             CLAUDE_ASKS,
@@ -84,7 +93,7 @@ def _room(store, labels=None, args=None, agent=CLAUDE_NATIVE_CODING_AGENT):
             None,
             "codex-native",
             (
-                ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+                CODEX_ASKS,
                 {CODEX_MODE: "read-only"},
             ),
         ),
@@ -97,7 +106,7 @@ def test_member_starts_in_the_rooms_mode(store, labels, args, target, started):
 
 def test_a_codex_room_in_its_flag_free_default_never_leaves_codex_to_its_own_config(store):
     room = _room(store, {CODEX_MODE: "default"}, agent=CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "read-only"})
 
 
 def test_the_rooms_own_agent_keeps_the_rooms_exact_mode_in_its_own_copy(store):
@@ -132,7 +141,7 @@ def _started(store, room_labels, harness="claude-native", args=None):
 
 def test_an_added_agent_starts_in_the_rooms_manual_mode(store):
     # The folder room runs Codex; its composer shows Manual.
-    body, session = _started(store, {CODEX_MODE: "ask-for-approval"})
+    body, session = _started(store, {CODEX_MODE: "read-only"})
     assert body.terminal_launch_args == CLAUDE_ASKS
     assert session.labels[CLAUDE_MODE] == "default"
 
@@ -149,7 +158,7 @@ def test_a_label_never_loosens_the_mode_the_room_was_set_to(store):
     room = _room(store, {CODEX_MODE: "approve-for-me"}, CODEX_ASKS, CODEX_NATIVE_CODING_AGENT)
     assert member_start(room, "codex-native", exact=True) == (
         CODEX_ASKS,
-        {CODEX_MODE: "ask-for-approval"},
+        {CODEX_MODE: "read-only"},
     )
     assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
 
@@ -203,7 +212,7 @@ def test_the_own_copy_of_a_room_whose_mode_cant_be_told_takes_the_rooms_own_flag
 def test_a_codex_room_created_in_its_default_mode_lets_agents_work_asking_first(store):
     # The room's picker sends no flags for Codex's Default; agents still edit, after asking.
     room = _room(store, {}, [], CODEX_NATIVE_CODING_AGENT)
-    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "read-only"})
     assert member_start(room, "claude-native") == (CLAUDE_ASKS, {CLAUDE_MODE: "default"})
     assert member_start(room, "codex-native", exact=True) == ([], {CODEX_MODE: "default"})
 
@@ -214,7 +223,7 @@ def test_a_codex_room_set_to_bypass_never_passes_it_on(store):
     room = _room(
         store, {CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY: "1"}, [], CODEX_NATIVE_CODING_AGENT
     )
-    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "ask-for-approval"})
+    assert member_start(room, "codex-native") == (CODEX_ASKS, {CODEX_MODE: "read-only"})
 
 
 def test_an_opencode_label_never_looser_than_the_rooms_mode(store):
@@ -230,4 +239,28 @@ def test_a_stricter_codex_label_on_a_default_room_is_kept(store):
     # Without sign-in a picker switch only sets the label.
     room = _room(store, {CODEX_MODE: "read-only"}, [], CODEX_NATIVE_CODING_AGENT)
     assert member_start(room, "codex-native")[1] == {CODEX_MODE: "read-only"}
-    assert member_start(room, "claude-native")[1] == {CLAUDE_MODE: "plan"}
+    # Codex read-only asks before every edit, so Claude Code joins in Manual.
+    assert member_start(room, "claude-native")[1] == {CLAUDE_MODE: "default"}
+
+
+def test_a_codex_room_on_ask_for_approval_starts_claude_editing_but_asking_for_commands(store):
+    room = _room(store, {}, CODEX_EDITS, CODEX_NATIVE_CODING_AGENT)
+    assert member_start(room, "claude-native") == (
+        ["--permission-mode", "acceptEdits"],
+        {CLAUDE_MODE: "acceptEdits"},
+    )
+
+
+def test_adding_codex_to_a_manual_room_says_what_it_asks(store):
+    from tests.server.test_neutral_rooms import _registered
+
+    conv = _room(store, {}, CLAUDE_ASKS)
+    service = _FolderRoom(store, [])
+    members = service.members(
+        conv, "leila", agent_store=_registered("claude-native", "codex-native")
+    )
+    notes = {choice["harness"]: choice.get("note") for choice in members["addable"]}
+    assert notes["codex-native"] == (
+        "Codex asks before every edit; read-only commands like listing files run without asking."
+    )
+    assert notes["claude-native"] is None

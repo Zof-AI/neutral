@@ -86,6 +86,10 @@ export interface ServerSelectorV2Setup {
   installSupported?: boolean;
   /** Refresh CLI status after a manual install; true when detected. */
   onRecheckCli?: () => Promise<boolean>;
+  /** Save an explicit CLI path from the manual install step; true when accepted. */
+  onSetCliPath?: (path: string) => Promise<boolean>;
+  /** Native file picker for the CLI binary; null on cancel. */
+  onBrowseCliPath?: () => Promise<string | null>;
   /** Has connected to any server before (returning user). The shell counts MDM
    *  presets too, which `recentServers` excludes, so it outlives the list. */
   connectedBefore?: boolean;
@@ -541,6 +545,8 @@ export function ServerSelectorV2({ setup }: { setup: ServerSelectorV2Setup }) {
               onBack={() => setStep(terminalTarget.back)}
               onRecheck={setup.onRecheckCli}
               onConnectAnyway={connectAnyway}
+              onSetCliPath={setup.onSetCliPath}
+              onBrowseCliPath={setup.onBrowseCliPath}
             />
           ) : (
             <SetupTerminalStep

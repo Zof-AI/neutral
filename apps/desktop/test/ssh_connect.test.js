@@ -463,7 +463,7 @@ describe("runSshConnect", () => {
     assert.deepEqual(await runSshConnect(ctx), { ok: false, error: missingCliMessage("my-ec2") });
     assert.match(
       missingCliMessage("my-ec2"),
-      /git clone https:\/\/github\.com\/Zof-AI\/zof-neutral\.git/,
+      /git clone https:\/\/github\.com\/Zof-AI\/neutral\.git/,
     );
     assert.doesNotMatch(missingCliMessage("my-ec2"), /install_oss|uv tool install/);
     assert.deepEqual(

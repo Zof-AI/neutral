@@ -14,7 +14,9 @@ const pkg = require("../package.json");
 
 const ROOT = path.join(__dirname, "..");
 const WORKFLOWS = path.join(ROOT, "..", "..", ".github", "workflows");
-const workflow = fs.readFileSync(path.join(WORKFLOWS, "desktop-preview.yml"), "utf8");
+// Windows checkouts turn LF into CRLF; the workflow assertions below are line-based.
+const readText = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+const workflow = readText(path.join(WORKFLOWS, "desktop-preview.yml"));
 const VERSION = "1.2.0-preview.3";
 
 describe("unsigned preview config", () => {
@@ -69,6 +71,18 @@ describe("unsigned preview config", () => {
 });
 
 describe("unsigned preview workflow", () => {
+  it("names only folders and files that exist in this repository", () => {
+    const repo = path.join(ROOT, "..", "..");
+    const named = [
+      ...workflow.matchAll(/working-directory: (\S+)/g),
+      ...workflow.matchAll(/--filter \.\/(\S+)/g),
+      ...workflow.matchAll(/require\("\.\/([^"]+)"\)/g),
+      ...workflow.matchAll(/node (\S+\.js) /g),
+    ].map((match) => match[1].replace(/\/dist$/, ""));
+    assert.ok(named.length >= 4, named.join(", "));
+    for (const name of named) assert.ok(fs.existsSync(path.join(repo, name)), name);
+  });
+
   it("runs only by hand", () => {
     const triggers = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\npermissions:"));
     assert.match(triggers.trim(), /^on:\n  workflow_dispatch:(\n    .*)*$/);
@@ -92,7 +106,7 @@ describe("unsigned preview workflow", () => {
 
   it("publishes the notes the install page describes", () => {
     const notes = workflow.match(/--notes-file (\S+)/)[1];
-    const text = fs.readFileSync(path.join(ROOT, "..", "..", notes), "utf8");
+    const text = readText(path.join(ROOT, "..", "..", notes));
     for (const words of ["Gatekeeper", "SmartScreen", "More info", "Run anyway", "Open Anyway", "SHA256SUMS.txt", "shasum -a 256", "Get-FileHash", "sha256sum"]) {
       assert.ok(text.includes(words), words);
     }
@@ -108,7 +122,7 @@ describe("unsigned preview workflow", () => {
 
   it("uses a tag that can't start a signed release", () => {
     assert.match(workflow, /gh release create "desktop-preview-v\$VERSION"/);
-    const release = fs.readFileSync(path.join(WORKFLOWS, "desktop-release.yml"), "utf8");
+    const release = readText(path.join(WORKFLOWS, "desktop-release.yml"));
     assert.match(release, /tags: \["desktop-v\*"\]/);
   });
 

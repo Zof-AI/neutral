@@ -381,6 +381,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _RunnerForwardResult,
     _scope_muted_label_seed,
     _seed_missing_title_from_user_message,
+    _session_live_permission_mode,
     _session_model_and_context_window,
     _session_status_from_cache,
     _session_status_with_child_rollup,
@@ -13747,6 +13748,93 @@ def _created_session_title(body: SessionCreateInput, workflow: Workflow | None) 
 _SPEC_PERMISSION_MODE_KEYS = ("permission_mode", "yolo", "exec_mode")
 
 
+def _asking_parent_overrides_headless(
+    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+) -> list[str] | None:
+    """*args* for a Codex child, capped to its parent's mode: never looser than the parent.
+
+    A spec that chooses nothing starts in the cap. A spec that chooses a looser mode than a
+    parent's known mode is refused, so the person changes the parent's mode instead.
+    """
+    from zof_neutral.native.permission_modes import (
+        PERMISSION_LAUNCH_ARGS,
+        loosens_permission_mode,
+    )
+
+    if spec is None or _spec_harness(spec) != "codex-native":
+        return args
+    cap, parent_mode_known = _codex_child_mode_cap(parent)
+    if cap is None:
+        return args
+    cap_args = list(PERMISSION_LAUNCH_ARGS["codex-native"][cap])
+    if _spec_leaves_permission_mode_open(spec):
+        return cap_args
+    # Headless orchestrators (SDK parents) have no readable mode; their workers' own
+    # explicit choice stands, as before.
+    if not parent_mode_known:
+        return args
+    mode = _codex_mode_of_args(args)
+    if mode is None:
+        # The spec asked to keep prompting; read-only asks at least as much as any cap.
+        return list(PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"])
+    if loosens_permission_mode("codex-native", cap, mode):
+        raise ZofNeutralError(
+            f"This sub-agent's spec asks for Codex {mode!r}, which allows more than its "
+            f"parent's current permission mode (at most {cap!r}). Change the parent's "
+            "permission mode first, or remove the sub-agent's own permission setting.",
+            code=ErrorCode.FORBIDDEN,
+        )
+    return args
+
+
+# The loosest Codex mode a child may start in, by its parent's permission concept.
+_CODEX_CHILD_CAP_BY_PARENT_CONCEPT = {
+    "read-only": "read-only",
+    "manual": "read-only",
+    "edit-automatic": "ask-for-approval",
+    "automatic": "approve-for-me",
+}
+
+
+def _codex_child_mode_cap(parent: Conversation | None) -> tuple[str | None, bool]:
+    """The loosest Codex mode *parent*'s child may start in (``None`` when the parent skips
+    approvals), and whether the parent's mode was read. A parent that is gone or unreadable
+    caps the child to read-only; Codex's flag-free Default may not ask, so it does too."""
+    from zof_neutral.native.permission_modes import (
+        APPROVAL_SKIPPING_PERMISSION_MODES,
+        PERMISSION_MODE_CONCEPTS,
+    )
+    from zof_neutral.server.neutral_room_mode import room_mode
+
+    if parent is None:
+        return "read-only", False
+    live = _session_live_permission_mode(parent) or room_mode(parent)
+    if live is None:
+        return "read-only", False
+    harness, mode = live
+    concept = PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode, "")
+    # Claude Code's dontAsk refuses what isn't pre-allowed; its child never bypasses.
+    if concept == "deny":
+        return "read-only", True
+    if mode in APPROVAL_SKIPPING_PERMISSION_MODES or concept == "full-access":
+        return None, True
+    return _CODEX_CHILD_CAP_BY_PARENT_CONCEPT.get(concept, "read-only"), True
+
+
+def _codex_mode_of_args(args: list[str] | None) -> str | None:
+    """The Codex mode *args* name; ``"bypass"`` for any that skip approvals and the sandbox,
+    ``None`` for none (Codex's own config)."""
+    from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+    if not args:
+        return None
+    if "--dangerously-bypass-approvals-and-sandbox" in args:
+        return "bypass"
+    named = [m for m, flags in PERMISSION_LAUNCH_ARGS["codex-native"].items() if flags == args]
+    # Flags that name no mode can't be shown to ask, so they count as the loosest.
+    return named[0] if named else "bypass"
+
+
 def _spec_leaves_permission_mode_open(spec: AgentSpec | None) -> bool:
     """
     Whether *spec* was read and chooses no permission mode of its own, even its default.
@@ -14588,6 +14676,10 @@ async def _create_session_from_existing_agent(
                 f"invalid terminal_launch_args in sub-agent spec: {exc}",
                 code=ErrorCode.INVALID_INPUT,
             ) from exc
+        if inherits_modes and sub_spec is not None and _spec_harness(sub_spec) == selected_harness:
+            validated_launch_args = _asking_parent_overrides_headless(
+                _parent_for_routing, sub_spec, validated_launch_args
+            )
     elif body.permission_mode is not None:
         validated_launch_args = permission_launch_args
     else:
@@ -14679,6 +14771,22 @@ async def _create_session_from_existing_agent(
             selected_harness,
             own_spec,
         )
+    # A Codex child asked for in its flag-free default would run on its own config; under
+    # a parent that asks before edits it starts asking too.
+    if (
+        inherits_modes
+        and selected_harness == "codex-native"
+        and body.permission_mode is not None
+        and not body.sub_agent_name
+        and not validated_launch_args
+    ):
+        from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+
+        inherited = await asyncio.to_thread(
+            _inherited_parent_permission_launch_args, _parent_for_routing, selected_harness, None
+        )
+        if inherited == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]:
+            validated_launch_args = inherited
 
     # Inherit the creator's mode only when the request, automation and readable spec
     # select none.
@@ -15364,6 +15472,9 @@ def _create_session_from_bundle(
             terminal_launch_args = _inherited_parent_permission_launch_args(
                 parent, _spec_harness(spec), spec
             )
+        terminal_launch_args = _asking_parent_overrides_headless(
+            parent, spec, terminal_launch_args
+        )
         metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
     elif metadata.terminal_launch_args is None:
         # Top-level bundle create (the ``zof-neutral run <dir>`` shape): honor the

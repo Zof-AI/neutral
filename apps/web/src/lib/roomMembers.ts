@@ -40,6 +40,8 @@ export interface RoomAgentChoice {
   name: string;
   /** Why the room's computer can't run it, e.g. "Not installed on Laptop". */
   blocked?: string;
+  /** What it will ask in the room's mode, e.g. Codex in Manual. */
+  note?: string;
 }
 
 /** What the room's owner or managers chose for the whole room. */
@@ -119,9 +121,9 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
     zof: body.zof === true,
     addable: listOf(body.addable, (choice) => {
       if (choice === null || typeof choice !== "object") return null;
-      const { harness, name, blocked } = choice as Record<string, unknown>;
+      const { harness, name, blocked, note } = choice as Record<string, unknown>;
       return nonEmpty(harness) && nonEmpty(name)
-        ? { harness, name, ...(nonEmpty(blocked) && { blocked }) }
+        ? { harness, name, ...(nonEmpty(blocked) && { blocked }), ...(nonEmpty(note) && { note }) }
         : null;
     }),
     settings: parseRoomSettings(body.settings),

@@ -1,7 +1,7 @@
 # Unsigned desktop preview, by hand only. It builds installers that carry no
 # signature, with SHA256SUMS.txt, as a run artifact; when asked, it also puts
 # them on a DRAFT GitHub pre-release that a person publishes. Nothing here reaches the update feed; signed
-# releases are desktop-release.yml. Steps: web/electron/RELEASING.md.
+# releases are desktop-release.yml. Steps: apps/desktop/RELEASING.md.
 name: Desktop unsigned preview
 
 on:
@@ -58,24 +58,24 @@ jobs:
       # electron-builder downloads its own Electron, so no install script is needed.
       - name: Install dependencies (lockfile only, no install scripts)
         shell: bash
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./web --filter ./web/electron ${{ matrix.install_flags }}
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web --filter ./apps/desktop ${{ matrix.install_flags }}
 
       - name: Release config tests
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: node --test test/release_config.test.js test/preview_release.test.js test/branding.test.js test/shipped_hosts.test.js
 
       - name: Build overlays from the web app
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: pnpm run build:overlay
 
       - name: Build unsigned installers
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: pnpm exec electron-builder --${{ matrix.platform }} --config build/preview.config.js --publish never
 
       # A broken seal makes macOS call a downloaded app "damaged", with no way to open it.
       - name: Check the macOS ad-hoc signature
         if: matrix.platform == 'mac'
-        working-directory: web/electron/dist
+        working-directory: apps/desktop/dist
         shell: bash
         run: |
           set -euo pipefail
@@ -86,7 +86,7 @@ jobs:
           name: desktop-preview-${{ matrix.platform }}
           if-no-files-found: error
           retention-days: 14
-          path: web/electron/dist/*-unsigned.*
+          path: apps/desktop/dist/*-unsigned.*
 
   # Read-only: collects the installers and writes their checksums.
   checksums:
@@ -109,8 +109,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(node -p 'require("./web/electron/package.json").version')-preview.$GITHUB_RUN_NUMBER"
-          node web/electron/scripts/stage-preview.js builds preview "$version"
+          version="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          node apps/desktop/scripts/stage-preview.js builds preview "$version"
           cat preview/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -145,7 +145,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION="$(node -p 'require("./web/electron/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          VERSION="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
           gh release create "desktop-preview-v$VERSION" preview/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false \

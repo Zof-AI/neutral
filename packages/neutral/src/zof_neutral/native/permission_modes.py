@@ -40,7 +40,15 @@ PERMISSION_LAUNCH_ARGS: dict[str, dict[str, list[str]]] = {
             'approvals_reviewer="auto_review"',
         ],
         "full-access": ["--sandbox", "danger-full-access", "--ask-for-approval", "never"],
-        "read-only": ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+        # The person approves, never Codex's own reviewer from a user's config.
+        "read-only": [
+            "--sandbox",
+            "read-only",
+            "--ask-for-approval",
+            "on-request",
+            "-c",
+            'approvals_reviewer="user"',
+        ],
         "bypass": [],
     },
     "cursor-native": {
@@ -121,10 +129,12 @@ PERMISSION_MODE_CONCEPTS: dict[str, dict[str, str]] = {
     },
     "codex-native": {
         "default": "manual",
-        "ask-for-approval": "manual",
+        # Edits and runs commands in the workspace without asking; asks for anything outside.
+        "ask-for-approval": "edit-automatic",
         "approve-for-me": "automatic",
         "full-access": "full-access",
-        "read-only": "read-only",
+        # The one Codex mode that asks before every edit, so Claude Code's Manual maps here.
+        "read-only": "manual",
         "bypass": "full-access",
     },
     "cursor-native": {
@@ -183,9 +193,17 @@ def inherited_permission_mode(
     :param child_harness: The child's canonical harness, e.g. ``"codex-native"``.
     :returns: A mode in the child's vocabulary, or ``None`` to keep its default.
     """
+    concept = PERMISSION_MODE_CONCEPTS.get(parent_harness, {}).get(parent_mode)
+    # A parent that asks before edits never starts a Codex child that doesn't. Codex's own
+    # flag-free default follows its config, so it isn't known to ask.
+    if (
+        concept == "manual"
+        and child_harness == "codex-native"
+        and not (parent_harness == "codex-native" and parent_mode == "default")
+    ):
+        return "read-only"
     if parent_mode == "default" or parent_mode in APPROVAL_SKIPPING_PERMISSION_MODES:
         return None
-    concept = PERMISSION_MODE_CONCEPTS.get(parent_harness, {}).get(parent_mode)
     if concept not in _INHERITED_PERMISSION_CONCEPTS:
         return None
     if child_harness == parent_harness:

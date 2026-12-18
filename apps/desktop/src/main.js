@@ -1939,9 +1939,9 @@ const updater = createDesktopUpdater({
   updatesEnabled: !app.isPackaged || !isDevBuild,
   preview: zofNeutralPreview === true,
   // macOS only replaces an app in place when both versions carry our signature.
-  canSelfInstall:
-    !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
-  openDownloadPage: () => shell.openExternal(RELEASES_URL),
+  canSelfInstall: !app.isPackaged || process.platform !== "darwin" || zofNeutralMacSigned === true,
+  openDownloadPage: (tag) =>
+    tag ? shell.openExternal(`${RELEASES_URL}/tag/${tag}`) : shell.openExternal(RELEASES_URL),
 });
 
 /** What each system-wide shortcut does, as its consent dialog names it. */
@@ -6025,9 +6025,10 @@ function registerIpc() {
     return {
       ...status,
       customizationDisabled: databricksInternalFeaturesEnabled(),
-      // In-app install is macOS-only; the renderer must not route connect/local
-      // through an install step on platforms where it can't run.
-      installSupported: process.platform === "darwin",
+      // In-app install runs `uv tool install zof-neutral`, so offer it only once
+      // PyPI has the package; until then every platform uses the manual screen.
+      installSupported:
+        status.installed !== true && (await cliInstall.packageOnPyPI({ timeoutMs: 3000 })),
       // start-local's own reuse test, so "Open" vs "Start Zof Neutral" matches it.
       localServerRunning: localUrl !== null,
     };
@@ -6090,9 +6091,9 @@ function registerIpc() {
     return serverManager.startLocalServer(cliPath, onLine);
   });
 
-  // Setup page → install the zof-neutral CLI. It installs from source, so this
-  // only streams the steps to the page (nothing is run), then re-probes status
-  // so the caller learns whether the binary is now resolvable.
+  // Setup page → install the zof-neutral CLI with uv once it is on PyPI (else
+  // only stream the source steps), then re-probe so the caller learns whether
+  // the binary now resolves.
   // Single-flight guard: a duplicate cli-install (e.g. a renderer effect that
   // re-fired) joins the in-flight install instead of spawning a second one.
   let cliInstallInFlight = null;

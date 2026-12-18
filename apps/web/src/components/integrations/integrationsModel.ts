@@ -86,6 +86,9 @@ export function integrationLists({
   const unreadable: UnreadableConnector[] = [];
   const connectorIds = new Set<string>();
   const addedTemplates = new Set<string>();
+  // Keep old retry copies addressable by id under MCP servers. A connected
+  // instance wins over an unused one, regardless of the server's list order.
+  const suggested = new Map<string, number>();
   for (const entry of connectors) {
     connectorIds.add(entry.id);
     if (isUnreadable(entry)) {
@@ -107,6 +110,37 @@ export function integrationLists({
     };
     if (entry.source === "template") {
       if (entry.template_id) addedTemplates.add(entry.template_id);
+      if (
+        entry.template_id &&
+        !entry.shared_account &&
+        entry.sign_in === "oauth" &&
+        (entry.id === entry.template_id ||
+          (entry.id.startsWith(entry.template_id + "-") &&
+            /^\d+$/.test(entry.id.slice(entry.template_id.length + 1))))
+      ) {
+        const group = JSON.stringify([
+          entry.template_id,
+          entry.template_version,
+          entry.title,
+          entry.url,
+        ]);
+        const index = suggested.get(group);
+        const previous = index === undefined ? undefined : apps[index];
+        if (
+          previous &&
+          index !== undefined &&
+          (previous.status === "not_connected" || item.status === "not_connected")
+        ) {
+          const replace =
+            previous.status === "not_connected" &&
+            (item.status !== "not_connected" || entry.id === entry.template_id);
+          const extra = replace ? previous : item;
+          if (replace) apps[index] = item;
+          servers.push({ ...extra, title: extra.title + " (" + extra.key + ")" });
+          continue;
+        }
+        suggested.set(group, apps.length);
+      }
       apps.push(item);
     } else {
       servers.push(item);

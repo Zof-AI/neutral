@@ -1295,7 +1295,14 @@ def _claude_agent_deps(
         (
             "codex-native",
             "read-only",
-            ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+            [
+                "--sandbox",
+                "read-only",
+                "--ask-for-approval",
+                "on-request",
+                "-c",
+                'approvals_reviewer="user"',
+            ],
             False,
         ),
         (

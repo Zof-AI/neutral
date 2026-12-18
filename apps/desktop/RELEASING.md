@@ -46,8 +46,7 @@ system: [docs/desktop-preview.md](../../docs/desktop-preview.md).
 
 ## Icons
 
-The icons in `icons/` are generated from the Zof mark in
-`apps/web/public/favicon.svg`. After changing the mark, run
+The app icons use [Zip’s head and a small tab mark](icons/README.md). After updating the artwork, run
 `node scripts/build-icons.js`; `node scripts/build-icons.js --check` (and
 `test/build_icons.test.js`) fail when the icons are stale.
 

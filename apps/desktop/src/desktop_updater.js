@@ -20,11 +20,33 @@
 //     hosting grant must not silently authorize an update action).
 //   - Status is broadcast to every window AND cached (`getStatus()`), so a
 //     freshly-loaded renderer can replay the latest state without a round trip.
-//   - v1 is stable-only and rides electron-updater's default "latest" channel.
+//   - Only the stable channel can install in place. Preview notices open GitHub.
 
 "use strict";
 
 const { STATUS_CODES } = require("node:http");
+
+const PREVIEW_TAG = /^desktop-preview-v(\d+\.\d+\.\d+-preview\.[1-9]\d*)$/;
+const RELEASES_API = "https://api.github.com/repos/Zof-AI/neutral/releases?per_page=30";
+
+// GitHub orders releases by date, which can differ from the version order.
+// Read only a validated version. Never open a URL from the response.
+async function newerPreview(current, fetchReleases) {
+  const response = await fetchReleases(RELEASES_API, {
+    signal: AbortSignal.timeout(10000),
+    redirect: "error",
+    credentials: "omit",
+  });
+  if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}. Try again later.`);
+  let newest = current;
+  for (const release of await response.json()) {
+    if (release?.draft !== false || release.prerelease !== true) continue;
+    const version = PREVIEW_TAG.exec(release.tag_name)?.[1];
+    if (!version || !release.assets?.some((asset) => asset.name === "SHA256SUMS.txt")) continue;
+    if (version.localeCompare(newest, "en", { numeric: true }) > 0) newest = version;
+  }
+  return newest === current ? null : newest;
+}
 
 /** Update modes persisted in settings.json under `update_mode`. */
 const UPDATE_MODES = new Set(["none", "manual", "start", "default"]);
@@ -138,7 +160,8 @@ function describeUpdateError(err) {
  * @param {boolean} [deps.preview] Whether this is an unsigned preview build.
  * @param {boolean} [deps.canSelfInstall] False when the OS would refuse an in-place
  *   update (macOS without our signature); a new version then opens its download page.
- * @param {() => Promise<void>} [deps.openDownloadPage] Open the page new versions are on.
+ * @param {typeof fetch} [deps.fetchReleases] Public GitHub release lookup.
+ * @param {(previewTag?: string) => Promise<void>} [deps.openDownloadPage] Open the page new versions are on.
  * @param {() => string} [deps.getCurrentVersion] Version shown in update UI.
  *   Defaults to Electron's real app version.
  * @param {(installReady: boolean) => void} [deps.onInstallReadyChange]
@@ -170,6 +193,7 @@ function createDesktopUpdater({
   forceDevUpdateConfig = false,
   updatesEnabled = true,
   preview = false,
+  fetchReleases = globalThis.fetch,
   canSelfInstall = true,
   openDownloadPage = async () => {},
   getCurrentVersion = () => app.getVersion(),
@@ -187,6 +211,8 @@ function createDesktopUpdater({
   // handler surface a failure to the user only when they explicitly asked.
   let manualCheckInFlight = false;
   let statusBeforeCheck = null;
+  let previewCheck = null;
+  const checkPreviews = preview && PREVIEW_TAG.test(`desktop-preview-v${getCurrentVersion()}`);
 
   function getConfig() {
     return normalizeUpdateConfig(loadSettings());
@@ -248,7 +274,6 @@ function createDesktopUpdater({
     }
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = cfg.autoInstall;
-    // v1 is stable-only and rides electron-updater's default "latest" channel.
     if (!canUseFeed() || cfg.mode === "none") return;
     if (cfg.mode === "manual") return;
     checkForUpdates().catch(() => {});
@@ -287,6 +312,7 @@ function createDesktopUpdater({
       }
     });
     autoUpdater.on("update-not-available", () => {
+      if (checkPreviews) return;
       manualCheckInFlight = false;
       if (
         currentUpdateStatus.state !== "downloading" &&
@@ -302,6 +328,8 @@ function createDesktopUpdater({
       broadcast({ state: "downloaded", currentVersion: getCurrentVersion(), info }),
     );
     autoUpdater.on("error", (err) => {
+      if (checkPreviews && currentUpdateStatus.state === "checking" && isNothingPublished(err))
+        return;
       const msg = String(err?.message ?? err);
       const isSecurity = isSecurityFailure(err);
       const wasManualCheck = manualCheckInFlight;
@@ -324,6 +352,25 @@ function createDesktopUpdater({
     applyConfig(cfg);
   }
 
+  async function checkPreviewChannels() {
+    broadcast({ state: "checking" });
+    try {
+      // Prefer a signed update. An empty stable feed is normal before the first release.
+      const stable = await autoUpdater.checkForUpdates();
+      if (stable?.isUpdateAvailable) return;
+    } catch (err) {
+      if (!isNothingPublished(err)) throw err;
+    }
+    const currentVersion = getCurrentVersion();
+    const version = await newerPreview(currentVersion, fetchReleases);
+    if (currentUpdateStatus.state !== "checking") return;
+    if (version) {
+      broadcast({ state: "available", manualDownload: true, currentVersion, info: { version } });
+    } else {
+      broadcast({ state: "none" });
+    }
+  }
+
   function checkForUpdates({ manual = false } = {}) {
     if (currentUpdateStatus.state === "downloading" || currentUpdateStatus.state === "downloaded") {
       return Promise.resolve();
@@ -332,12 +379,13 @@ function createDesktopUpdater({
       if (manual) reportUnavailableInDev();
       return Promise.reject(unavailableInDevError());
     }
-    statusBeforeCheck = currentUpdateStatus;
     if (manual) manualCheckInFlight = true;
-    return autoUpdater
-      .checkForUpdates()
+    if (previewCheck) return previewCheck;
+    statusBeforeCheck = currentUpdateStatus;
+    const check = checkPreviews ? checkPreviewChannels() : autoUpdater.checkForUpdates();
+    const result = check
       .then(() => {
-        if (manual) manualCheckInFlight = false;
+        manualCheckInFlight = false;
         statusBeforeCheck = null;
         return undefined;
       })
@@ -364,6 +412,11 @@ function createDesktopUpdater({
         statusBeforeCheck = null;
         throw new Error(lastError, { cause: err });
       });
+    if (!checkPreviews) return result;
+    previewCheck = result.finally(() => {
+      previewCheck = null;
+    });
+    return previewCheck;
   }
 
   function installUpdateNow() {
@@ -388,6 +441,13 @@ function createDesktopUpdater({
     if (!canUseFeed()) {
       reportUnavailableInDev();
       return Promise.reject(unavailableInDevError());
+    }
+    if (checkPreviews && currentUpdateStatus.state !== "available") {
+      return Promise.reject(new Error("Check for updates first."));
+    }
+    if (currentUpdateStatus.manualDownload && currentUpdateStatus.state === "available") {
+      const tag = `desktop-preview-v${currentUpdateStatus.info?.version}`;
+      if (checkPreviews && PREVIEW_TAG.test(tag)) return openDownloadPage(tag);
     }
     if (!canSelfInstall) return openDownloadPage();
     // Enter the progress state immediately instead of waiting for the first
@@ -493,7 +553,7 @@ function createDesktopUpdater({
         throw unavailableInDevError();
       }
       // Opening our own download page changes nothing on this computer.
-      if (!canSelfInstall) {
+      if (currentUpdateStatus.manualDownload) {
         await downloadUpdate();
         return;
       }

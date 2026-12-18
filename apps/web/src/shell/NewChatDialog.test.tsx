@@ -7322,7 +7322,18 @@ describe("NewChatLandingScreen", () => {
       "Full Access",
       ["--sandbox", "danger-full-access", "--ask-for-approval", "never"],
     ],
-    ["read-only", "Read Only", ["--sandbox", "read-only", "--ask-for-approval", "on-request"]],
+    [
+      "read-only",
+      "Read Only",
+      [
+        "--sandbox",
+        "read-only",
+        "--ask-for-approval",
+        "on-request",
+        "-c",
+        'approvals_reviewer="user"',
+      ],
+    ],
   ] as const)("clears bypass when the hand dropdown selects %s", async (mode, label, args) => {
     authenticatedFetchMock.mockResolvedValue({
       ok: true,

@@ -1,19 +1,17 @@
 <div align="center">
 
-<img src="docs/images/zip-wave.webp" alt="Neutral's mascot, a small robot whose head is the Zof mark, waving" width="200" />
+# <img src="docs/images/zip-wave.webp" alt="Zip, Neutral's mascot, waving" width="64" align="center" /> Meet Neutral
 
-# Meet Neutral
+### Bring every coding agent into one room.
 
-### Bring every coding agent into one room. Zof is the third eye that checks the work before you ship.
-
-<sub>Zip, our mascot, keeps an eye on your agents' work.</sub>
+Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor, OpenCode and your own agents into one room, see who changed what, and approve what they do, from the browser, the terminal, your phone or the desktop app. **Zof**, the third eye, checks the work with a test and evidence before you ship.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
-</div>
+⬇️ **[Download the desktop app](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.25.0-preview.7)** for macOS, Windows and Linux · <sub>unsigned preview, see the <a href="docs/desktop-preview.md">install steps</a></sub>
 
-Neutral is an open-source group chat for people and AI agents. Bring Claude Code, Codex, Cursor and your own agents into one room, and ask Zof to verify a change with a test and evidence.
+</div>
 
 It is for teams that write code with AI coding agents and want one shared place to work, where any check on a change leaves a receipt that everyone in the room can read.
 
@@ -81,19 +79,35 @@ See [Credits and licence](#credits-and-licence) for where Neutral comes from.
 
 ## Quick start
 
-These steps run Neutral from source on your own machine. They were checked on macOS.
+These steps install Neutral on your own machine and run it.
 
 ### What you need
 
-- macOS or Linux. On Windows, use WSL2.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer. The repo refuses older versions. uv installs Python 3.12 for you.
-- git.
-- Node.js 22.13 or newer, with pnpm (`corepack enable`). `uv sync` builds the web app with pnpm, and stops with an error on an older Node.js.
+- macOS, Linux or Windows (PowerShell). On Windows the Claude Code and Codex terminal commands need tmux, so use WSL2 for those.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
-- Only if you use Databricks models: jq (`brew install jq` or `apt install jq`).
-- The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI.
+- The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI. These agent CLIs need Node.js 22 or newer; Neutral itself does not.
 
 ### 1. Install
+
+macOS or Linux (Terminal):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install.ps1 | iex"
+```
+
+Both install [uv](https://docs.astral.sh/uv/) if it is missing, then install the `zof-neutral` command from PyPI with `uv tool install zof-neutral`. The package already contains the web app, so there is no clone, no Node.js build and no `uv run`. If you have uv, `uv tool install zof-neutral` does the same on any system. Options for the macOS and Linux script: `--version X` installs a given release, `--extra NAME` adds an optional extra (for example `--extra databricks`, which also installs the Databricks CLI), and `--repo URL` builds from a git checkout instead. Pass them with `curl ... | sh -s -- --extra databricks`.
+
+To update, run the install command again. To remove the CLI but keep your data, run `zof-neutral uninstall --yes`.
+
+#### Install from source
+
+For development, or to try unreleased changes. You also need git, [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.4 or newer, and Node.js 22.13 or newer with pnpm (`corepack enable`); `uv sync` builds the web app with pnpm. Only if you use Databricks models: jq.
 
 ```bash
 git clone https://github.com/Zof-AI/neutral.git
@@ -101,36 +115,44 @@ cd neutral
 uv sync --extra all --group dev
 ```
 
-`uv sync` also installs the web app's packages and builds it, so the server can serve it. This takes a few minutes the first time.
+The same commands work in PowerShell. `uv sync` builds the web app the first time, which takes a few minutes. It puts `zof-neutral` inside the clone's virtualenv, not on your PATH: run the commands below as `uv run zof-neutral ...` from the `neutral` folder, or activate the virtualenv first with `source .venv/bin/activate` (macOS, Linux) or `.venv\Scripts\Activate.ps1` (Windows). If PowerShell blocks the script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
 ### 2. Run it
 
-Use two terminals, both in the `neutral` folder.
+Use two terminals.
+
+Terminal 1, the server, with accounts turned on:
 
 ```bash
-# Terminal 1: the server, with accounts turned on
-ZOF_NEUTRAL_AUTH_ENABLED=1 uv run zof-neutral server
+# macOS or Linux
+ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server
+```
+
+```powershell
+# Windows (PowerShell)
+$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral server
 ```
 
 The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
 
 The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
 
+Terminal 2: sign in from the CLI, then register this machine as a host. The commands are the same on macOS, Linux and Windows:
+
 ```bash
-# Terminal 2: sign in from the CLI, then register this machine as a host
-uv run zof-neutral login http://127.0.0.1:6767
-uv run zof-neutral host --server http://127.0.0.1:6767
+zof-neutral login http://127.0.0.1:6767
+zof-neutral host --server http://127.0.0.1:6767
 ```
 
 `zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
-To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 ### 3. Connect a coding agent
 
 In the web app, choose **New session**. Around the message box, check the host (your computer), pick a folder on it, and pick an agent such as Claude Code, Codex or Cursor. Type a task and press **Start session**. The agent runs on your machine with its own sign-in. That session is your room.
 
-A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. The chat then shows "Waiting for your approval". With Claude Code, the question is in the agent's terminal: open the **Terminal** view (the `>_` button at the top right of the chat) and choose **Yes**. To change how much the agent may do without asking, use the **Manual** menu under the message box.
+A new Claude Code session starts in **Manual**, so the agent asks before its first edit or command. Codex, Cursor and Antigravity start in **Default**, which follows your own settings for that agent and may not ask first. When the agent asks, a card titled "Approval required" appears in the chat: choose **Approve** to let it go ahead, or **Reject**. The same question may also show in the agent's terminal, in the **Terminal** view (the `>_` button at the top right of the chat). To change how much the agent may do without asking, use the **Manual** menu under the message box.
 
 <p align="center">
   <img src="docs/images/neutral-chat.png" alt="A session with Claude Code: the agent added a function to tip.py and explains what it checked" width="880" />
@@ -316,14 +338,14 @@ Replies from Claude Code, the Claude Agent SDK and Codex show their official log
 
 ## Start your first agent
 
-These commands use the `zof-neutral` CLI. From a source checkout (the [Quick start](#quick-start)), run each command with `uv run` in front, like `uv run zof-neutral claude`, or activate the environment once with `source .venv/bin/activate`.
+These commands use the `zof-neutral` CLI from the [Quick start](#quick-start). From a source checkout, run each command with `uv run` in front, like `uv run zof-neutral claude`, or activate the environment once with `source .venv/bin/activate`.
 
 > [!TIP]
 > On first run, Neutral picks up model credentials already in your
 > environment (an `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, or a `claude` /
 > `codex` CLI you're logged into) and offers one as the default.
 
-`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). From a source checkout, the server serves the web app that `uv sync` built, as in the Quick start.
+`zof-neutral` on its own picks a model with you and starts a session in your terminal. It also starts a local server so the same session shows in the browser, or on a phone on your network (see [Deploy a server](#deploy-a-server-and-use-it-from-your-phone)). The server serves the web app bundled in the package (from a source checkout, the one `uv sync` built).
 
 ```bash
 zof-neutral

@@ -5,9 +5,31 @@ are **not signed** yet, so your system warns you before the first launch. Signed
 follow once Apple and Microsoft have verified the company. Until then, check the download
 against `SHA256SUMS.txt` before you open it.
 
+## Before you start
+
+The desktop app connects to a running Neutral server. Either join a server someone already
+runs (you need its address), or start your own with the
+[Quick start](https://github.com/Zof-AI/neutral#quick-start) in the README.
+
+To run agents on this computer, the app also needs the `zof-neutral` CLI. Install it with one
+command:
+
+- macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install_oss.sh | sh`
+- Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Zof-AI/neutral/main/scripts/install.ps1 | iex"`
+
+If the app says "Neutral CLI not found", it can run that install for you from **Get started
+locally**, or you can set the path on the install screen (or, on the classic setup screen, with
+the settings gear):
+
+- Installed with the command above: `~/.local/bin/zof-neutral` (macOS, Linux) or
+  `%USERPROFILE%\.local\bin\zof-neutral.exe` (Windows)
+- Installed from source: `<your clone>/.venv/bin/zof-neutral` (macOS, Linux) or
+  `<your clone>\.venv\Scripts\zof-neutral.exe` (Windows)
+
 ## Download
 
-From the release's **Assets**, take the file for your computer. Each name ends in
+From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.25.0-preview.7),
+open **Assets** and take the file for your computer. Each name ends in
 `-preview.<n>-…-unsigned`.
 
 | System | File |
@@ -73,9 +95,11 @@ For the `.deb`: `sudo apt install ./Zof-Neutral-*-unsigned.deb`.
 
 ## Updates
 
-A preview can't install updates by itself on macOS, because macOS replaces an app in
-place only when both copies carry the same signature. When a new version is out, Neutral
-says so and its **Open downloads page** button opens
-[the releases page](https://github.com/Zof-AI/neutral/releases). Download the new
-version and replace the app; your settings and saved servers stay. On Windows and Linux,
-check the same page for newer previews.
+Starting with preview 6, Neutral checks for new desktop previews on GitHub at startup
+and every six hours by default. You can also choose **Check for Updates**. When a
+newer preview is available, **Open downloads page** takes you to that release.
+Download the installer for your system, check its checksum and replace the app.
+Your settings and saved servers stay. Unsigned previews never install automatically.
+
+On preview 5 or earlier, [download the newer preview manually](https://github.com/Zof-AI/neutral/releases)
+once to get these notifications.

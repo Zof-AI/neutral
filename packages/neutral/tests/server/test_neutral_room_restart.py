@@ -181,3 +181,67 @@ def test_two_servers_recovering_at_once_share_the_work_once(store, monkeypatch):
 
     asyncio.run(both())
     assert shared == ["codex"]
+
+
+def _real_size_snapshots(*commits):
+    """A runner whose snapshots carry what a real one does, well past a label's length."""
+    plain = _snapshots(*commits, files=[{"path": "api/pay.py", "status": "modified"}])
+
+    def runner(session, step, payload):
+        answer = plain(session, step, payload)
+        if step == "snapshot":
+            answer = {
+                **answer,
+                "base": "c" * 40,
+                "ref": f"refs/neutral/{'d' * 32}/codex",
+                "paths": [f"src/module_{n}/handler.py" for n in range(12)],
+            }
+        return answer
+
+    return runner
+
+
+def test_a_normal_turn_with_a_real_snapshot_shares_its_work_and_leaves_no_record(
+    store, monkeypatch
+):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
+    room, _member, codex = _room(store)
+    shared: list = []
+
+    class _Sharing(_TurnRoom):
+        def after_turn(self, room, agent, snap):
+            shared.append(agent.key)
+
+    service = _Sharing(store, _real_size_snapshots("a" * 40, "b" * 40))
+    asyncio.run(service.agent_turn(None, room, codex, "@Codex add a test", "leila"))
+    assert shared == ["codex"]
+    assert not any(k.startswith(TURN_LABEL_PREFIX) for k in store.get_conversation(room).labels)
+
+
+def test_a_turn_with_a_real_snapshot_cut_off_by_a_restart_reaches_the_room(store, monkeypatch):
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda app: _Inputs())
+    room, member, codex = _room(store)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            _CutOff(store, _real_size_snapshots("a" * 40)).agent_turn(None, room, codex, "go", "x")
+        )
+    reply = _say(store, member, "assistant", "Added the docstring.", agent="codex-native-ui")
+
+    class _Restarted(_TurnRoom):
+        async def _wait_turn(self, session, cursor, sent=None):
+            return [reply]
+
+    service = _Restarted(store, _real_size_snapshots("a" * 40))
+
+    async def recover():
+        await service.recover_turns(store.get_conversation(room))
+        await asyncio.gather(*service._tasks)
+
+    asyncio.run(recover())
+    assert _room_texts(store, room).count("Added the docstring.") == 1
+
+
+def test_the_store_refuses_a_turn_record_too_long_to_keep_whole(store):
+    room, _member, _codex = _room(store)
+    with pytest.raises(ValueError):
+        store.set_labels(room, {TURN_LABEL_PREFIX + "codex": "x" * 300})

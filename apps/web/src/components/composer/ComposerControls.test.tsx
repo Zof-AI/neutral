@@ -322,7 +322,7 @@ describe("shared composer controls", () => {
       />,
     );
     const trigger = screen.getByRole("button", { name: "Permission mode: Read only" });
-    expect(trigger).toHaveAttribute("data-permission-concept", "read-only");
+    expect(trigger).toHaveAttribute("data-permission-concept", "manual");
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     expect(screen.getByRole("menuitemradio", { name: "Approve for me" })).toHaveAttribute(
       "data-permission-concept",

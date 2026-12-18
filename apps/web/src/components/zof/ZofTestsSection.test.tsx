@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ServerInfo } from "@/lib/capabilities";
+import type { ServerInfo } from "@/lib/capabilities";
 import { CapabilitiesContext } from "@/lib/CapabilitiesContext";
 import { renderWithQueryClient } from "@/test/renderWithQueryClient";
 import { ZOF_TESTS, ZOF_TESTS_HIDDEN_STORAGE_KEY } from "@/lib/zofTests";
@@ -16,9 +16,13 @@ function answer(status: number, body: unknown) {
   fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
 }
 
+function serverInfo(connections: string[]): ServerInfo {
+  return { enabled_connections: connections } as unknown as ServerInfo;
+}
+
 /** The section on a server that offers Zof sign-in, or on a self-hosted one that has no Zof yet. */
 function renderSection(placement: "home" | "page" = "home", connections = ["zof"]) {
-  const info = { enabled_connections: connections } as unknown as ServerInfo;
+  const info = serverInfo(connections);
   return renderWithQueryClient(
     <CapabilitiesContext.Provider value={info}>
       <ZofTestsSection placement={placement} />

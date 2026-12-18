@@ -35,10 +35,10 @@ const PERMISSION_MODE_CONCEPTS: Record<string, Record<string, PermissionModeConc
   },
   "codex-native": {
     default: "manual",
-    "ask-for-approval": "manual",
+    "ask-for-approval": "edit-automatic",
     "approve-for-me": "automatic",
     "full-access": "full-access",
-    "read-only": "read-only",
+    "read-only": "manual",
     bypass: "full-access",
   },
   "cursor-native": {
@@ -266,7 +266,14 @@ export const CODEX_NATIVE_APPROVAL_MODES: NativeHarnessMode[] = [
     value: "read-only",
     label: "Read Only",
     description: "Read files only; approval required to edit files or access the internet",
-    args: ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+    args: [
+      "--sandbox",
+      "read-only",
+      "--ask-for-approval",
+      "on-request",
+      "-c",
+      'approvals_reviewer="user"',
+    ],
   },
 ];
 

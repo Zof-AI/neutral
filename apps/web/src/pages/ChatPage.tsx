@@ -1979,6 +1979,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
     if (dockTarget !== null && showTerminal) terminalFirst?.setView("chat");
   }, [dockTarget, showTerminal, terminalFirst]);
   // Sending from the popover, or sending a skill from it, closes it.
+  const approvalOwner = isOwnerLevel(permissionLevel);
   const sendFromDock = useMemo(() => thenCloseSpaceComposerDock(handleSend), [handleSend]);
   const sendSlashCommandFromDock = useMemo(
     () => handleSendSlashCommand && thenCloseSpaceComposerDock(handleSendSlashCommand),
@@ -2016,7 +2017,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
           alone — this surface's composer and chrome below bail out. */}
           <EditSentMessageContext.Provider value={composerReadOnly ? null : editSentMessage}>
             <ApprovalAnswerableContext.Provider value={canAnswerApprovals}>
-              <ApprovalOwnerContext.Provider value={isOwnerLevel(permissionLevel)}>
+              <ApprovalOwnerContext.Provider value={approvalOwner}>
                 <Transcript
                   setConversationEl={setConversationEl}
                   containerEl={containerEl}
