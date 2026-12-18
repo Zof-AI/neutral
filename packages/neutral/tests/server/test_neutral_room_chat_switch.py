@@ -19,6 +19,7 @@ from zof_neutral.server.neutral_rooms import (
     plan_turns,
     room_members,
 )
+from zof_neutral.server.room_direct_writes import room_is_joining
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 SNAPSHOT = "d" * 40
@@ -95,7 +96,7 @@ def test_chat_switch_branches_the_new_agent_from_a_snapshot_of_the_folder(store,
     service = _service(store, monkeypatch)
     created: list = []
     agent = _switch(service, store, conv, created=created)
-    branch = f"neutral/{conv.id}/codex"
+    branch = f"neutral/{conv.id}/codex-{SNAPSHOT[:12]}"
     # The folder's files, unsaved ones included, become the new agent's branch.
     assert [(session, step) for session, step, _ in service.calls] == [
         (conv.id, "snapshot"),
@@ -207,3 +208,88 @@ def test_chat_switch_stays_on_the_chats_computer(store, monkeypatch):
     assert refused.value.code == ErrorCode.CONFLICT
     assert (service.calls, service.joined) == ([], [])
     assert conv.host_id == ROOM_HOST
+
+
+def test_input_waits_and_routing_holds_until_the_new_agent_has_started(store, monkeypatch):
+    conv = _chat(store)
+    seen = []
+
+    def snapshot(payload):
+        labels = store.get_conversation(conv.id).labels
+        seen.append((room_is_joining(conv.id), MAIN_HANDED_LABEL in labels))
+        return {"commit": SNAPSHOT, "head": "a" * 40}
+
+    service = _service(store, monkeypatch, {"snapshot": snapshot})
+    _switch(service, store, conv)
+    # A message sent meanwhile gets "try again" and never starts the new agent early.
+    assert seen == [(True, False)]
+    assert room_is_joining(conv.id) is False
+    assert store.get_conversation(conv.id).labels[MAIN_HANDED_LABEL] == "codex"
+
+
+def test_a_second_switch_while_one_runs_is_refused(store, monkeypatch):
+    conv = _chat(store)
+    service = _service(store, monkeypatch)
+    app = _app(store, [])
+    plain = service._runner_call
+    second: list[BaseException] = []
+
+    async def runner_call(session, step, payload):
+        if step == "snapshot" and not second:
+            try:
+                await service.start_handoff(
+                    SimpleNamespace(app=app),
+                    conv,
+                    "claude",
+                    HandoffTarget("codex-native"),
+                    BRIEF,
+                    "theo",
+                )
+            except ZofNeutralError as exc:
+                second.append(exc)
+        return await plain(session, step, payload)
+
+    monkeypatch.setattr(service, "_runner_call", runner_call)
+    _switch(service, store, conv, app=app)
+    (refused,) = second
+    assert refused.code == ErrorCode.CONFLICT
+    assert refused.message == "A switch is already under way in this chat."
+    # One agent joined and started: a double click never spends twice.
+    assert [key for _, key, _ in service.joined] == ["codex"]
+    assert len(app_created(store, conv.id)) == 1
+
+
+def app_created(store, room):
+    return [a for a in room_members(store.get_conversation(room).labels) if a.session_id]
+
+
+def test_a_retry_after_a_failed_chat_switch_gets_a_fresh_branch(store, monkeypatch):
+    conv = _chat(store)
+    made: set[str] = set()
+    snapshots = iter(["e" * 40, "f" * 40])
+
+    def branch_from(payload):
+        if payload["branch"] in made:
+            return {"error": "A branch with that name already exists. Pick another name."}
+        made.add(payload["branch"])
+        return _branched(payload)
+
+    service = _service(
+        store,
+        monkeypatch,
+        {"snapshot": lambda payload: {"commit": next(snapshots)}, "branch_from": branch_from},
+    )
+    plain = service._create_member
+    failures = [ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)]
+
+    async def create_member(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return await plain(*args, **kwargs)
+
+    monkeypatch.setattr(service, "_create_member", create_member)
+    with pytest.raises(ZofNeutralError):
+        _switch(service, store, conv)
+    agent = _switch(service, store, store.get_conversation(conv.id))
+    assert agent.key == "codex"
+    assert made == {f"neutral/{conv.id}/codex-{'e' * 12}", f"neutral/{conv.id}/codex-{'f' * 12}"}
