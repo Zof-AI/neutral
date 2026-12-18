@@ -4122,3 +4122,27 @@ def test_an_agent_someone_else_adds_keeps_its_own_apps(store, tmp_path):
     assert created.session_id is not None
     labels = store.get_conversation(created.session_id).labels
     assert MCP_SELECTION_PREFIX + "linear" not in labels
+
+
+def test_a_catch_up_conflict_names_its_files_only_for_people_who_may_open_them():
+    from zof_neutral.server.neutral_rooms import _catch_up_refusal
+
+    answer = {"conflicts": ["app/menu.py", "app/order.py"]}
+    text, without_files = _catch_up_refusal("Codex", "main", answer)
+    assert "app/menu.py, app/order.py" in text
+    assert without_files is not None and "menu.py" not in without_files
+    assert "its work conflicts with the landed work in 2 files." in without_files
+    assert _catch_up_refusal("Codex", "main", None)[1] is None
+
+
+def test_zof_advice_hears_the_file_free_sentence(store):
+    from zof_neutral.server.zof_speaker import _room_transcript
+
+    room = store.create_conversation(title="Payment retries").id
+    asyncio.run(
+        RoomService(store, None).post_zof(
+            room, "Codex undid changes to app/menu.py.", without_files="Codex undid 1 file."
+        )
+    )
+    heard = [message["text"] for message in _room_transcript(store, room, "question")]
+    assert heard == ["Codex undid 1 file."]

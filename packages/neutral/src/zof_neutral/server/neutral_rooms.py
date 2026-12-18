@@ -2811,7 +2811,11 @@ class RoomService:
                 self.store.set_labels, agent.session_id, {REBASED_LABEL: commit}
             )
             return True
-        await self.post_zof(room, _catch_up_refusal(agent.name, branch, answer))
+        text, without_files = _catch_up_refusal(agent.name, branch, answer)
+        if without_files is None:
+            await self.post_zof(room, text)
+        else:
+            await self.post_zof(room, text, without_files=without_files)
         return False
 
     def _stored_names(self, room: str, files: list[dict[str, Any]]) -> list[str]:
@@ -3916,30 +3920,43 @@ def encode_landed(branch: str, commit: str) -> str:
     return value
 
 
-def _catch_up_refusal(name: str, branch: str, answer: dict[str, Any] | None) -> str:
-    """Why *name* wasn't moved onto the landed work on *branch*, and what to do."""
+def _catch_up_refusal(
+    name: str, branch: str, answer: dict[str, Any] | None
+) -> tuple[str, str | None]:
+    """Why *name* wasn't moved onto the landed work on *branch*, and what to do.
+
+    The second sentence is for people who may not open the room's files, when the first names any.
+    """
     if answer is None:
         return (
             f"{name} didn't start: its computer isn't connected, so it can't pick up the "
             "landed work. Start it, then send the message again."
-        )
+        ), None
     if answer.get("missing_step"):
         return (
             f"{name} didn't start: its computer needs an update to pick up the landed work. "
             "Update it, then send the message again."
-        )
+        ), None
     conflicts = answer.get("conflicts")
     if isinstance(conflicts, list) and conflicts:
         paths = [str(path) for path in conflicts]
         shown = ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+        count = "1 file" if len(paths) == 1 else f"{len(paths)} files"
+        after = (
+            f"Nothing was changed and its work is saved. In its copy, merge {branch}, fix "
+            "those files and commit, then send the message again."
+        )
         return (
-            f"{name} stopped: its work conflicts with the landed work in {shown}. Nothing was "
-            f"changed and its work is saved. In its copy, merge {branch}, fix those files and "
-            "commit, then send the message again."
+            f"{name} stopped: its work conflicts with the landed work in {shown}. {after}",
+            f"{name} stopped: its work conflicts with the landed work in {count}. {after}",
         )
     if isinstance(answer.get("error"), str) and answer.get("refused"):
-        return f"{name} didn't pick up the landed work: {answer['error']}"
-    return f"{name} couldn't pick up the landed work. Send the message again."
+        # Git's own words can name files.
+        return (
+            f"{name} didn't pick up the landed work: {answer['error']}",
+            f"{name} didn't pick up the landed work. Send the message again.",
+        )
+    return f"{name} couldn't pick up the landed work. Send the message again.", None
 
 
 def _ledger_sentence(check: Any) -> str:
