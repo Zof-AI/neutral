@@ -3299,6 +3299,30 @@ def _render_room_reply(
     return True
 
 
+# How long a message typed before start waits for the room's first answer; then the room's
+# "not loaded" refusal shows instead of the message going without its rules.
+_ROOM_FIRST_ANSWER_WAIT_S = 30.0
+
+
+async def _send_when_room_known(
+    known: Callable[[], bool],
+    answered: asyncio.Event,
+    send: Callable[[], Awaitable[None]],
+    timeout: float | None = None,
+) -> None:
+    """Send once the chat's room is known; the send path then applies or refuses its rules."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + (_ROOM_FIRST_ANSWER_WAIT_S if timeout is None else timeout)
+    while not known():
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            break
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(answered.wait(), remaining)
+        answered.clear()
+    await send()
+
+
 async def _stop_turn(room_closed: bool, session: Any, host: TerminalHost) -> None:
     """After Esc: stop the reply on the server, except in a room or one not loaded yet."""
     from rich.text import Text as _Text
@@ -3720,9 +3744,15 @@ async def run_repl(
     # The session whose room question the server last answered; until then room rules apply.
     room_loaded_for: list[str | None] = [None]
 
-    def _room_closed() -> bool:
+    # Set each time the server answers the room question, so a held first message can go.
+    room_answered = asyncio.Event()
+
+    def _room_known() -> bool:
         sid = session.session_id
-        return _room.closed(room_now[0], sid is None or room_loaded_for[0] == sid)
+        return sid is None or room_loaded_for[0] == sid
+
+    def _room_closed() -> bool:
+        return _room.closed(room_now[0], _room_known())
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
@@ -4975,6 +5005,7 @@ async def run_repl(
                         if reachable:
                             room_now[0] = fresh
                             room_loaded_for[0] = sid
+                            room_answered.set()
                         elif room_now[0] is not None:
                             room_now[0] = room_now[0].marked_stale()
             except asyncio.CancelledError:
@@ -5281,7 +5312,12 @@ async def run_repl(
         auto_send_task: asyncio.Task[None] | None = None
         if initial_message:
             # Auto-send the initial message (e.g. onboarding greeting).
-            auto_send_task = asyncio.create_task(on_input(initial_message))
+            # It waits for the first room answer, so a resumed room's rules apply to it too.
+            auto_send_task = asyncio.create_task(
+                _send_when_room_known(
+                    _room_known, room_answered, lambda: on_input(initial_message)
+                )
+            )
         # Background poll that keeps the sub-agent tree (badge + ↓ menu)
         # current at nested depths for the lifetime of ``host.run``.
         subagent_poll_task = asyncio.create_task(_subagent_poll_loop())

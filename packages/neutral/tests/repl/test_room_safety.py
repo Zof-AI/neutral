@@ -216,3 +216,54 @@ async def test_ctrl_o_attaches_read_only_in_a_room_or_before_it_loads(room_close
 
     await _overview_attach(lambda: room_closed, open_terminal)(SimpleNamespace(key="t"))  # type: ignore[arg-type]
     assert opened == [room_closed]
+
+
+@pytest.mark.asyncio
+async def test_a_resumed_prompt_waits_for_the_room_then_goes_through_its_rules() -> None:
+    import asyncio
+
+    from zof_neutral.repl._repl import _send_when_room_known
+
+    loaded, answered, sent = [False], asyncio.Event(), []
+
+    async def send() -> None:
+        # What the send path would decide at that moment.
+        sent.append(_room.gate_refusal(_room_of(level=1), loaded[0], "hello"))
+
+    task = asyncio.create_task(_send_when_room_known(lambda: loaded[0], answered, send))
+    await asyncio.sleep(0.05)
+    assert sent == []
+    loaded[0] = True
+    answered.set()
+    await task
+    assert sent == [_room.VIEW_ONLY]
+
+
+@pytest.mark.asyncio
+async def test_a_resumed_prompt_goes_at_once_when_the_room_is_known() -> None:
+    import asyncio
+
+    from zof_neutral.repl._repl import _send_when_room_known
+
+    sent: list[str] = []
+
+    async def send() -> None:
+        sent.append("hello")
+
+    await asyncio.wait_for(_send_when_room_known(lambda: True, asyncio.Event(), send), 1)
+    assert sent == ["hello"]
+
+
+@pytest.mark.asyncio
+async def test_a_resumed_prompt_shows_the_refusal_if_the_room_never_answers() -> None:
+    import asyncio
+
+    from zof_neutral.repl._repl import _send_when_room_known
+
+    said: list[str | None] = []
+
+    async def send() -> None:
+        said.append(_room.gate_refusal(None, False, "hello"))
+
+    await _send_when_room_known(lambda: False, asyncio.Event(), send, timeout=0.05)
+    assert said == [_room.LOADING]
