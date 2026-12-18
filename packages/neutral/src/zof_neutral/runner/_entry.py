@@ -31,6 +31,7 @@ import httpx
 from fastapi import FastAPI
 
 from zof_neutral.inner import _proc
+from zof_neutral.inner.terminal import kill_terminals_owned_by_this_process
 from zof_neutral.runner.busy_check import RunnerBusyCheck
 from zof_neutral.runner.identity import RUNNER_AUTH_REJECTED_EXIT_CODE, RUNNER_SLICE_KEY_ENV_VAR
 from zof_neutral.runner.session_requests import remember_session_host
@@ -1353,6 +1354,7 @@ def _run_parent_death_killer(
     idle_grace_s: float = _GRACEFUL_SHUTDOWN_TUNNEL_TIMEOUT_S + 5.0,
     finish_work_max_s: float = 1800.0,
     exit_fn: Callable[[int], None] = os._exit,
+    before_hard_exit: Callable[[], object] | None = None,
 ) -> None:
     """Force the runner to exit once its parent (host daemon) dies.
 
@@ -1401,6 +1403,8 @@ def _run_parent_death_killer(
     :param finish_work_max_s: Bound on finishing in-flight work, e.g. ``1800``.
     :param exit_fn: Hard-exit function, defaults to :func:`os._exit`;
         injectable so tests can observe it without killing the runner.
+    :param before_hard_exit: Cleanup the hard exit would otherwise skip, such as
+        killing this runner's detached tmux servers.
     :returns: None.
     """
     while not _parent_is_orphaned(parent_pid):
@@ -1448,6 +1452,9 @@ def _run_parent_death_killer(
         grace_s,
         extra={"session_id": runner_primary_session_id()},
     )
+    if before_hard_exit is not None:
+        with contextlib.suppress(Exception):
+            before_hard_exit()
     # os._exit skips buffer flushing, so flush logs first for diagnosability.
     with contextlib.suppress(Exception):
         sys.stderr.flush()
@@ -2468,6 +2475,7 @@ async def _run_tunnel_from_env() -> None:
                 "finish_work": finish_work_event,
                 "has_active_work": _has_active_work,
                 "request_idle_shutdown": _request_finished_work_shutdown,
+                "before_hard_exit": kill_terminals_owned_by_this_process,
             },
             name=f"runner-parent-killer:{parent_pid}",
             daemon=True,

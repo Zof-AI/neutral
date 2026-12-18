@@ -5397,6 +5397,47 @@ def test_cleanup_runners_terminates_all(
         assert f"↓ Runner stopped: {name}" in output
 
 
+def test_cleanup_runners_shares_one_grace_and_sweeps_killed_runners_terminals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Slow runners share one grace, then a kill is followed by a terminal sweep.
+
+    Waiting the full grace per runner let Ctrl-C kill a runner mid-close and
+    leave its detached tmux server running.
+    """
+    import zof_neutral.inner.terminal as terminal_mod
+
+    swept: list[bool] = []
+    monkeypatch.setattr(terminal_mod, "reap_orphaned_terminals", lambda: swept.append(True) or 0)
+    host = _make_host_process()
+    procs = []
+    for name in ("slow_a", "slow_b"):
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+                "print('ready',flush=True);time.sleep(60)",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        assert proc.stdout is not None
+        proc.stdout.readline()
+        host._runners[name] = _RunnerHandle(proc=proc, log_path=tmp_path / f"{name}.log")
+        procs.append(proc)
+
+    started = time.monotonic()
+    host._cleanup_runners(grace_s=1.0)
+
+    assert time.monotonic() - started < 1.9
+    for proc in procs:
+        assert proc.poll() is not None
+        if proc.stdout is not None:
+            proc.stdout.close()
+    assert swept == [True]
+
+
 def test_reap_orphans_reaps_orphaned_children(tmp_path: Path) -> None:
     """Regression for #1782: orphaned children are reaped, not leaked.
 
