@@ -1,0 +1,152 @@
+"""Typed text in a terminal room never reaches an agent the person couldn't message on the web."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import pytest
+
+from zof_neutral.repl import _room
+
+MEMBERS: dict[str, Any] = {
+    "people": [{"id": "u_me", "name": "Ada"}, {"id": "u_sam", "name": "Sam"}],
+    "agents": [
+        {"key": "codex", "name": "Codex", "status": "idle", "default": True, "added_by": "u_me"},
+        {
+            "key": "claude-frontend",
+            "name": "Claude Code · frontend",
+            "status": "idle",
+            "added_by": "u_sam",
+            "added_by_name": "Sam",
+        },
+        {"key": "pi", "name": "Pi", "status": "idle", "idle": True, "added_by": "u_me"},
+    ],
+}
+
+
+def _room_of(level: int | None = 2, known: bool = True, me: str | None = "u_me") -> _room.Room:
+    room = _room.room_from_members(MEMBERS, me, "Checkout retry")
+    return replace(room, level=level, access_known=known, _by_key={})
+
+
+def test_shell_lines_are_off_in_a_room() -> None:
+    assert _room.input_refusal(_room_of(), "!rm -rf .") == _room.SHELL_OFF
+    assert _room.input_refusal(_room_of(level=4), "!git status") == _room.SHELL_OFF
+
+
+def test_a_literal_bang_is_a_message_under_the_same_rules() -> None:
+    assert _room.input_refusal(_room_of(), "!!important") is None
+    assert _room.input_refusal(_room_of(level=1), "!!important") == _room.VIEW_ONLY
+
+
+def test_view_only_people_send_nothing() -> None:
+    for text in ("hello", "@codex hello", "@zof check this"):
+        assert _room.input_refusal(_room_of(level=1), text) == _room.VIEW_ONLY
+
+
+def test_unread_access_sends_nothing() -> None:
+    assert _room.input_refusal(_room_of(known=False), "hello") == _room.ACCESS_UNKNOWN
+
+
+def test_a_server_without_sharing_lets_you_send() -> None:
+    assert _room.input_refusal(_room_of(level=None, me=None), "hello") is None
+
+
+def test_an_unknown_tag_is_held_not_sent_to_the_room_agent() -> None:
+    said = _room.input_refusal(_room_of(), "@claude fix it")
+    assert said is not None and said.startswith("No agent called @claude here")
+    said = _room.input_refusal(_room_of(), "@Sam can you look?")
+    assert said is not None and "nothing was sent" in said
+
+
+def test_a_hostile_tag_is_named_inertly() -> None:
+    said = _room.input_refusal(_room_of(), "@x\x1b[2J hi")
+    assert said is not None and "\x1b" not in said
+
+
+def test_an_agent_that_handed_off_takes_no_more_work() -> None:
+    said = _room.input_refusal(_room_of(), "@pi carry on")
+    assert said is not None and said.startswith("Pi handed its work on")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hello",
+        "@codex go",
+        "@Claude Code · frontend go",
+        "@frontend go",
+        "@claude-frontend, go",
+        "@Zof check",
+    ],
+)
+def test_editors_can_message_every_agent_and_zof(text: str) -> None:
+    assert _room.input_refusal(_room_of(), text) is None
+
+
+def test_a_teammates_agent_says_it_waits_for_their_ok() -> None:
+    room = _room_of()
+    sams = room.agent("claude-frontend")
+    assert sams is not None and _room.waits_for_ok(room, sams) == "waits for Sam's OK"
+    assert _room.waits_for_ok(room, room.agent("codex")) == ""  # type: ignore[arg-type]
+    assert _room.waits_for_ok(_room_of(me=None), sams) == ""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "/model gpt",
+        "/effort high",
+        "/compact",
+        "/clear",
+        "/new",
+        "/fork",
+        "/context",
+        "/review-pr",
+    ],
+)
+def test_one_agents_commands_and_skills_stay_in_its_own_session(command: str) -> None:
+    assert _room.input_refusal(_room_of(level=4), command) == _room.COMMAND_OFF
+
+
+@pytest.mark.parametrize(
+    "command", ["/people", "/land", "/handoff codex", "/help", "/quit", "/changes"]
+)
+def test_room_commands_work_and_check_their_own_rules(command: str) -> None:
+    assert _room.input_refusal(_room_of(level=1), command) is None
+
+
+def test_the_upper_line_follows_long_names_and_labels() -> None:
+    room = _room_of()
+    assert room.recipient("@frontend keep it")[0].key == "claude-frontend"  # type: ignore[union-attr]
+    assert room.recipient("@Claude Code · frontend keep it")[0].key == "claude-frontend"  # type: ignore[union-attr]
+    assert room.recipient("@zof check")[0].key == "codex"  # type: ignore[union-attr]
+    assert _room.leads_with_zof("@Zof, check") and not _room.leads_with_zof("@zofia hi")
+
+
+def _client(level: Any) -> Any:
+    async def get(url: str, timeout: Any) -> httpx.Response:
+        if url.endswith("/members"):
+            return httpx.Response(200, json=MEMBERS)
+        if url.endswith("/v1/me"):
+            return httpx.Response(200, json={"id": "u_me"})
+        if isinstance(level, Exception):
+            raise level
+        return httpx.Response(200, json={"permission_level": level})
+
+    return SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
+
+
+@pytest.mark.asyncio
+async def test_the_room_reads_your_level_and_fails_closed() -> None:
+    room, _ = await _room.load_room(_client(1), "r1")
+    assert room is not None and room.level == 1 and room.access_known
+    assert _room.input_refusal(room, "hi") == _room.VIEW_ONLY
+    room, _ = await _room.load_room(_client(httpx.ConnectError("down")), "r1")
+    assert room is not None and not room.access_known
+    assert _room.input_refusal(room, "hi") == _room.ACCESS_UNKNOWN
+    room, _ = await _room.load_room(_client("owner"), "r1")
+    assert room is not None and not room.access_known

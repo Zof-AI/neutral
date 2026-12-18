@@ -16,8 +16,40 @@ _MAX_ROWS = 4
 # Bounds the reads of your own agents' sessions on each refresh.
 _MAX_WAITING_READS = 8
 _STATE_WORDS = {"waiting": "waiting for approval"}
+_LEVEL_EDIT = 2
+# Commands that work in a room; the rest change one agent's own session, or are its skills.
+ROOM_COMMANDS = frozenset(
+    {
+        "/people",
+        "/waiting",
+        "/handoff",
+        "/land",
+        "/approve",
+        "/decline",
+        "/changes",
+        "/help",
+        "/?",
+        "/quit",
+        "/exit",
+        "/theme",
+        "/history",
+        "/logs",
+        "/report",
+        "/switch",
+    }
+)
+SHELL_OFF = (
+    "! is off in a room: your shell could change the room's folder, which only Land may. "
+    "Use another terminal."
+)
+COMMAND_OFF = "Open your agent's own session to change this. /help lists what works in a room."
+VIEW_ONLY = "You can only view this room, so nothing was sent. Ask its owner for edit access."
+ACCESS_UNKNOWN = "Couldn't check your access to this room, so nothing was sent. Try again."
+_ZOF = "zof"
+
 _STATE_MARKS = {"waiting": "needs"}
 _LEADING_TAG = re.compile(r"^@(\S+)")
+_TAG_END = " \t\n,:;!?."
 
 
 @dataclass(frozen=True)
@@ -48,6 +80,10 @@ class Room:
     can_manage: bool = False
     # Kinds of agent the room's computer can start: harness, name, why not ("" when it can).
     addable: tuple[tuple[str, str, str], ...] = ()
+    # Your access level (1 view, 2 edit, 3 manage, 4 owner); ``None`` on a server without sharing.
+    level: int | None = None
+    # Whether *level* was read; an unread level sends nothing.
+    access_known: bool = True
     _by_key: dict[str, RoomAgent] = field(default_factory=dict, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -99,15 +135,93 @@ class Room:
                 return agent
         return None
 
+    def tagged(self, text: str) -> tuple[RoomAgent | None, str] | None:
+        """The agent a leading ``@name`` names, with the word typed; ``None`` without a tag.
+
+        Mirrors the web's tags (``roomTags.ts``): a name, its key, its label after ``·``, or the
+        kind's first word for an unnamed agent, longest first, ending at a space or punctuation.
+        """
+        match = _LEADING_TAG.match(text)
+        if match is None:
+            return None
+        after = text[1:]
+        best: tuple[int, RoomAgent] | None = None
+        for agent in self.agents:
+            for alias in _aliases(agent):
+                end = len(alias)
+                if after[:end].casefold() != alias.casefold():
+                    continue
+                if end < len(after) and after[end] not in _TAG_END:
+                    continue
+                if best is None or end > best[0]:
+                    best = (end, agent)
+        if best is not None:
+            return best[1], after[: best[0]]
+        return None, match.group(1).rstrip(",.:;!?")
+
     def recipient(self, text: str) -> tuple[RoomAgent | None, str]:
         """Who Enter sends to, and a note when a leading ``@name`` matches no agent here."""
-        match = _LEADING_TAG.match(text)
-        if match:
-            agent = self.find(match.group(1).rstrip(",.:;"))
-            if agent is None:
-                return None, f"no agent called @{_look.clean(match.group(1))} here"
-            return agent, ""
-        return self.default_agent(), ""
+        found = self.tagged(text)
+        if found is None or leads_with_zof(text):
+            return self.default_agent(), ""
+        if found[0] is None:
+            return None, f"no agent called @{_look.clean(found[1])} here"
+        return found[0], ""
+
+
+def _aliases(agent: RoomAgent) -> set[str]:
+    names = {agent.name, agent.key}
+    first = agent.name.split(" ")[0]
+    label = agent.name.split(" · ")[1] if " · " in agent.name else ""
+    if label:
+        names.add(label)
+        if " " not in label:
+            names.add(f"{first}-{label}")
+    elif not agent.key.split("-")[-1].isdigit():
+        names |= {first, f"{first}-code", f"{first}code"}
+    return {name for name in names if name}
+
+
+def input_refusal(room: Room, text: str) -> str | None:
+    """Why typed *text* must not leave this terminal, as on the web; ``None`` lets it go.
+
+    The server checks again; this keeps a message from reaching an agent you couldn't message
+    from the web, and keeps the terminal from doing what only Land or an agent's own session may.
+    """
+    if text.startswith("!") and not text.startswith("!!"):
+        return SHELL_OFF
+    first = text.split()[0] if text.split() else ""
+    if first.startswith("/") and "/" not in first[1:]:
+        return None if first.lower() in ROOM_COMMANDS else COMMAND_OFF
+    if not room.access_known:
+        return ACCESS_UNKNOWN
+    if room.level is not None and room.level < _LEVEL_EDIT:
+        return VIEW_ONLY
+    found = room.tagged(text)
+    if found is None or leads_with_zof(text):
+        return None
+    agent, tag = found
+    if agent is None:
+        return (
+            f"No agent called @{_look.clean(tag)} here, so nothing was sent. /people lists who is."
+        )
+    if agent.handed_off:
+        name = _look.clean(agent.name)
+        return f"{name} handed its work on, so nothing was sent. /people shows who has it."
+    return None
+
+
+def leads_with_zof(text: str) -> bool:
+    """Whether a message starts by tagging Zof, which isn't one of the room's agents."""
+    match = _LEADING_TAG.match(text)
+    return match is not None and _squash(match.group(1).rstrip(",.:;!?")) == _ZOF
+
+
+def waits_for_ok(room: Room, agent: RoomAgent) -> str:
+    """``waits for Sam's OK``: your message to a teammate's agent needs its adder's approval."""
+    if room.me is None or len(room.agents) < 2 or agent.owner_id in (None, room.me):
+        return ""
+    return f"waits for {room.whose(agent)} OK" if room.whose(agent) else "waits for its owner's OK"
 
 
 def _squash(text: str) -> str:
@@ -195,7 +309,26 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
     room = room_from_members(body if isinstance(body, dict) else {}, me, title)
     if not room.is_room:
         return None, True
+    level, known = await _access_level(client, session_id, timeout)
+    room = replace(room, level=level, access_known=known, _by_key={})
     return room.with_waiting(await _waiting_for_approval(client, room, timeout)), True
+
+
+async def _access_level(client: Any, session_id: str, timeout: Any) -> tuple[int | None, bool]:
+    """Your level in the room, and whether it could be read; ``None`` where nothing is shared."""
+    try:
+        resp = await client._http.get(
+            f"{client._base_url}/v1/sessions/{session_id}", timeout=timeout
+        )
+        body = resp.json() if resp.status_code == 200 else None
+    except Exception:  # noqa: BLE001 — unread access sends nothing
+        return None, False
+    if not isinstance(body, dict):
+        return None, False
+    level = body.get("permission_level")
+    if level is None:
+        return None, True
+    return (level, True) if isinstance(level, int) else (None, False)
 
 
 async def _waiting_for_approval(client: Any, room: Room, timeout: Any) -> set[str]:

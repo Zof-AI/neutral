@@ -3698,11 +3698,17 @@ async def run_repl(
         room = room_now[0]
         if room is None:
             return None
+        if _room.leads_with_zof(text):
+            return "Zof", "", 1
         agent, note = room.recipient(text)
         target = agent or room.default_agent()
         if target is None:
             return None
-        detail = note or ("offline" if target.status == "offline" else "")
+        detail = (
+            note
+            or ("offline" if target.status == "offline" else "")
+            or _room.waits_for_ok(room, target)
+        )
         return target.name, detail, target.slot
 
     host.pinned_rows_getter = lambda width: (
@@ -4535,6 +4541,14 @@ async def run_repl(
             approval_state.resolve_verdict(verdict)
             return
 
+        # In a room, typed text follows the room's rules, as on the web.
+        if room_now[0] is not None:
+            refusal = _room.input_refusal(room_now[0], text)
+            if refusal is not None:
+                host.output(Text(""))
+                host.output(Text("! " + refusal, style=fmt.warning))
+                return
+
         # A line starting with "!" runs a shell command (Claude Code parity);
         # its output is buffered and folded into the next agent turn. "!!"
         # escapes — it sends a literal leading "!" as an ordinary prompt.
@@ -4674,6 +4688,12 @@ async def run_repl(
             # that will never come.
             approval_state.cancel()
             field_input_state.cancel()
+            if room_now[0] is not None:
+                # Esc never stops a room's agent; only its adder or the owner may, on purpose.
+                host.output(
+                    RText("\n  Stopped following this reply here; the agent keeps working.")
+                )
+                raise
             # Best-effort — server may already have finished.
             with contextlib.suppress(Exception):
                 await asyncio.shield(session.cancel())
@@ -4775,7 +4795,8 @@ async def run_repl(
         )
 
     async def _attach_read_write(target: OverlayTarget) -> None:
-        await _attach_handler(target, read_only=False)
+        # In a room, typing reaches agents only through the room, so terminals open read-only.
+        await _attach_handler(target, read_only=room_now[0] is not None)
 
     async def _attach_read_only(target: OverlayTarget) -> None:
         await _attach_handler(target, read_only=True)
