@@ -20,6 +20,8 @@ from tests.e2e_ui.conftest import open_right_rail
 from tests.e2e_ui.sessions.test_workspace_sidebar_v2 import _set_flag, _start_with_no_pinned_pages
 
 _DESKTOP = {"width": 1440, "height": 900}
+# A rail this wide leaves the Files page under 400px, too narrow to dock the tree beside a file.
+NARROW_RAIL_PX = 380
 
 
 def session_workspace(base_url: str, session_id: str) -> Path:
@@ -83,11 +85,13 @@ def open_workspace(
     *,
     quick_pick: bool = False,
     viewport: Mapping[str, int] = _DESKTOP,
+    rail_width: int | None = None,
 ) -> Locator:
     """Open the session with ``workspace_sidebar_v2`` on; returns its Workspace sidebar.
 
     ``quick_pick`` also turns on the QuickPick ⌘K palette, for journeys that run its settings;
-    ``viewport`` is the window it opens in, which sets the rail's default width.
+    ``viewport`` is the window it opens in, which sets the rail's default width; ``rail_width``
+    drags the rail to that width instead.
     """
     if quick_pick:
         enable_quick_pick_palette(page, "workspace_sidebar_v2")
@@ -99,6 +103,8 @@ def open_workspace(
     open_right_rail(page)
     sidebar = page.get_by_role("complementary", name="Workspace")
     expect(sidebar.get_by_role("group", name="Workspace history")).to_be_visible(timeout=60_000)
+    if rail_width is not None:
+        set_rail_width(page, sidebar, rail_width)
     return sidebar
 
 

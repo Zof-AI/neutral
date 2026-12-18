@@ -17,6 +17,7 @@ import {
   FILES_TREE_MAX_WIDTH,
   FILES_TREE_MIN_WIDTH,
   FILES_TREE_WIDTH,
+  FILES_VIEWER_MIN_WIDTH,
 } from "@/shell/workspaceTabs/placeViews/filesTreeWidth";
 
 import {
@@ -90,6 +91,13 @@ describe("clampPaneWidth for the Files tree", () => {
     // 48% of a 600px page.
     expect(clampPaneWidth(FILES_TREE_WIDTH, 360, 600)).toBe(288);
     expect(clampPaneWidth(FILES_TREE_WIDTH, 360, 200)).toBe(FILES_TREE_MIN_WIDTH);
+  });
+
+  it("leaves the open file its narrowest width on a page just wide enough to dock the tree", () => {
+    const page = FILES_TREE_MIN_WIDTH + FILES_VIEWER_MIN_WIDTH;
+    expect(clampPaneWidth(FILES_TREE_WIDTH, 360, page)).toBe(FILES_TREE_MIN_WIDTH);
+    // A 420px page has 201px for 48%, but the file keeps 240.
+    expect(clampPaneWidth(FILES_TREE_WIDTH, 360, 420)).toBe(180);
   });
 });
 

@@ -157,7 +157,8 @@ const FILES_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:files-tree-visible";
 /** The same for a file tab, opened on one file, which starts without the tree. */
 const FILE_TAB_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:file-tab-tree-visible";
 
-const FILES_TREE_PIN = { minWidth: FILES_TREE_PINNED_MIN_PAGE_WIDTH };
+// The tree stays beside the open file wherever it fits; unpinning or hiding it is remembered.
+const FILES_TREE_PIN = { minWidth: FILES_TREE_PINNED_MIN_PAGE_WIDTH, pinnedByDefault: true };
 const PIN_FILES_TREE_LABEL = "Pin Files tree";
 const UNPIN_FILES_TREE_LABEL = "Unpin Files tree";
 
