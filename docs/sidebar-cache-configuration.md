@@ -3,7 +3,7 @@
 Embedded hosts can pass `sidebarConfig` to `ZofNeutralApp`. The prop accepts a
 `Partial<SidebarConfig>` and can change at runtime. A host that renders
 `SidebarDataProvider` directly passes a complete configuration through its
-`config` prop. Defaults live in `web/src/appConfig.ts`.
+`config` prop. Defaults live in `apps/web/src/appConfig.ts`.
 
 ```tsx
 <ZofNeutralApp
@@ -73,7 +73,7 @@ Pins and project folders keep their independent display and pagination.
 overrides it for Shared. Both accept positive integers or `false`. Omitted
 settings preserve the existing automatic loading behavior; `false` explicitly
 disables the display limit. Changes can be passed at runtime through the embed
-or provider, and standalone defaults can be set in `web/src/appConfig.ts`.
+or provider, and standalone defaults can be set in `apps/web/src/appConfig.ts`.
 
 The visible window resets on view entry or a page-size change. Background
 refresh keeps the number of rows the user has revealed, while updating and

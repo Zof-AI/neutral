@@ -95,7 +95,7 @@ described under [Review state labels](#review-state-labels).
 
 ## Development setup
 
-This is a Python package with an optional frontend under `web/`. Use
+This is a Python package with an optional frontend under `apps/web/`. Use
 [`uv`](https://docs.astral.sh/uv/) for local development:
 
 **Supported dev OS: macOS or Linux.** Native Windows is not supported for
@@ -116,7 +116,7 @@ Install local prerequisites first:
   Claude/Codex/Pi terminals (`apt install bubblewrap` on Debian/Ubuntu). macOS
   uses the built-in `seatbelt` sandbox and needs nothing extra.
 - Node.js 22 LTS or newer with `pnpm` (install via `corepack enable` or
-  `npm install -g pnpm`) when working on `web/`.
+  `npm install -g pnpm`) when working on `apps/web/`.
 - A Rust toolchain for the recommended `zof-neutral-dev` local development supervisor.
 
 ```bash
@@ -181,16 +181,16 @@ checker's supported patterns needs a `custom-lint: disable=session-list-visibili
 -- <reason>` comment on its request line (or `disable-next` on the preceding
 line), after verifying that its query builder sends visibility.
 
-When touching `web/`:
+When touching `apps/web/`:
 
 ```bash
 cd web && pnpm install && pnpm run lint && pnpm run type-check && pnpm run build
 ```
 
-When touching `editors/vscode/`:
+When touching `apps/vscode/`:
 
 ```bash
-cd editors/vscode && pnpm install && pnpm run type-check && pnpm run test && pnpm run build
+cd apps/vscode && pnpm install && pnpm run type-check && pnpm run test && pnpm run build
 ```
 
 ## Running locally
@@ -208,7 +208,7 @@ so it can run alongside your normal Zof Neutral installation and other worktrees
 Install the supervisor once from an up-to-date checkout:
 
 ```bash
-cargo install --path dev/zof_neutral_dev --force
+cargo install --path scripts/zof_neutral_dev --force
 ```
 
 Then run it from anywhere inside the branch checkout or worktree you want to
@@ -221,7 +221,7 @@ zof-neutral-dev
 ```
 
 Open the exact `ui` URL displayed in the header; do not assume the Vite port is
-`5173`. Python changes under `zof_neutral/` reload the server and host, while
+`5173`. Python changes under `packages/neutral/src/zof_neutral/` reload the server and host, while
 frontend changes use Vite HMR.
 
 Run CLI commands against the development pod through the passthrough so they
@@ -238,16 +238,16 @@ all three processes. An interactive terminal inside an existing Zof Neutral
 session also works; use `git rev-parse --show-toplevel` to confirm that its
 current checkout is the one you intend to test.
 
-See [`dev/zof_neutral_dev/README.md`](dev/zof_neutral_dev/README.md) for log controls,
+See [`scripts/zof_neutral_dev/README.md`](scripts/zof_neutral_dev/README.md) for log controls,
 clean-state testing, backend-only and LAN modes, and other options.
 
 ### UI-only changes: `just dev ui`
 
-When only `web/` changed, `just dev ui` runs this checkout's Vite UI against an
+When only `apps/web/` changed, `just dev ui` runs this checkout's Vite UI against an
 existing server (a local server, another checkout's pod, or a deployment)
 without starting a backend. Pass `--server <url>` or pick a recent server; add
 `--prod` to serve the production build, or `--https` to serve over HTTPS and
-HTTP/2. See [Remote UI](dev/zof_neutral_dev/README.md#remote-ui).
+HTTP/2. See [Remote UI](scripts/zof_neutral_dev/README.md#remote-ui).
 
 ### Trying a flag-gated UI feature
 
@@ -257,11 +257,11 @@ run **Override UI feature flag…**, and choose On, Off or Automatic. The page
 reloads, and an amber flag in the chat header shows while an override is in
 effect. If the command is missing, search ⌘K for **Enable feature preview: new
 QuickPick command palette** first. See
-[Per-device UI overrides](designs/FEATURE_FLAGS.md#per-device-ui-overrides).
+[Per-device UI overrides](docs/design/FEATURE_FLAGS.md#per-device-ui-overrides).
 
 ### Session-list refresh settings
 
-The web and embedded clients share defaults in `web/src/appConfig.ts`.
+The web and embedded clients share defaults in `apps/web/src/appConfig.ts`.
 `sidebar.mineRefreshMs` defaults to 60,000 ms and `sidebar.sharedRefreshMs`
 to 180,000 ms. Set `VITE_MINE_REFRESH_MS` and `VITE_SHARED_REFRESH_MS` before
 starting Vite or building the frontend to override them with positive integer
@@ -352,42 +352,42 @@ Notes:
 
 ## Tests
 
-A change that alters behaviour under `zof_neutral/` should ship with a test, and a
+A change that alters behaviour under `packages/neutral/src/zof_neutral/` should ship with a test, and a
 bug fix should add a test that fails before the fix. Pure refactors, renames,
 type-only changes, dependency bumps, and edits with no observable behaviour
 change don't need a new test.
 
 Prefer the smallest test that covers the change. A fast, focused **unit test**
 in the area suite is the default and what most changes need. Reach for
-`tests/integration/` only when behaviour genuinely spans components, and for
-`tests/e2e/` only for full-stack flows that a unit test can't capture — these
+`packages/neutral/tests/integration/` only when behaviour genuinely spans components, and for
+`packages/neutral/tests/e2e/` only for full-stack flows that a unit test can't capture — these
 are slower and (for e2e) gateway-bound, so don't use them where a unit test
 would do.
 
 Put the test in the suite that matches the area you changed — most backend
-areas mirror their source directory under `tests/`:
+areas mirror their source directory under `packages/neutral/tests/`:
 
-| Area changed (`zof_neutral/…`) | Test suite (`tests/…`) |
+| Area changed (`packages/neutral/src/zof_neutral/…`) | Test suite (`packages/neutral/tests/…`) |
 | --- | --- |
 | `server/` | `server/` |
 | `runner/` | `runner/` |
 | `runtime/` | `runtime/` |
 | `tools/` | `tools/` |
 | `inner/` | `inner/` |
-| `llms/` | `llms/` |
+| `models/llms/` | `llms/` |
 | `db/` | `db/` (a schema migration especially warrants one) |
 | `policies/` | `policies/` |
 | `repl/` | `repl/` |
-| `entities/` | `entities/` |
+| `stores/entities/` | `entities/` |
 | `stores/` | `stores/` |
 | `host/` | `host/` |
 | `spec/` | `spec/` |
 
 Two cross-cutting suites sit on top of these:
 
-- `tests/integration/` — behaviour that spans several components (e.g. server +
+- `packages/neutral/tests/integration/` — behaviour that spans several components (e.g. server +
   runtime) and isn't captured by any single area's unit test.
-- `tests/e2e/` — full-stack flows driven against a live LLM (sessions, the
+- `packages/neutral/tests/e2e/` — full-stack flows driven against a live LLM (sessions, the
   runtime, sub-agent dispatch, client-tool tunneling, transports, native
   harness bridges, steering/cancellation). These are slow and gateway-bound, so
   reserve them for genuine end-to-end behaviour — but a PR that adds new
@@ -395,7 +395,7 @@ Two cross-cutting suites sit on top of these:
   (see `.github/copilot-instructions.md`).
   Frontend-only changes follow the guidance below instead.
 
-### Frontend (`web/`)
+### Frontend (`apps/web/`)
 
 Frontend changes follow the same expectation with a different toolchain:
 
@@ -403,7 +403,7 @@ Frontend changes follow the same expectation with a different toolchain:
   the component or module you changed — and run it with `pnpm test`.
   Existing tests count when they already cover the changed behaviour; add or
   update tests for concrete gaps.
-- Use Playwright tests under `tests/e2e_ui/` for browser behaviour or full user
+- Use Playwright tests under `packages/neutral/tests/e2e_ui/` for browser behaviour or full user
   flows that unit or component tests cannot adequately cover. Extend an existing
   test where practical, and explain what the browser test uniquely verifies.
   UI changes do not automatically require a new or modified E2E test. The
@@ -447,6 +447,24 @@ request enforces this, so unsigned commits will block merging.
   flags, and internal changes with no user impact, and delete the Changelog
   section. The complete changelog still credits the PR using its title. This
   records your recommendation; maintainers curate the release notes.
+
+### Moving a branch onto the new layout
+
+The code now lives under `apps/`, `packages/` and `scripts/dev/`; `scripts/restructure/rules.toml`
+lists every move.
+
+- **Existing clones:** after `git pull`, run `uv sync --extra all --group dev` (or `pip install -e .`
+  again if you installed with pip). Until then `zof-neutral` fails with
+  `ModuleNotFoundError: No module named 'zof_neutral'`.
+- **A branch cut before the move:** from an up-to-date `dev` checkout with `.venv` active, run
+  `bash scripts/restructure/rebase_onto_new_layout.sh <branch>`. It works on a new branch,
+  `<branch>-relayout`, and leaves yours alone.
+- If it stops on a conflict with the old layout, resolve it, commit, and run the two commands it
+  prints to continue.
+- Once it prints "Next:", resolve any conflicts it lists, fix the old paths, commit, then run the
+  tests.
+- Modules also moved inside `zof_neutral`. Old imports still work, with a warning that names the new
+  path. Tests that patch a module by name need the new path: [docs/LAYOUT.md](docs/LAYOUT.md).
 
 ### CI freshness
 
@@ -493,7 +511,7 @@ changing schemas, queries, transactions, or storage code. Polly uses this
 reference in its reviews and treats violations of mandatory requirements as
 blocking findings.
 
-Changes under `zof_neutral/db/migrations/` or to `zof_neutral/db/alembic.ini`
+Changes under `packages/neutral/src/zof_neutral/db/migrations/` or to `packages/neutral/src/zof_neutral/db/alembic.ini`
 require a GitHub approval from a maintainer other than the PR author, including
 for maintainer-authored PRs. Request the review yourself; it is not assigned
 automatically.

@@ -4,7 +4,7 @@ Zof Neutral keeps all machine-local state in a single **runtime data directory**
 `~/.zof-neutral` by default. This is where the runtime database, logs,
 credentials, per-harness session state, and process registries live.
 
-The root is resolved by `data_dir()` in `zof_neutral/process_logging.py`:
+The root is resolved by `data_dir()` in `packages/neutral/src/zof_neutral/telemetry/process_logging.py`:
 
 ```python
 def data_dir() -> Path:
@@ -15,16 +15,16 @@ def data_dir() -> Path:
 Set `ZOF_NEUTRAL_DATA_DIR` to relocate the whole tree — tests and sandboxed runs
 use this so they never touch your real `~/.zof-neutral`. Config resolution is
 separate: `ZOF_NEUTRAL_CONFIG_HOME` overrides where `config.yaml` is read from
-(see `zof_neutral/config.py`).
+(see `packages/neutral/src/zof_neutral/config.py`).
 
 Two related resolvers exist for narrower scopes:
 
 - The server resolves its operator-editable state via
-  `resolve_data_dir()` in `zof_neutral/server/admin_list.py`. It honors
+  `resolve_data_dir()` in `packages/neutral/src/zof_neutral/server/admin_list.py`. It honors
   `ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH` (its parent dir anchors the data dir on a
   mounted volume) and otherwise falls back to `~/.zof-neutral`.
 - CLI and local-server flows resolve their data dir via `_local_data_dir()` in
-  `zof_neutral/host/local_server.py` (imported by `zof_neutral/cli.py`), which also
+  `packages/neutral/src/zof_neutral/host/local_server.py` (imported by `packages/neutral/src/zof_neutral/cli.py`), which also
   honors `ZOF_NEUTRAL_DATA_DIR`, else `~/.zof-neutral`. Two worktrees still share
   `~/.zof-neutral/chat.db` unless each sets `ZOF_NEUTRAL_DATA_DIR` — that env var is
   the knob for isolating a worktree's runtime DB; there is no automatic split.
@@ -37,34 +37,34 @@ directly instead of going through `data_dir()`.
 
 | Path | Purpose | Defined in |
 |------|---------|------------|
-| `config.yaml` | User-level config: harness auth references, settings. Overridable with `ZOF_NEUTRAL_CONFIG_HOME`. | `zof_neutral/config.py` |
-| `chat.db` (+ `-shm`, `-wal`) | Main SQLite runtime DB — conversations, sessions, messages. Machine-global unless a project-local `.zof-neutral/` is used. | `zof_neutral/cli.py`, `zof_neutral/host/local_server.py` |
-| `auth_tokens.json` / `auth_tokens.lock` | Per-server OIDC/session tokens keyed by server URL, written with user-only permissions, plus its lock file (`.json` is replaced by `.lock`, so it is `auth_tokens.lock`, not `auth_tokens.json.lock`). | `zof_neutral/cli_auth.py` |
-| `local_server.pid` / `local_server.sig` | Recorded pid/port and signature of the running local server. | `zof_neutral/host/local_server.py` |
-| `host.pid` | Recorded pid of the local host process. | `zof_neutral/cli.py` |
-| `telemetry.json` | Telemetry state, including the persistent `installation_id`. | `zof_neutral/telemetry/installation_id.py` |
-| `.update_check.json` **†** | Cached result of the (potentially slow) update check. | `zof_neutral/update_check.py` |
-| `install_ledger.json` | Record of what the installer wrote, used by uninstall/purge. | `zof_neutral/install_ledger.py` |
-| `admins`, `allowed_domains` | OSS server operator state: admin list and OIDC allowed-domains, co-located so operator-editable files live together. Operator-managed input files — the cited modules read them. A listed identity is promoted to the database admin flag on login (OIDC, accounts) or on first page load (header auth); removing it from `admins` does not revoke that flag, which must be cleared separately. | Read by `zof_neutral/server/admin_list.py`, `zof_neutral/server/oidc_access.py` |
-| `sharing_mode`, `public_sharing`, `default_public_sessions` | Server-side sharing settings, written from Settings > Sharing. Each overrides its boot default: `ZOF_NEUTRAL_SHARING_MODE`, `ZOF_NEUTRAL_PUBLIC_SHARING` and `ZOF_NEUTRAL_DEFAULT_PUBLIC_SESSIONS` (`off` / `sandbox` / `all`, which new sessions start with public read access). | `zof_neutral/server/sharing_settings.py` |
+| `config.yaml` | User-level config: harness auth references, settings. Overridable with `ZOF_NEUTRAL_CONFIG_HOME`. | `packages/neutral/src/zof_neutral/config.py` |
+| `chat.db` (+ `-shm`, `-wal`) | Main SQLite runtime DB — conversations, sessions, messages. Machine-global unless a project-local `.zof-neutral/` is used. | `packages/neutral/src/zof_neutral/cli.py`, `packages/neutral/src/zof_neutral/host/local_server.py` |
+| `auth_tokens.json` / `auth_tokens.lock` | Per-server OIDC/session tokens keyed by server URL, written with user-only permissions, plus its lock file (`.json` is replaced by `.lock`, so it is `auth_tokens.lock`, not `auth_tokens.json.lock`). | `packages/neutral/src/zof_neutral/cli_auth.py` |
+| `local_server.pid` / `local_server.sig` | Recorded pid/port and signature of the running local server. | `packages/neutral/src/zof_neutral/host/local_server.py` |
+| `host.pid` | Recorded pid of the local host process. | `packages/neutral/src/zof_neutral/cli.py` |
+| `telemetry.json` | Telemetry state, including the persistent `installation_id`. | `packages/neutral/src/zof_neutral/telemetry/installation_id.py` |
+| `.update_check.json` **†** | Cached result of the (potentially slow) update check. | `packages/neutral/src/zof_neutral/update_check.py` |
+| `install_ledger.json` | Record of what the installer wrote, used by uninstall/purge. | `packages/neutral/src/zof_neutral/install_ledger.py` |
+| `admins`, `allowed_domains` | OSS server operator state: admin list and OIDC allowed-domains, co-located so operator-editable files live together. Operator-managed input files — the cited modules read them. A listed identity is promoted to the database admin flag on login (OIDC, accounts) or on first page load (header auth); removing it from `admins` does not revoke that flag, which must be cleared separately. | Read by `packages/neutral/src/zof_neutral/server/admin_list.py`, `packages/neutral/src/zof_neutral/server/oidc_access.py` |
+| `sharing_mode`, `public_sharing`, `default_public_sessions` | Server-side sharing settings, written from Settings > Sharing. Each overrides its boot default: `ZOF_NEUTRAL_SHARING_MODE`, `ZOF_NEUTRAL_PUBLIC_SHARING` and `ZOF_NEUTRAL_DEFAULT_PUBLIC_SESSIONS` (`off` / `sandbox` / `all`, which new sessions start with public read access). | `packages/neutral/src/zof_neutral/server/sharing_settings.py` |
 
 ## Directories
 
 | Directory | Purpose | Defined in |
 |-----------|---------|------------|
-| `logs/` | Process logs split by role: `cli/`, `host/`, `runner/`, `server/`. | `logs_root()` / `process_log_dir()` in `zof_neutral/process_logging.py` |
-| `artifacts/` | Stored artifacts, one directory per artifact ID; paired with `chat.db`. | `zof_neutral/chat.py`, `zof_neutral/host/local_server.py` |
-| `attachments/` | Native harness attachment copies, grouped by an opaque session cache key. The original uploads remain in the server's configured artifact store. | `attachment_cache_dir()` in `zof_neutral/inner/native_attachments.py` |
-| `zof-neutral-terminal-files/` | Files sent to an unsandboxed terminal from another computer, when the `terminal_file_upload` flag is on: `<terminal instance>/<random drop id>/<filename>`, owner-only (dirs `0700`, files `0600`). A sandboxed terminal's files go under its own private directory instead. Removed when the terminal closes or exits, and by an hourly sweep once a terminal is gone or 24 hours after its last file. | `zof_neutral/terminals/file_staging.py` |
-| `runners/` | Runner identity: `runner_id` (stable per-machine id), created by `identity.py`. Also holds per-runner workspace subdirs — `runner_<id>/` and, for token-bound remote `run --server` runners, `runner_token_<hash>/` — each with a `pending-tokens/` dir; those are created by the host/runner launch path, not `identity.py`. | `zof_neutral/runner/identity.py` (`runner_id`) |
-| `daemons/` | Daemon lifecycle registry, one JSON record per target. | `daemon_registry_dir()` in `zof_neutral/host/daemon_lifecycle.py` |
-| `session-env/` | Transient owner-only files carrying the variables a launching CLI forwarded with `ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH`. Each is keyed by the session and a per-launch handoff ID; only the launch request carrying that ID consumes it. A file older than five minutes is never consumed and is deleted by the next launch that sweeps the directory, not on a timer. Not used on Windows. | `zof_neutral/host/session_env.py` |
-| `crashes/` | Crash reports, `crash-<timestamp>.md`. | `zof_neutral/crash_handler.py` |
-| `cache/` | Derived caches: `model-catalogs/` (per-harness model lists) and `codex-model-probe/` **†**. | `zof_neutral/models/model_catalog_store.py`, `zof_neutral/harnesses/codex_native/app_server.py` |
-| `models/` **†** | Downloaded models, e.g. `dictation/asr` and `dictation/punct`. | `zof_neutral/server/dictation.py` |
-| `agents/` **†** | User-level agent directory (`_GLOBAL_AGENTS_DIR`). | `zof_neutral/cli.py` |
-| `profiles/` | cProfile output when CLI profiling is enabled. | `zof_neutral/cli.py` |
-| `debug/` **†** | Per-session JSONL event tapes, `events-<session_id>.jsonl`. | `zof_neutral/repl/_event_tape.py` |
+| `logs/` | Process logs split by role: `cli/`, `host/`, `runner/`, `server/`. | `logs_root()` / `process_log_dir()` in `packages/neutral/src/zof_neutral/telemetry/process_logging.py` |
+| `artifacts/` | Stored artifacts, one directory per artifact ID; paired with `chat.db`. | `packages/neutral/src/zof_neutral/chat.py`, `packages/neutral/src/zof_neutral/host/local_server.py` |
+| `attachments/` | Native harness attachment copies, grouped by an opaque session cache key. The original uploads remain in the server's configured artifact store. | `attachment_cache_dir()` in `packages/neutral/src/zof_neutral/inner/native_attachments.py` |
+| `zof-neutral-terminal-files/` | Files sent to an unsandboxed terminal from another computer, when the `terminal_file_upload` flag is on: `<terminal instance>/<random drop id>/<filename>`, owner-only (dirs `0700`, files `0600`). A sandboxed terminal's files go under its own private directory instead. Removed when the terminal closes or exits, and by an hourly sweep once a terminal is gone or 24 hours after its last file. | `packages/neutral/src/zof_neutral/terminals/file_staging.py` |
+| `runners/` | Runner identity: `runner_id` (stable per-machine id), created by `identity.py`. Also holds per-runner workspace subdirs — `runner_<id>/` and, for token-bound remote `run --server` runners, `runner_token_<hash>/` — each with a `pending-tokens/` dir; those are created by the host/runner launch path, not `identity.py`. | `packages/neutral/src/zof_neutral/runner/identity.py` (`runner_id`) |
+| `daemons/` | Daemon lifecycle registry, one JSON record per target. | `daemon_registry_dir()` in `packages/neutral/src/zof_neutral/host/daemon_lifecycle.py` |
+| `session-env/` | Transient owner-only files carrying the variables a launching CLI forwarded with `ZOF_NEUTRAL_SESSION_ENV_PASSTHROUGH`. Each is keyed by the session and a per-launch handoff ID; only the launch request carrying that ID consumes it. A file older than five minutes is never consumed and is deleted by the next launch that sweeps the directory, not on a timer. Not used on Windows. | `packages/neutral/src/zof_neutral/host/session_env.py` |
+| `crashes/` | Crash reports, `crash-<timestamp>.md`. | `packages/neutral/src/zof_neutral/telemetry/crash_handler.py` |
+| `cache/` | Derived caches: `model-catalogs/` (per-harness model lists) and `codex-model-probe/` **†**. | `packages/neutral/src/zof_neutral/models/model_catalog_store.py`, `packages/neutral/src/zof_neutral/harnesses/codex_native/app_server.py` |
+| `models/` **†** | Downloaded models, e.g. `dictation/asr` and `dictation/punct`. | `packages/neutral/src/zof_neutral/server/dictation.py` |
+| `agents/` **†** | User-level agent directory (`_GLOBAL_AGENTS_DIR`). | `packages/neutral/src/zof_neutral/cli.py` |
+| `profiles/` | cProfile output when CLI profiling is enabled. | `packages/neutral/src/zof_neutral/cli.py` |
+| `debug/` **†** | Per-session JSONL event tapes, `events-<session_id>.jsonl`. | `packages/neutral/src/zof_neutral/repl/_event_tape.py` |
 
 ### Agent cache staging and recovery
 
@@ -149,23 +149,23 @@ Within each, session state lives in a subdirectory named by a digest of the
 conversation id (a leading `conv_` is normalized before hashing, and a legacy
 prefixed digest is used when one is already present), holding e.g.
 `launch.json` — how that native session was launched, so it can be resumed. See
-`zof_neutral/harnesses/claude_native/state.py` and
-`zof_neutral/harnesses/codex_native/state.py`.
+`packages/neutral/src/zof_neutral/harnesses/claude_native/state.py` and
+`packages/neutral/src/zof_neutral/harnesses/codex_native/state.py`.
 
 `codex-native/` additionally holds `process-registry.json` (+ `.lock`) and
 `process-owners/`, tracking spawned CLI processes
-(`zof_neutral/harnesses/codex_native/process_registry.py`).
+(`packages/neutral/src/zof_neutral/harnesses/codex_native/process_registry.py`).
 
 Not every native harness lives here: `qwen-native`, `hermes-native`, and
 `cursor-native` root their per-session bridge dirs in the system temp
 directory (`$TMPDIR/zof-neutral-<uid>/<harness>-native/`), so they are outside the
-data dir. See e.g. `zof_neutral/harnesses/qwen_native/bridge.py`.
+data dir. See e.g. `packages/neutral/src/zof_neutral/harnesses/qwen_native/bridge.py`.
 
 ## Notes
 
 - The canonical source of truth is the code, not this document. Start at
-  `data_dir()` in `zof_neutral/process_logging.py` and `bridge_root()` in
-  `zof_neutral/harnesses/codex_native/bridge.py`, then follow their callers; each
+  `data_dir()` in `packages/neutral/src/zof_neutral/telemetry/process_logging.py` and `bridge_root()` in
+  `packages/neutral/src/zof_neutral/harnesses/codex_native/bridge.py`, then follow their callers; each
   subsystem documents its own path in a docstring.
 - An existing `~/.zof-neutral` may also contain files this document doesn't list:
   backups you created by hand (e.g. `chat.db.bak*`, `chat1.db`) and leftovers

@@ -6,24 +6,24 @@ credential and sandbox designs are in `designs/` (`CLIENT_CREDENTIALS.md`, `CRED
 
 ## What this project does and where untrusted input enters
 
-Zof Neutral is a meta-harness for coding agents. A **server** (`zof_neutral/server/`, FastAPI + WebSockets)
-stores sessions and coordinates them. **Hosts** (`zof_neutral/host/`, `zof_neutral/runner/`) run on a user's
-machine or in a cloud sandbox, dial the server over a WebSocket tunnel (`zof_neutral/server/routes/host_tunnel.py`,
-`runner_tunnel.py`), and launch agent **harnesses** (Claude Code, Codex, Cursor and others, `zof_neutral/harnesses/`)
-that read files and run commands on that host. Users drive sessions from the web UI (`web/src/`), the
-Electron desktop app (`web/electron/`), the mobile apps (`web/ios/`, `web/android/`), the CLI and the SDKs
+Zof Neutral is a meta-harness for coding agents. A **server** (`packages/neutral/src/zof_neutral/server/`, FastAPI + WebSockets)
+stores sessions and coordinates them. **Hosts** (`packages/neutral/src/zof_neutral/host/`, `packages/neutral/src/zof_neutral/runner/`) run on a user's
+machine or in a cloud sandbox, dial the server over a WebSocket tunnel (`packages/neutral/src/zof_neutral/server/routes/host_tunnel.py`,
+`runner_tunnel.py`), and launch agent **harnesses** (Claude Code, Codex, Cursor and others, `packages/neutral/src/zof_neutral/harnesses/`)
+that read files and run commands on that host. Users drive sessions from the web UI (`apps/web/src/`), the
+Electron desktop app (`apps/desktop/`), the mobile apps (`apps/mobile/ios/`, `apps/mobile/android/`), the CLI and the SDKs
 (`sdks/`).
 
 There are two deployment modes, and the trust model differs between them:
 
 - **Single-user local**: `zof-neutral server` on a loopback address with no auth configured sets
-  `ZOF_NEUTRAL_LOCAL_SINGLE_USER=1` (`zof_neutral/cli.py`). Requests without credentials are served as the reserved
+  `ZOF_NEUTRAL_LOCAL_SINGLE_USER=1` (`packages/neutral/src/zof_neutral/cli.py`). Requests without credentials are served as the reserved
   `local` user. This is intentional; there is one user.
 - **Multi-user server**: identity comes from the built-in `accounts` provider (username and password,
   invite-only, the first user is admin), `oidc` (authorization code + PKCE), or `header` (a trusted upstream
   proxy sets `X-Forwarded-Email`, or the header `ZOF_NEUTRAL_AUTH_HEADER` names, with any prefix in
   `ZOF_NEUTRAL_AUTH_HEADER_STRIP_PREFIX` removed). `resolve_auth_source()` in
-  `zof_neutral/server/auth.py` picks one: an explicit `ZOF_NEUTRAL_AUTH_PROVIDER` wins; otherwise
+  `packages/neutral/src/zof_neutral/server/auth.py` picks one: an explicit `ZOF_NEUTRAL_AUTH_PROVIDER` wins; otherwise
   `ZOF_NEUTRAL_AUTH_ENABLED=1` gives `oidc` when `ZOF_NEUTRAL_OIDC_ISSUER` is set and `accounts` when it isn't;
   otherwise it is `header`. `zof-neutral server` bound to a non-loopback address with no auth configured turns
   on `accounts`. **This is the mode we care most about.**
@@ -35,11 +35,11 @@ The roles, from most to least trusted:
 - **Session owner**: owns sessions and the hosts they registered. Their agents run with their privileges on
   their hosts.
 - **Collaborators**: users granted read (1), edit (2) or manage (3) on a session
-  (`zof_neutral/stores/permission_store/`, `LEVEL_*` in `zof_neutral/server/auth.py`). Public (anyone with the
+  (`packages/neutral/src/zof_neutral/stores/permission_store/`, `LEVEL_*` in `packages/neutral/src/zof_neutral/server/auth.py`). Public (anyone with the
   link) access is the `__public__` grant. `ZOF_NEUTRAL_PUBLIC_SHARING` decides whether it can be granted,
   `ZOF_NEUTRAL_PUBLIC_SHARING_MAX_LEVEL` caps it at read or edit, and `ZOF_NEUTRAL_DEFAULT_PUBLIC_SESSIONS` decides
   which new sessions start public. `ZOF_NEUTRAL_SHARING_MODE` limits new user grants. Admins can override each
-  from the Sharing settings panel (`zof_neutral/server/sharing_settings.py`).
+  from the Sharing settings panel (`packages/neutral/src/zof_neutral/server/sharing_settings.py`).
 - **Other authenticated users** of the same server: no access to sessions, hosts, files or credentials
   they have not been granted.
 - **Hosts and managed sandboxes**: authenticate the tunnel as their owner, or with a managed-host launch
@@ -52,7 +52,7 @@ The defects we want found cross one of these boundaries:
 
 - reaching anything beyond login and public endpoints without authenticating, signing in through OIDC
   without passing the admission check (domain allowlist, admin list and invites in
-  `zof_neutral/server/oidc_access.py`), forging a session cookie, or using a device-grant or machine
+  `packages/neutral/src/zof_neutral/server/oidc_access.py`), forging a session cookie, or using a device-grant or machine
   client-credentials token outside its allowed paths or scope;
 - an authenticated user reading or changing another user's sessions, messages, files, artifacts, hosts,
   connections or stored credentials (IDOR), or exceeding a grant (read to edit, edit to manage, manage to
@@ -62,7 +62,7 @@ The defects we want found cross one of these boundaries:
 - an unintended party claiming a grant made to an identity nobody holds yet, for example through an invite,
   registration, an OIDC claim or a header value;
 - a web page the user visits reaching a loopback single-user server, for example past the WebSocket Origin
-  check (`zof_neutral/server/ws_origin.py`);
+  check (`packages/neutral/src/zof_neutral/server/ws_origin.py`);
 - a host or sandbox tunnel acting for another user, binding to a session it does not own, or reusing a
   token beyond its scope;
 - one user's input running as script in another user's web UI session (stored XSS). In the Electron app,
@@ -70,10 +70,10 @@ The defects we want found cross one of these boundaries:
 - untrusted agent-visible content (prompt injection, a malicious repository, an MCP response) defeating a
   control Zof Neutral enforces: a DENY policy, an ASK approval that gets skipped or auto-approved, the
   `linux_bwrap` / `darwin_seatbelt` sandbox, the sandbox's L7 egress proxy (`egress_rules`, which blocks
-  private destinations by default; `zof_neutral/inner/egress/`), or the Electron agent browser's URL policy
-  (`web/electron/src/browserUrlPolicy.js`). The server itself has no URL policy;
-- server-side path traversal, archive extraction outside its target (`zof_neutral/spec/tar_utils.py`,
-  `zof_neutral/tools/builtins/upload_file.py`, agent bundles), or SSRF from the server to internal addresses;
+  private destinations by default; `packages/neutral/src/zof_neutral/inner/egress/`), or the Electron agent browser's URL policy
+  (`apps/desktop/src/browserUrlPolicy.js`). The server itself has no URL policy;
+- server-side path traversal, archive extraction outside its target (`packages/neutral/src/zof_neutral/spec/tar_utils.py`,
+  `packages/neutral/src/zof_neutral/tools/builtins/upload_file.py`, agent bundles), or SSRF from the server to internal addresses;
 - credentials (KMS-encrypted connections, the sandbox credential proxy, OAuth tokens) appearing in
   plaintext in logs, debug logs, API responses or the UI, or reaching a user they do not belong to.
 
@@ -81,27 +81,27 @@ The defects we want found cross one of these boundaries:
 
 Most:
 
-- `zof_neutral/server/auth.py`, `oidc.py`, `oidc_access.py`, `accounts_*.py`, `device_grant_store.py`, and
+- `packages/neutral/src/zof_neutral/server/auth.py`, `oidc.py`, `oidc_access.py`, `accounts_*.py`, `device_grant_store.py`, and
   `routes/auth.py`, `routes/accounts_auth.py`, `routes/device_auth.py`, `routes/client_credentials.py`:
   authentication, cookies, password login, device grant, client credentials; `ws_origin.py` for the
   WebSocket Origin check.
-- `zof_neutral/server/routes/` and `zof_neutral/stores/`: the permission check on every session, host, file and
-  connection route; `routes/sessions/routes_permissions.py`, `zof_neutral/server/session_sharing.py` (the grant
+- `packages/neutral/src/zof_neutral/server/routes/` and `packages/neutral/src/zof_neutral/stores/`: the permission check on every session, host, file and
+  connection route; `routes/sessions/routes_permissions.py`, `packages/neutral/src/zof_neutral/server/session_sharing.py` (the grant
   policy the share route calls) and `sharing_settings.py` for sharing.
-- `zof_neutral/server/routes/host_tunnel.py`, `runner_tunnel.py`, `zof_neutral/server/host_registry.py`,
+- `packages/neutral/src/zof_neutral/server/routes/host_tunnel.py`, `runner_tunnel.py`, `packages/neutral/src/zof_neutral/server/host_registry.py`,
   `managed_hosts.py`: host and runner identity.
-- `zof_neutral/server/mcp_gateway.py`, `mcp_*.py`, `connections_registry.py`: the MCP gateway and stored
+- `packages/neutral/src/zof_neutral/server/mcp_gateway.py`, `mcp_*.py`, `connections_registry.py`: the MCP gateway and stored
   credentials.
-- `zof_neutral/policies/`, `zof_neutral/runtime/policies/`, `zof_neutral/inner/sandbox.py`, `zof_neutral/inner/egress/`:
+- `packages/neutral/src/zof_neutral/policies/`, `packages/neutral/src/zof_neutral/runtime/policies/`, `packages/neutral/src/zof_neutral/inner/sandbox.py`, `packages/neutral/src/zof_neutral/inner/egress/`:
   policy evaluation, sandboxing and the egress proxy.
-- `web/src/` (rendering of messages, markdown, files and tool output; see
-  `web/src/components/ai-elements/streamdown-security.ts`) and `web/electron/` (main process, IPC, the agent
+- `apps/web/src/` (rendering of messages, markdown, files and tool output; see
+  `apps/web/src/components/ai-elements/streamdown-security.ts`) and `apps/desktop/` (main process, IPC, the agent
   browser).
 
 Least: `dev/` (developer tooling, including the Rust `zof-neutral-dev`), `examples/`, `tests/`, `scripts/`,
 `designs/`, `docs/`, `feature-map/`, and the sample manifests under `deploy/`. Still in scope there: secret
 handling in `deploy/docker/` (`bootstrap.sh`, `entrypoint.py`, `docker-compose.yaml`) and `deploy/cloudflare/`,
-token handling in `editors/vscode/`, and `.github/` workflows that handle untrusted pull requests.
+token handling in `apps/vscode/`, and `.github/` workflows that handle untrusted pull requests.
 
 ## How to exercise it
 
@@ -112,12 +112,12 @@ The image has the full Python test environment in `/src/.venv` (on `PATH`) and t
   `ZOF_NEUTRAL_AUTH_ENABLED=1 ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_USERNAME=admin zof-neutral server --host 127.0.0.1
   --admin-password <pw>`, then sign in on the web login page or with `POST /auth/login` (`GET /auth/login`
   is the OIDC redirect).
-- Auth and permission tests: `tests/server/test_auth_mode.py`, `test_permissions.py`,
+- Auth and permission tests: `packages/neutral/tests/server/test_auth_mode.py`, `test_permissions.py`,
   `test_public_sharing_policy.py`, `test_oidc_access.py`, `test_device_auth.py`.
-- Server integration tests against a mock LLM: `tests/server/integration/` (for example
+- Server integration tests against a mock LLM: `packages/neutral/tests/server/integration/` (for example
   `test_accounts_auth_e2e.py`, `test_host_tunnel_route.py`, `test_host_session_binding.py`,
   `test_hosts_filesystem.py`).
-- Policies: `tests/policies/`. Sandbox: `tests/sandbox/` (bubblewrap needs unprivileged user namespaces).
+- Policies: `packages/neutral/tests/policies/`. Sandbox: `packages/neutral/tests/sandbox/` (bubblewrap needs unprivileged user namespaces).
 - Run tests with `pytest <path> -m "not databricks"`. Web unit tests: `pnpm --filter web test`.
 
 ## How you rate severity

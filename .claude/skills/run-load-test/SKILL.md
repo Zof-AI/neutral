@@ -1,11 +1,11 @@
 ---
 name: run-load-test
-description: Run the Zof Neutral load test and produce a results file explaining the latencies. Load when the user wants to load-test / stress-test / benchmark Zof Neutral under concurrency ("load test zof-neutral", "stress test the server", "how many hosts/sessions/turns can it handle", "load test real agent turns / conversations", "run a load test"). The test makes each simulated user a real zof-neutral host that creates host-bound sessions and drives real multi-turn conversations with a mocked LLM; it boots its own local stack (dev/loadtest/run.py). Gather inputs, run it, then read the generated summary.md and explain the latency distribution (avg/median/p95/p99, throughput, failures). NOT for single-request latency micro-benchmarks (that is dev/benchmarks/).
+description: Run the Zof Neutral load test and produce a results file explaining the latencies. Load when the user wants to load-test / stress-test / benchmark Zof Neutral under concurrency ("load test zof-neutral", "stress test the server", "how many hosts/sessions/turns can it handle", "load test real agent turns / conversations", "run a load test"). The test makes each simulated user a real zof-neutral host that creates host-bound sessions and drives real multi-turn conversations with a mocked LLM; it boots its own local stack (scripts/dev/loadtest/run.py). Gather inputs, run it, then read the generated summary.md and explain the latency distribution (avg/median/p95/p99, throughput, failures). NOT for single-request latency micro-benchmarks (that is scripts/dev/benchmarks/).
 ---
 
 # Run the Zof Neutral load test
 
-Drives `dev/loadtest/` end to end: collect inputs → run → read `summary.md` →
+Drives `scripts/dev/loadtest/` end to end: collect inputs → run → read `summary.md` →
 explain the latencies. **Each Locust user is a real `zof-neutral host`** that
 registers over the host tunnel, creates host-bound sessions, and drives **real
 multi-turn conversations** — every turn is a genuine post→idle loop through the
@@ -14,7 +14,7 @@ Zof Neutral's own overhead. `-u N` scales the number of hosts.
 
 It **boots its own local stack** (server + mock LLM), so there is no server to
 point at, and it runs **from a repo checkout** only. For single-request latency
-micro-benchmarks (not concurrency), that is a different tool: `dev/benchmarks/`.
+micro-benchmarks (not concurrency), that is a different tool: `scripts/dev/benchmarks/`.
 
 ## 1. Ensure deps (repo checkout)
 
@@ -47,13 +47,13 @@ load box saturates before the server (Locust warns about CPU).
 ## 3. Run
 
 ```bash
-python dev/loadtest/run.py \
+python scripts/dev/loadtest/run.py \
     --users <N> --spawn-rate <R> --run-time <T> \
     --sessions-per-user <S> --turns-per-session <TU>
 ```
 
 It boots the stack, prints the server URL + registered agent, runs Locust, and
-writes `dev/loadtest/results/zof_neutral_load_test-<timestamp>/`.
+writes `scripts/dev/loadtest/results/zof_neutral_load_test-<timestamp>/`.
 
 ## 4. Read and explain
 
@@ -76,5 +76,5 @@ growth, lengthen `--run-time` for steady state, or check server logs/metrics).
 
 ## Notes
 
-- Scenario file: `dev/loadtest/zof_neutral_load_test.py`; driver + report:
-  `dev/loadtest/run.py`. Full reference: `dev/loadtest/README.md`.
+- Scenario file: `scripts/dev/loadtest/zof_neutral_load_test.py`; driver + report:
+  `scripts/dev/loadtest/run.py`. Full reference: `scripts/dev/loadtest/README.md`.

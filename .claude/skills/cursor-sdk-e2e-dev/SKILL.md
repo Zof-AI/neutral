@@ -1,6 +1,6 @@
 ---
 name: cursor-sdk-e2e-dev
-description: Spin up a live local Zof Neutral server and exercise the Cursor SDK harness end-to-end — build cursor agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the cursor harness (zof_neutral/inner/cursor_executor.py, cursor_harness.py, cursor_auth.py) or its auth / model / tool-bridge behavior.
+description: Spin up a live local Zof Neutral server and exercise the Cursor SDK harness end-to-end — build cursor agents, run real turns, smoke-test, and bug-bash. Load when developing, testing, or debugging the cursor harness (packages/neutral/src/zof_neutral/inner/cursor_executor.py, cursor_harness.py, cursor_auth.py) or its auth / model / tool-bridge behavior.
 ---
 
 # Cursor SDK harness: end-to-end dev & testing
@@ -52,7 +52,7 @@ mkdir -p /tmp/cursor-dev
 cat > /tmp/cursor-dev/config.yaml <<'YAML'
 spec_version: 1
 name: cursor-dev
-description: Cursor SDK dev/test agent.
+description: Cursor SDK scripts/dev/test agent.
 executor:
   type: zof-neutral
   config:
@@ -99,7 +99,7 @@ that works, the full stack is good: key, egress, bridge, harness.
    deploy — which may be **stale** and reject the cursor harness with
    `executor.config.harness: must be one of […], got 'cursor'`. **Always pass
    `--server http://127.0.0.1:<port>`** for local testing. (That allowlist is
-   `zof_neutral/spec/_zof_neutral_compat.py`; if a *local* server rejects `cursor`,
+   `packages/neutral/src/zof_neutral/spec/_zof_neutral_compat.py`; if a *local* server rejects `cursor`,
    it's running stale code — restart it from your checkout.)
 2. **A spec with `spec_version` must be a directory + `config.yaml`**, never a
    single `.yaml` file.
@@ -121,19 +121,19 @@ that works, the full stack is good: key, egress, bridge, harness.
 
 ## Code & tests
 
-- **Executor (SDK bridge):** `zof_neutral/inner/cursor_executor.py`
-- **Wrap (HARNESS_CURSOR_* env → executor):** `zof_neutral/inner/cursor_harness.py`
-- **Auth / key resolution:** `zof_neutral/onboarding/cursor_auth.py`
-- **Spawn env:** `_build_cursor_spawn_env` in `zof_neutral/runtime/workflow.py`
+- **Executor (SDK bridge):** `packages/neutral/src/zof_neutral/inner/cursor_executor.py`
+- **Wrap (HARNESS_CURSOR_* env → executor):** `packages/neutral/src/zof_neutral/inner/cursor_harness.py`
+- **Auth / key resolution:** `packages/neutral/src/zof_neutral/onboarding/cursor_auth.py`
+- **Spawn env:** `_build_cursor_spawn_env` in `packages/neutral/src/zof_neutral/runtime/workflow.py`
 
 ```bash
 # Unit tests (use --frozen; the cwsandbox extra is unsatisfiable on public PyPI here)
 uv run --frozen --group test python -m pytest \
-  tests/inner/test_cursor_executor.py \
-  tests/runtime/test_cursor_spawn_env.py \
-  tests/onboarding/test_cursor_auth.py -q
+  packages/neutral/tests/inner/test_cursor_executor.py \
+  packages/neutral/tests/runtime/test_cursor_spawn_env.py \
+  packages/neutral/tests/onboarding/test_cursor_auth.py -q
 # Gated end-to-end harness test
-uv run --frozen --group test python -m pytest tests/e2e/zof_neutral/test_per_harness_cursor.py -q
+uv run --frozen --group test python -m pytest packages/neutral/tests/e2e/zof_neutral/test_per_harness_cursor.py -q
 ```
 
 ## Bug-bash (fan out)

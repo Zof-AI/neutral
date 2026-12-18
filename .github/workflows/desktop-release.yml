@@ -1,7 +1,7 @@
 # Signed desktop release. On a desktop-v<version> tag it builds, signs and
 # publishes to the update feed; a manual run on a branch builds and signs what
 # it can and publishes nothing.
-# Setup, variable names and rollback: web/electron/RELEASING.md.
+# Setup, variable names and rollback: apps/desktop/RELEASING.md.
 name: Desktop release
 
 on:
@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: node scripts/release-preflight.js --plan --ref "$GITHUB_REF"
 
   # macOS and Linux: no OIDC token. Apple secrets reach only the build step,
@@ -75,20 +75,20 @@ jobs:
 
       - name: Install dependencies (lockfile only, before any secret is loaded)
         shell: bash
-        run: pnpm install --frozen-lockfile --filter ./web --filter ./web/electron ${{ matrix.install_flags }}
+        run: pnpm install --frozen-lockfile --filter ./apps/web --filter ./apps/desktop ${{ matrix.install_flags }}
 
       - name: Release config tests
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
 
       - name: Build overlays from the web app
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: pnpm run build:overlay
 
       # Presence only: the gate sees "set" or "", never a value.
       - name: Check signing (names only)
         id: preflight
-        working-directory: web/electron
+        working-directory: apps/desktop
         shell: bash
         run: |
           flags=()
@@ -102,7 +102,7 @@ jobs:
           APPLE_API_ISSUER: ${{ matrix.platform == 'mac' && secrets.APPLE_API_ISSUER != '' && 'set' || '' }}
 
       - name: Build installers
-        working-directory: web/electron
+        working-directory: apps/desktop
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.preflight.outputs.signed }}
@@ -125,7 +125,7 @@ jobs:
 
       - name: Verify the macOS signature and notarisation
         if: matrix.platform == 'mac' && steps.preflight.outputs.signed == 'true'
-        working-directory: web/electron/dist
+        working-directory: apps/desktop/dist
         shell: bash
         run: |
           set -euo pipefail
@@ -142,12 +142,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: |
-            web/electron/dist/*.dmg
-            web/electron/dist/*-mac.zip
-            web/electron/dist/*.AppImage
-            web/electron/dist/*.deb
-            web/electron/dist/*.blockmap
-            web/electron/dist/latest*.yml
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*-mac.zip
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
 
   # Windows signs through Azure OIDC, so this job alone among the builds can
   # mint a token; install scripts are off and the login comes just before the build.
@@ -180,19 +180,19 @@ jobs:
       # electron-builder downloads its own Electron, so no install script is needed.
       - name: Install dependencies (lockfile only, no install scripts)
         shell: bash
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./web --filter ./web/electron
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web --filter ./apps/desktop
 
       - name: Release config tests
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: node --test test/release_config.test.js test/release_workflow.test.js test/branding.test.js test/shipped_hosts.test.js
 
       - name: Build overlays from the web app
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: pnpm run build:overlay
 
       - name: Check signing (names only)
         id: preflight
-        working-directory: web/electron
+        working-directory: apps/desktop
         shell: bash
         run: |
           flags=()
@@ -216,7 +216,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Build installers
-        working-directory: web/electron
+        working-directory: apps/desktop
         shell: bash
         env:
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
@@ -235,7 +235,7 @@ jobs:
 
       - name: Verify the Windows signature
         if: steps.preflight.outputs.signed == 'true'
-        working-directory: web/electron/dist
+        working-directory: apps/desktop/dist
         shell: pwsh
         run: |
           $files = @(Get-ChildItem -Path *.exe, win-unpacked/*.exe)
@@ -251,9 +251,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: |
-            web/electron/dist/*.exe
-            web/electron/dist/*.blockmap
-            web/electron/dist/latest*.yml
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
 
   publish:
     needs: [plan, build, build-windows]
@@ -277,7 +277,7 @@ jobs:
           persist-credentials: false
 
       - name: Check the feed settings (names only)
-        working-directory: web/electron
+        working-directory: apps/desktop
         run: node scripts/release-preflight.js --feed
 
       # No dependency cache in release jobs: a restored cache could be poisoned.
@@ -288,7 +288,7 @@ jobs:
           node-version: 22
 
       - name: Install the feed script's dependencies (no install scripts)
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./web/electron
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/desktop
 
       # By name: an unsigned macOS or Windows build has another name and fails here.
       - name: Download the signed macOS build
@@ -312,7 +312,7 @@ jobs:
       - name: Check and stage the feed
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-        run: node web/electron/scripts/stage-feed.js release feed "$VERSION"
+        run: node apps/desktop/scripts/stage-feed.js release feed "$VERSION"
 
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:

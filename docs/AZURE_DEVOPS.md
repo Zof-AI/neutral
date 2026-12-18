@@ -122,6 +122,6 @@ request from another repository and confirm its summary loads while the diff
 explains the workspace limitation.
 
 The automated suites under `tests/runner/test_azure_devops_*` and
-`tests/e2e_ui/azure_devops/` use local Git and mocked REST responses. They verify
+`packages/neutral/tests/e2e_ui/azure_devops/` use local Git and mocked REST responses. They verify
 timeouts, incomplete results, background fetches, and desktop/mobile rendering
 without a live Azure organization.

@@ -176,10 +176,10 @@ the executor declares `supports_live_message_queue()`.
 
 | File | Role |
 |---|---|
-| `zof_neutral/harnesses/devin_native/main.py` | CLI launcher, model/effort discovery, daemon+runner plumbing |
-| `zof_neutral/harnesses/devin_native/bridge.py` | Bridge dir, session config + hook registration, tmux inject/interrupt |
-| `zof_neutral/harnesses/devin_native/hook.py` | Lifecycle-hook subprocess: record, policy, elicitation |
-| `zof_neutral/harnesses/devin_native/forwarder.py` | `hooks.jsonl` + ATIF → Zof Neutral conversation items |
-| `zof_neutral/inner/devin_native_executor.py` | Web turn → tmux injection, `/model` switch |
-| `zof_neutral/inner/devin_native_harness.py` | `harness: devin-native` FastAPI app |
-| `zof_neutral/runner/native/orchestration.py` | `_auto_create_devin_terminal` / `_launch_devin` |
+| `packages/neutral/src/zof_neutral/harnesses/devin_native/main.py` | CLI launcher, model/effort discovery, daemon+runner plumbing |
+| `packages/neutral/src/zof_neutral/harnesses/devin_native/bridge.py` | Bridge dir, session config + hook registration, tmux inject/interrupt |
+| `packages/neutral/src/zof_neutral/harnesses/devin_native/hook.py` | Lifecycle-hook subprocess: record, policy, elicitation |
+| `packages/neutral/src/zof_neutral/harnesses/devin_native/forwarder.py` | `hooks.jsonl` + ATIF → Zof Neutral conversation items |
+| `packages/neutral/src/zof_neutral/inner/devin_native_executor.py` | Web turn → tmux injection, `/model` switch |
+| `packages/neutral/src/zof_neutral/inner/devin_native_harness.py` | `harness: devin-native` FastAPI app |
+| `packages/neutral/src/zof_neutral/runner/native/orchestration.py` | `_auto_create_devin_terminal` / `_launch_devin` |

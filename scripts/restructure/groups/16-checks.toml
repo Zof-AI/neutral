@@ -1,0 +1,146 @@
+# The reference check sees a moved file as new. A path or line that only restates what was already
+# there (a rename, a rewritten path) adds no reference; new text is checked as before.
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''def violates(text: str) -> bool:'''
+new = '''def _references(line: str) -> set[str]:
+    """Return the names, hosts and phrases one line holds; a phrase that wraps is not seen."""
+    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", line)
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", words)
+    found = PROHIBITED_NAMES.intersection(re.findall(r"[a-z]+", words.lower()))
+    found |= {
+        match.group().lower()
+        for match in HOST.finditer(line)
+        if match.group().lower() not in PUBLIC_HOSTS
+    }
+    found |= {re.sub(r"[\s_-]+", " ", match.group().lower()) for match in PHRASES.finditer(words)}
+    return found
+
+
+def violates(text: str) -> bool:'''
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''        if (status == b"A" or renamed) and violates(path):'''
+new = '''        earlier = deleted.get(os.path.basename(path)) if status == b"A" else None
+        new_path = status == b"A" and not (earlier and _references(path) <= earlier[0])
+        same_names = renamed and _references(path) <= _references(old_path)
+        if (new_path or (renamed and not same_names)) and violates(path):'''
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''            added_lines = set()
+            line_number = None
+            for line in patch.split("\n"):
+                hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+                if hunk:
+                    line_number = int(hunk[1])
+                elif line_number is not None and line.startswith("+"):
+                    added_lines.add(line_number)
+                    line_number += 1'''
+new = '''            added_lines = set()
+            removed: set[str] = set()
+            line_number = None
+            for line in patch.split("\n"):
+                hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+                if hunk:
+                    line_number = int(hunk[1])
+                    removed = set()
+                elif line_number is not None and line.startswith("-"):
+                    removed |= _references(line[1:])
+                elif line_number is not None and line.startswith("+"):
+                    # A line restating only what its hunk removed (a moved path) adds nothing.
+                    found = _references(line[1:])
+                    if not found or not found <= removed:
+                        added_lines.add(line_number)
+                    line_number += 1'''
+
+[[edit]]
+file = "packages/neutral/tests/dev/lint/test_lint_reference_policy.py"
+old = '''def test_only_policy_definition_is_exempt('''
+new = '''@pytest.mark.usefixtures("sample_policy")
+def test_a_move_adds_no_reference_but_new_text_still_counts(repository: Path) -> None:
+    (repository / "sampletool.txt").write_text(
+        "see old/sampletool.txt\n" + "keep\n" * 10, encoding="utf-8"
+    )
+    git(repository, "add", ".")
+    git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "old")
+    (repository / "new").mkdir()
+    git(repository, "mv", "sampletool.txt", "new/sampletool.txt")
+    moved = repository / "new" / "sampletool.txt"
+    moved.write_text("see new/sampletool.txt\n" + "keep\n" * 10, encoding="utf-8")
+    git(repository, "add", ".")
+    assert check(repository) == []
+    moved.write_text("see new/sampletool.txt and demotool\n" + "keep\n" * 10, encoding="utf-8")
+    git(repository, "add", ".")
+    assert check(repository) == ["new/sampletool.txt:1: prohibited reference in added text"]
+    git(repository, "mv", "new/sampletool.txt", "new/demotool.txt")
+    assert "new/demotool.txt:1: prohibited reference in new path" in check(repository)
+    git(repository, "mv", "new/demotool.txt", "new/sampletool.txt")
+    git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "moved")
+    lines = [f"old/{n}.txt" for n in range(10)]
+    (repository / "list.json").write_text(
+        "\n".join([*lines, "old/sampletool.txt"]), encoding="utf-8"
+    )
+    git(repository, "add", ".")
+    git(repository, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "list")
+    git(repository, "rm", "-q", "list.json")
+    (repository / "new" / "list.json").write_text(
+        "\n".join([*(f"new/{line}" for line in lines), "new/sampletool.txt", "demotool"]),
+        encoding="utf-8",
+    )
+    git(repository, "add", ".")
+    assert check(repository) == ["new/list.json:12: prohibited reference in added text"]
+
+
+def test_only_policy_definition_is_exempt('''
+
+# A file the move rewrote too much for git to pair as a rename shows as deleted plus added under
+# the same name. What the deleted one already held is not new.
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''    findings = []
+'''
+new = '''    gone = iter(
+        git(
+            root,
+            "diff",
+            *options,
+            "--find-renames",
+            *revisions,
+            "--raw",
+            "--no-abbrev",
+            "-z",
+            "--diff-filter=D",
+            "--",
+        ).split(b"\0")
+    )
+    deleted: dict[str, tuple[set[str], set[str]]] = {}
+    for metadata in gone:
+        if not metadata:
+            break
+        gone_mode, _, gone_object_id = metadata[1:].split()[:3]
+        gone_path = os.fsdecode(next(gone))
+        path_refs, text_refs = deleted.setdefault(os.path.basename(gone_path), (set(), set()))
+        path_refs |= _references(gone_path)
+        if gone_mode == b"160000":
+            continue
+        for gone_line in git(root, "cat-file", "blob", gone_object_id.decode()).split(b"\n"):
+            text_refs |= _references(gone_line.decode("utf-8", errors="replace"))
+    findings = []
+'''
+
+[[edit]]
+file = "scripts/dev/lint/lint_reference_policy.py"
+old = '''            added_lines = violation_lines
+'''
+new = '''            added_lines = violation_lines
+            if earlier:
+                lines = contents.decode("utf-8", errors="replace").split("\n")
+                added_lines = {
+                    number
+                    for number in violation_lines
+                    if not (found := _references(lines[number - 1])) or not found <= earlier[1]
+                }
+'''

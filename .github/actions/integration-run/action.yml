@@ -1,6 +1,6 @@
 name: "Run integration suite"
 description: >
-  Run the tests/integration journey suite exactly as the integration.yml gate
+  Run the packages/neutral/tests/integration journey suite exactly as the integration.yml gate
   does (mock LLM, one wrapped harness per invocation). When `server_version`
   is set, the zof-neutral SERVER subprocess is pinned to that released tag while
   the client, runner, and tests stay on the checked-out ref — the
@@ -76,7 +76,7 @@ runs:
       run: uv sync --locked --extra all --extra openshell --extra kubernetes --group test
 
     - name: Install system dependencies
-      # bubblewrap backs the linux_bwrap sandbox in tests/inner/*.
+      # bubblewrap backs the linux_bwrap sandbox in packages/neutral/tests/inner/*.
       shell: bash
       run: |
         set -euo pipefail
@@ -161,7 +161,7 @@ runs:
         # even if the step hits its timeout before buffered output renders.
         # --timeout=180 caps a single hung test (see e2e.yml).
         env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u DATABRICKS_TOKEN \
-          uv run pytest tests/integration/ \
+          uv run pytest packages/neutral/tests/integration/ \
             --model "$MODEL" \
             --harness "$HARNESS" \
             -n "$WORKERS" \

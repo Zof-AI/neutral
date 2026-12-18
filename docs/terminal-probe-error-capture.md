@@ -44,7 +44,7 @@ handler; it is not an fsync guarantee against host power loss.
 ## Verification
 
 ```sh
-.venv/bin/python -m pytest -q tests/inner/test_terminal.py tests/inner/test_terminal_probe_diagnostics.py tests/runner/test_resource_registry.py
+.venv/bin/python -m pytest -q packages/neutral/tests/inner/test_terminal.py packages/neutral/tests/inner/test_terminal_probe_diagnostics.py packages/neutral/tests/runner/test_resource_registry.py
 ```
 
 Both watcher tests read a real log file inside the exit callback, before that

@@ -1,7 +1,7 @@
 project-includes = [
-    "zof_neutral/**/*.py",
-    "zof_neutral/**/*.pyi",
-    "sdks/python-client/**/*.py",
+    "packages/neutral/src/zof_neutral/**/*.py",
+    "packages/neutral/src/zof_neutral/**/*.pyi",
+    "packages/sdk-python/**/*.py",
 ]
 
 project-excludes = []
@@ -15,7 +15,7 @@ python-version = "3.12"
 # check the same on a Mac.
 python-platform = "linux"
 
-search-path = ["."]
+search-path = ["packages/neutral/src", "."]
 
 disable-search-path-heuristics = true
 

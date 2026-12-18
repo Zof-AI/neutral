@@ -114,7 +114,7 @@ then to `README.md`.
 ## Flag
 
 The change that routes the sidebar to v2 adds one server feature flag,
-`workspace_sidebar_v2`, in `zof_neutral/server/feature_flags.py`. It is on by
+`workspace_sidebar_v2`, in `packages/neutral/src/zof_neutral/server/feature_flags.py`. It is on by
 default and listed in `/v1/info`; `ZOF_NEUTRAL_FEATURES=-workspace_sidebar_v2`
 turns it off and brings back the previous sidebar.
 
@@ -129,7 +129,7 @@ clients and narrower windows keep the edge-to-edge layout.
 ## Data
 
 The sidebar reads through the workspace API
-(`zof_neutral/api/workspace/v1alpha1/workspace.proto`), which the session's host
+(`packages/neutral/src/zof_neutral/api/workspace/v1alpha1/workspace.proto`), which the session's host
 serves over the routes described in `docs/workspace-fast-track.md`. Clients ask
 the host which methods it serves before calling one. Until hosts serve search
 and the git methods, search uses the existing REST routes and Diffs shows only
