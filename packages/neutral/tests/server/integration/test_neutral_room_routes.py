@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -2317,6 +2318,41 @@ async def test_stop_needs_a_person_who_may(collaboration, accounts_app, db_uri, 
         assert (await client.post(every, headers=cookies[leila])).status_code == 403
         idle = await client.post(one, headers=cookies[leila])
         assert idle.status_code == 409, idle.text
+
+
+async def test_stop_reaches_a_working_agent_without_managed_sandboxes(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    state = accounts_app.app.state
+    # A local server: no startup queue, only the app's own event handler.
+    assert getattr(state, "startup_inputs", None) is None
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append((context.user_id, session, event.type))
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        monkeypatch.setattr(state, "post_session_event", dispatch)
+        listed = RoomService.room_agents
+        # Codex took a turn, so it has a session of its own on a connected runner.
+        monkeypatch.setattr(
+            RoomService,
+            "room_agents",
+            lambda self, conv: [
+                replace(agent, session_id="codex-session") if agent.key == "codex" else agent
+                for agent in listed(self, conv)
+            ],
+        )
+        monkeypatch.setattr(RoomService, "_genuine", AsyncMock(return_value=True))
+        monkeypatch.setattr(RoomService, "agent_status", lambda _self, _room, _agent: "working")
+        monkeypatch.setattr(RoomService, "_runner", AsyncMock(return_value=object()))
+        stopped = await client.post(f"{base}/agents/codex/stop", headers=cookies[leila])
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["stopped"] == ["codex"]
+    assert sent == [(leila, "codex-session", "interrupt")]
 
 
 async def test_members_name_no_file_to_a_viewer(collaboration, accounts_app, db_uri, monkeypatch):
