@@ -9,6 +9,7 @@ import pytest
 
 from tests.server.helpers import create_test_agent
 from zof_neutral.native.permission_modes import OPENCODE_NATIVE_MODE_LABEL_KEY as MODE
+from zof_neutral.server.neutral_room_mode import member_start
 from zof_neutral.server.neutral_rooms import RoomService
 from zof_neutral.server.scheduled.source_session import run_copy_dropped_label_keys
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -218,8 +219,15 @@ class _Room(RoomService):
     def owner(self, room: str) -> str | None:
         return "user@example.com"
 
-    async def _create_session(self, *_args: Any, **_kwargs: Any) -> str:
-        return self.store.create_conversation(labels={**_WRAPPER, MODE: "default"}).id
+    async def _create_session(
+        self, _request: Any, conv: Any, agent: Any, *, exact_mode: bool = False, **_kwargs: Any
+    ) -> str:
+        # Only the host is skipped: the mode comes from the same step the real session uses.
+        args, labels = member_start(conv, agent.harness, exact=exact_mode)
+        made = self.store.create_conversation(
+            labels={**_WRAPPER, **labels}, terminal_launch_args=args
+        )
+        return made.id
 
 
 async def test_a_rooms_own_agent_runs_in_the_mode_the_room_shows(
