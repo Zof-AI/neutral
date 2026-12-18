@@ -440,7 +440,7 @@ class AgentObject(BaseModel):
         a user-registered template is superseded by a newer
         same-named upload. Always ``False`` for session-scoped
         agents.
-    :param asking_harnesses: Non-native harnesses whose session from this agent asks the
+    :param asking_harnesses: Harnesses whose new session from this agent asks the
         person before a tool runs, e.g. ``["claude-sdk"]``. The new-session dialog shows the
         mode from it and only picks an agent automatically when it asks.
     """

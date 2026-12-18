@@ -161,3 +161,19 @@ def test_asking_harnesses_reads_the_launch_config(
 def test_contained_codex_does_not_count_as_asking() -> None:
     config = {"approval_policy": "on-request", "sandbox_mode": "read-only"}
     assert asking_harnesses(config, contained=True) == []
+
+
+@pytest.mark.parametrize(
+    ("harness", "expected"),
+    [
+        ("claude-native", ["claude-native"]),
+        ("opencode-native", ["opencode-native"]),
+        ("codex-native", []),
+        ("pi-native", []),
+        ("kimi-native", []),
+    ],
+)
+def test_native_harness_asks_only_when_its_new_session_mode_asks(
+    harness: str, expected: list[str]
+) -> None:
+    assert asking_harnesses({"harness": harness}, contained=False) == expected

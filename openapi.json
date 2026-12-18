@@ -343,6 +343,13 @@
       "AgentDetailObject": {
         "description": "Agent summary with caller ownership for management actions.",
         "properties": {
+          "asking_harnesses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Asking Harnesses",
+            "type": "array"
+          },
           "builtin": {
             "default": false,
             "title": "Builtin",
@@ -594,6 +601,14 @@
       "AgentObject": {
         "description": "API representation of a registered agent.",
         "properties": {
+          "asking_harnesses": {
+            "description": "Harnesses whose new session from this agent asks the person before a tool runs, e.g. `[\"claude-sdk\"]`. The new-session dialog shows the mode from it and only picks an agent automatically when it asks.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Asking Harnesses",
+            "type": "array"
+          },
           "builtin": {
             "default": false,
             "description": "Whether this is a server-*seeded* built-in agent (deterministic, name-derived id) as opposed to an operator/user-registered template (random id, e.g. via `zof-neutral server --agent`) or a session-scoped upload. The Web UI's new-session picker uses this to decide whether a same-named `zof-neutral run` upload may shadow the catalog entry: seeded built-ins are protected, while a user-registered template is superseded by a newer same-named upload. Always `False` for session-scoped agents.",
@@ -12733,7 +12748,7 @@
               }
             ],
             "default": true,
-            "description": "Whether the session's runner may start a turn by itself, e.g. after a reconnect. ``False`` while the session takes turns only from its room; ``None`` when that can't be told yet.",
+            "description": "Whether the session's runner may start a turn by itself, e.g. after a reconnect. `False` while the session takes turns only from its room; `None` when that can't be told yet.",
             "title": "Starts Turns"
           },
           "typing_closed": {
@@ -18242,7 +18257,7 @@
                 "type": "null"
               }
             ],
-            "description": "Codex-native approval mode to switch a running session to, one of `\"ask-for-approval\"`, `\"approve-for-me\"`, `\"full-access\"`, `\"read-only\"` \u2014 Codex's own `/permissions` presets (the set is codex-version-dependent, so an older build may not offer every one). Only valid for sessions stamped with the codex-native wrapper label. The runner applies it by driving Codex's `/permissions` popup and confirms the switch echoed before returning, so a failure to reach the mode surfaces as an error. The confirmed mode is stored on the read-back label only (Codex owns the durable approval state), so it is not written to `terminal_launch_args`. Omitted leaves unchanged.",
+            "description": "For an OpenCode session, `\"default\"` (asks before edits and commands) or `\"skip\"` (doesn't ask), applied by the server to the next tool call. Otherwise the Codex-native approval mode to switch a running session to, one of `\"ask-for-approval\"`, `\"approve-for-me\"`, `\"full-access\"`, `\"read-only\"` \u2014 Codex's own `/permissions` presets (the set is codex-version-dependent, so an older build may not offer every one). Only valid for sessions stamped with the codex-native wrapper label. The runner applies it by driving Codex's `/permissions` popup and confirms the switch echoed before returning, so a failure to reach the mode surfaces as an error. The confirmed mode is stored on the read-back label only (Codex owns the durable approval state), so it is not written to `terminal_launch_args`. Omitted leaves unchanged.",
             "title": "Approval Mode"
           },
           "archived": {
