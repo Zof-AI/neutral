@@ -255,6 +255,8 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 `zof-neutral room` lists the rooms you can open; `--json` prints them for scripts. `zof-neutral room "Checkout retry"` (a name or an ID) opens one in the chat screen: messages with who wrote them, the agents and what each is doing (working, idle, offline, or waiting for your approval), and who gets what you type. A message goes to the room's own agent unless it starts with an agent's name, like `@Codex`. `/people` lists everyone in the room. The server applies the same rules as in the browser.
 
+In a room, `/land` shows whose work would land and `/land yes` lands it (owner and managers). `/handoff codex` shows the brief, and `/handoff codex to claude` starts the next agent (the person who added it). A teammate's request to your agent shows its full text, and `/waiting` lists your agents waiting for approval with a link to each. On a server with sign-in, landing, handing off and answering requests need your signed-in browser: the terminal then says so and prints the page to open.
+
 ### What isn't there yet
 
 - Agents that run on each person's own computer.

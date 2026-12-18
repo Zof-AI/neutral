@@ -3299,6 +3299,37 @@ def _render_room_reply(
     return True
 
 
+def _render_room_notice(
+    item: dict[str, object],
+    room: Any,
+    session: Any,
+    client: Any,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> bool:
+    """Print a room's request, decision or Land result; ``False`` if the item isn't one."""
+    from zof_neutral.repl import _room_actions
+
+    shown = getattr(session, "_room_shown", None)
+    if room is None or shown is None or not session.session_id:
+        return False
+    lines = _room_actions.notice(item, room, client, session.session_id, shown)
+    if lines is None:
+        return False
+    _print_room_lines(host, fmt, lines)
+    return True
+
+
+def _print_room_lines(host: TerminalHost, fmt: RichBlockFormatter, lines: list[str]) -> None:
+    """Room output in the shared grid: a mark in column 1, text from column 3."""
+    from rich.text import Text as _Text
+
+    host.output(_Text(""))
+    for line in lines:
+        style = fmt.warning if line.startswith("! ") else ""
+        host.output(_Text(line if line.startswith(("! ", "  ")) else "  " + line, style=style))
+
+
 def _plan_output_item_render(
     item_type: str | None,
     role: str | None,
@@ -3749,6 +3780,9 @@ async def run_repl(
     session._runner_log_path = runner_log_path  # type: ignore[attr-defined]
     # The open room, for room commands, the same way.
     session._room_now = room_now  # type: ignore[attr-defined]
+    from zof_neutral.repl._room_actions import Shown as _RoomShown
+
+    session._room_shown = _RoomShown()  # type: ignore[attr-defined]
 
     # True once any TextDelta has been rendered for the current
     # turn. Used to suppress the duplicate full-text that arrives
@@ -4179,6 +4213,10 @@ async def run_repl(
                             str(args_str),
                         )
                 item_type = item.get("type")
+                if _render_room_notice(item, room_now[0], session, client, host, fmt):
+                    if tape_entry is not None:
+                        _maybe_log_tape_entry(tape_entry)
+                    return
                 if _render_room_reply(item, room_now[0], host, fmt):
                     # A room agent replies from its own session, whole: print it with its name.
                     if tape_entry is not None:
@@ -5411,6 +5449,109 @@ async def _cmd_people(
         host.output(Text("  " + line))
 
 
+async def _room_action(
+    session: _ReplSession,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+    run: Any,
+) -> None:
+    """Run one room action and print its lines; outside a room, say where it works."""
+    room = _open_room(session)
+    shown = getattr(session, "_room_shown", None)
+    if room is None or shown is None or not session.session_id:
+        _print_room_lines(host, fmt, ["This works in a room. Open one with zof-neutral room."])
+        return
+    _print_room_lines(host, fmt, await run(room, shown, session.session_id))
+
+
+@_cmd("/land", "Land the agents' work in the room's folder (owner and managers)")
+async def _cmd_land(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.land(client, rid, room, shown, arg.strip()),
+    )
+
+
+@_cmd("/handoff", "Hand an agent's work to the next agent (the person who added it)")
+async def _cmd_handoff(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.hand_off(client, rid, room, shown, arg),
+    )
+
+
+@_cmd("/approve", "Approve a teammate's request to your agent")
+async def _cmd_approve(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda _room, shown, rid: _room_actions.decide(client, rid, shown, arg, "approve"),
+    )
+
+
+@_cmd("/decline", "Decline a teammate's request to your agent")
+async def _cmd_decline(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda _room, shown, rid: _room_actions.decide(client, rid, shown, arg, "decline"),
+    )
+
+
+@_cmd("/waiting", "Your agents waiting for approval, and where to answer")
+async def _cmd_waiting(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    async def run(room: Any, _shown: Any, _rid: str) -> list[str]:
+        return _room_actions.waiting(client, room)
+
+    await _room_action(session, host, fmt, run)
+
+
 @_cmd("/help", "Show this help")
 async def _cmd_help(
     arg: str,  # noqa: ARG001 — dispatch-contract params (see COMMANDS docstring)
@@ -5426,7 +5567,7 @@ async def _cmd_help(
     # newly registered command is never silently hidden from /help.
     groups: list[tuple[str, list[str]]] = [
         ("Chat", ["/new", "/clear", "/switch", "/fork", "/history", "/cancel"]),
-        ("Room", ["/people"]),
+        ("Room", ["/people", "/waiting", "/handoff", "/land", "/approve", "/decline"]),
         ("Context", ["/compact", "/context", "/model", "/effort"]),
         ("Display", ["/theme"]),
         ("Diagnostics", ["/logs", "/report"]),

@@ -44,6 +44,10 @@ class Room:
     me: str | None
     title: str = ""
     stale: bool = False
+    # The owner or a manager, who may land; the server checks again.
+    can_manage: bool = False
+    # Kinds of agent the room's computer can start: harness, name, why not ("" when it can).
+    addable: tuple[tuple[str, str, str], ...] = ()
     _by_key: dict[str, RoomAgent] = field(default_factory=dict, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -145,7 +149,19 @@ def room_from_members(body: dict[str, Any], me: str | None, title: str = "") -> 
                 handed_off=raw.get("idle") is True,
             )
         )
-    return Room(people=people, agents=tuple(agents), me=me, title=title)
+    addable = tuple(
+        (str(k["harness"]), str(k.get("name") or k["harness"]), str(k.get("blocked") or ""))
+        for k in body.get("addable") or []
+        if isinstance(k, dict) and isinstance(k.get("harness"), str)
+    )
+    return Room(
+        people=people,
+        agents=tuple(agents),
+        me=me,
+        title=title,
+        can_manage=body.get("can_manage") is True,
+        addable=addable,
+    )
 
 
 async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room | None, bool]:
