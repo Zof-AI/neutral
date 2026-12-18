@@ -68,6 +68,7 @@ OTHER_HOST_NOT_READY = (
 _SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 CHECKPOINT_MESSAGE = "handoff checkpoint"
+SWITCH_SAME_COMPUTER = "A chat's agent can be switched only on the chat's own computer."
 _ROOM_MESSAGES = 200
 _MODEL_CHECK_S = 10.0
 _AGENT_MESSAGES = 50
@@ -128,6 +129,14 @@ async def start_handoff(
     _require_collaboration(rooms)
     app = request.app
     room = conv.id
+    own = default_agent(conv, None)
+    if own is not None and source_key == own.key:
+        source = await _own_agent(rooms, conv, started_by)
+        if not source.main_lane:
+            # Unlocked: joining takes the member lock itself.
+            return await _switch_chat(
+                rooms, request, conv, source, target, brief, stop_background=stop_background
+            )
     async with rooms._member_locks.setdefault(room, asyncio.Lock()):
         fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
         source = await _member(rooms, fresh, source_key, started_by)
@@ -213,13 +222,33 @@ async def start_handoff(
                 )
             unmark_handed_off(source.session_id)
             raise
-        person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
-        said = (
-            f"{person} switched this room's agent from {source.name} to {created.name}."
-            if source.default
-            else f"{person} handed {source.name}'s work to {created.name}."
-        )
-        notice = await rooms.post_zof(room, said)
+        notice = await _announce(rooms, room, source, created, started_by)
+    _first_turn(rooms, app, room, created, brief, started_by, notice)
+    return created
+
+
+async def _announce(
+    rooms: RoomService, room: str, source: RoomAgent, created: RoomAgent, started_by: str
+) -> Any:
+    person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
+    said = (
+        f"{person} switched this room's agent from {source.name} to {created.name}."
+        if source.default
+        else f"{person} handed {source.name}'s work to {created.name}."
+    )
+    return await rooms.post_zof(room, said)
+
+
+def _first_turn(
+    rooms: RoomService,
+    app: Any,
+    room: str,
+    created: RoomAgent,
+    brief: str,
+    started_by: str,
+    notice: Any,
+) -> None:
+    """The brief is the successor's first turn, run after the room's earlier turns."""
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
@@ -228,6 +257,107 @@ async def start_handoff(
     )
     rooms._tasks.add(task)
     task.add_done_callback(rooms._tasks.discard)
+
+
+async def _switch_chat(
+    rooms: RoomService,
+    request: Any,
+    conv: Conversation,
+    source: RoomAgent,
+    target: HandoffTarget,
+    brief: str,
+    *,
+    stop_background: bool,
+) -> RoomAgent:
+    """Switch a chat's own agent that works in the chat's folder, with no copy of its own.
+
+    The new agent joins as a room agent would, on a branch made from a snapshot of the folder,
+    unsaved files included; the folder itself is not touched.
+    """
+    from zof_neutral.server.schemas import SessionGitOptions
+
+    app = request.app
+    room = conv.id
+    adder = source.added_by
+    assert adder is not None
+    _check_brief(brief)
+    _ready(source, conv)
+    if target.host_id is not None and target.host_id != conv.host_id:
+        raise ZofNeutralError(SWITCH_SAME_COMPUTER, code=ErrorCode.CONFLICT)
+    if target.model is not None:
+        await _check_model(app, conv, target.harness, target.model)
+    await _settled(rooms, room, source, stop_background=stop_background)
+    # Refused before anything runs: the kind and name are checked before the join.
+    await asyncio.to_thread(
+        rooms._new_agent,
+        conv,
+        adder,
+        target.harness,
+        target.model,
+        name=target.name,
+        agent_store=getattr(app.state, "agent_store", None),
+    )
+    agent = await rooms.add(
+        conv,
+        adder,
+        target.harness,
+        target.model,
+        name=target.name,
+        agent_store=getattr(app.state, "agent_store", None),
+        app=app,
+    )
+    branch = f"neutral/{room}/{agent.key}"
+    failed = f"Couldn't save {source.name}'s work, so nothing was switched."
+    try:
+        await asyncio.to_thread(
+            _save_source, rooms, room, replace(source, idle=True, handed_to=agent.key)
+        )
+        snap = await _step(
+            rooms,
+            app,
+            source,
+            "snapshot",
+            {"ref": f"refs/neutral/{room}/{source.key}", "base": ""},
+            failed,
+        )
+        commit = snap.get("commit")
+        if not isinstance(commit, str):
+            raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
+        made = await _step(
+            rooms, app, source, "branch_from", {"commit": commit, "branch": branch}, failed
+        )
+        if made.get("commit") != commit:
+            raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
+        async with rooms._member_locks.setdefault(room, asyncio.Lock()):
+            fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
+            joined = next((a for a in room_members(fresh.labels) if a.key == agent.key), None)
+            if joined is None or joined.added_at != agent.added_at:
+                raise ZofNeutralError(
+                    f"{agent.name} was removed from this room.", code=ErrorCode.CONFLICT
+                )
+            if joined.session_id is not None:
+                # A message started it meanwhile, on a branch without the chat's work.
+                raise ZofNeutralError(
+                    f"{agent.name} started before the switch finished, so nothing was "
+                    "switched. Try again.",
+                    code=ErrorCode.CONFLICT,
+                )
+            created = await rooms._create_member(
+                request,
+                fresh,
+                joined,
+                git=SessionGitOptions(branch_name=branch, existing_branch=True),
+                # The snapshot's repository, where the branch was made.
+                workspace=fresh.workspace,
+            )
+    except BaseException:
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(_save_source, rooms, room, source)
+        with contextlib.suppress(Exception):
+            await rooms.remove(app, conv, adder, agent.key)
+        raise
+    notice = await _announce(rooms, room, source, created, adder)
+    _first_turn(rooms, app, room, created, brief, adder, notice)
     return created
 
 
@@ -329,12 +459,6 @@ async def _own_agent(rooms: RoomService, conv: Conversation, viewer: str) -> Roo
             name = (await asyncio.to_thread(_display_names, rooms.permissions, [adder]))[adder]
         raise ZofNeutralError(
             f"Only {name}, who owns this room, can switch its agent.", code=ErrorCode.FORBIDDEN
-        )
-    if not agent.main_lane:
-        raise ZofNeutralError(
-            f"{agent.name} has no copy of its own yet, so there's nothing to switch. "
-            "Add an agent to this chat instead.",
-            code=ErrorCode.CONFLICT,
         )
     return agent
 
