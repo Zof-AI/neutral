@@ -2157,3 +2157,107 @@ async def test_a_closed_rooms_agent_gets_no_new_sub_agent(
     refused = "This room's agents work in their own copies." in made.text
     assert refused is (add and flag), made.text
     assert (made.status_code == 409) is refused
+
+
+async def test_changes_are_for_people_who_may_open_the_files(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo, stranger = "leila@example.test", "theo@example.test", "sam@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        _, others, _ = await _shared_advisory_room(client, db_uri, "claude-native", [stranger])
+        listed = await client.get(f"{base}/changes", headers=cookies[leila])
+        assert listed.status_code == 200, listed.text
+        body = listed.json()
+        assert (body["authors"], body["files"], body["unavailable"]) == ([], [], [])
+        file = f"{base}/changes/file?path=pay.py&author=codex"
+        assert (await client.get(file, headers=cookies[leila])).status_code == 404
+        # Someone who may only view the room sees no file names or excerpts.
+        accounts_app.app.state.permission_store.grant(theo, base.split("/")[-1], LEVEL_READ)
+        for url in (f"{base}/changes", file):
+            viewer = await client.get(url, headers=cookies[theo])
+            assert viewer.status_code == 403, viewer.text
+            refused = await client.get(url, headers=others[stranger])
+            assert refused.status_code in {403, 404}, refused.text
+        feed = await client.get(f"{base}/activity", headers=cookies[theo])
+        assert feed.status_code == 200, feed.text
+        assert (await client.get(f"{base}/activity", headers=others[stranger])).status_code in {
+            403,
+            404,
+        }
+
+
+async def test_the_room_work_routes_are_refused_while_collaboration_is_off(
+    accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        for url in (f"{base}/changes", f"{base}/activity"):
+            assert (await client.get(url, headers=cookies[leila])).status_code == 409
+        undo = {"commit": "a" * 40, "paths": ["pay.py"]}
+        posted = await client.post(f"{base}/agents/codex/undo", headers=cookies[leila], json=undo)
+        assert posted.status_code == 409, posted.text
+
+
+async def test_undo_needs_the_adder_signed_in_in_the_browser(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/undo"
+        body = {"commit": "a" * 40, "paths": ["pay.py"]}
+        # Neither an agent with its person's sign-in, nor a runner's token, nor another member.
+        by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=body)
+        assert by_agent.status_code == 403, by_agent.text
+        by_runner = await client.post(url, headers=cookies["runner"], json=body)
+        assert by_runner.status_code == 403, by_runner.text
+        by_other = await client.post(url, headers=cookies[theo], json=body)
+        assert by_other.status_code == 403, by_other.text
+        nothing_yet = await client.post(url, headers=cookies[leila], json=body)
+        assert nothing_yet.status_code == 409, nothing_yet.text
+        for bad in ({**body, "paths": []}, {**body, "commit": "HEAD"}):
+            refused = await client.post(url, headers=cookies[leila], json=bad)
+            assert refused.status_code in {400, 422}, refused.text
+        # A viewer's listing never offers undo to a token without a browser session.
+        listed = await client.get(f"{base}/changes", headers=cookies["runner"])
+        assert all(not author["can_undo"] for author in listed.json().get("authors", []))
+
+
+async def test_stop_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        one, every = f"{base}/agents/codex/stop", f"{base}/agents/stop"
+        for url in (one, every):
+            by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER})
+            assert by_agent.status_code == 403, by_agent.text
+            by_runner = await client.post(url, headers=cookies["runner"])
+            assert by_runner.status_code == 403, by_runner.text
+        assert (await client.post(one, headers=cookies[theo])).status_code == 403
+        assert (await client.post(every, headers=cookies[leila])).status_code == 403
+        idle = await client.post(one, headers=cookies[leila])
+        assert idle.status_code == 409, idle.text
+
+
+async def test_members_name_no_file_to_a_viewer(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        room = base.split("/")[-1]
+        monkeypatch.setattr(
+            "zof_neutral.server.neutral_rooms.fold_paths", lambda *_a, **_k: ["api/pay.py"]
+        )
+        accounts_app.app.state.permission_store.grant(theo, room, LEVEL_READ)
+        seen = await client.get(f"{base}/members", headers=cookies[theo])
+        assert seen.status_code == 200, seen.text
+        assert "pay.py" not in seen.text
+        assert seen.json().get("folder") is None
+        own = await client.get(f"{base}/members", headers=cookies[leila])
+        assert "api/pay.py" in own.text

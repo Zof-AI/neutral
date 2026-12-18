@@ -1,6 +1,10 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
+import {
+  parseRoomAgentActivity,
+  type RoomAgentActivity,
+} from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
 import { zofRoutesAt, type RoomTags } from "./roomTags";
 import type { ThirdEyeSituation } from "./zofThirdEye";
@@ -13,7 +17,7 @@ export interface RoomPerson {
   role: string | null;
 }
 
-export interface RoomAgent {
+export interface RoomAgent extends Partial<RoomAgentActivity> {
   key: string;
   name: string;
   harness: string;
@@ -27,6 +31,8 @@ export interface RoomAgent {
   handedOff: boolean;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
+  /** The viewer added it or owns the room, so may stop its turn. */
+  stoppable?: boolean;
 }
 
 export interface RoomAgentChoice {
@@ -53,8 +59,12 @@ export interface RoomMembers {
   zof: boolean;
   addable: RoomAgentChoice[];
   settings?: RoomSettings;
+  /** The room's folder on its computer, once an agent has needed a copy of it. */
+  folder?: string | null;
   /** The viewer owns or manages the room, so may change its settings. */
   canManage?: boolean;
+  /** The viewer owns the room, so may stop every agent at once. */
+  canStopAll?: boolean;
   /** Waiting requests asked before this (epoch ms) expired when rooms were turned off. */
   requestsExpiredBefore?: number | null;
 }
@@ -79,6 +89,8 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     removable: agent.removable === true,
     // The server shows the session only to the agent's adder, the one person who may hand off.
     canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    ...parseRoomAgentActivity(agent),
+    stoppable: agent.stoppable === true,
     handedOff: agent.idle === true,
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
@@ -115,7 +127,9 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
         : null;
     }),
     settings: parseRoomSettings(body.settings),
+    folder: nonEmpty(body.folder) ? body.folder : null,
     canManage: body.can_manage === true,
+    canStopAll: body.can_stop_all === true,
     requestsExpiredBefore:
       typeof body.requests_expired_before === "string"
         ? Date.parse(body.requests_expired_before)
@@ -160,6 +174,31 @@ export async function removeRoomAgent(sessionId: string, key: string): Promise<v
     { method: "DELETE" },
   );
   if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Stop an agent's turn; it stays in the room with its work so far. */
+export async function stopRoomAgent(sessionId: string, key: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}/stop`,
+    { method: "POST" },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Stop every working agent; throws naming any that couldn't be reached. */
+export async function stopAllRoomAgents(
+  sessionId: string,
+  agents: readonly RoomAgent[],
+): Promise<void> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/agents/stop`, {
+    method: "POST",
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body = (await response.json()) as { failed?: unknown };
+  const failed = Array.isArray(body.failed) ? body.failed : [];
+  if (failed.length === 0) return;
+  const names = failed.map((key) => agents.find((agent) => agent.key === key)?.name ?? String(key));
+  throw new Error(`Couldn't stop ${names.join(" and ")}. Try again.`);
 }
 
 /** Change the room's settings; only its owner or managers may. */
@@ -438,9 +477,34 @@ export function applyRoomAgentStatus(
   }
   const next: RoomMembers = {
     ...members,
-    agents: members.agents.map((agent) => (agent.key === agentKey ? { ...agent, status } : agent)),
+    agents: members.agents.map((agent) =>
+      agent.key !== agentKey
+        ? agent
+        : status === "working"
+          ? { ...agent, status }
+          : { ...agent, status, activity: null, startedAt: null },
+    ),
   };
   client.setQueryData(key, next);
+}
+
+/** Apply a live activity to the cached members; an agent it doesn't know changes nothing. */
+export function applyRoomAgentActivity(
+  client: QueryClient,
+  sessionId: string,
+  agentKey: string,
+  activity: RoomAgentActivity,
+): void {
+  client.setQueryData<RoomMembers | null>(roomMembersKey(sessionId), (members) =>
+    members?.agents.some((agent) => agent.key === agentKey)
+      ? {
+          ...members,
+          agents: members.agents.map((agent) =>
+            agent.key === agentKey ? { ...agent, ...activity } : agent,
+          ),
+        }
+      : members,
+  );
 }
 
 /** "Codex is typing…" for the room's working agents, or ``null`` when none is. */
