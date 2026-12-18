@@ -5,6 +5,7 @@ import { RoomAgentMark, RoomPersonAvatar, RoomTypingIndicator } from "@/componen
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
 import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
+import { roomAgentsAwaitingApproval } from "@/lib/blocks";
 import { getCurrentAuthorId } from "@/lib/identity";
 import { shortAgentName } from "@/lib/roomChanges";
 import {
@@ -20,12 +21,23 @@ import { useChatStore } from "@/store/chatStore";
 const agents = (count: number) => `${count} ${count === 1 ? "agent" : "agents"}`;
 const waiting = (count: number) => `${count} ${count === 1 ? "message" : "messages"} waiting`;
 
-/** What the strip says in one line: "2 agents working · 1 message waiting". */
-export function lanesSummary(list: readonly RoomAgent[]): string {
-  const working = list.filter((agent) => agent.status === "working").length;
+/**
+ * What the strip says in one line: "2 agents working · 1 message waiting". *asking* holds the
+ * keys of agents whose approval card this viewer can see; those wait for approval.
+ */
+export function lanesSummary(
+  list: readonly RoomAgent[],
+  asking: ReadonlySet<string> = new Set(),
+): string {
+  const working = list.filter(
+    (agent) => agent.status === "working" && !asking.has(agent.key),
+  ).length;
+  const approving = list.filter((agent) => asking.has(agent.key)).length;
   const queued = list.reduce((total, agent) => total + (agent.waiting ?? 0), 0);
   return [
-    working > 0 ? `${agents(working)} working` : "No agent is working",
+    ...(working > 0 ? [`${agents(working)} working`] : []),
+    ...(approving > 0 ? [`${agents(approving)} waiting for approval`] : []),
+    ...(working + approving === 0 ? ["No agent is working"] : []),
     ...(queued > 0 ? [waiting(queued)] : []),
   ].join(" · ");
 }
@@ -43,13 +55,20 @@ export function RoomLanes({ sessionId }: { sessionId: string | null }) {
 function Lanes({ room }: { room: string }) {
   const members = useRoomMembers(room);
   const viewers = useChatStore((state) => state.viewers);
+  // Joined to a string so the selector's result is stable between renders.
+  const askingKeys = useChatStore((state) =>
+    state.conversationId === room ? roomAgentsAwaitingApproval(state.blocks).join("\n") : "",
+  );
+  const asking = new Set(askingKeys ? askingKeys.split("\n") : []);
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [stopping, setStopping] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
   if (!members) return null;
 
-  const busy = members.agents.filter((agent) => agent.status === "working" || (agent.waiting ?? 0) > 0);
+  const busy = members.agents.filter(
+    (agent) => agent.status === "working" || asking.has(agent.key) || (agent.waiting ?? 0) > 0,
+  );
   const stoppable = busy.filter((agent) => agent.status === "working" && agent.stoppable);
   const stop = async (keys: string[], action: () => Promise<unknown>) => {
     setStopping((current) => [...current, ...keys]);
@@ -84,7 +103,7 @@ function Lanes({ room }: { room: string }) {
             className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")}
           />
           <span role="status" className="truncate">
-            {lanesSummary(members.agents)}
+            {lanesSummary(members.agents, asking)}
           </span>
         </button>
         {stoppable.length > 1 && members.canStopAll && (
@@ -123,6 +142,7 @@ function Lanes({ room }: { room: string }) {
             <Lane
               key={agent.key}
               agent={agent}
+              asking={asking.has(agent.key)}
               stopping={stopping.includes(agent.key)}
               onStop={() => void stop([agent.key], () => stopRoomAgent(room, agent.key))}
             />
@@ -140,21 +160,25 @@ function Lanes({ room }: { room: string }) {
 
 function Lane({
   agent,
+  asking,
   stopping,
   onStop,
 }: {
   agent: RoomAgent;
+  asking: boolean;
   stopping: boolean;
   onStop: () => void;
 }) {
   const working = agent.status === "working";
-  const doing = working
-    ? (agent.activity ?? "working")
-    : agent.handedOff
-      ? "handed its work on"
-      : agent.status === "offline"
-        ? "not started"
-        : "idle";
+  const doing = asking
+    ? "waiting for approval"
+    : working
+      ? (agent.activity ?? "working")
+      : agent.handedOff
+        ? "handed its work on"
+        : agent.status === "offline"
+          ? "not started"
+          : "idle";
   return (
     <li className="flex min-h-7 items-center gap-2" data-testid="room-lane">
       <RoomAgentMark harness={agent.harness} className="size-4 shrink-0" />

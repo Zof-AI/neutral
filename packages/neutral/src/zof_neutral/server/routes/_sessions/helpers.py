@@ -1936,6 +1936,24 @@ def _agent_sessions_of_room(room: Conversation) -> set[str]:
     return sessions
 
 
+def _room_agent_card(room: Conversation, session_id: str) -> dict[str, str] | None:
+    """The room agent running in *session_id*, as a card names it: ``{"key", "name"}``."""
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL, default_agent, room_members
+
+    agent = next((a for a in room_members(room.labels) if a.session_id == session_id), None)
+    if agent is None and room.labels.get(MAIN_LABEL) == session_id:
+        agent = default_agent(room, None, main_lane=True)
+    return {"key": agent.key, "name": agent.name} if agent is not None else None
+
+
+def _with_room_agent(event: dict[str, Any], agent: dict[str, str] | None) -> dict[str, Any]:
+    """*event* with ``params.room_agent`` naming the room agent that asked, when known."""
+    params = event.get("params")
+    if agent is None or not isinstance(params, dict):
+        return event
+    return {**event, "params": {**params, "room_agent": agent}}
+
+
 def _room_of_agent_session(
     conv_store: ConversationStore, session_id: str, *, listed: bool = True
 ) -> Conversation | None:
@@ -1960,6 +1978,7 @@ def _elicitation_mirror_ids(
     *,
     roots: dict[str, str] | None = None,
     listed: bool = True,
+    room_agents: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
     """Sessions that show a session's prompts: its ancestors, then the room its agent is in.
 
@@ -1974,6 +1993,8 @@ def _elicitation_mirror_ids(
         mirror_ids.append(room.id)
         if roots is not None:
             roots[room.id] = room.root_conversation_id
+        if room_agents is not None and (agent := _room_agent_card(room, top)) is not None:
+            room_agents[room.id] = agent
     return mirror_ids
 
 
@@ -2065,7 +2086,10 @@ def _publish_elicitation_request_to_ancestors(
         entry; mirrored as-is only when it has no id.
     """
     roots: dict[str, str] = {}
-    ancestor_ids = _elicitation_mirror_ids(conv_store, session_id, roots=roots)
+    room_agents: dict[str, dict[str, str]] = {}
+    ancestor_ids = _elicitation_mirror_ids(
+        conv_store, session_id, roots=roots, room_agents=room_agents
+    )
     # A recorded root lets snapshots of other trees skip a pending session unread.
     if session_id in roots:
         pending_elicitations.record_root(session_id, roots[session_id])
@@ -2084,7 +2108,10 @@ def _publish_elicitation_request_to_ancestors(
         for ancestor_id in ancestor_ids:
             if not _shows_child_prompt(ancestor_id, event.get("elicitation_id"), session_id):
                 continue
-            session_stream.publish(ancestor_id, mirrored)
+            # A room names the agent that asked, which its card and member strip show.
+            session_stream.publish(
+                ancestor_id, _with_room_agent(mirrored, room_agents.get(ancestor_id))
+            )
             if ancestor_id in roots:
                 pending_elicitations.record_root(ancestor_id, roots[ancestor_id])
 
@@ -2154,7 +2181,10 @@ def _pending_elicitation_snapshot_for_session(
     # A room's agents run in sessions of their own, outside its tree.
     agent_sessions = _agent_sessions_of_room(conv)
     room_pending = [session_id for session_id in other_pending if session_id in agent_sessions]
-    events.extend(_targeted_unseen(events, room_pending))
+    events.extend(
+        _with_room_agent(event, _room_agent_card(conv, event["params"]["target_session_id"]))
+        for event in _targeted_unseen(events, room_pending)
+    )
     # A session's root never changes, so one recorded under another root would
     # fail the walk's root check below; skip it before the walk reads it.
     roots = pending_elicitations.roots_for(other_pending)

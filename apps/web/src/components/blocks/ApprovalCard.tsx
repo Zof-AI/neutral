@@ -195,6 +195,8 @@ export interface SubagentRequester {
   sessionId: string;
   /** Session whose view shows the mirrored card, e.g. ``"conv_root"``. */
   ancestorSessionId: string;
+  /** The room agent that asked, when the card is mirrored into a room. */
+  roomAgentName?: string;
 }
 
 /**
@@ -275,9 +277,17 @@ function CommandPrefixButton({
   );
 }
 
-function SubagentRequesterLine({ sessionId, ancestorSessionId }: SubagentRequester) {
+function SubagentRequesterLine({ sessionId, ancestorSessionId, roomAgentName }: SubagentRequester) {
   const child = useDescendantSession(ancestorSessionId, sessionId);
   const search = sessionNavigationSearch(useLocation().search);
+  if (roomAgentName) {
+    // A room agent runs in its own session, outside the room's tree; the server names it.
+    return (
+      <span data-testid="approval-card-requester" className="text-sm">
+        Requested by <span className="font-medium text-foreground">{roomAgentName}</span>
+      </span>
+    );
+  }
   const label = (child && childPrimaryLabel(child)) || null;
   const link = (
     <Link
@@ -1492,7 +1502,11 @@ export function ElicitationCard({
   const conversationId = useScopedConversationId();
   const requester =
     item.targetSessionId && conversationId && item.targetSessionId !== conversationId
-      ? { sessionId: item.targetSessionId, ancestorSessionId: conversationId }
+      ? {
+          sessionId: item.targetSessionId,
+          ancestorSessionId: conversationId,
+          ...(item.roomAgent && { roomAgentName: item.roomAgent.name }),
+        }
       : null;
   return (
     <ApprovalCard
