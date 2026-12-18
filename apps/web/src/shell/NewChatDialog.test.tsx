@@ -6617,7 +6617,15 @@ describe("NewChatLandingScreen", () => {
     expect(screen.getByTestId("new-chat-landing-agent-a2")).toBeTruthy();
   });
 
-  it("uses a ready Codex on a first local visit without saving a preference", () => {
+  it("uses a ready native agent that asks on a first local visit without saving a preference", () => {
+    mockAgents([
+      DEFAULT_LANDING_AGENTS[0]!,
+      testAgent("a2", "codex-native-ui", {
+        display_name: "Codex",
+        harness: "codex-native",
+        asking_harnesses: ["codex-native"],
+      }),
+    ]);
     mockHosts([
       {
         ...host("online"),
@@ -6628,6 +6636,29 @@ describe("NewChatLandingScreen", () => {
     const picker = screen.getByTestId("new-chat-landing-agent-select");
     expect(picker).toHaveAccessibleName(/Codex/);
     expect(localStorage.getItem(LAST_AGENT_KEY)).toBeNull();
+  });
+
+  it("never starts a ready native agent that runs without asking on a first local visit", () => {
+    mockAgents([
+      testAgent("a1", "claude-native-ui", {
+        display_name: "Claude Code",
+        harness: "claude-native",
+        asking_harnesses: ["claude-native"],
+      }),
+      testAgent("pi", "pi-native-ui", {
+        display_name: "Pi",
+        harness: "pi-native",
+        asking_harnesses: [],
+      }),
+    ]);
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": "needs-auth", "pi-native": true },
+      },
+    ]);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
   });
 
   it("keeps a first local visit on its default when host readiness is ambiguous", () => {

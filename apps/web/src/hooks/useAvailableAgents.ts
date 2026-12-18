@@ -57,7 +57,7 @@ export interface AvailableAgent {
   // these under Agents whatever their harness: an installed agent on a native
   // CLI is still the user's agent, not a harness row.
   mine?: true;
-  // Non-native harnesses whose session from this agent asks before a tool runs,
+  // Harnesses whose new session from this agent asks before a tool runs,
   // e.g. ["claude-sdk"]. Absent on older servers, where none is known to ask.
   asking_harnesses?: readonly string[];
   // Session id used to fetch the full agent spec on hover. Only set on

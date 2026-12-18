@@ -3874,13 +3874,13 @@ function NewChatLandingContent({
             agent.builtin !== false &&
             !hiddenAgents.has(agent.name) &&
             harnessReadinessOnHost(agent.harness, harnessWarningHost).reason === "ready" &&
-            // An SDK agent is picked for a new user only when it asks before every tool.
+            // A new user's agent is picked for them only when it asks before every tool.
+            agentAsksBeforeTools(agent) &&
             (isNativeCodingAgent(agent) ||
               (agent.builtin &&
                 readLastHarness(agent.id) === null &&
                 ((agent.name === "claude-sdk-ui" && agent.harness === "claude-sdk") ||
-                  (agent.name === "codex-sdk-ui" && agent.harness === "codex")) &&
-                agentAsksBeforeTools(agent))),
+                  (agent.name === "codex-sdk-ui" && agent.harness === "codex")))),
         )
       : undefined;
   const effectiveAgentId =

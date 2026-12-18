@@ -59,7 +59,7 @@ export function isAcpHarnessAgent(
 }
 
 /**
- * Whether a session of this non-native agent asks the person before a tool runs,
+ * Whether a new session of this agent asks the person before a tool runs,
  * as the server reports it. Unknown counts as not asking.
  *
  * @param harness - The harness the session runs, when a picker override replaces the agent's own.

@@ -249,14 +249,24 @@ CODEX_SDK_ASKING_APPROVAL_POLICY = "on-request"
 CODEX_SDK_ASKING_SANDBOX_MODE = "read-only"
 
 
+# Native harnesses whose new session asks before tools in the mode the new-chat dialog
+# starts it in: Claude Code always launches with an explicit ``default``, and the server
+# asks for every OpenCode tool call. The others follow the CLI's own config or never ask.
+NATIVE_HARNESSES_ASKING_BY_DEFAULT: frozenset[str] = frozenset(
+    {"claude-native", OPENCODE_NATIVE_HARNESS}
+)
+
+
 def asking_harnesses(config: Mapping[str, object], *, contained: bool) -> list[str]:
-    """The non-native harnesses whose session from this executor config asks before a tool runs.
+    """The harnesses whose session from this executor config asks before a tool runs.
 
     :param config: The agent's ``executor.config``, e.g. ``{"permission_mode": "default"}``.
     :param contained: Whether Neutral sandboxes the worker, which turns Codex's own sandbox off.
     :returns: Harness ids, e.g. ``["claude-sdk"]``; empty when no harness is known to ask.
     """
     harnesses: list[str] = []
+    if config.get("harness") in NATIVE_HARNESSES_ASKING_BY_DEFAULT:
+        harnesses.append(str(config["harness"]))
     if asks_for_everything("claude-native", str(config.get("permission_mode"))) or (
         config.get("permission_mode") == "plan"
     ):

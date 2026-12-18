@@ -1960,6 +1960,24 @@ def test_windows_sdk_agents_ask_before_tools(
     assert harness in _to_agent_object(row, seed_stores.agent_cache).asking_harnesses
 
 
+@pytest.mark.parametrize(
+    ("name", "asks"),
+    [("claude-native-ui", True), ("codex-native-ui", False), ("pi-native-ui", False)],
+)
+def test_native_agents_report_whether_a_new_session_asks(
+    seed_stores: _SeedStores, name: str, asks: bool
+) -> None:
+    from zof_neutral.server.routes.builtin_agents import _to_agent_object
+
+    server_app._ensure_default_agents(
+        seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache
+    )
+    row = seed_stores.agent_store.get_by_name(name)
+    assert row is not None
+    listed = _to_agent_object(row, seed_stores.agent_cache)
+    assert (listed.harness in listed.asking_harnesses) is asks
+
+
 def test_ensure_default_agents_includes_antigravity(seed_stores: _SeedStores) -> None:
     """
     The startup seeder registers the antigravity built-in alongside the others.
