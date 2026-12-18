@@ -1977,6 +1977,63 @@ def _elicitation_mirror_ids(
     return mirror_ids
 
 
+def _viewer_may_see_card(
+    viewer_id: str | None,
+    conv: Conversation,
+    target_session_id: str,
+    permission_store: PermissionStore | None,
+    conv_store: ConversationStore,
+) -> bool:
+    """Whether *conv*'s viewer may see a card mirrored from *target_session_id*.
+
+    A sub-agent's card shows as before. A room agent's card shows only to people who could
+    open its session and files there, so a room's readers never see its commands.
+    """
+    if permission_store is None or target_session_id == conv.id:
+        return True
+    from zof_neutral.server.auth import LEVEL_EDIT
+    from zof_neutral.server.routes._auth_helpers import workspace_files_shared
+
+    target = conv_store.get_conversation(target_session_id)
+    if target is None:
+        return False
+    if target.root_conversation_id == conv.root_conversation_id:
+        return True
+
+    def allowed(level: int) -> bool:
+        return check_session_access(
+            viewer_id, target.id, level, permission_store, conv_store, conversation=target
+        )
+
+    return allowed(LEVEL_EDIT) or (
+        allowed(LEVEL_READ) and workspace_files_shared(target, conv_store)
+    )
+
+
+def _cards_for_viewer(
+    events: list[dict[str, Any]],
+    conv: Conversation,
+    viewer_id: str | None,
+    permission_store: PermissionStore | None,
+    conv_store: ConversationStore,
+) -> list[dict[str, Any]]:
+    """*conv*'s pending cards less those its viewer may not see; blocking."""
+    seen: dict[str, bool] = {}
+    kept: list[dict[str, Any]] = []
+    for event in events:
+        params = event.get("params")
+        target = params.get("target_session_id") if isinstance(params, dict) else None
+        if isinstance(target, str):
+            if target not in seen:
+                seen[target] = _viewer_may_see_card(
+                    viewer_id, conv, target, permission_store, conv_store
+                )
+            if not seen[target]:
+                continue
+        kept.append(event)
+    return kept
+
+
 # Ancestor mirrors run on worker threads and can finish out of order; this
 # keeps a late mirror from overwriting a newer state of the same card.
 _ancestor_elicitation_mirror_lock = threading.Lock()
@@ -11541,12 +11598,15 @@ async def _stream_live_events(
     *,
     conversation_store: ConversationStore | None = None,
     without_requests: bool = False,
+    viewer_id: str | None = None,
+    permission_store: PermissionStore | None = None,
 ) -> AsyncIterator[str]:
     """
     Yield SSE-formatted events from the conversation's live stream.
 
     *without_requests* leaves out room requests and their cards, for a reader that isn't a
-    person's browser.
+    person's browser. With *permission_store*, a room agent's approval card reaches only
+    *viewer_id*s who could open that agent's session.
 
     Events are delivered live from the moment :func:`session_stream.subscribe`
     is invoked forward — there is no buffer and no replay. Events
@@ -11660,6 +11720,19 @@ async def _stream_live_events(
                         raise
                 data = validated.model_dump()
                 if (
+                    event_type == "response.elicitation_request"
+                    and permission_store is not None
+                    and not await asyncio.to_thread(
+                        _card_reaches_viewer,
+                        viewer_id,
+                        session_id,
+                        data,
+                        permission_store,
+                        conversation_store,
+                    )
+                ):
+                    continue
+                if (
                     without_requests
                     and (isinstance(data.get("item"), dict) or event_type == _INPUT_CONSUMED)
                     and await asyncio.to_thread(
@@ -11692,6 +11765,24 @@ async def _stream_live_events(
             and presence_root_id is not None
         ):
             presence.disconnect(presence_root_id, viewer_user_id, presence_token)
+
+
+def _card_reaches_viewer(
+    viewer_id: str | None,
+    session_id: str,
+    data: Mapping[str, Any],
+    permission_store: PermissionStore,
+    conv_store: ConversationStore | None,
+) -> bool:
+    """Whether a live approval card on *session_id*'s stream may go to *viewer_id*; blocking."""
+    params = data.get("params")
+    target = params.get("target_session_id") if isinstance(params, Mapping) else None
+    if not isinstance(target, str) or target == session_id:
+        return True
+    conv = conv_store.get_conversation(session_id) if conv_store is not None else None
+    if conv is None or conv_store is None:
+        return False
+    return _viewer_may_see_card(viewer_id, conv, target, permission_store, conv_store)
 
 
 def _validate_terminal_launch_args(value: list[str] | None) -> list[str] | None:

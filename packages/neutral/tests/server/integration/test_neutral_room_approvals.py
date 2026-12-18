@@ -22,7 +22,9 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyCon
 
 pytestmark = pytest.mark.asyncio
 
-LEILA = "leila@example.test"
+# Leila added the agent; Theo may write in the room and Rhea may only read it.
+LEILA, THEO, RHEA = "leila@example.test", "theo@example.test", "rhea@example.test"
+COMMAND = "rm -rf build"
 
 
 @pytest.fixture(autouse=True)
@@ -35,13 +37,13 @@ def _rooms_on(monkeypatch):
 
 
 async def _agent_session(client, cookies):
-    """A session of the room's owner, as one of the room's agents runs in."""
+    """Leila's own session, as the agent she adds to a room runs in."""
     bundle = build_agent_bundle(
         "member", executor={"type": "zof-neutral", "config": {"harness": "codex-native"}}
     )
     created = await client.post(
         "/v1/sessions",
-        headers=cookies["admin"],
+        headers=cookies[LEILA],
         data={"metadata": "{}"},
         files={"bundle": ("agent.tar.gz", bundle, "application/gzip")},
     )
@@ -51,15 +53,21 @@ async def _agent_session(client, cookies):
 
 
 async def _room(client, db_uri, *, listed=True, main_lane=False):
-    """A room leila can edit, and an agent session of its owner's that claims the room."""
-    room, cookies, _ = await _shared_advisory_room(client, db_uri, "claude-native", [LEILA])
+    """A room with an agent session of Leila's that claims it."""
+    from zof_neutral.server.auth import LEVEL_READ
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    room, cookies, _ = await _shared_advisory_room(
+        client, db_uri, "claude-native", [LEILA, THEO, RHEA]
+    )
+    SqlAlchemyPermissionStore(db_uri).grant(RHEA, room, LEVEL_READ)
     session = await _agent_session(client, cookies)
     store = SqlAlchemyConversationStore(db_uri)
     store.set_labels(session, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "codex"})
     if main_lane and listed:
         store.set_labels(room, {MAIN_LABEL: session})
     elif listed:
-        agent = RoomAgent("codex", "codex-native", "admin", session, added_at=1)
+        agent = RoomAgent("codex", "codex-native", LEILA, session, added_at=1)
         store.set_labels(room, {member_label("codex"): encode_member(agent)})
     return room, session, cookies, store
 
@@ -73,7 +81,7 @@ def _ask(store, session):
         {
             "type": "response.elicitation_request",
             "elicitation_id": "elicit_room_1",
-            "params": {"mode": "form", "message": "Claude wants to call Bash"},
+            "params": {"mode": "form", "message": "Claude wants to call Bash", "command": COMMAND},
         },
         source="permission_request",
         agent_id=None,
@@ -82,9 +90,11 @@ def _ask(store, session):
     sessions_module._publish_elicitation_request_to_ancestors(store, session, event)
 
 
-async def _room_prompts(client, room, cookies):
-    shown = await client.get(f"/v1/sessions/{room}", headers=cookies[LEILA])
+async def _room_prompts(client, room, cookies, who=LEILA):
+    shown = await client.get(f"/v1/sessions/{room}", headers=cookies[who])
     assert shown.status_code == 200, shown.text
+    if who not in (LEILA, "admin"):
+        assert COMMAND not in shown.text
     return shown.json()["pending_elicitations"]
 
 
@@ -147,10 +157,10 @@ async def test_only_the_agents_approvers_can_answer_from_the_room(
             f"/elicitations/{prompt['elicitation_id']}/resolve"
         )
         async with install_recording_runner(monkeypatch).client:
-            # Leila may write in the room, but the agent runs as its owner: she can't approve.
+            # Theo may write in the room, but the agent runs as Leila: he can't approve.
             refused = await client.post(
                 answer_url,
-                headers=cookies[LEILA],
+                headers=cookies[THEO],
                 json={"action": "accept", "request_digest": prompt["params"]["request_digest"]},
             )
             assert refused.status_code in (403, 404), refused.text
@@ -160,7 +170,7 @@ async def test_only_the_agents_approvers_can_answer_from_the_room(
             # The person who added the agent answers the room's card; it leaves both places.
             answered = await client.post(
                 answer_url,
-                headers=cookies["admin"],
+                headers=cookies[LEILA],
                 json={"action": "accept", "request_digest": prompt["params"]["request_digest"]},
             )
             assert answered.status_code == 202, answered.text
@@ -178,3 +188,61 @@ async def test_a_card_shown_before_the_agent_left_the_room_still_clears(accounts
         pending_elicitations.resolve(session, "elicit_room_1")
         sessions_module._publish_elicitation_resolved_to_ancestors(store, session, "elicit_room_1")
         assert pending_elicitations.count_for(room) == 0
+
+
+async def test_people_who_cannot_open_the_agents_session_get_no_request(accounts_app, db_uri):
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        room, session, cookies, store = await _room(client, db_uri)
+        _ask(store, session)
+        assert await _room_prompts(client, room, cookies, RHEA) == []
+        assert await _room_prompts(client, room, cookies, THEO) == []
+        assert len(await _room_prompts(client, room, cookies, "admin")) == 1
+
+
+async def test_the_live_room_stream_sends_the_request_only_to_those_who_can_open_it(
+    accounts_app, db_uri
+):
+    import asyncio
+
+    from zof_neutral.server.routes.sessions import _stream_live_events
+
+    class Connected:
+        async def is_disconnected(self):
+            return False
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        room, session, _, store = await _room(client, db_uri)
+        state = accounts_app.app.state
+
+        async def watch(viewer):
+            stream = _stream_live_events(
+                Connected(),  # type: ignore[arg-type]
+                room,
+                conversation_store=store,
+                viewer_id=viewer,
+                permission_store=state.permission_store,
+            )
+            try:
+                await asyncio.wait_for(stream.__anext__(), timeout=5)
+                yield_point.set()
+                await asyncio.wait_for(asked.wait(), timeout=5)
+                seen = []
+                while not seen or "room.members_changed" not in seen[-1]:
+                    seen.append(await asyncio.wait_for(stream.__anext__(), timeout=5))
+                return "".join(seen)
+            finally:
+                await stream.aclose()
+
+        for viewer, shown in ((LEILA, True), (THEO, False), (RHEA, False)):
+            pending_elicitations.reset_for_tests()
+            yield_point, asked = asyncio.Event(), asyncio.Event()
+            watching = asyncio.create_task(watch(viewer))
+            await asyncio.wait_for(yield_point.wait(), timeout=5)
+            _ask(store, session)
+            session_stream.publish(room, {"type": "room.members_changed", "conversation_id": room})
+            asked.set()
+            text = await watching
+            assert (COMMAND in text) is shown, viewer
+            assert ("elicit_room_1" in text) is shown, viewer
