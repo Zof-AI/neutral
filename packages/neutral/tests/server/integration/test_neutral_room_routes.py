@@ -1305,6 +1305,52 @@ async def test_input_while_the_first_member_joins_is_retried_later(
     assert runs == [] and native_inputs == []
 
 
+async def _send_during_switch(app, db_uri, monkeypatch, *, lands):
+    """Post a person's message while the room's agent is being switched to Codex."""
+    from zof_neutral.server.neutral_rooms import MAIN_HANDED_LABEL
+    from zof_neutral.server.room_direct_writes import room_joining
+
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        room = base.split("/")[-1]
+        store = SqlAlchemyConversationStore(db_uri)
+        with room_joining(room):
+            sending = asyncio.create_task(
+                client.post(
+                    f"{base}/events", headers=cookies[leila], json=message("which agent?")
+                )
+            )
+            await asyncio.sleep(0.5)
+            assert not sending.done(), sending.result().text
+            if lands:
+                # The switch saves its successor before it lets input through.
+                store.set_labels(room, {MAIN_HANDED_LABEL: "codex"})
+            if not lands:
+                return await sending, runs
+        return await sending, runs
+
+
+async def test_a_message_sent_during_a_switch_goes_to_the_new_agent_once(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, runs = await _send_during_switch(accounts_app.app, db_uri, monkeypatch, lands=True)
+    assert sent.status_code == 202, sent.text
+    assert [turns for turns, _ in runs] == [[("agent", "codex")]]
+
+
+async def test_a_message_held_past_a_stuck_switch_is_refused_with_a_reason(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr("zof_neutral.server.room_direct_writes.ROOM_JOINING_HOLD_S", 1.0)
+    sent, runs = await _send_during_switch(accounts_app.app, db_uri, monkeypatch, lands=False)
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert int(sent.headers["Retry-After"]) > 0
+    assert runs == []
+
+
 async def test_the_rooms_bound_runner_is_not_held_while_a_member_joins(
     collaboration, accounts_app, db_uri, monkeypatch
 ):

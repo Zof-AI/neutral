@@ -139,6 +139,7 @@ from zof_neutral.server.room_direct_writes import (
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    held_until_joined,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
@@ -2015,7 +2016,12 @@ def register_events_routes(
         if (
             starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
         ) and _room_joining(request, conv):
-            raise RetryLater(ROOM_JOINING)
+            # A person's message waits for the switch, then goes where the room sends it now.
+            if not (human_input and body.type == "message" and await held_until_joined(conv.id)):
+                raise RetryLater(ROOM_JOINING)
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
+            if _room_joining(request, conv):
+                raise RetryLater(ROOM_JOINING)
         if (
             starts_turn
             or body.type in _TURN_CONTINUING_EVENT_TYPES
