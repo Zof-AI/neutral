@@ -46,6 +46,7 @@ async def test_default_startup_preserves_other_middleware(
         ) == (
             [
                 "_RejectInternalPathsMiddleware",
+                "LiveAccessMiddleware",
                 "ProjectSessionAccessMiddleware",
                 "PublicSharingPolicyMiddleware",
                 "AccountAuthorityMiddleware",
