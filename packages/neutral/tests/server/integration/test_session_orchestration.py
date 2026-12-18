@@ -1944,16 +1944,18 @@ async def test_nested_agent_starts_in_its_creators_permission_mode(
 async def test_a_planted_reported_mode_does_not_skip_approval_for_nested_agents(
     creator_client, auth_app, db_uri, monkeypatch
 ):
-    """An editor can write a session's reported-mode label but not its launch mode."""
+    """A looser reported-mode label, as a runner could write, doesn't loosen a nested agent."""
     creator = await _codex_creator(creator_client, auth_app, db_uri, monkeypatch, "approve-for-me")
     session_id = creator["session_id"]
+    looser = {"zof_neutral.codex_native.approval_mode": "full-access"}
     SqlAlchemyPermissionStore(db_uri).grant("bob", session_id, LEVEL_EDIT)
-    planted = await creator_client.patch(
+    refused = await creator_client.patch(
         f"/v1/sessions/{session_id}",
-        json={"labels": {"zof_neutral.codex_native.approval_mode": "full-access"}},
+        json={"labels": looser},
         headers={"X-Forwarded-Email": "bob"},
     )
-    assert planted.status_code == 200, planted.text
+    assert refused.status_code == 403, refused.text
+    SqlAlchemyConversationStore(db_uri).set_labels(session_id, looser)
     # A shared source can't start sessions, so the owner removes the editor first.
     revoked = await creator_client.delete(f"/v1/sessions/{session_id}/permissions/bob")
     assert revoked.status_code == 204, revoked.text
@@ -4144,3 +4146,31 @@ async def test_an_uploaded_codex_child_on_a_sandboxless_host_starts_in_its_paren
     assert seen == [source["id"]]
     child = SqlAlchemyConversationStore(db_uri).get_conversation(uploaded.json()["session_id"])
     assert not child.terminal_launch_args
+
+
+async def test_an_uploaded_codex_child_that_needs_the_sandbox_on_a_sandboxless_host_gets_503(
+    auth_client, peers, db_uri, monkeypatch
+):
+    """A child that can't match its parent without Codex's sandbox is refused with the reason."""
+    from tests._helpers.session import post_session_bundle
+    from tests.server.helpers import build_agent_bundle
+    from zof_neutral.server.routes.sessions import routes_core
+
+    monkeypatch.setattr(
+        routes_core, "_child_on_parents_codex_sandboxless_host", lambda *a, **k: True
+    )
+    source, _, _ = peers
+    _set_native_parent(db_uri, source["id"], _CLAUDE_MANUAL_PARENT)
+    store = SqlAlchemyConversationStore(db_uri)
+    before = {session.id for session in store.list_conversations().data}
+    bundle = build_agent_bundle(
+        "uploaded-codex-sandbox-child", executor={"config": {"harness": "codex-native"}}
+    )
+    refused = await post_session_bundle(
+        auth_client.post, "/v1/sessions", bundle, metadata={"parent_session_id": source["id"]}
+    )
+    assert refused.status_code == 503, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "runner_capability_mismatch"
+    assert "sandbox can't start on this host" in error["message"]
+    assert {session.id for session in store.list_conversations().data} == before
