@@ -150,6 +150,9 @@ async def start_handoff(
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
+        if target.host_id not in (None, fresh.host_id):
+            # First, so nothing about another person's computer is asked or told.
+            _check_host(app, target.host_id, started_by)
         if target.model is not None:
             # On the computer the next agent will run on.
             host = target.host_id or fresh.host_id

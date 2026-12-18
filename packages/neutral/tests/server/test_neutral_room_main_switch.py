@@ -340,14 +340,54 @@ def test_the_model_list_is_for_who_may_switch_and_refuses_what_it_cannot_confirm
 
 
 def test_a_hand_off_to_another_computer_checks_the_model_there(store, monkeypatch):
-    from tests.server.test_neutral_rooms import OTHER_HOST
+    from tests.server.test_neutral_rooms import OTHER_HOST, _host
 
     conv, _, _, _ = _room(store)
     service = _service(store, monkeypatch)
     app = _host_offers(monkeypatch, store, {"status": "ok", "models": [], "routable_models": []})
     asked: list[str] = []
     app.state.host_registry = SimpleNamespace(get=lambda host: asked.append(host) or object())
+    # theo's own second computer.
+    hosts = _app(store, [], [_host(ROOM_HOST, "theo"), _host(OTHER_HOST, "theo")])
+    app.state.host_store = hosts.state.host_store
     target = HandoffTarget("codex-native", model="x-9", host_id=OTHER_HOST)
     with pytest.raises(ZofNeutralError):
         _switch(service, store, conv, app=app, target=target)
     assert asked == [OTHER_HOST]
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"status": "ok", "models": [{"id": "x-9"}], "routable_models": []},
+        {"status": "ok", "models": [], "routable_models": []},
+        None,
+    ],
+    ids=["online with the model", "online without it", "offline"],
+)
+def test_another_persons_computer_gets_one_refusal_whatever_its_state(store, monkeypatch, state):
+    from tests.server.test_neutral_rooms import OTHER_HOST, _host
+
+    conv, _, _, _ = _room(store)
+    service = _service(store, monkeypatch)
+    app = _host_offers(monkeypatch, store, state or {})
+    asked: list[str] = []
+    online = state is not None
+    app.state.host_registry = SimpleNamespace(
+        get=lambda host: asked.append(host) or (object() if online else None)
+    )
+    hosts = {ROOM_HOST: _host(ROOM_HOST, "theo"), OTHER_HOST: _host(OTHER_HOST, "mina")}
+    app.state.host_store = SimpleNamespace(
+        get_host=hosts.get,
+        list_hosts=lambda user: [h for h in hosts.values() if h.user_id == user],
+    )
+    target = HandoffTarget("codex-native", model="x-9", host_id=OTHER_HOST)
+    with pytest.raises(ZofNeutralError) as refused:
+        _switch(service, store, conv, app=app, target=target)
+    # Nothing about mina's computer is asked or told.
+    assert (refused.value.code, refused.value.message) == (
+        ErrorCode.NOT_FOUND,
+        "That computer isn't one of yours.",
+    )
+    assert asked == []
+    assert service.calls == []
