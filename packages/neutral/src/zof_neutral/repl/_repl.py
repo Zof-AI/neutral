@@ -3747,6 +3747,8 @@ async def run_repl(
     # /logs without broadening the slash-command dispatch signature.
     session._server_log_path = server_log_path  # type: ignore[attr-defined]
     session._runner_log_path = runner_log_path  # type: ignore[attr-defined]
+    # The open room, for room commands, the same way.
+    session._room_now = room_now  # type: ignore[attr-defined]
 
     # True once any TextDelta has been rendered for the current
     # turn. Used to suppress the duplicate full-text that arrives
@@ -5380,6 +5382,35 @@ async def _cmd_changes(
     host.open_overlay(CHANGES_TRIGGER)
 
 
+def _open_room(session: _ReplSession) -> Any:
+    """The room this chat screen shows, or ``None`` for a one-agent chat."""
+    holder = getattr(session, "_room_now", None)
+    return holder[0] if holder else None
+
+
+@_cmd("/people", "Who is in this room, and what each agent is doing")
+async def _cmd_people(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,
+    client: ZofNeutralClient,  # noqa: ARG001
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from rich.text import Text
+
+    from zof_neutral.repl import _room
+
+    room = _open_room(session)
+    if room is None:
+        host.output(
+            Text("  This chat has one agent and you; /people lists a room's.", style=fmt.muted)
+        )
+        return
+    host.output(Text(""))
+    for line in _room.who_is_here(room):
+        host.output(Text("  " + line))
+
+
 @_cmd("/help", "Show this help")
 async def _cmd_help(
     arg: str,  # noqa: ARG001 — dispatch-contract params (see COMMANDS docstring)
@@ -5395,6 +5426,7 @@ async def _cmd_help(
     # newly registered command is never silently hidden from /help.
     groups: list[tuple[str, list[str]]] = [
         ("Chat", ["/new", "/clear", "/switch", "/fork", "/history", "/cancel"]),
+        ("Room", ["/people"]),
         ("Context", ["/compact", "/context", "/model", "/effort"]),
         ("Display", ["/theme"]),
         ("Diagnostics", ["/logs", "/report"]),
