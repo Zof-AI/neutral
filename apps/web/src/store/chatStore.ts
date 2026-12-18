@@ -10198,9 +10198,10 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       return;
     case "room_agent_activity":
       if (event.conversationId === sourceConversationId && queryClient) {
+        const client = queryClient;
         const room = event.conversationId;
-        refreshRoomAfterActivity(queryClient, room, event.agentKey, () =>
-          applyRoomAgentActivity(queryClient, room, event.agentKey, {
+        refreshRoomAfterActivity(client, room, event.agentKey, () =>
+          applyRoomAgentActivity(client, room, event.agentKey, {
             activity: event.activity,
             startedAt: event.startedAt,
             waiting: event.waiting,

@@ -89,6 +89,7 @@ describe("refreshRoomAfterActivity", () => {
         handedOff: false,
         activity,
         startedAt: null,
+        waiting: 0,
       },
     ],
     zof: false,
@@ -105,6 +106,7 @@ describe("refreshRoomAfterActivity", () => {
       applyRoomAgentActivity(client, "room-1", "codex", {
         activity: "running a command",
         startedAt: null,
+        waiting: 0,
       }),
     );
     const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
@@ -118,7 +120,11 @@ describe("refreshRoomAfterActivity", () => {
     client.setQueryData(roomChangesKey("room-1"), empty);
     const invalidate = vi.spyOn(client, "invalidateQueries");
     refreshRoomAfterActivity(client, "room-1", "codex", () =>
-      applyRoomAgentActivity(client, "room-1", "codex", { activity: "thinking", startedAt: null }),
+      applyRoomAgentActivity(client, "room-1", "codex", {
+        activity: "thinking",
+        startedAt: null,
+        waiting: 0,
+      }),
     );
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).not.toContainEqual(
       roomChangesKey("room-1"),
