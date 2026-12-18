@@ -22,7 +22,7 @@ from zof_neutral.runtime import pending_inputs
 from zof_neutral.server import zof_repository_binding
 from zof_neutral.server.auth import LEVEL_EDIT, AuthProvider
 from zof_neutral.server.neutral_room_requests import approved_step
-from zof_neutral.server.neutral_rooms import typed_message
+from zof_neutral.server.neutral_rooms import WITHOUT_FILES_KEY, typed_message
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._sessions.helpers import (
     _build_actor,
@@ -240,8 +240,9 @@ def _room_transcript(store: ConversationStore, room: str, source: str) -> list[d
         # Serialize through the same projection as GET /items; a saved verification
         # may contain receipt details the room renders only as a link.
         content = item.to_api_dict().get("content", [])
+        # Zof's file-free sentences: the reply goes to the whole room, viewers included.
         text = "\n".join(
-            block["text"]
+            hidden if isinstance(hidden := block.get(WITHOUT_FILES_KEY), str) else block["text"]
             for block in content
             if block.get("type") in {"text", "input_text", "output_text"}
             and isinstance(block.get("text"), str)

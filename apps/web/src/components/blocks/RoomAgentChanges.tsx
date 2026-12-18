@@ -32,6 +32,7 @@ export function RoomAgentChangesView({
       <EditedFilesCard
         files={changes.files}
         agentName={changes.agentName}
+        withheld={changes.withheld}
         onView={(path) => {
           if (openInSidebar) openInSidebar(itemId, path);
           else setDialog({ path });

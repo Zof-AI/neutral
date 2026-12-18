@@ -100,6 +100,8 @@ REBASED_LABEL = "neutral.rebased"
 LANDED_LABEL = "neutral.room.landed"
 CHANGES_EVENT = "neutral.room_agent.changes"
 CHANGES_RESOURCE = "room_agent_changes"
+# On a Zof message's text block: the same sentence without file names, for viewers.
+WITHOUT_FILES_KEY = "without_files"
 STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
 # On the room: the session its own agent works in, a worktree of the room folder.
@@ -544,6 +546,24 @@ def conflict_notice(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
         first = names.get(pair.get("a", ""), pair.get("a", ""))
         second = names.get(pair.get("b", ""), pair.get("b", ""))
         sentences.append(f"{first} and {second} both changed {', '.join(files)}.")
+    return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
+
+
+def conflict_notice_without_files(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """:func:`conflict_notice` for someone who may not open the room's files: no names or lines."""
+    sentences = []
+    for pair in pairs[:3]:
+        count = sum(
+            1
+            for file in pair.get("paths", [])
+            if isinstance(file, dict) and isinstance(file.get("path"), str)
+        )
+        if not count:
+            continue
+        first = names.get(pair.get("a", ""), pair.get("a", ""))
+        second = names.get(pair.get("b", ""), pair.get("b", ""))
+        what = "the same file" if count == 1 else f"{count} of the same files"
+        sentences.append(f"{first} and {second} changed {what}.")
     return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
 
 
@@ -2870,7 +2890,11 @@ class RoomService:
                 self.store.set_labels, agent.session_id, {REBASED_LABEL: commit}
             )
             return True
-        await self.post_zof(room, _catch_up_refusal(agent.name, branch, answer))
+        text, without_files = _catch_up_refusal(agent.name, branch, answer)
+        if without_files is None:
+            await self.post_zof(room, text)
+        else:
+            await self.post_zof(room, text, without_files=without_files)
         return False
 
     def _stored_names(self, room: str, files: list[dict[str, Any]]) -> list[str]:
@@ -3406,6 +3430,7 @@ class RoomService:
         )
         pairs = result.get("pairs") if result and result.get("checked") is True else None
         checked: list[dict[str, Any]] | None = None
+        without_files: str | None = None
         if not isinstance(pairs, list):
             why = _unchecked_reason(result, local=local)
             reason = (result or {}).get("reason")
@@ -3414,7 +3439,9 @@ class RoomService:
         elif pairs:
             checked = _bounded_pairs(pairs)
             state = _conflict_digest(checked)
-            text = conflict_notice(checked, {agent.key: agent.name for agent in agents})
+            names = {agent.key: agent.name for agent in agents}
+            text = conflict_notice(checked, names)
+            without_files = conflict_notice_without_files(checked, names)
         elif (result or {}).get("missing"):
             # Some agents haven't shared yet, so "no conflicts" would be only half true.
             state, text = _digest({"partial": True}), None
@@ -3439,7 +3466,7 @@ class RoomService:
             return
         if checked is not None and shared:
             await self._record_conflicts(conv, checked)
-        await self._say_once(room, CONFLICTS_LABEL, state, text)
+        await self._say_once(room, CONFLICTS_LABEL, state, text, without_files=without_files)
 
     async def _record_conflicts(self, conv: Conversation, pairs: list[dict[str, Any]]) -> None:
         """Keep a checked conflict state as a resource event and tell open rooms."""
@@ -3462,13 +3489,23 @@ class RoomService:
         await asyncio.to_thread(self.store.append, room, [item])
         publish_conflicts(room, pairs)
 
-    async def _say_once(self, room: str, label: str, state: str, text: str | None) -> None:
+    async def _say_once(
+        self,
+        room: str,
+        label: str,
+        state: str,
+        text: str | None,
+        *,
+        without_files: str | None = None,
+    ) -> None:
         """Record *state* under *label*; post *text* only when the state changed."""
         labels = await asyncio.to_thread(self.store.get_labels, room, (label,))
         if labels.get(label) == state:
             return
         await asyncio.to_thread(self.store.set_labels, room, {label: state})
-        if text:
+        if text and without_files is not None:
+            await self.post_zof(room, text, without_files=without_files)
+        elif text:
             await self.post_zof(room, text)
 
     def _latest_reply(self, room: str, agent: RoomAgent) -> ConversationItem | None:
@@ -3484,17 +3521,19 @@ class RoomService:
 
     # -- Zof ---------------------------------------------------------------
 
-    async def post_zof(self, room: str, text: str) -> ConversationItem:
+    async def post_zof(
+        self, room: str, text: str, *, without_files: str | None = None
+    ) -> ConversationItem:
+        """Say *text* as Zof; *without_files* is what people who may not open the files read."""
         from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
         response = DIRECT_RESPONSE_PREFIX + uuid4().hex
+        block: dict[str, Any] = {"type": "output_text", "text": text}
+        if without_files is not None:
+            block[WITHOUT_FILES_KEY] = without_files
         output = SessionEventInput(
             type="message",
-            data={
-                "role": "assistant",
-                "agent": "zof",
-                "content": [{"type": "output_text", "text": text}],
-            },
+            data={"role": "assistant", "agent": "zof", "content": [block]},
         )
         (stored,) = await asyncio.to_thread(
             self.store.append, room, [_build_new_item(output, response)]
@@ -3960,30 +3999,43 @@ def encode_landed(branch: str, commit: str) -> str:
     return value
 
 
-def _catch_up_refusal(name: str, branch: str, answer: dict[str, Any] | None) -> str:
-    """Why *name* wasn't moved onto the landed work on *branch*, and what to do."""
+def _catch_up_refusal(
+    name: str, branch: str, answer: dict[str, Any] | None
+) -> tuple[str, str | None]:
+    """Why *name* wasn't moved onto the landed work on *branch*, and what to do.
+
+    The second sentence is for people who may not open the room's files, when the first names any.
+    """
     if answer is None:
         return (
             f"{name} didn't start: its computer isn't connected, so it can't pick up the "
             "landed work. Start it, then send the message again."
-        )
+        ), None
     if answer.get("missing_step"):
         return (
             f"{name} didn't start: its computer needs an update to pick up the landed work. "
             "Update it, then send the message again."
-        )
+        ), None
     conflicts = answer.get("conflicts")
     if isinstance(conflicts, list) and conflicts:
         paths = [str(path) for path in conflicts]
         shown = ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+        count = "1 file" if len(paths) == 1 else f"{len(paths)} files"
+        after = (
+            f"Nothing was changed and its work is saved. In its copy, merge {branch}, fix "
+            "those files and commit, then send the message again."
+        )
         return (
-            f"{name} stopped: its work conflicts with the landed work in {shown}. Nothing was "
-            f"changed and its work is saved. In its copy, merge {branch}, fix those files and "
-            "commit, then send the message again."
+            f"{name} stopped: its work conflicts with the landed work in {shown}. {after}",
+            f"{name} stopped: its work conflicts with the landed work in {count}. {after}",
         )
     if isinstance(answer.get("error"), str) and answer.get("refused"):
-        return f"{name} didn't pick up the landed work: {answer['error']}"
-    return f"{name} couldn't pick up the landed work. Send the message again."
+        # Git's own words can name files.
+        return (
+            f"{name} didn't pick up the landed work: {answer['error']}",
+            f"{name} didn't pick up the landed work. Send the message again.",
+        )
+    return f"{name} couldn't pick up the landed work. Send the message again.", None
 
 
 def _ledger_sentence(check: Any) -> str:

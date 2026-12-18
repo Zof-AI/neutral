@@ -12,7 +12,7 @@ export interface TurnScope {
  */
 export function turnScopes(blocks: readonly AnyBlock[], current?: string): TurnScope[] {
   const turns = blocks.flatMap((block) =>
-    block.type === "room_agent_changes" && block.ctx.itemId
+    block.type === "room_agent_changes" && block.ctx.itemId && !block.changes.withheld
       ? [{ turn: block.ctx.itemId, agent: block.changes.agentName }]
       : [],
   );
