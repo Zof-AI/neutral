@@ -3420,8 +3420,10 @@ class RoomService:
         if labels.get(label) == state:
             return
         await asyncio.to_thread(self.store.set_labels, room, {label: state})
-        if text:
+        if text and without_files is not None:
             await self.post_zof(room, text, without_files=without_files)
+        elif text:
+            await self.post_zof(room, text)
 
     def _latest_reply(self, room: str, agent: RoomAgent) -> ConversationItem | None:
         for item in self.store.list_items(room, order="desc", type="message", limit=20).data:
