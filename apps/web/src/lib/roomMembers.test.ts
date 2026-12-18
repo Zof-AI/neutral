@@ -258,7 +258,7 @@ describe("room agent status", () => {
 describe("hand-off", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("lets only the adder hand off a started, non-default agent that hasn't handed off", () => {
+  it("lets only the adder hand off a started agent that hasn't handed off", () => {
     const row = (extra: Record<string, unknown>) =>
       parseRoomAgent({ ...agent("codex", "Codex", "codex-native"), ...extra });
     expect(row({ session_id: "s1" })).toMatchObject({ canHandOff: true, handedOff: false });
@@ -267,21 +267,22 @@ describe("hand-off", () => {
       canHandOff: false,
       handedOff: true,
     });
+    // Nobody but the adder sees the session, so nobody else gets the control.
     expect(
-      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), session_id: "s" })
+      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), session_id: null })
         ?.canHandOff,
     ).toBe(false);
   });
 
-  it("lets the room's owner switch its own agent once it works in its own copy", () => {
+  it("lets the room's owner switch its own agent, in its own copy or the chat's folder", () => {
     const own = (extra: Record<string, unknown>) =>
       parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), ...extra });
     expect(own({ session_id: "lane", main_lane: true })).toMatchObject({
       canHandOff: true,
       handedOff: false,
     });
-    // In the chat's own folder there is no copy to switch, and others never see its session.
-    expect(own({ session_id: "room", main_lane: false })?.canHandOff).toBe(false);
+    // Only its owner sees its session; the server checks again.
+    expect(own({ session_id: "room", main_lane: false })?.canHandOff).toBe(true);
     expect(own({ session_id: null, main_lane: true })?.canHandOff).toBe(false);
     expect(
       own({ session_id: "lane", main_lane: true, idle: true, handed_to: "codex" }),

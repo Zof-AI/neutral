@@ -425,20 +425,18 @@ def default_agent(
     if native is None:
         return None
     lane = conv.labels.get(MAIN_LABEL) if main_lane else None
-    if lane:
-        # Any value, even one naming no agent, keeps the switched-from agent idle.
-        handed = conv.labels.get(MAIN_HANDED_LABEL)
-        return RoomAgent(
-            native.key,
-            native.harness,
-            owner,
-            lane,
-            default=True,
-            main_lane=True,
-            idle=handed is not None,
-            handed_to=handed,
-        )
-    return RoomAgent(native.key, native.harness, owner, conv.id, default=True)
+    # Any value, even one naming no agent, keeps the switched-from agent idle.
+    handed = conv.labels.get(MAIN_HANDED_LABEL) if main_lane else None
+    return RoomAgent(
+        native.key,
+        native.harness,
+        owner,
+        lane or conv.id,
+        default=True,
+        main_lane=bool(lane),
+        idle=handed is not None,
+        handed_to=handed,
+    )
 
 
 def untagged_target(default: RoomAgent, members: list[RoomAgent]) -> str:

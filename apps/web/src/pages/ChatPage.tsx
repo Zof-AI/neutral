@@ -318,6 +318,7 @@ import {
   useRoomMembers,
   useRoomMembersState,
   type RoomAgent,
+  type RoomMembers,
 } from "@/lib/roomMembers";
 import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
 import { unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
@@ -3616,8 +3617,7 @@ function ComposerImpl(
       Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
   const recipientChoice = useMemo(() => {
     if (!conversationId || !recipient || !composerRoomMembers) return undefined;
-    // Only the room's owner gets it, once its own agent works in its own copy.
-    const own = composerRoomMembers.agents.find((agent) => agent.isDefault && agent.canHandOff);
+    const own = switchableOwnAgent(composerRoomMembers);
     return {
       agents: composerRoomMembers.agents,
       recipient,
@@ -3629,11 +3629,16 @@ function ComposerImpl(
       onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
     };
   }, [conversationId, recipient, composerRoomMembers]);
-  // A chat with only its own agent: the same menu offers to add another one to it.
-  const addToChat =
-    conversationId && !recipientChoice && (composerRoomMembers?.addable.length ?? 0) > 0
-      ? () => requestAddRoomAgent(conversationId)
-      : undefined;
+  // A chat with only its own agent: the same menu offers to switch it or add another one.
+  const chatAgent = useMemo(() => {
+    if (!conversationId || recipientChoice || !composerRoomMembers) return undefined;
+    if (composerRoomMembers.addable.length === 0) return undefined;
+    const own = switchableOwnAgent(composerRoomMembers);
+    return {
+      onAdd: () => requestAddRoomAgent(conversationId),
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipientChoice, composerRoomMembers]);
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -5718,7 +5723,7 @@ function ComposerImpl(
                     }
                     {...sessionHarnessPicker}
                     room={recipientChoice}
-                    onAddToChat={addToChat}
+                    chatAgent={chatAgent}
                   />
                 </div>
               </MobileHeaderControlPortal>
@@ -6283,4 +6288,10 @@ export function shouldShowPollyCodexGoalControl(
     session?.agentName?.toLowerCase() === "polly" &&
     session?.harness === "codex"
   );
+}
+
+/** The room's own agent when the viewer may switch it: its owner, with rooms on. */
+function switchableOwnAgent(members: RoomMembers): RoomAgent | undefined {
+  if (members.addable.length === 0) return undefined;
+  return members.agents.find((agent) => agent.isDefault && agent.canHandOff);
 }

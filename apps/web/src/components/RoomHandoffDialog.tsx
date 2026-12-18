@@ -159,7 +159,9 @@ export function RoomHandoffDialog({
             {switching ? `Switch ${agent.name} to another agent` : `Hand off ${agent.name}'s work`}
           </DialogTitle>
           <DialogDescription>
-            {nextName} picks up on the same branch and files, on the same computer, and runs as you.{" "}
+            {switching
+              ? `${nextName} picks up ${agent.name}'s files, unsaved ones included, on the same computer, and runs as you.`
+              : `${nextName} picks up on the same branch and files, on the same computer, and runs as you.`}{" "}
             {switching
               ? `Untagged messages go to ${nextName} from now on; ${agent.name} stays listed but takes no more work.`
               : `${agent.name} stays listed but takes no more work.`}

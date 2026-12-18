@@ -184,7 +184,8 @@ describe("RoomMembersButton", () => {
         .map((row) => row.textContent),
     ).toEqual([
       "Zof",
-      "Claude CodedefaultIdle · added by Leila Arden",
+      // Its owner sees its session, so may switch it.
+      "Claude CodedefaultIdle · added by Leila ArdenSwitch",
       "CodexWorking · added by Theo ValeRemove",
     ]);
     expect(within(panel).getAllByRole("button", { name: /^Remove/ })).toHaveLength(1);

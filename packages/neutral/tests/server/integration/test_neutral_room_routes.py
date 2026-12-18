@@ -1585,10 +1585,10 @@ async def test_only_the_room_owner_may_switch_its_agent(
         assert (own["main_lane"], own["idle"], own["handed_to"]) == (False, False, None)
         models = await client.get(f"{url}/models?harness=codex-native", headers=cookies[theo])
         assert models.status_code == 403, models.text
-        # The owner passes and reaches the next refusal: its agent has no copy of its own yet.
+        # The owner passes the check; with no computer connected the switch can't go further.
         owner = await client.post(url, headers=cookies["admin"], json=HANDOFF)
-        assert owner.status_code == 409, owner.text
-        assert "has no copy of its own yet" in owner.text
+        assert owner.status_code in (409, 503), owner.text
+        assert "who owns this room" not in owner.text
 
 
 HANDED_OFF = "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
