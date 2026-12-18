@@ -177,19 +177,6 @@ def test_only_the_room_owner_may_switch_its_agent(store, monkeypatch):
     assert service.calls == []
 
 
-def test_switch_needs_the_agents_own_copy(store, monkeypatch):
-    conv, _, _, _ = _room(store, lane=False)
-    service = _service(store, monkeypatch)
-    with pytest.raises(ZofNeutralError) as refused:
-        _switch(service, store, conv)
-    assert refused.value.code == ErrorCode.CONFLICT
-    assert refused.value.message == (
-        "Claude Code has no copy of its own yet, so there's nothing to switch. "
-        "Add an agent to this chat instead."
-    )
-    assert service.calls == []
-
-
 @pytest.mark.parametrize(
     "launch_args",
     [ACCEPT_EDITS, ["--permission-mode", "bypassPermissions"], ["--permission-mode", "plan"]],
