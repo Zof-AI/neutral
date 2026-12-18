@@ -1824,6 +1824,14 @@ def _build_codex_spawn_env(
     retry_payload = _serialize_retry_policy(_resolve_retry_policy(spec))
     if retry_payload is not None:
         env["HARNESS_CODEX_RETRY_POLICY"] = retry_payload
+    # Unset keeps Codex's historic never-ask launch; the harness rejects an unknown value.
+    for key, name in (
+        ("approval_policy", "HARNESS_CODEX_APPROVAL_POLICY"),
+        ("sandbox_mode", "HARNESS_CODEX_SANDBOX_MODE"),
+    ):
+        value = spec.executor.config.get(key)
+        if value is not None:
+            env[name] = str(value)
     _apply_harness_path_override(env, "codex")
     return env
 

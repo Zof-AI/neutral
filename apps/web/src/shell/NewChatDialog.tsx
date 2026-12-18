@@ -306,6 +306,7 @@ import {
   type SmartRoutingUnavailableCause,
 } from "@/lib/smartRoutingAvailability";
 import {
+  agentAsksBeforeTools,
   partitionAgentsByKind,
   partitionPickerEntries,
   selectableSessionAgents,
@@ -471,6 +472,9 @@ const AGENT_PICKER_DESCRIPTIONS: Record<string, string> = {
 // landing composer. Deliberately an allowlist while the pattern proves
 // out — other agents keep the "/" menu as the only skill surface.
 const SKILL_PILL_AGENTS = new Set(["polly", "debby"]);
+// Mode shown for an agent whose spec, not the composer, decides whether tools ask first.
+const ASKS_BEFORE_TOOLS_LABEL = "Asks before tools";
+const RUNS_WITHOUT_ASKING_LABEL = "Runs without asking";
 
 function createdHarnessOptions({
   harness,
@@ -3848,7 +3852,39 @@ function NewChatLandingContent({
               (agentList.find((agent) => agent.name === curation.defaultAgentName)?.id ??
               agentList[0]?.id ??
               null);
-  const effectiveAgentId = automaticHarnessFallback?.candidate?.value.id ?? defaultEffectiveAgentId;
+  // On a first local visit the first catalog row may need a terminal the OS
+  // cannot run. Only replace that implicit choice with confirmed host readiness.
+  const hiddenAgents = useHiddenPickerAgents();
+  const firstLocalAgent =
+    pickedAgentId === null &&
+    pickedHarness === null &&
+    !agentExplicitlySelectedRef.current &&
+    projectParam === "" &&
+    !siblingSourceId &&
+    !curation.defaultAgentName &&
+    !curation.restrictToAgentNames.size &&
+    isCurrentServerLocal() &&
+    harnessWarningHost?.host_id === thisMachineHostId &&
+    defaultEffectiveAgentId === agentList[0]?.id &&
+    isNativeCodingAgent(agentList[0]) &&
+    harnessReadinessOnHost(agentList[0]?.harness, harnessWarningHost).fallbackRelevant
+      ? agentList.find(
+          (agent) =>
+            !agent.mine &&
+            agent.builtin !== false &&
+            !hiddenAgents.has(agent.name) &&
+            harnessReadinessOnHost(agent.harness, harnessWarningHost).reason === "ready" &&
+            // A new user's agent is picked for them only when it asks before every tool.
+            agentAsksBeforeTools(agent) &&
+            (isNativeCodingAgent(agent) ||
+              (agent.builtin &&
+                readLastHarness(agent.id) === null &&
+                ((agent.name === "claude-sdk-ui" && agent.harness === "claude-sdk") ||
+                  (agent.name === "codex-sdk-ui" && agent.harness === "codex")))),
+        )
+      : undefined;
+  const effectiveAgentId =
+    automaticHarnessFallback?.candidate?.value.id ?? firstLocalAgent?.id ?? defaultEffectiveAgentId;
   // The remembered agent is not one this deployment offers, so the configured
   // default runs in its place. Drives the harness re-seed below: an override
   // belongs to the agent it was stored under, not to whatever runs instead.
@@ -3859,7 +3895,7 @@ function NewChatLandingContent({
     pickedAgentId !== null &&
     pickedAgentId !== PENDING_AGENT_ID &&
     !agentList.some((agent) => agent.id === pickedAgentId);
-  const selectedAgent = useMemo(
+  const selectedAgent = useMemo<AvailableAgent | undefined>(
     () =>
       effectiveAgentId === PENDING_AGENT_ID && pendingAgent
         ? ({
@@ -4265,11 +4301,27 @@ function NewChatLandingContent({
         devinPermissionMode;
       return [{ label: "Permission mode", value: devinValue }, ...routingRow];
     }
+    // Agents without a mode picker still show how their session treats tool calls.
+    const fixedModeRow: { label: string; value: string }[] =
+      selectedAgent?.asking_harnesses === undefined
+        ? []
+        : [
+            {
+              label: "Permission mode",
+              value: agentAsksBeforeTools(selectedAgent, pickedHarness ?? selectedAgent.harness)
+                ? ASKS_BEFORE_TOOLS_LABEL
+                : RUNS_WITHOUT_ASKING_LABEL,
+            },
+          ];
     if (selectedAgent?.harness != null && selectedAgent.harness in brainHarnessLabelsAll) {
       const active = pickedHarness ?? selectedAgent.harness;
-      return [{ label: "SDK", value: brainHarnessLabelsAll[active] ?? active }, ...routingRow];
+      return [
+        { label: "SDK", value: brainHarnessLabelsAll[active] ?? active },
+        ...fixedModeRow,
+        ...routingRow,
+      ];
     }
-    return routingRow;
+    return [...fixedModeRow, ...routingRow];
   }, [
     sandboxHasModelCatalog,
     sandboxCatalog,
@@ -8401,6 +8453,9 @@ function NewChatLandingContent({
                         <ComposerPermissionPicker
                           label={visiblePermissionRow.label}
                           value={visiblePermissionRow.value}
+                          // The agent itself fixes this mode; there is nothing to choose.
+                          disabled={selectedNativeHarness === null && !smartRoutingHarnessSelected}
+                          disabledReason={`${visiblePermissionRow.label}: ${visiblePermissionRow.value}`}
                           harness={selectedNativeHarness}
                           selectedValue={
                             selectedNativeHarness === "claude-native"

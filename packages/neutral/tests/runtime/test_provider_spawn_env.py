@@ -2942,3 +2942,14 @@ def test_stale_login_cache_cannot_shadow_claude_sdk_fallback(
     assert env["HARNESS_CLAUDE_SDK_GATEWAY"] == "true"
     assert env["HARNESS_CLAUDE_SDK_GATEWAY_BASE_URL"] == "https://anthropic.example.com/v1"
     assert env["HARNESS_CLAUDE_SDK_GATEWAY_AUTH_COMMAND"] == "printf %s sk-ant-secret"
+
+
+def test_codex_forwards_the_asking_approval_policy(config_home: Path) -> None:
+    _write_config(config_home, _openai_default_config())
+    spec = _make_spec(harness="codex")
+    assert "HARNESS_CODEX_APPROVAL_POLICY" not in _build_codex_spawn_env(spec)
+    spec.executor.config["approval_policy"] = "on-request"
+    spec.executor.config["sandbox_mode"] = "read-only"
+    env = _build_codex_spawn_env(spec)
+    assert env["HARNESS_CODEX_APPROVAL_POLICY"] == "on-request"
+    assert env["HARNESS_CODEX_SANDBOX_MODE"] == "read-only"
