@@ -127,6 +127,8 @@ def test_a_folder_of_another_repository_is_refused(room, tmp_path):
     other = tmp_path / "other"
     other.mkdir()
     _git(other, "init", "-b", "main")
+    _git(other, "config", "user.email", "dev@example.com")
+    _git(other, "config", "user.name", "Dev")
     _git(other, "commit", "-q", "--allow-empty", "-m", "x")
     (other / "a.py").write_text("a\n")
 
