@@ -27,18 +27,23 @@ from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_room_requests import approved_text
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
+    MAIN_HANDED_LABEL,
     REPORTS_BACKGROUND_WORK,
     RoomAgent,
     Turn,
     _display_names,
     _item_text,
+    default_agent,
     encode_member,
     has_background_work,
+    publish_members_changed,
+    room_agent_title,
     room_members,
     room_settings,
     split_turns,
 )
 from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
+from zof_neutral.server.routes._host_model_options import request_host_model_options
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
@@ -64,6 +69,7 @@ _SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 CHECKPOINT_MESSAGE = "handoff checkpoint"
 _ROOM_MESSAGES = 200
+_MODEL_CHECK_S = 10.0
 _AGENT_MESSAGES = 50
 # Zof's own sentences that report a combined check's result.
 _CHECK_RESULTS = (
@@ -128,6 +134,8 @@ async def start_handoff(
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
+        if target.model is not None:
+            await _check_model(app, fresh, target.harness, target.model)
         await _settled(rooms, room, source, stop_background=stop_background)
         # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
@@ -174,7 +182,7 @@ async def start_handoff(
             await asyncio.to_thread(
                 rooms.store.set_labels, source.session_id, {HANDED_OFF_LABEL: agent.name}
             )
-            await asyncio.to_thread(rooms._save_agent, room, handed)
+            await asyncio.to_thread(_save_source, rooms, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
             await _settled(rooms, room, source, stop_background=stop_background)
             # Terminals first, while the agent's pane is still listed; then stop its process.
@@ -198,7 +206,7 @@ async def start_handoff(
             )
         except BaseException:
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(rooms._save_agent, room, source)
+                await asyncio.to_thread(_save_source, rooms, room, source)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
                     rooms.store.delete_label, source.session_id, HANDED_OFF_LABEL
@@ -206,9 +214,12 @@ async def start_handoff(
             unmark_handed_off(source.session_id)
             raise
         person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
-        notice = await rooms.post_zof(
-            room, f"{person} handed {source.name}'s work to {created.name}."
+        said = (
+            f"{person} switched this room's agent from {source.name} to {created.name}."
+            if source.default
+            else f"{person} handed {source.name}'s work to {created.name}."
         )
+        notice = await rooms.post_zof(room, said)
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
@@ -293,8 +304,46 @@ def _require_collaboration(rooms: RoomService) -> None:
         raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
 
 
+def _save_source(rooms: RoomService, room: str, agent: RoomAgent) -> None:
+    """Record whether *agent* handed its work on; the room's own agent keeps it on the room."""
+    if not agent.default:
+        rooms._save_agent(room, agent)
+        return
+    if agent.idle:
+        rooms.store.set_labels(room, {MAIN_HANDED_LABEL: agent.handed_to or ""})
+    else:
+        rooms.store.delete_label(room, MAIN_HANDED_LABEL)
+    publish_members_changed(room)
+
+
+async def _own_agent(rooms: RoomService, conv: Conversation, viewer: str) -> RoomAgent:
+    """The room's own agent in its own copy, for the room's owner only, who added it."""
+    owner = await asyncio.to_thread(rooms.owner, conv.id)
+    # Without accounts there is one person, who owns every room.
+    adder = owner if rooms.permissions is not None or owner is not None else viewer
+    agent = default_agent(conv, adder, main_lane=True)
+    assert agent is not None
+    if adder is None or viewer != adder:
+        name = "the room's owner"
+        if adder is not None:
+            name = (await asyncio.to_thread(_display_names, rooms.permissions, [adder]))[adder]
+        raise ZofNeutralError(
+            f"Only {name}, who owns this room, can switch its agent.", code=ErrorCode.FORBIDDEN
+        )
+    if not agent.main_lane:
+        raise ZofNeutralError(
+            f"{agent.name} has no copy of its own yet, so there's nothing to switch. "
+            "Add an agent to this chat instead.",
+            code=ErrorCode.CONFLICT,
+        )
+    return agent
+
+
 async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str) -> RoomAgent:
     """*key*'s agent, for its adder only: the successor runs and spends as that person."""
+    own = default_agent(conv, None)
+    if own is not None and key == own.key:
+        return await _own_agent(rooms, conv, viewer)
     agent = next((a for a in room_members(conv.labels) if a.key == key), None)
     if agent is None:
         raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
@@ -430,6 +479,72 @@ def _check_host(app: Any, host_id: str | None, person: str) -> None:
         raise ZofNeutralError("That computer isn't one of yours.", code=ErrorCode.NOT_FOUND)
 
 
+async def handoff_models(
+    rooms: RoomService, app: Any, conv: Conversation, key: str, viewer: str, harness: str
+) -> list[dict[str, str]]:
+    """The models the room's computer confirms *harness* offers, for who may hand *key* off."""
+    _require_collaboration(rooms)
+    await _member(rooms, conv, key, viewer)
+    return await _offered_models(app, conv, harness)
+
+
+async def _offered_models(app: Any, conv: Conversation, harness: str) -> list[dict[str, str]]:
+    """Each model id the room's computer lists for *harness*, with its name; refuses otherwise."""
+    registry = getattr(getattr(app, "state", None), "host_registry", None)
+    connection = registry.get(conv.host_id) if registry is not None and conv.host_id else None
+    if connection is None:
+        raise ZofNeutralError(
+            "This room's computer is offline, so Neutral can't check its models.",
+            code=ErrorCode.CONFLICT,
+        )
+    try:
+        answer = await request_host_model_options(
+            host_registry=registry,
+            host_conn=connection,
+            harness=harness,
+            timeout_s=_MODEL_CHECK_S,
+        )
+    except (ConnectionError, TimeoutError) as exc:
+        raise ZofNeutralError(
+            "Neutral couldn't check the models on this room's computer. Try again.",
+            code=ErrorCode.CONFLICT,
+        ) from exc
+    rows = answer.get("models") if answer.get("status") == "ok" else None
+    if not isinstance(rows, list):
+        raise ZofNeutralError(
+            "This room's computer couldn't list its models.", code=ErrorCode.CONFLICT
+        )
+    named: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("displayName")
+        for value in (row.get("id"), row.get("model")):
+            if isinstance(value, str) and value:
+                named.setdefault(value, name if isinstance(name, str) and name else value)
+    routable = answer.get("routable_models")
+    for value in routable if isinstance(routable, list) else []:
+        if isinstance(value, str) and value:
+            named.setdefault(value, value)
+    return [{"id": model, "name": name} for model, name in named.items()]
+
+
+async def _check_model(app: Any, conv: Conversation, harness: str, model: str) -> None:
+    """Refuse *model* unless the room's computer says *harness* offers it there."""
+    try:
+        offered = await _offered_models(app, conv, harness)
+    except ZofNeutralError as exc:
+        raise ZofNeutralError(
+            f"Neutral can't confirm the model {model}: {exc.message}", code=exc.code
+        ) from exc
+    if model not in {row["id"] for row in offered}:
+        raise ZofNeutralError(
+            f"{room_agent_title(harness)} can't use the model {model} on this room's computer. "
+            "Pick another model.",
+            code=ErrorCode.INVALID_INPUT,
+        )
+
+
 async def _step(
     rooms: RoomService,
     app: Any,
@@ -522,9 +637,10 @@ def _brief_lines(rooms: RoomService, conv: Conversation, agent: RoomAgent) -> li
         if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
             # Only what was approved may become the next agent's goal, not the whole message.
             text = approved_text(rooms.store, conv.id, item.id, agent.key)
-        if text and any(
-            turn.kind == "agent" and turn.target == agent.key for turn in split_turns(text, agents)
-        ):
+        turns = split_turns(text, agents) if text else []
+        # The room's own agent took every untagged message.
+        took = agent.default and not turns
+        if text and (took or any(t.kind == "agent" and t.target == agent.key for t in turns)):
             asked.append((item, text))
     names = _display_names(
         rooms.permissions, sorted({item.created_by for item, _ in asked if item.created_by})

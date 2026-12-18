@@ -14,7 +14,7 @@ import { RoomAgentMark } from "@/components/RoomAgentMark";
 import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
-import { useAddRoomAgentRequests } from "@/lib/roomAddAgent";
+import { useAddRoomAgentRequests, useHandOffRoomAgentRequests } from "@/lib/roomAddAgent";
 import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
@@ -106,6 +106,7 @@ export function RoomMembersButton({
   );
   const [name, setName] = useState("");
   const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
+  useHandOffRoomAgentRequests(sessionId, setHandingOff);
   const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
   const [showingWork, setShowingWork] = useState(false);
   const hasCopies = useRoomHasAgentCopies(compact ? sessionId : null);
@@ -408,11 +409,11 @@ function AgentRow({
           size="sm"
           disabled={disabled}
           onClick={onHandOff}
-          aria-label={`Hand off ${agent.name}`}
+          aria-label={agent.isDefault ? `Switch ${agent.name}` : `Hand off ${agent.name}`}
           className="shrink-0 gap-1 px-1.5 text-sm text-muted-foreground"
         >
           <ArrowRightLeftIcon className="size-3.5" aria-hidden />
-          Hand off
+          {agent.isDefault ? "Switch" : "Hand off"}
         </Button>
       )}
       {agent.removable && (

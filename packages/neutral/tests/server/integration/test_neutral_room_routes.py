@@ -1565,6 +1565,32 @@ async def test_handoff_route_refuses_an_edited_brief_over_the_cap(
     assert "This brief is 12,001 characters; the limit is 12,000." in refused.text
 
 
+async def test_only_the_room_owner_may_switch_its_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        # The room's own agent is Claude Code; switching it runs and spends as the owner.
+        url = f"{base}/agents/claude/handoff"
+        for who in (leila, theo):
+            denied = await client.post(url, headers=cookies[who], json=HANDOFF)
+            assert denied.status_code == 403, denied.text
+            assert "who owns this room, can switch its agent." in denied.text
+            draft = await client.get(url, headers=cookies[who])
+            assert draft.status_code == 403, draft.text
+        members = await client.get(f"{base}/members", headers=cookies["admin"])
+        own = next(agent for agent in members.json()["agents"] if agent["default"])
+        assert (own["main_lane"], own["idle"], own["handed_to"]) == (False, False, None)
+        models = await client.get(f"{url}/models?harness=codex-native", headers=cookies[theo])
+        assert models.status_code == 403, models.text
+        # The owner passes and reaches the next refusal: its agent has no copy of its own yet.
+        owner = await client.post(url, headers=cookies["admin"], json=HANDOFF)
+        assert owner.status_code == 409, owner.text
+        assert "has no copy of its own yet" in owner.text
+
+
 HANDED_OFF = "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
 BOUND = {RUNNER_TUNNEL_TOKEN_HEADER: OTHER_RUNNER_TOKEN}
 

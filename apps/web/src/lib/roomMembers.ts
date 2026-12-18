@@ -25,10 +25,15 @@ export interface RoomAgent extends Partial<RoomAgentActivity> {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
-  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  /**
+   * The viewer added this agent and it has work to pass on, so they may hand it off. For the
+   * room's own agent that is its owner switching it, once it works in its own copy.
+   */
   canHandOff: boolean;
   /** It handed its work to another agent and takes no more turns. */
   handedOff: boolean;
+  /** The key of the agent that took its work, when known. */
+  handedTo?: string;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
   /** The viewer added it or owns the room, so may stop its turn. */
@@ -88,10 +93,14 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
     // The server shows the session only to the agent's adder, the one person who may hand off.
-    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    canHandOff:
+      (agent.default !== true || agent.main_lane === true) &&
+      agent.idle !== true &&
+      nonEmpty(agent.session_id),
     ...parseRoomAgentActivity(agent),
     stoppable: agent.stoppable === true,
     handedOff: agent.idle === true,
+    ...(agent.idle === true && nonEmpty(agent.handed_to) && { handedTo: agent.handed_to }),
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
@@ -352,8 +361,37 @@ export async function fetchHandoffBrief(
   return { brief, chars, tokens };
 }
 
+export interface HandoffModel {
+  id: string;
+  name: string;
+}
+
+/** The models the room's computer confirms *harness* offers; the server checks again on Start. */
+export async function fetchHandoffModels(
+  sessionId: string,
+  key: string,
+  harness: string,
+  signal?: AbortSignal,
+): Promise<HandoffModel[]> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}/models?harness=${encodeURIComponent(harness)}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const models = (body as { models?: unknown } | null)?.models;
+  return Array.isArray(models)
+    ? models.flatMap((row: unknown) => {
+        const { id, name } = (row ?? {}) as Record<string, unknown>;
+        return nonEmpty(id) && nonEmpty(name) ? [{ id, name }] : [];
+      })
+    : [];
+}
+
 export interface HandoffStart {
   harness: string;
+  /** One the room's computer confirmed; left out keeps the agent's default model. */
+  model?: string;
   brief: string;
   withDiff: boolean;
   /** The person chose to end a command the agent still runs in the background. */
@@ -373,6 +411,7 @@ export async function postHandoff(
       harness: start.harness,
       brief: start.brief,
       with_diff: start.withDiff,
+      ...(start.model && { model: start.model }),
       ...(start.stopBackground && { stop_background: true }),
     }),
   });

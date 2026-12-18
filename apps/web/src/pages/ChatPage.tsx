@@ -321,7 +321,7 @@ import {
 } from "@/lib/roomMembers";
 import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
 import { unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
-import { requestAddRoomAgent } from "@/lib/roomAddAgent";
+import { requestAddRoomAgent, requestHandOffRoomAgent } from "@/lib/roomAddAgent";
 import {
   addressMessage,
   forgetRoomRecipient,
@@ -3614,21 +3614,26 @@ function ComposerImpl(
     (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
       // Built-in commands run in any case, e.g. "/Goal".
       Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
-  const recipientChoice = useMemo(
-    () =>
-      conversationId && recipient && composerRoomMembers
-        ? {
-            agents: composerRoomMembers.agents,
-            recipient,
-            onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
-            onAdd:
-              composerRoomMembers.addable.length > 0
-                ? () => requestAddRoomAgent(conversationId)
-                : undefined,
-          }
-        : undefined,
-    [conversationId, recipient, composerRoomMembers],
-  );
+  const recipientChoice = useMemo(() => {
+    if (!conversationId || !recipient || !composerRoomMembers) return undefined;
+    // Only the room's owner gets it, once its own agent works in its own copy.
+    const own = composerRoomMembers.agents.find((agent) => agent.isDefault && agent.canHandOff);
+    return {
+      agents: composerRoomMembers.agents,
+      recipient,
+      onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
+      onAdd:
+        composerRoomMembers.addable.length > 0
+          ? () => requestAddRoomAgent(conversationId)
+          : undefined,
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipient, composerRoomMembers]);
+  // A chat with only its own agent: the same menu offers to add another one to it.
+  const addToChat =
+    conversationId && !recipientChoice && (composerRoomMembers?.addable.length ?? 0) > 0
+      ? () => requestAddRoomAgent(conversationId)
+      : undefined;
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -5713,6 +5718,7 @@ function ComposerImpl(
                     }
                     {...sessionHarnessPicker}
                     room={recipientChoice}
+                    onAddToChat={addToChat}
                   />
                 </div>
               </MobileHeaderControlPortal>

@@ -27,6 +27,7 @@ from zof_neutral.server.neutral_room_feed import RoomFeed, room_feed
 from zof_neutral.server.neutral_room_handoff import (
     HandoffTarget,
     handoff_draft,
+    handoff_models,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
@@ -116,6 +117,17 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class HandoffModel(BaseModel):
+    id: str
+    name: str
+
+
+class HandoffModels(BaseModel):
+    """Models the room's computer confirms for the next agent; the default needs none."""
+
+    models: list[HandoffModel]
 
 
 class DecideRequest(BaseModel):
@@ -426,6 +438,18 @@ def register_room_routes(
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
+
+    @router.get("/sessions/{session_id}/agents/{key}/handoff/models")
+    async def room_agent_handoff_models(
+        request: Request,
+        session_id: str,
+        key: str,
+        harness: str = Query(min_length=1, max_length=64),
+    ) -> HandoffModels:
+        """The models the next agent may use, as the room's computer confirms them."""
+        conv, user_id = await person_in_room(request, session_id)
+        models = await handoff_models(rooms, request.app, conv, key, user_id, harness)
+        return HandoffModels(models=[HandoffModel(**model) for model in models])
 
     @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
     async def start_room_agent_handoff(
