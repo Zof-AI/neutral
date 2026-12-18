@@ -6639,14 +6639,19 @@ describe("NewChatLandingScreen", () => {
     expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
   });
 
-  it("prefers a signed-in Cursor over an installed CLI on a first local visit", () => {
+  it("never picks an ACP agent automatically when Neutral cannot make it ask", () => {
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
-      testAgent("opencode-acp", "opencode-acp", { builtin: true, harness: "opencode-acp" }),
+      testAgent("opencode-acp", "opencode-acp", {
+        builtin: true,
+        harness: "opencode-acp",
+        asking_harnesses: [],
+      }),
       testAgent("cursor-acp", "cursor-acp", {
         builtin: true,
         display_name: "Cursor (ACP)",
         harness: "cursor-acp",
+        asking_harnesses: [],
       }),
     ]);
     mockHosts([
@@ -6661,28 +6666,12 @@ describe("NewChatLandingScreen", () => {
       },
     ]);
     renderLanding();
-    expect(
-      screen.getByTestId("new-chat-landing-agent-select").getAttribute("aria-label"),
-    ).toContain("Cursor (ACP)");
+    expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
   });
 
   it.each([
     ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
     ["codex-sdk-ui", "Codex (SDK)", "codex"],
-    ["goose-direct-ui", "Goose (CLI)", "goose"],
-    ["hermes-direct-ui", "Hermes (CLI)", "hermes"],
-    ["kimi-direct-ui", "Kimi Code (CLI)", "kimi"],
-    ["pi-direct-ui", "Pi (CLI)", "pi"],
-    ["qwen-direct-ui", "Qwen Code (CLI)", "qwen"],
-    ["antigravity-direct-ui", "Antigravity (SDK)", "antigravity"],
-    ["copilot-direct-ui", "GitHub Copilot (SDK)", "copilot"],
-    ["cursor-direct-ui", "Cursor (SDK)", "cursor"],
-    ["cursor-acp", "Cursor (ACP)", "cursor-acp"],
-    ["devin-stdio", "Devin (ACP)", "devin-stdio"],
-    ["opencode-acp", "OpenCode (ACP)", "opencode-acp"],
-    ["kiro-acp", "Kiro (ACP)", "kiro-acp"],
-    ["grok", "Grok Build", "grok"],
-    ["jcode", "Jcode", "jcode"],
   ])("uses %s on a first local visit without native terminals", (name, label, harness) => {
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
@@ -6717,6 +6706,20 @@ describe("NewChatLandingScreen", () => {
   it.each([
     ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
     ["codex-sdk-ui", "Codex (SDK)", "codex"],
+    ["goose-direct-ui", "Goose (CLI)", "goose"],
+    ["hermes-direct-ui", "Hermes (CLI)", "hermes"],
+    ["kimi-direct-ui", "Kimi Code (CLI)", "kimi"],
+    ["pi-direct-ui", "Pi (CLI)", "pi"],
+    ["qwen-direct-ui", "Qwen Code (CLI)", "qwen"],
+    ["antigravity-direct-ui", "Antigravity (SDK)", "antigravity"],
+    ["copilot-direct-ui", "GitHub Copilot (SDK)", "copilot"],
+    ["cursor-direct-ui", "Cursor (SDK)", "cursor"],
+    ["cursor-acp", "Cursor (ACP)", "cursor-acp"],
+    ["devin-stdio", "Devin (ACP)", "devin-stdio"],
+    ["opencode-acp", "OpenCode (ACP)", "opencode-acp"],
+    ["kiro-acp", "Kiro (ACP)", "kiro-acp"],
+    ["grok", "Grok Build", "grok"],
+    ["jcode", "Jcode", "jcode"],
   ])("never picks %s automatically when it runs tools without asking", (name, label, harness) => {
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
@@ -6738,14 +6741,18 @@ describe("NewChatLandingScreen", () => {
     ).not.toContain(label);
   });
 
-  it("shows a chosen SDK agent that runs without asking", () => {
-    localStorage.setItem(LAST_AGENT_KEY, "sdk");
+  it.each([
+    ["codex-sdk-ui", "Codex (SDK)", "codex"],
+    ["kimi-direct-ui", "Kimi Code (CLI)", "kimi"],
+    ["hermes-direct-ui", "Hermes (CLI)", "hermes"],
+  ])("shows that a chosen %s runs without asking", (name, label, harness) => {
+    localStorage.setItem(LAST_AGENT_KEY, "picked");
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
-      testAgent("sdk", "codex-sdk-ui", {
+      testAgent("picked", name, {
         builtin: true,
-        display_name: "Codex (SDK)",
-        harness: "codex",
+        display_name: label,
+        harness,
         asking_harnesses: [],
       }),
     ]);

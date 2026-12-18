@@ -29,8 +29,13 @@ the settings gear):
 ## Choosing a local agent
 
 On a first local visit, if the default terminal agent is unavailable, Neutral looks for
-a ready agent on this computer. It prefers agents with visible credentials and respects
-your previous selection. A CLI may still ask you to sign in or select a provider.
+a ready agent on this computer that asks before running tools. It prefers agents with
+visible credentials and respects your previous selection. A CLI may still ask you to sign
+in or select a provider.
+
+The composer shows each agent's permission mode. Agents marked **Runs without asking**
+(for example Kimi Code, Hermes and the ACP entries) run tools without approval, so
+Neutral never picks them for you; choose one only if that is what you want.
 
 On Windows, choose **Cursor (ACP)**, **OpenCode (ACP)**, **Kiro (ACP)** or **Devin (ACP)**
 to run the installed vendor CLI without tmux. These entries require a CLI version that

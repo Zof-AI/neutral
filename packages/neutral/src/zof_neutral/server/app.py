@@ -1795,7 +1795,7 @@ def _build_acp_bundle(*, harness: str, name: str) -> bytes:
     return _build_picker_bundle(harness=harness, name=name, prompt=_ACP_AGENT_PROMPT)
 
 
-# Picker SDK agents run unsandboxed, so they ask before every tool, whichever SDK harness runs.
+# Picker agents run unsandboxed, so each harness that has an asking mode starts in it.
 _ASKING_SDK_CONFIG: dict[str, str] = {
     "permission_mode": "default",
     "approval_policy": CODEX_SDK_ASKING_APPROVAL_POLICY,
