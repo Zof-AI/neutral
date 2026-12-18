@@ -3880,6 +3880,8 @@ def test_a_message_on_its_way_to_a_sub_agent_lands_before_it_is_stopped(store, m
 
     asyncio.run(race())
     assert order == ["dispatched", "stopped joining=True"]
+
+
 class _SavedTurn(_Startup):
     """Saved inputs that run *during* at one step, as when the agent is removed right then."""
 
@@ -4068,3 +4070,36 @@ def test_an_agent_removed_during_its_turn_is_stopped_and_posts_no_reply(
     assert said == "Claude Code isn't in this room anymore"
     assert stopped == [member]
     assert _room_texts(store, room) == [f"Claude Code isn't in this room anymore, {what}."]
+
+
+def test_an_agent_the_owner_adds_gets_the_rooms_connected_apps(store):
+    from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
+
+    conv = _folder_room(store, workspace="/work/notes")
+    store.set_labels(conv.id, {MCP_SELECTION_PREFIX + "linear": "1"})
+    service = _FolderRoom(store, [{"folder": "/work/notes", "toplevel": "x", "created": False}])
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    created = asyncio.run(_start_member(service, store, conv, app))
+    assert created.session_id is not None
+    labels = store.get_conversation(created.session_id).labels
+    assert labels[MCP_SELECTION_PREFIX + "linear"] == "1"
+
+
+def test_an_agent_someone_else_adds_keeps_its_own_apps(store, tmp_path):
+    from zof_neutral.mcp_selection import MCP_SELECTION_PREFIX
+    from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER
+
+    conv = _folder_room(store, workspace="/work/notes")
+    store.set_labels(conv.id, {MCP_SELECTION_PREFIX + "linear": "1"})
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    permissions = SqlAlchemyPermissionStore(f"sqlite:///{tmp_path / 'perms.db'}")
+    permissions.grant("owner@example.com", conv.id, LEVEL_OWNER)
+    permissions.grant("leila", conv.id, LEVEL_EDIT)
+    service = _FolderRoom(store, [{"folder": "/work/notes", "toplevel": "x", "created": False}])
+    service.permissions = permissions
+    app = _folder_app(store, [_host(ROOM_HOST, "leila")])
+    created = asyncio.run(_start_member(service, store, conv, app))
+    assert created.session_id is not None
+    labels = store.get_conversation(created.session_id).labels
+    assert MCP_SELECTION_PREFIX + "linear" not in labels

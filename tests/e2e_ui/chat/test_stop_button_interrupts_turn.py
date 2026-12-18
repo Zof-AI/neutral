@@ -68,9 +68,10 @@ import httpx
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bind_session_runner, post_session_bundle
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # Seconds for the dedicated stub runner to tunnel into the shared server.
 _RUNNER_ONLINE_TIMEOUT_S = 30.0

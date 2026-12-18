@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
@@ -14,6 +13,7 @@ from playwright.sync_api import Page, expect
 from tests._helpers.live_server import terminate_process
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import (
     _bind_session_runner,
     _ensure_runner_online,
@@ -22,7 +22,7 @@ from tests.e2e_ui.conftest import (
 )
 from zof_neutral.config import global_config_path
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 _ALLOWED_MODEL = "system.ai.gpt-5-6-sol"
 _PINNED_MODEL = "system.ai.gpt-6-astra"
 _OUTCOME_TIMEOUT_S = 180.0

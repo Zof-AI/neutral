@@ -56,6 +56,7 @@ from tests._helpers.compat import (
 from tests._helpers.live_server import find_free_port
 from tests._helpers.mock_llm import mock_llm_answers, mock_llm_url
 from tests._helpers.operator_agents import operator_agent_store, post_operator_session
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import post_session_bundle
 from tests._model_pools import current_attempt, resolve_model
 from tests.e2e._harness_probes import skip_if_harness_cli_missing
@@ -168,7 +169,7 @@ def _enforce_min_runner_version(request: pytest.FixtureRequest) -> None:
 
 
 # Agent bundle directories relative to repo root.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _CODER_DIR = _REPO_ROOT / "tests" / "resources" / "examples" / "coder"
 _ARCHER_DIR = _REPO_ROOT / "tests" / "resources" / "examples" / "archer"
 

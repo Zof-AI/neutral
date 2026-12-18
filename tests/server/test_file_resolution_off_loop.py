@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral._wrapper_labels import CLAUDE_NATIVE_WRAPPER_VALUE, WRAPPER_LABEL_KEY
 from zof_neutral.server.routes._sessions.orchestration import (
     _forward_event_to_runner,
@@ -24,9 +25,7 @@ from zof_neutral.stores.artifact_store import ArtifactStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
-_ORCHESTRATION = (
-    Path(__file__).resolve().parents[2] / "zof_neutral/server/routes/_sessions/orchestration.py"
-)
+_ORCHESTRATION = REPO_ROOT / "zof_neutral/server/routes/_sessions/orchestration.py"
 _IMAGE_BYTES = b"\x89PNG\r\n\x1a\npixel-data"
 
 

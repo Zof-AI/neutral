@@ -360,7 +360,7 @@ test("keeps one panel per server identity", () => {
   assert.equal(controller.serverUrlFor({}), null);
 });
 
-test("focusing a Zof Neutral window hides visible panels and remembers where they were", () => {
+test("focusing a Neutral window hides visible panels and remembers where they were", () => {
   const { controller, created, frames } = setup();
   controller.show("https://a.example");
   const [panel] = created;
@@ -859,7 +859,7 @@ for (const [how, end] of [
   });
 }
 
-test("focusing a Zof Neutral window drops an open still waiting on its page", (t) => {
+test("focusing a Neutral window drops an open still waiting on its page", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { controller, created } = setup({ autoReady: false });
   controller.show("https://a.example");

@@ -26,7 +26,9 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-_SCRIPT_DIR = Path(__file__).resolve().parents[2] / ".github" / "scripts" / "homebrew"
+from tests._helpers.repo_paths import REPO_ROOT
+
+_SCRIPT_DIR = REPO_ROOT / ".github" / "scripts" / "homebrew"
 _SCRIPT = _SCRIPT_DIR / "generate_formula.py"
 _TEMPLATE = _SCRIPT_DIR / "zof-neutral.rb.template"
 

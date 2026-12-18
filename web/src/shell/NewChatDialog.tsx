@@ -620,6 +620,10 @@ function ConnectingText({ className }: { className?: string }) {
   );
 }
 
+/** Shown, and given as Send's reason, while no computer can run a session. */
+export const NO_COMPUTER_CONNECTED_MESSAGE =
+  "No computer is connected yet. Connect this computer, or ask your admin to connect one.";
+
 export function ConnectHostInstructions({
   serverUrl,
   label,
@@ -2198,7 +2202,8 @@ export interface LandingDraft {
    * copied message, replaces the text and clears it.
    */
   spaceId?: string;
-  mcpRegistryServices: string[];
+  /** This chat's own app choice; ``null`` keeps every connected app on. */
+  mcpRegistryServices: string[] | null;
   // `?project=` context the draft was composed under ("" = plain visit).
   // A draft restored under a DIFFERENT project only brings back its text and
   // attachments — the agent/host/workspace slots are discarded so the new
@@ -2969,6 +2974,7 @@ function NewChatLandingContent({
   const mcpRegistryEnabled = info !== "loading" && !!info.enabled_connections?.includes("mcp");
   const {
     selected: mcpRegistryServices,
+    choice: mcpRegistryChoice,
     toggle: toggleMcpRegistryService,
     catalog: mcpRegistryCatalog,
     selectionError: mcpSelectionError,
@@ -3351,7 +3357,7 @@ function NewChatLandingContent({
   const onScreenRef = useRef(true);
   const draftRef = useRef<LandingDraft>(null as unknown as LandingDraft);
   draftRef.current = {
-    mcpRegistryServices,
+    mcpRegistryServices: mcpRegistryChoice,
     project: projectParam,
     message,
     files,
@@ -3401,6 +3407,9 @@ function NewChatLandingContent({
   const allHosts = hosts ?? [];
   const onlineHosts = allHosts.filter((h) => h.status === "online");
   const offlineHosts = allHosts.filter((h) => h.status === "offline");
+  // Nothing can run a session yet, so the composer says so instead of waiting on a pick.
+  const noComputerConnected =
+    hosts !== undefined && !hostsError && onlineHosts.length === 0 && !sandboxSelected;
 
   // Identify this machine exactly through Electron. A standalone browser cannot
   // read local host config, so a loopback server with exactly one online host
@@ -6048,6 +6057,9 @@ function NewChatLandingContent({
           field: "other",
           message: "Selected host is unavailable. Reconnect it or choose another host.",
         };
+      }
+      if (!selectedHostId && noComputerConnected) {
+        return { field: "other", message: NO_COMPUTER_CONNECTED_MESSAGE };
       }
       if (!selectedHostId || !workspaceValid) {
         return { field: "other", message: "Please choose a host and working directory" };
@@ -8828,6 +8840,18 @@ function NewChatLandingContent({
                 Try again
               </button>
             </p>
+          )}
+
+          {noComputerConnected && !selectedHostId && (
+            <div className="flex flex-col gap-2" data-testid="new-chat-landing-no-computer">
+              <p className="text-sm text-foreground" role="status">
+                {NO_COMPUTER_CONNECTED_MESSAGE}
+              </p>
+              <ConnectHostInstructions
+                serverUrl={serverUrl}
+                label="To connect this computer, run this in a terminal on it:"
+              />
+            </div>
           )}
         </div>
         {hasNoSessions && !floating && !importPromptDismissed ? (

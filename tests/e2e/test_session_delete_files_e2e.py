@@ -23,6 +23,7 @@ import pytest
 import yaml
 
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import ServerRunner, server_runner
 from tests._helpers.session import bind_session_runner, bundle_files, post_session_bundle
 from tests.e2e.conftest import (
@@ -38,7 +39,7 @@ from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
 
 pytestmark = [pytest.mark.timeout(600, method="signal")]
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _OS_ENV = {"type": "caller_process", "cwd": ".", "sandbox": {"type": "none"}}
 
 

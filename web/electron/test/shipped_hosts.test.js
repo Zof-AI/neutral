@@ -19,7 +19,7 @@ const ALLOWED_HOSTS = {
   // Zof
   "updates.zof.ai": "Zof's desktop update feed (the only automatic request off the user's server).",
   "github.com":
-    "User-clicked links to the Zof Neutral repo, and the GitHub OAuth popup a connected server opens.",
+    "User-clicked links to the Neutral repo, and the GitHub OAuth popup a connected server opens.",
   // OAuth popups a connected server's page opens after the user starts a sign-in (popupPolicy.js).
   "accounts.google.com": "OAuth popup, user-initiated.",
   "slack.com": "OAuth popup, user-initiated.",

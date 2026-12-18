@@ -76,12 +76,33 @@ def rooms_off_since(store: ConversationStore, then: datetime) -> bool:
     While some servers run with rooms off and some on, and while the record can't be read as a
     time, the answer is yes.
     """
+    from zof_neutral.server.sharing_settings import rooms_back_on_since
+
+    # An admin's switch while the server runs is recorded beside the setting.
+    if rooms_back_on_since(then):
+        return True
     with workspace_scope(DEFAULT_WORKSPACE_ID):
         value = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
     if value is None:
         return False
     since = _on_since(value)
     return since is None or since >= then
+
+
+def requests_expired_before(store: ConversationStore) -> datetime | None:
+    """Requests asked before this time expired when rooms were turned off; blocking.
+
+    The same records the answer to a request reads, so a card never offers what would expire.
+    """
+    from zof_neutral.server.sharing_settings import rooms_back_on_at
+
+    times = [rooms_back_on_at()]
+    with workspace_scope(DEFAULT_WORKSPACE_ID):
+        value = store.get_labels(_SWITCH_ID, (_SWITCH_LABEL,)).get(_SWITCH_LABEL)
+    if value is not None:
+        times.append(_on_since(value) or datetime.now(UTC))
+    known = [time for time in times if time is not None]
+    return max(known) if known else None
 
 
 def update_sentence(name: str | None) -> str:

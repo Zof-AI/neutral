@@ -67,7 +67,10 @@ def upstream(app, monkeypatch) -> list[tuple[str, str]]:
 
     async def execute(service_id, user_id, app_state, *, tool=None, arguments=None):
         if tool is None:
-            return [Tool(name=name, inputSchema={"type": "object"}) for name in ["search", "write_note"]]
+            return [
+                Tool(name=name, inputSchema={"type": "object"})
+                for name in ["search", "write_note"]
+            ]
         calls.append((service_id, tool))
         return CallToolResult(content=[TextContent(type="text", text=f"{tool} ran")])
 
@@ -101,7 +104,10 @@ def _add_notes(store: ConnectorStore) -> None:
             ConnectorTool("notes", "search", ToolRisk.READ, "a" * 64, now, False, False),
             ConnectorTool("notes", "write_note", ToolRisk.WRITE, "b" * 64, now, False, False),
         ],
-        [RuleRow("notes", tool, "workspace", None, "allow", OWNER, now) for tool in ("search", "write_note")],
+        [
+            RuleRow("notes", tool, "workspace", None, "allow", OWNER, now)
+            for tool in ("search", "write_note")
+        ],
         actor=OWNER,
     )
 
@@ -178,3 +184,91 @@ async def test_shared_chat_asks_and_only_the_owner_can_answer(client, db_uri, up
     )
     assert ran["result"]["content"][0]["text"] == "search ran", ran
     assert upstream == [("notes", "search")]
+
+
+ADMIN = "admin@example.com"
+
+
+async def test_an_admin_is_not_the_owner_who_answers(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=True)
+    asked = await _call(client, session_id, "notes__search")
+    elicitation_id = json.loads(asked["result"]["requestState"])["elicitation_id"]
+    refused = await _answer(client, session_id, elicitation_id, ADMIN)
+    assert refused.status_code == 403, refused.text
+    assert upstream == []
+
+
+async def test_a_message_from_an_admin_makes_the_chat_shared(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=False)
+    await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": ADMIN},
+        json={
+            "type": "message",
+            "data": {"role": "user", "content": [{"type": "input_text", "text": "run it"}]},
+        },
+    )
+    asked = await _call(client, session_id, "notes__search")
+    assert "requestState" in asked.get("result", {}), asked
+    assert upstream == []
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"labels": {"zof_neutral.codex_native.approval_mode": "approve-for-me"}},
+        {"labels": {"ZOF_NEUTRAL.CLAUDE_NATIVE.PERMISSION_MODE": "bypassPermissions"}},
+        {"collaboration_mode": "default"},
+    ],
+)
+async def test_only_the_owner_changes_a_mode(client, db_uri, edit):
+    _add_notes(ConnectorStore(db_uri))
+    session_id = await _session_with(client, db_uri, shared=True)
+    answer = await client.patch(
+        f"/v1/sessions/{session_id}", headers={"X-Forwarded-Email": GUEST}, json=edit
+    )
+    assert answer.status_code == 403, answer.text
+
+
+async def test_only_the_owner_reports_leaving_plan_mode(client, db_uri):
+    _add_notes(ConnectorStore(db_uri))
+    session_id = await _session_with(client, db_uri, shared=True)
+    answer = await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": GUEST},
+        json={"type": "external_codex_collaboration_mode_change", "data": {"mode": "default"}},
+    )
+    assert answer.status_code == 403, answer.text
+
+
+@pytest.mark.parametrize("key", ["zof_neutral.written_by_others", "ZOF_NEUTRAL.Written_By_Others"])
+async def test_the_shared_mark_is_the_servers_alone(client, db_uri, key):
+    _add_notes(ConnectorStore(db_uri))
+    session_id = await _session_with(client, db_uri, shared=False)
+    answer = await client.patch(
+        f"/v1/sessions/{session_id}",
+        headers={"X-Forwarded-Email": OWNER},
+        json={"labels": {key: ""}},
+    )
+    assert answer.status_code == 400, answer.text
+
+
+async def test_a_message_from_another_session_makes_the_chat_shared(client, db_uri, upstream):
+    _add_notes(ConnectorStore(db_uri))
+    SqlAlchemyPermissionStore(db_uri).ensure_user(ADMIN, is_admin=True)
+    session_id = await _session_with(client, db_uri, shared=False)
+    await client.post(
+        f"/v1/sessions/{session_id}/events",
+        headers={"X-Forwarded-Email": ADMIN},
+        json={
+            "type": "session_message",
+            "data": {"message": "run it"},
+        },
+    )
+    asked = await _call(client, session_id, "notes__search")
+    assert "requestState" in asked.get("result", {}), asked
+    assert upstream == []

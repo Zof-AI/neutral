@@ -63,6 +63,8 @@ export interface RoomMembers {
   canManage?: boolean;
   /** The viewer owns the room, so may stop every agent at once. */
   canStopAll?: boolean;
+  /** Waiting requests asked before this (epoch ms) expired when rooms were turned off. */
+  requestsExpiredBefore?: number | null;
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -126,6 +128,10 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
     folder: nonEmpty(body.folder) ? body.folder : null,
     canManage: body.can_manage === true,
     canStopAll: body.can_stop_all === true,
+    requestsExpiredBefore:
+      typeof body.requests_expired_before === "string"
+        ? Date.parse(body.requests_expired_before)
+        : null,
   };
 }
 

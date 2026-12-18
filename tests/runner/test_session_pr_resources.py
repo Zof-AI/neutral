@@ -25,6 +25,7 @@ from filelock import Timeout as FileLockTimeout
 
 import zof_neutral.git_providers.github as github_provider
 from tests._helpers.polling import poll_until, poll_until_async
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.budgets import budget
 from tests.runner.helpers import NullServerClient, gh_argument_hosts
 from zof_neutral.runner import create_runner_app, pr_resource
@@ -1407,7 +1408,7 @@ async def test_a_poll_reads_the_forge_after_another_process_writes_through_the_p
         other_process = await asyncio.to_thread(
             subprocess.run,
             [sys.executable, "-c", _PANEL_COMMENT_IN_ANOTHER_PROCESS, tracked, B],
-            cwd=Path(__file__).resolve().parents[2],
+            cwd=REPO_ROOT,
             capture_output=True,
             text=True,
             timeout=budget(60),

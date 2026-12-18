@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationScopeContext } from "@/components/chat/conversationScope";
@@ -7,6 +8,7 @@ import type { ConversationItem } from "@/lib/conversationItems";
 import * as identity from "@/lib/identity";
 import { itemsToBlocks } from "@/lib/itemsToBlocks";
 import { buildBubbles } from "@/lib/renderItems";
+import { type RoomMembers, roomMembersKey } from "@/lib/roomMembers";
 import { roomRequestItem } from "@/lib/roomRequestItems";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent } from "@/store/chatStore";
@@ -57,14 +59,30 @@ const decided = (status: string, reason: string | null = null) => ({
 
 const info = (on: boolean) => ({ features: { room_collaboration: on } }) as unknown as ServerInfo;
 
-function show(viewer: string | null, resource: Record<string, unknown> = {}, roomsOn = true) {
+function show(
+  viewer: string | null,
+  resource: Record<string, unknown> = {},
+  roomsOn = true,
+  expiredBefore: number | null = null,
+) {
   vi.spyOn(identity, "getCurrentUserId").mockReturnValue(viewer);
+  const queries = new QueryClient();
+  const members: RoomMembers = {
+    people: [],
+    agents: [],
+    zof: false,
+    addable: [],
+    requestsExpiredBefore: expiredBefore,
+  };
+  queries.setQueryData(roomMembersKey(ROOM), members);
   return render(
-    <CapabilitiesProvider info={info(roomsOn)}>
-      <ConversationScopeContext.Provider value={ROOM}>
-        <RoomRequestCard request={roomRequestItem(item(resource))!} />
-      </ConversationScopeContext.Provider>
-    </CapabilitiesProvider>,
+    <QueryClientProvider client={queries}>
+      <CapabilitiesProvider info={info(roomsOn)}>
+        <ConversationScopeContext.Provider value={ROOM}>
+          <RoomRequestCard request={roomRequestItem(item(resource))!} />
+        </ConversationScopeContext.Provider>
+      </CapabilitiesProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -171,5 +189,26 @@ describe("RoomRequestCard", () => {
     const blocks = itemsToBlocks([item()] as unknown as ConversationItem[]);
     expect(buildBubbles(blocks, null).map((bubble) => bubble.kind)).toEqual(["room_request"]);
     expect(parseEvent("response.output_item.done", { item: item() })?.type).toBe("room_request");
+  });
+});
+
+describe("a request asked before an admin's rooms switch", () => {
+  const WERE_OFF = /Rooms were turned off on this server, so this request expired/;
+
+  it("shows it expired, with no choice to make", () => {
+    show("leila@example.test", { created_at: "2026-12-15T09:00:00Z" }, true, NOW - 1000);
+    expect(screen.getByRole("status").textContent).toMatch(WERE_OFF);
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+  });
+
+  it("stays open when it was asked after rooms came back on", () => {
+    show("leila@example.test", { created_at: "2026-12-15T09:59:59Z" }, true, NOW - 60_000);
+    expect(screen.getByRole("button", { name: /Approve/ })).toBeTruthy();
+  });
+
+  it("counts a card without a time as asked before", () => {
+    show("leila@example.test", {}, true, NOW - 60_000);
+    expect(screen.getByRole("status").textContent).toMatch(WERE_OFF);
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
   });
 });

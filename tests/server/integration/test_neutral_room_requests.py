@@ -15,6 +15,9 @@ from tests.server.integration.test_neutral_room_routes import (
     message,
 )
 from tests.server.integration.test_neutral_room_routes import (
+    _rooms_off as _rooms_off,
+)
+from tests.server.integration.test_neutral_room_routes import (
     collaboration as collaboration,
 )
 from zof_neutral.entities.conversation import ResourceEventData
@@ -61,6 +64,19 @@ class _Room:
         )
 
 
+@pytest.fixture(autouse=True)
+def _rooms_setting_per_test(tmp_path, monkeypatch):
+    # The rooms switch lives in the server's data folder; each test gets its own.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(tmp_path / "data"))
+
+
+@pytest.fixture(autouse=True)
+def _typing_closes(monkeypatch):
+    # Joining closes the room's terminals on its runner, which these tests don't have.
+    if hasattr(RoomService, "_close_room_typing"):
+        monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
+
+
 @pytest.fixture
 async def room(accounts_app, db_uri, monkeypatch):
     runs, made = [], []
@@ -81,6 +97,8 @@ async def room(accounts_app, db_uri, monkeypatch):
     monkeypatch.setattr(RoomService, "_create_member", created)
     monkeypatch.setattr(RoomService, "_create_main_lane", lane)
     monkeypatch.setattr(RoomService, "_run", run)
+    # These rooms have no runner to confirm that typing by hand has ended.
+    monkeypatch.setattr(RoomService, "_close_room_typing", AsyncMock())
     monkeypatch.setattr(
         "zof_neutral.server.routes.sessions._ensure_runner_relay_ready", AsyncMock()
     )
@@ -261,7 +279,7 @@ async def _removes_agent(room):
     gone = await room.client.delete(f"{room.base}/agents/codex", headers=room.cookies[LEILA])
     assert gone.status_code == 204
     # A new agent with the same name isn't the one that was asked.
-    await asyncio.sleep(1.1)
+    await asyncio.sleep(1.1)  # custom-lint: disable=sleep-then-assert -- next whole second
     back = await room.client.post(
         f"{room.base}/agents", headers=room.cookies[LEILA], json={"harness": "codex-native"}
     )
@@ -329,14 +347,15 @@ async def test_an_offline_computer_leaves_the_request_open(collaboration, room, 
 
 
 async def test_steps_before_the_waiting_one_run_and_later_ones_dont(collaboration, room):
-    text = "@Codex, add retries. @Claude Code, review it. @Zof, retest."
-    assert (await room.say(LEILA, text)).status_code == 202
-    assert [run[0] for run in room.runs] == [[("codex", "@Codex, add retries.")]]
+    # The owner sends it: only the room's owner may ask Zof for a combined check.
+    text = "@Claude Code, add retries. @Codex, review it. @Zof, retest."
+    assert (await room.say("admin", text)).status_code == 202
+    assert [run[0] for run in room.runs] == [[("claude", "@Claude Code, add retries.")]]
     asked = await room.request()
-    assert (asked["adder"], asked["text"]) == ("admin", "@Claude Code, review it.")
-    items = (await room.client.get(f"{room.base}/items", headers=room.cookies[LEILA])).json()
+    assert (asked["adder"], asked["text"]) == (LEILA, "@Codex, review it.")
+    items = (await room.client.get(f"{room.base}/items", headers=room.cookies["admin"])).json()
     said = [i["content"][0]["text"] for i in items["data"] if i.get("model") == "zof"]
-    assert "Zof's retest didn't run because Claude Code is waiting for an OK." in said
+    assert "Zof's retest didn't run because Codex is waiting for an OK." in said
 
 
 async def test_a_resent_message_asks_once(collaboration, room):
@@ -350,7 +369,8 @@ async def test_with_rooms_off_no_message_waits(collaboration, room, monkeypatch)
     accept = RoomService.accept
 
     async def rooms_off(self, *args):
-        monkeypatch.setattr(self, "collaboration", False)
+        # Rooms are read live, so turn them off where the service reads the setting.
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
         return await accept(self, *args)
 
     monkeypatch.setattr(RoomService, "accept", rooms_off)
@@ -489,7 +509,7 @@ async def test_a_waiting_message_isnt_background_for_the_agent(collaboration, ro
 async def test_an_id_taken_by_something_else_answers_plainly(collaboration, room):
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]
-    taken = neutral_room_requests._decision_id(ident)
+    taken = neutral_room_requests.decision_id(ident)
     assert (await room.say(THEO, "@Claude Code, hi", stable_id=taken)).status_code == 202
     for decision in ("approve", "decline"):
         refused = await room.decide(LEILA, ident, decision)
@@ -509,7 +529,7 @@ async def test_turning_rooms_off_expires_a_waiting_request_for_good(
 
     def switched_off(self, rooms):
         init(self, rooms)
-        monkeypatch.setattr(rooms, "collaboration", False)
+        monkeypatch.setattr("zof_neutral.server.neutral_rooms.rooms_enabled", lambda flags: False)
 
     with monkeypatch.context() as off:
         off.setattr(RoomRequests, "__init__", switched_off)
@@ -604,3 +624,209 @@ async def test_a_server_records_that_it_started_with_rooms_on(
     collaboration, accounts_app, monkeypatch
 ):
     assert await _started(accounts_app.app, monkeypatch) == [True]
+
+
+async def test_turning_rooms_off_and_on_live_expires_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    # What an admin's switch writes while the server runs, with no restart between.
+    write_rooms_override(False)
+    write_rooms_override(True)
+    answer = await room.decide(asked["adder"], asked["id"])
+    assert answer.status_code == 409, answer.text
+    assert "Rooms were turned off" in answer.text
+    assert room.runs == []
+
+
+async def test_a_first_save_of_rooms_on_keeps_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    # Rooms are on by default; saving "on" for the first time changes nothing.
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    write_rooms_override(True)
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+async def test_rooms_saved_on_again_keep_a_waiting_request(collaboration, room):
+    from zof_neutral.server.sharing_settings import write_rooms_override
+
+    write_rooms_override(True)
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    # Saving the settings page with rooms still on changes nothing.
+    write_rooms_override(True)
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+async def test_an_agent_cant_remove_a_room_agent(collaboration, room):
+    removed = await room.client.delete(
+        f"{room.base}/agents/codex", headers={**room.cookies[LEILA], **AGENT_HEADER}
+    )
+    assert removed.status_code == 403, removed.text
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    assert "codex" in [agent["key"] for agent in members.json()["agents"]]
+
+
+@pytest.mark.parametrize("text", ["@Zof test this", "@Zof, retest"])
+async def test_only_the_rooms_owner_asks_zof_for_a_combined_check(collaboration, room, text):
+    refused = await room.say(THEO, text)
+    assert refused.status_code == 403, refused.text
+    assert room.runs == [] and room.made == []
+    assert (await room.say("admin", text)).status_code == 202
+    assert room.runs and room.runs[0][0][0][0] == "zof"
+
+
+async def test_a_teammate_cant_restart_a_closed_rooms_agent(collaboration, room):
+    retried = await room.client.post(
+        f"{room.base}/events",
+        headers=room.cookies[THEO],
+        json={"type": "retry_session", "data": {}},
+    )
+    assert retried.status_code == 403, retried.text
+    assert room.runs == [] and room.made == []
+
+
+async def _read_as_agent(room, token):
+    items = await room.client.get(
+        f"{room.base}/items", headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert items.status_code == 200, items.text
+    return items.json()["data"]
+
+
+def _said(items):
+    return "\n".join(
+        str(block.get("text", ""))
+        for item in items
+        for block in item.get("content") or []
+        if isinstance(block, dict)
+    )
+
+
+async def test_an_agent_reading_the_room_never_sees_a_waiting_request(collaboration, room):
+    await room.say(THEO, ASKED)
+    asked = await room.request()
+    token = await _adders_token(room.client)
+    read = await _read_as_agent(room, token)
+    # Nothing an agent rebuilds its history from carries the request or its card.
+    assert ASKED not in _said(read)
+    assert not [
+        item
+        for item in read
+        if item.get("type") == "resource_event"
+        and str(item.get("event_type", "")).startswith("neutral.room.request")
+    ]
+    # The people in the room still see it, and the card.
+    shown = await room.client.get(f"{room.base}/items", headers=room.cookies["admin"])
+    assert ASKED in _said(shown.json()["data"])
+    assert (await room.decide(LEILA, asked["id"], "decline")).status_code == 200
+    assert ASKED not in _said(await _read_as_agent(room, await _adders_token(room.client)))
+
+
+async def test_an_agent_reads_a_request_once_all_of_it_was_approved(collaboration, room):
+    await room.say(THEO, ASKED)
+    asked = await room.request()
+    assert (await room.decide(LEILA, asked["id"])).status_code == 200
+    assert ASKED in _said(await _read_as_agent(room, await _adders_token(room.client)))
+
+
+async def test_an_agent_reading_the_session_snapshot_never_sees_a_waiting_request(
+    collaboration, room
+):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    snapshot = await room.client.get(
+        room.base, headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    assert ASKED not in _said_in_snapshot(snapshot.json()["items"])
+    shown = await room.client.get(room.base, headers=room.cookies["admin"])
+    assert ASKED in _said_in_snapshot(shown.json()["items"])
+
+
+def _said_in_snapshot(items):
+    # A snapshot's items keep their content under ``data``.
+    return _said([item.get("data") or {} for item in items])
+
+
+async def test_an_agent_paging_past_a_waiting_request_still_gets_a_page(collaboration, room):
+    await room.say(THEO, ASKED)
+    await room.request()
+    token = await _adders_token(room.client)
+    # The newest items are the request and its card; a one-item page reads on past them.
+    page = await room.client.get(
+        f"{room.base}/items",
+        params={"limit": "1", "order": "desc"},
+        headers={"Authorization": f"Bearer {token}", **AGENT_HEADER},
+    )
+    assert page.status_code == 200, page.text
+    assert page.json()["data"], page.json()
+    assert ASKED not in _said(page.json()["data"])
+
+
+async def test_the_admins_switch_expires_a_waiting_request_on_its_card(collaboration, room):
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    for on in (False, True):
+        switched = await room.client.put(
+            "/v1/sharing", headers=room.cookies["admin"], json={"rooms": on}
+        )
+        assert switched.status_code == 200, switched.text
+    # Every card reads the same time the answer is checked against.
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    before = members.json()["requests_expired_before"]
+    assert before is not None
+    assert datetime.fromisoformat(before) >= datetime.fromisoformat(asked["created_at"])
+    answer = await room.decide(asked["adder"], asked["id"])
+    assert answer.status_code == 409, answer.text
+    assert "Rooms were turned off" in answer.text
+    assert room.runs == [] and room.made == []
+
+
+async def test_a_request_asked_after_the_switch_stays_open(collaboration, room):
+    for on in (False, True):
+        await room.client.put("/v1/sharing", headers=room.cookies["admin"], json={"rooms": on})
+    assert (await room.say(THEO, ASKED)).status_code == 202
+    asked = await room.request()
+    members = await room.client.get(f"{room.base}/members", headers=room.cookies[LEILA])
+    before = datetime.fromisoformat(members.json()["requests_expired_before"])
+    assert before < datetime.fromisoformat(asked["created_at"])
+    assert (await room.decide(asked["adder"], asked["id"])).status_code == 200
+
+
+def test_each_servers_rooms_switch_is_its_own(tmp_path, monkeypatch):
+    from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.sharing_settings import rooms_enabled, write_rooms_override
+
+    flags = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+    old = tmp_path / "old"
+    old.mkdir()
+    monkeypatch.setenv("ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH", str(old / "creds"))
+    (old / "rooms").write_text("off\n")
+    first, second = tmp_path / "first", tmp_path / "second"
+    # A server with nothing saved yet keeps the setting from before the move.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(first))
+    assert rooms_enabled(flags) is False
+    write_rooms_override(True)
+    assert (first / "rooms").read_text().strip() == "on"
+    assert (first / "rooms_on_since").exists()
+    # The old place is only read, never written.
+    assert (old / "rooms").read_text().strip() == "off"
+    assert not (old / "rooms_on_since").exists()
+    # A switch recorded there before the move still expires what was asked before it.
+    from zof_neutral.server.sharing_settings import rooms_back_on_since
+
+    later = datetime.now(UTC) + timedelta(hours=1)
+    (old / "rooms_on_since").write_text(later.isoformat() + "\n")
+    assert rooms_back_on_since(datetime.now(UTC))
+    assert rooms_enabled(flags) is True
+    # Another server on the same computer isn't touched by the first one's switch.
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(second))
+    assert rooms_enabled(flags) is False
+    write_rooms_override(False)
+    monkeypatch.setenv("ZOF_NEUTRAL_DATA_DIR", str(first))
+    assert rooms_enabled(flags) is True

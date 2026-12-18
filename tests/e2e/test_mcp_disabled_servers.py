@@ -32,10 +32,11 @@ from tests._helpers.live_server import isolated_local_server
 from tests._helpers.mock_llm import advertised_tool_names
 from tests._helpers.native_session import create_native_session
 from tests._helpers.polling import poll_until
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import send_user_text
 from tests.e2e.conftest import configure_mock_llm, get_mock_requests
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 
 def _mcp_failure_metadata(requests: list[dict], home: Path, session_id: str, harness: str) -> dict:

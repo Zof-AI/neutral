@@ -41,7 +41,7 @@ describe("buildCookieImportPrompt", () => {
       profileName: "Work",
       cookieCount: 3,
     });
-    assert.equal(message, "Import 3 cookies into Zof Neutral?");
+    assert.equal(message, "Import 3 cookies into Neutral?");
     assert.match(detail, /From Chrome profile "Work" for example\.com and its subdomains/);
     // The picker can import an ancestor, so say which page receives the copy.
     assert.match(detail, /this tab is on mail\.example\.com\)/);
@@ -54,7 +54,7 @@ describe("buildCookieImportPrompt", () => {
       profileName: 'Work"\n\nOnly example.com',
       cookieCount: 1234,
     });
-    assert.equal(message, "Import 1234 cookies for all websites into Zof Neutral?");
+    assert.equal(message, "Import 1234 cookies for all websites into Neutral?");
     assert.match(detail, /From Chrome profile "Work' Only example\.com", for every website/);
     assert.match(detail, /act as you on every site you are signed in to in that profile/);
     // No site is named, and a crafted profile name still can't add paragraphs.

@@ -17,21 +17,14 @@ What breaks if this fails:
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 from zof_neutral.spec.types import AgentSpec
 
 # tests/e2e/zof_neutral/test_example_agent_with_os_env_bwrap.py -> repo root 3 up.
-_BWRAP_YAML = (
-    Path(__file__).resolve().parents[3]
-    / "tests"
-    / "resources"
-    / "examples"
-    / "agent_with_os_env_bwrap.yaml"
-)
+_BWRAP_YAML = REPO_ROOT / "tests" / "resources" / "examples" / "agent_with_os_env_bwrap.yaml"
 
 
 @pytest.fixture(scope="module")

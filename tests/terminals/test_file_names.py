@@ -6,11 +6,11 @@ import json
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.terminals.file_names import (
     MAX_FILENAME_HEADER_BYTES,
     TERMINAL_FILE_MAX_BYTES,
@@ -23,7 +23,7 @@ from zof_neutral.util.tunnel_limits import (
     RUNNER_TUNNEL_SILENCE_TIMEOUT_S,
 )
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = REPO_ROOT
 _ENCODER = _REPO / "web" / "src" / "lib" / "terminalPathWord.ts"
 
 # One of each refused class: C0, DEL, C1, a format control, bidi controls, an interlinear

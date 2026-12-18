@@ -22,7 +22,7 @@ import pathlib
 import shlex
 import sys
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from prompt_toolkit import PromptSession
@@ -49,6 +49,7 @@ from rich.text import Text
 from wcwidth import wcswidth
 from zof_neutral_client import TERMINAL_TASK_STATUSES, child_session_busy
 
+from . import _look
 from ._formatter import FormattedItem, StreamingText, StreamLive, StreamReplace
 from ._linkify import LinkifyingConsole, SafeConsole, linkify_ansi, visible_controls
 from ._theme import LIGHT_THEME, TerminalTheme, get_theme
@@ -72,7 +73,6 @@ class _HasToolbarText(Protocol):
 # Arc/ring characters for context-usage indicator (matching the web UI's SVG ring).
 # Eight steps from empty circle to full circle — same Unicode Geometric Shapes
 # block characters used by the ContextUsageBar widget in tests/scripts/tui.py.
-_RING_CHARS = ("○", "◔", "◔", "◑", "◑", "◕", "◕", "◕", "●")
 
 # Image extensions recognized for inline display.
 _IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"})
@@ -271,7 +271,10 @@ _EXIT_CONFIRM_WINDOW: float = 2.0
 
 # Rows rendered outside the prompt input buffer by TerminalHost's inline
 # prompt layout.
-_PROMPT_INPUT_RESERVED_UI_ROWS: int = 2
+_PROMPT_INPUT_RESERVED_UI_ROWS: int = 4
+
+# Below this many rows the typing area drops its spare second row.
+_SPARE_ROW_MIN_HEIGHT: int = 20
 
 # Extra rows to keep visible above the expanded composer. This prevents a
 # large prompt from consuming every non-UI row and leaves a small amount of
@@ -630,6 +633,11 @@ def _display_width(text: str) -> int:
     return w if w >= 0 else len(text)
 
 
+def _prompt_prefix(marker: str) -> str:
+    """The marker before typed text: ``›`` in column 3, text from column 5."""
+    return " " * _look.GUTTER + marker + " "
+
+
 def _prompt_input_visual_line_count(text: str, *, columns: int, marker: str) -> int:
     """
     Estimate how many terminal rows the prompt buffer needs.
@@ -646,7 +654,7 @@ def _prompt_input_visual_line_count(text: str, *, columns: int, marker: str) -> 
         e.g. ``"❯"``.
     :returns: Required visual row count, clamped to at least ``1``.
     """
-    prefix_width = _display_width(f" {marker} ")
+    prefix_width = _display_width(_prompt_prefix(marker))
     input_width = max(1, columns - prefix_width)
     visual_lines = 0
     for line in text.split("\n"):
@@ -691,7 +699,10 @@ def _prompt_input_max_rows() -> int:
 # reserves ~3 rows for the input line + toolbar; we add 2 more so a
 # slightly-too-large response degrades gracefully (skip the replace)
 # instead of partial-clearing into the duplicate-render bug.
-_BOTTOM_RESERVED_ROWS: int = 5
+_BOTTOM_RESERVED_ROWS: int = 6
+
+# Context appears on the status line only when this share or less is left.
+_LOW_CONTEXT_LEFT: float = 0.2
 
 
 # Idempotency guard for the CSI-u escape-sequence registrations
@@ -838,6 +849,37 @@ def _install_csi_u_sequences() -> None:
     _CSI_U_INSTALLED = True
 
 
+# A fresh card ignores keys this long, so a key meant for something else can't answer it.
+CARD_SETTLE_SECONDS = 0.5
+
+
+@dataclass
+class Card:
+    """A question with lettered choices; a letter or arrow moves the choice and Enter confirms.
+
+    :param choices: ``(letter, label)`` pairs, the safe choice first.
+    :param on_choose: Called with the confirmed letter.
+    :param words: Whole typed words that also confirm a choice, e.g. ``{"yes": "y"}``.
+    :param blocked: Typed words that can't be answered here, with the sentence saying why.
+    """
+
+    choices: list[tuple[str, str]]
+    on_choose: Callable[[str], None]
+    words: dict[str, str] = field(default_factory=dict)
+    blocked: dict[str, str] = field(default_factory=dict)
+    selected: int = 0
+    opened_at: float = 0.0
+
+    def letter_for(self, typed: str) -> str | None:
+        """The choice an exact lone letter or whole word names; anything else is a draft."""
+        word = typed.strip().lower()
+        letters = {letter for letter, _ in self.choices}
+        if word in letters:
+            return word
+        picked = self.words.get(word)
+        return picked if picked in letters else None
+
+
 class TerminalHost:
     """Terminal I/O host with a pinned input bar.
 
@@ -886,8 +928,8 @@ class TerminalHost:
     def __init__(
         self,
         *,
-        prompt_marker: str = "❯",
-        accent_color: str = "#F43BA6",
+        prompt_marker: str = "›",
+        accent_color: str | None = None,
         history_file: str = "~/.zof-neutral_history",
         model_name: str | None = None,
         toolbar_hints: list[str] | None = None,
@@ -902,8 +944,16 @@ class TerminalHost:
         # by prompt-toolkit's vt100 parser. Idempotent across
         # multiple host constructions in the same process.
         _install_csi_u_sequences()
-        self._marker = prompt_marker
-        self._accent = accent_color
+        self._marker = _look.mark("select") if prompt_marker == "›" else prompt_marker
+        self._accent_override = accent_color
+        # Lets the REPL say "! needs you" and "Your answer" while an approval waits.
+        self.needs_you_getter: Callable[[], bool] | None = None
+        # Rooms: rows pinned above the typing area, and who Enter sends the typed text to.
+        self.pinned_rows_getter: Callable[[int], list[list[tuple[str, str]]]] | None = None
+        self.recipient_getter: Callable[[str], tuple[str, str, int] | None] | None = None
+        self.card: Card | None = None
+        self._pending_overlay: str | None = None
+        self._card_note: str = ""
         # Toolbar label. ``None`` = model not known yet — the
         # bottom-toolbar builder falls back to an empty segment
         # so the bar still paints. Changing this to ``""`` would
@@ -1061,12 +1111,38 @@ class TerminalHost:
                     event.app.exit(result=_SUBAGENT_SELECT_SENTINEL + selected)
                 return
             buf = event.current_buffer
+            if self.card is not None and self._card_settling():
+                # Too soon after the card appeared: the key was meant for something else.
+                return
+            if self.card is not None and self._card_enter(buf.text):
+                buf.reset()
+                return
+            if self.card is not None and buf.text.strip():
+                self.card.selected = 0
+                # A sentence never answers a question: it stays here as a draft.
+                self._card_note = (
+                    "Nothing was answered. Choose with ↑↓ and Enter; your text stays here."
+                )
+                event.app.invalidate()
+                return
             if buf.text.endswith("\\"):
                 buf.text = buf.text[:-1]
                 buf.cursor_position = len(buf.text)
                 buf.insert_text("\n")
             else:
                 buf.validate_and_handle()
+
+        @self._kb.add(
+            "?",
+            filter=Condition(
+                lambda: not self._prompt.default_buffer.text and not self._needs_you()
+            )
+            & ~is_searching,
+        )
+        def _on_question_mark(event: KeyPressEvent) -> None:
+            # A lone ? on an empty line opens help; inside text it types a ?.
+            event.current_buffer.text = "/help"
+            event.current_buffer.validate_and_handle()
 
         @self._kb.add("escape", "enter")
         @self._kb.add("c-j")
@@ -1186,6 +1262,35 @@ class TerminalHost:
             event.app.invalidate()
 
         # Ctrl+T: toggle tool output visibility.
+        card_open = Condition(lambda: self.card is not None) & ~is_searching
+        card_keys = card_open & Condition(lambda: not self._prompt.default_buffer.text)
+
+        def _card_letter(letter: str) -> None:
+            @self._kb.add(letter, filter=card_keys)
+            def _move_to(event: KeyPressEvent) -> None:
+                card = self.card
+                if card is None or self._card_settling():
+                    return
+                letters = [k for k, _ in card.choices]
+                if letter not in letters:
+                    event.current_buffer.insert_text(letter)
+                    return
+                card.selected = letters.index(letter)
+                event.app.invalidate()
+
+        for letter in "abcdefghijklmnopqrstuvwxyz":
+            _card_letter(letter)
+
+        @self._kb.add("up", filter=card_keys)
+        @self._kb.add("down", filter=card_keys)
+        def _card_arrow(event: KeyPressEvent) -> None:
+            card = self.card
+            if card is None or self._card_settling():
+                return
+            step = -1 if event.key_sequence[0].key == Keys.Up else 1
+            card.selected = (card.selected + step) % len(card.choices)
+            event.app.invalidate()
+
         @self._kb.add("c-t")
         def _on_ctrl_t(event: KeyPressEvent) -> None:
             cb = self.on_toggle_tool_output
@@ -1246,6 +1351,7 @@ class TerminalHost:
             completer=completer,
             reserve_space_for_menu=0,
         )
+        self._prompt.default_buffer.on_text_changed += self._on_text_for_card
 
         # ----------------------------------------------------------
         # Layout patches.
@@ -1305,9 +1411,9 @@ class TerminalHost:
                     # the input.  Without this the Float has no room
                     # and the popup is squeezed to 1-2 lines.
                     menu = _COMPLETION_MENU_ROWS if _ps.default_buffer.complete_state else 0
-                    return Dimension(
-                        min=max(1, n + menu), max=max(1, n + menu), preferred=n + menu
-                    )
+                    # The spare row keeps the area still when a second line is typed.
+                    n = max(n, 2 if _term_height() >= _SPARE_ROW_MIN_HEIGHT else 1)
+                    return Dimension(min=n + menu, max=n + menu, preferred=n + menu)
 
                 _buf_win.height = _dynamic_height  # type: ignore[assignment]
 
@@ -1317,7 +1423,9 @@ class TerminalHost:
             if children:
                 children.pop()  # remove ConditionalContainer(bottom_toolbar)
             _sep = Window(
-                FormattedTextControl(lambda: FormattedText([("class:bar", "─" * _term_width())])),
+                FormattedTextControl(
+                    lambda: FormattedText([("class:bar", _look.lower_rule(_term_width()))])
+                ),
                 height=1,
                 dont_extend_height=True,
             )
@@ -1346,18 +1454,33 @@ class TerminalHost:
             children.append(_subagent_menu)
             _root.children = children
 
+    @property
+    def _accent(self) -> str:
+        return self._accent_override or self.theme.accent
+
     def _make_style(self) -> PTStyle:
         """Build prompt-toolkit styles from the active terminal theme."""
         return PTStyle.from_dict(
             {
-                "bar": self._accent,
+                "bar": self.theme.muted,
                 "prompt-marker": f"{self._accent} bold",
                 "model-name": self.theme.toolbar_model,
+                "label": "bold",
+                "agent-name": f"bold {_look.agent_colour(self.theme.name)}",
+                **{
+                    f"agent-{slot}": f"bold {_look.agent_colour(self.theme.name, slot)}"
+                    for slot in range(1, 6)
+                },
+                "muted": self.theme.muted,
+                "state-working": self.theme.success,
+                "state-needs": f"{self.theme.warning} bold",
+                "state-warning": self.theme.warning,
+                "key": "",
                 # Settled (done / warm-idle) sub-agent rows in the ↓ selector
                 # are de-emphasized vs live ones — mirroring the web Agents
                 # rail's SETTLED_STATE dimming — but kept in the list.
                 "subagent-settled": "fg:ansibrightblack",
-                "bottom-toolbar.key": self._accent,
+                "bottom-toolbar.key": self.theme.muted,
                 # Bottom toolbar background. ``noreverse`` prevents
                 # prompt-toolkit's default fg/bg swap (which would turn
                 # the magenta ``────`` accent fragments into magenta
@@ -1489,7 +1612,8 @@ class TerminalHost:
         # prompt-toolkit's ``PromptSession.prompt_async`` returns
         # whatever was passed to ``event.app.exit(result=...)``, so
         # the run loop sees the sentinel and opens the overlay.
-        @self._kb.add(overlay.trigger)
+        # A trigger may be a key sequence written with spaces, e.g. ``"c-x d"``.
+        @self._kb.add(*overlay.trigger.split(" "))
         def _trigger(event: KeyPressEvent) -> None:
             event.app.exit(result=_OVERLAY_REQUEST_SENTINEL + overlay.trigger)
 
@@ -1737,7 +1861,13 @@ class TerminalHost:
             with patch_stdout(raw=True):
                 while True:
                     try:
-                        line = await self._read_input()
+                        pending = self._pending_overlay
+                        self._pending_overlay = None
+                        line = (
+                            _OVERLAY_REQUEST_SENTINEL + pending
+                            if pending
+                            else await self._read_input()
+                        )
                     except (EOFError, KeyboardInterrupt):
                         break
 
@@ -2484,7 +2614,7 @@ class TerminalHost:
             if key == "escape":
                 continue
 
-            @overlay_kb.add(key, filter=not_searching)
+            @overlay_kb.add(*key.split(" "), filter=not_searching)
             def _close(event: KeyPressEvent) -> None:
                 event.app.exit()
 
@@ -2943,7 +3073,7 @@ class TerminalHost:
             another streamed line; ``False`` once the line count has
             hit the ceiling.
         """
-        ceiling = max(1, _term_height() - _BOTTOM_RESERVED_ROWS)
+        ceiling = max(1, _term_height() - self._bottom_reserved_rows())
         return self._streamed_line_count < ceiling
 
     def clear_streamed_text(self) -> None:
@@ -3057,7 +3187,7 @@ class TerminalHost:
             # Cap live region to viewport ceiling so cursor-up can
             # always reach every line on the next clear. Keep only
             # the tail (most-recent lines) for continuous progress.
-            ceiling = max(1, _term_height() - _BOTTOM_RESERVED_ROWS)
+            ceiling = max(1, _term_height() - self._bottom_reserved_rows())
             rendered_lines = rendered.count("\n")
             if rendered_lines > ceiling:
                 # Split on newlines, keep the last `ceiling` lines
@@ -3675,159 +3805,235 @@ class TerminalHost:
         idx = int(_time.monotonic() / _SPINNER_TICK_SECONDS) % len(_SPINNER_FRAMES)
         return _SPINNER_FRAMES[idx]
 
+    def open_overlay(self, trigger: str) -> None:
+        """Open a registered overlay from a command, as if its key was pressed."""
+        if trigger not in self._overlays_by_trigger:
+            return
+        app = getattr(self._prompt, "app", None)
+        if app is not None and app.is_running:
+            app.exit(result=_OVERLAY_REQUEST_SENTINEL + trigger)
+        else:
+            self._pending_overlay = trigger
+
+    def open_card(self, card: Card) -> None:
+        """Show a question; the safe choice starts selected and keys wait half a second."""
+        import time as _time
+
+        card.selected = 0
+        card.opened_at = _time.monotonic()
+        self.card = card
+        self._card_note = ""
+        self._invalidate_prompt()
+
+    def close_card(self) -> None:
+        self.card = None
+        self._card_note = ""
+        self._invalidate_prompt()
+
+    def card_note(self, text: str) -> None:
+        """One line under the choices, e.g. why a yes can't be given here."""
+        self._card_note = text
+        self._invalidate_prompt()
+
+    def _card_enter(self, typed: str) -> bool:
+        """Confirm the selected choice, or the one an exact typed letter or word names."""
+
+        card = self.card
+        if card is None:
+            return False
+        if self._card_settling():
+            return True
+        refusal = card.blocked.get(typed.strip().lower())
+        if refusal is not None:
+            self.card_note(refusal)
+            return True
+        letter = card.letter_for(typed) if typed.strip() else card.choices[card.selected][0]
+        if letter is None:
+            return False
+        card.on_choose(letter)
+        return True
+
+    def _card_settling(self) -> bool:
+        import time as _time
+
+        card = self.card
+        return card is not None and _time.monotonic() - card.opened_at < CARD_SETTLE_SECONDS
+
+    def _on_text_for_card(self, buf: Any) -> None:
+        # Typing a draft puts the choice back on the safe one, so a later bare Enter can't approve.
+        if self.card is not None and buf.text:
+            self.card.selected = 0
+
+    def _card_rows(self) -> list[list[tuple[str, str]]]:
+        card = self.card
+        if card is None:
+            return []
+        rows: list[list[tuple[str, str]]] = []
+        for i, (letter, label) in enumerate(card.choices):
+            chosen = i == card.selected
+            rows.append(
+                [
+                    (
+                        "class:prompt-marker",
+                        "  " + (_look.mark("select") if chosen else " ") + " ",
+                    ),
+                    ("class:label" if chosen else "", f"{letter}  {_look.clean(label)}"),
+                ]
+            )
+        if self._card_note:
+            rows.append([("class:state-warning", "  " + _look.clean(self._card_note))])
+        return rows
+
+    def _pinned_rows(self, width: int) -> list[list[tuple[str, str]]]:
+        if self.card is not None:
+            return self._card_rows()
+        getter = self.pinned_rows_getter
+        if getter is None:
+            return []
+        try:
+            return getter(width)
+        except Exception:
+            return []
+
+    def _bottom_reserved_rows(self) -> int:
+        rows = self._pinned_rows(_term_width())
+        return _BOTTOM_RESERVED_ROWS + (len(rows) + 1 if rows else 0)
+
+    def _needs_you(self) -> bool:
+        if self.card is not None:
+            return True
+        getter = self.needs_you_getter
+        return bool(getter and getter())
+
+    def recipient_label(self) -> tuple[str, str]:
+        """What Enter will do, e.g. ``("To Claude Code", "adds to the reply in progress")``."""
+        if self._needs_you():
+            return "Your answer", ""
+        text = self._prompt.default_buffer.text
+        if text.startswith("!") and not text.startswith("!!"):
+            return "Shell on this computer", ""
+        if self.recipient_getter is not None:
+            picked = self.recipient_getter(text)
+            if picked is not None:
+                return f"To {picked[0]}", picked[1]
+        name = f"To {self._model}" if self._model else "Your message"
+        busy = self.is_busy or self._stream_start is not None
+        return name, ("adds to the reply in progress" if busy else "")
+
     def build_prompt(self) -> FormattedText:
         width = _term_width()
-        bar = "─" * width
         parts: list[tuple[str, str]] = []
         # Auto-close the inline ↓ menu when its list has drained — it renders
         # in a Window below the toolbar (see the layout patch), so guard the
         # stale-open state here, the one render path that always runs.
         if self._subagent_menu_open and not self._subagent_menu_display_rows():
             self._subagent_menu_open = False
-        # Keep this row present even when idle. prompt-toolkit's
-        # prompt message can otherwise shrink from "working + bar"
-        # to just "bar", leaving the prior "working" line orphaned
-        # above the separator while the toolbar already says ready.
-        if self._is_working():
-            frame = self._spinner_frame()
-            parts.append(("class:prompt-marker", f" {frame} "))
-            parts.append(("class:model-name", "working\n"))
+        # The blank row stays whether or not a reply runs, so nothing jumps when work ends.
+        parts.append(("", "\n"))
+        pinned = self._pinned_rows(width)
+        for row in pinned:
+            parts.extend(row)
+            parts.append(("", "\n"))
+        if pinned:
+            parts.append(("", "\n"))
+        label, detail = self.recipient_label()
+        rule = _look.upper_rule(label, detail, width)
+        parts.append(("class:bar", rule.lead))
+        if rule.label.startswith("To ") and not self._needs_you() and label == rule.label:
+            parts.append(("class:label", "To "))
+            parts.append((self._recipient_class(), rule.label[3:]))
         else:
-            parts.append(("", " \n"))
-        parts.append(("class:bar", bar + "\n"))
-        # Show pending attachments above the input.
+            parts.append(("class:label", rule.label))
+        if rule.detail:
+            parts.append(("class:muted", rule.detail))
+        parts.append(("class:bar", rule.tail + "\n"))
         cwd = os.getcwd()
         for i, att in enumerate(self._pending_attachments):
-            rel = os.path.relpath(att.path, cwd)
-            if att.is_image:
-                parts.append(("class:prompt-marker", f" [Image #{i + 1}] "))
-                parts.append(("class:model-name", f"{rel}\n"))
-            else:
-                parts.append(("class:prompt-marker", " 📎 "))
-                parts.append(("class:model-name", f"{rel}\n"))
-        parts.append(("class:prompt-marker", f" {self._marker} "))
+            rel = _look.clean(os.path.relpath(att.path, cwd))
+            kind = f"Image {i + 1}" if att.is_image else "File"
+            parts.append(("class:muted", f"    {kind}  {rel}\n"))
+        parts.append(("class:prompt-marker", _prompt_prefix(self._marker)))
         return FormattedText(parts)
 
-    def build_toolbar(self) -> FormattedText:
-        """
-        Build the bottom status toolbar.
+    def _recipient_class(self) -> str:
+        if self.recipient_getter is not None:
+            picked = self.recipient_getter(self._prompt.default_buffer.text)
+            if picked is not None:
+                return f"class:agent-{(picked[2] - 1) % 5 + 1}"
+        return "class:agent-name"
 
-        Layout: ``{model · state-badge} … hints``. The state
-        badge reads ``state: running ⠹`` (with animated Braille
-        spinner) while a handler task is running, and
-        ``state: sleeping`` while idle — matching the format
-        zof-neutral' main REPL shows at the bottom-right. A
-        running stream also shows elapsed seconds in the model
-        segment. The hints stay on the right.
-
-        If a Ctrl+C exit confirmation is armed (first press of
-        two-press exit), the hints segment is replaced with a
-        muted gray ``Press Ctrl+C again to exit`` prompt until
-        either the window expires or the user presses Ctrl+C
-        again. Prompt-toolkit re-renders the toolbar on every
-        spinner tick, so an expired confirmation is garbage-
-        collected on the next tick without needing an extra
-        timer task.
-        """
+    def _state_text(self) -> tuple[str, str]:
+        """The status line's state and its style class."""
         import time as _time
 
+        if self._needs_you():
+            return f"{_look.mark('needs')} needs you", "class:state-needs"
         n_sub = self.active_subagent_count()
         if self._stream_start is not None:
-            elapsed = _time.monotonic() - self._stream_start
-            status = f"streaming… {elapsed:.0f}s"
-            state_badge = f"state: running {self._spinner_frame()}"
-        elif self.is_busy:
-            status = "streaming…"
-            state_badge = f"state: running {self._spinner_frame()}"
-        elif n_sub > 0:
-            # The top-level agent is idle but sub-agents are still working —
-            # surface that instead of the misleading ``sleeping``.
-            status = "ready"
+            secs = int(_time.monotonic() - self._stream_start)
+            return f"{_look.mark('working')} working {_look.elapsed(secs)}", "class:state-working"
+        if self.is_busy:
+            return f"{_look.mark('working')} working", "class:state-working"
+        if n_sub > 0:
             plural = "s" if n_sub != 1 else ""
-            state_badge = f"state: {n_sub} agent{plural} running {self._spinner_frame()}"
-        else:
-            status = "ready"
-            state_badge = "state: sleeping"
-        # When ``model_name`` was not supplied, drop the label
-        # + separator so the toolbar just reads ``status · hints``
-        # instead of a floating ``None`` or a dangling ``·``.
-        parts = f" {self._model} · {status} " if self._model else f" {status} "
-        # Exit-confirmation window takes over the hint segment
-        # when armed. The deadline is checked-then-cleared
-        # here (not via a separate timer) so the toolbar drops
-        # the hint as soon as the next tick renders past the
-        # deadline, with no races against the binding.
+            return (
+                f"{_look.mark('working')} {n_sub} sub-agent{plural} working",
+                "class:state-working",
+            )
+        return f"{_look.mark('ready')} ready", "class:muted"
+
+    def _status_keys(self) -> list[tuple[str, str]]:
+        """At most two keys that work right now; ``? keys`` lists the rest."""
+        keys: list[tuple[str, str]] = []
+        if self._is_inside_subagent():
+            keys.append(("←", "back"))
+        elif self.has_any_subagents():
+            keys.append(("↓", "sub-agents"))
+        if self.is_busy or self._stream_start is not None:
+            keys.append(("Esc", "stop"))
+        if self.card is not None:
+            return [("↑↓", "choose"), ("Enter", "confirm")]
+        if not self._needs_you():
+            keys.append(("?", "keys"))
+        return keys[-2:]
+
+    def build_toolbar(self) -> FormattedText:
+        """The status line: the state on the left, at most two keys that work now on the right."""
+        import time as _time
+
+        width = _term_width()
+        state, state_style = self._state_text()
+        facts: list[tuple[str, str]] = []
         deadline = self._exit_confirm_deadline
-        now = _time.monotonic()
-        if deadline is not None and now >= deadline:
+        if deadline is not None and _time.monotonic() >= deadline:
             self._exit_confirm_deadline = None
             deadline = None
         if deadline is not None:
-            hints = " Press Ctrl+C again to exit "
-        else:
-            # Match the welcome-panel hint formatting:
-            # entries joined with `` · `` and padded with one
-            # leading + trailing space. The hint list comes
-            # from the constructor so callers control which
-            # bindings appear (e.g. ``run_repl`` passes the
-            # same ``WELCOME_HINTS`` list it gives to
-            # ``fmt.welcome``). The ``↓ agents`` hint is shown
-            # only while sub-agents are active, advertising the
-            # Down-arrow gesture that opens the sub-agents menu; the
-            # ``← back`` hint shows while inside a sub-agent, advertising
-            # Left-arrow to return to the top-level session.
-            hint_items = list(self._toolbar_hints)
-            if self.has_any_subagents():
-                # Sit the ``↓ agents`` hint right after the ``/help`` entry so
-                # it rides with the primary hints instead of trailing the row.
-                # Falls back to the end when there's no ``/help`` (e.g. a host
-                # constructed with a custom hint list).
-                insert_at = next(
-                    (i + 1 for i, h in enumerate(hint_items) if h.startswith("/help")),
-                    len(hint_items),
-                )
-                hint_items.insert(insert_at, "↓ agents")
-            if self._is_inside_subagent():
-                hint_items.append("← back")
-            hints = " " + " · ".join(hint_items) + " "
-        # Pipeline debug counters (--debug-events). Appended between
-        # hints and the state badge so they're visible but don't
-        # displace the core toolbar elements. Empty string when
-        # counters are not active.
-        counter_segment = ""
+            facts.append(("class:state-warning", "Press Ctrl+C again to exit"))
+        elif self._tokens_used is not None and self._context_window:
+            left = max(0.0, 1.0 - self._tokens_used / self._context_window)
+            if left <= _LOW_CONTEXT_LEFT:
+                facts.append(("class:state-warning", f"{left:.0%} context left  /compact"))
         if self.pipeline_counters is not None:
-            counter_segment = f" │ {self.pipeline_counters.toolbar_text()} "
-        # Context-window ring indicator. Shows a single Unicode arc
-        # character (○◔◑◕●) followed by a compact percentage, matching
-        # the SVG ring in the web UI. Hidden until the first completed
-        # response supplies both token counts.
-        ring_segment = ""
-        if self._tokens_used is not None and self._context_window:
-            pct = min(self._tokens_used / self._context_window, 1.0)
-            idx = min(int(pct * (len(_RING_CHARS) - 1)), len(_RING_CHARS) - 1)
-            ring_char = _RING_CHARS[idx]
-            ring_segment = f" {ring_char} {pct:.0%} "
-        state_segment = f" {state_badge} "
-        width = _term_width()
-        bar_right = max(
-            0,
-            width
-            - 2
-            - len(parts)
-            - len(hints)
-            - len(counter_segment)
-            - len(ring_segment)
-            - len(state_segment),
-        )
-        segments: list[tuple[str, str]] = [
-            ("class:bar", "──"),
-            ("class:model-name", parts),
-            ("class:bottom-toolbar.key", hints),
-        ]
-        if counter_segment:
-            segments.append(("class:model-name", counter_segment))
-        if ring_segment:
-            segments.append(("class:model-name", ring_segment))
-        segments.append(("class:bar", "─" * bar_right))
-        segments.append(("class:model-name", state_segment))
+            facts.append(("class:muted", self.pipeline_counters.toolbar_text()))
+        # Facts drop first, then keys; the state never drops.
+        lead = state + "".join("   " + text for _, text in facts)
+        if _look.width(lead) + _look.GUTTER + _look.RIGHT_MARGIN > width:
+            lead, facts = state, []
+        shown, keys, pad = _look.status_parts(lead, self._status_keys(), width)
+        segments: list[tuple[str, str]] = [("", " " * _look.GUTTER)]
+        if shown != lead:
+            segments.append((state_style, shown))
+        else:
+            segments.append((state_style, state))
+            for style, text in facts:
+                segments.append(("", "   "))
+                segments.append((style, text))
+        if keys:
+            segments.append(("", " " * pad))
+            for i, (key, action) in enumerate(keys):
+                if i:
+                    segments.append(("", "   "))
+                segments.append(("class:key", key))
+                segments.append(("class:muted", " " + action))
         return FormattedText(segments)

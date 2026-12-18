@@ -56,7 +56,6 @@ import type { ReactNode } from "react";
 
 import { authenticatedFetch } from "@/lib/identity";
 import { authorizeRegistryService, registryRequest } from "@/lib/mcpRegistry";
-import { readLastMcpServices, writeLastMcpServices } from "@/lib/mcpPreferences";
 
 vi.mock("@/lib/mcpRegistry", () => ({
   authorizeRegistryService: vi.fn(),
@@ -1692,31 +1691,66 @@ describe("NewChatLandingScreen create flow", () => {
     expect(navigateMock).toHaveBeenLastCalledWith("/c/created");
   });
 
-  it("includes selected registry services in the sandbox creation request", async () => {
-    vi.mocked(registryRequest).mockResolvedValue({
-      data: [{ id: "tracker", title: "Tracker", auth: "none", connected: true }],
-    });
+  const created = (id: string) =>
     vi.mocked(authenticatedFetch).mockResolvedValue({
       ok: true,
-      json: async () => ({ id: "conv_managed" }),
+      json: async () => ({ id }),
     } as Response);
+  const sentBody = () =>
+    JSON.parse(vi.mocked(authenticatedFetch).mock.calls[0][1]!.body as string) as Record<
+      string,
+      unknown
+    >;
+
+  it("turns connected apps on in a new chat and says which", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({
+      data: [
+        { id: "tracker", title: "Tracker", auth: "oauth", connected: true },
+        { id: "wiki", title: "Wiki", auth: "oauth", connected: false },
+      ],
+    });
+    created("conv_managed");
     renderLanding([], { managed_sandboxes_enabled: true, enabled_connections: ["mcp"] });
-    fireEvent.click(screen.getByRole("button", { name: "MCP services: 0 selected" }));
-    fireEvent.click(await screen.findByRole("switch", { name: "Tracker" }));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Tracker" })).toBeChecked());
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.getByRole("button", { name: "MCP services: 1 selected" })).toBeVisible();
+    const chip = await screen.findByRole("button", { name: "MCP services: 1 selected" });
+    expect(chip).toHaveTextContent("Tracker");
+    expect(chip).toHaveAttribute("title", "On in this chat: Tracker");
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
     fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option"));
     typeMessage("use the tracker");
     fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
     await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledTimes(1));
-    const [url, init] = vi.mocked(authenticatedFetch).mock.calls[0];
-    expect(url).toBe("/v1/sessions");
-    expect(JSON.parse(init!.body as string)).toMatchObject({
-      host_type: "managed",
-      mcp_registry_services: ["tracker"],
+    expect(vi.mocked(authenticatedFetch).mock.calls[0][0]).toBe("/v1/sessions");
+    expect(sentBody()).toMatchObject({ host_type: "managed", mcp_registry_services: ["tracker"] });
+  });
+
+  it("turns an app off for this chat only", async () => {
+    vi.mocked(registryRequest).mockResolvedValue({
+      data: [{ id: "tracker", title: "Tracker", auth: "none", connected: true }],
     });
+    created("conv_without_mcp");
+    renderLanding([], { enabled_connections: ["mcp"] });
+    await waitForWorkspaceSeed();
+    fireEvent.click(await screen.findByRole("button", { name: "MCP services: 1 selected" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Tracker" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Tracker" })).not.toBeChecked());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "MCP services: 0 selected" })).toBeVisible();
+    // The same draft comes back with the app still off.
+    cleanup();
+    renderLanding([], { enabled_connections: ["mcp"] });
+    await waitForWorkspaceSeed();
+    fireEvent.click(screen.getByRole("button", { name: "MCP services: 0 selected" }));
+    expect(await screen.findByRole("switch", { name: "Tracker" })).not.toBeChecked();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "MCP services: 0 selected" })).toBeVisible();
+    typeMessage("no tracker here");
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
+    expect(sentBody()).not.toHaveProperty("mcp_registry_services");
+    cleanup();
+    resetLandingDraft();
+    renderLanding([], { enabled_connections: ["mcp"] });
+    expect(await screen.findByRole("button", { name: "MCP services: 1 selected" })).toBeVisible();
   });
 
   it("waits for MCP OAuth before allowing launch and preserves the draft selection", async () => {
@@ -1732,7 +1766,7 @@ describe("NewChatLandingScreen create flow", () => {
     renderLanding([], { managed_sandboxes_enabled: true, enabled_connections: ["mcp"] });
     await waitForWorkspaceSeed();
     typeMessage("use the tracker");
-    fireEvent.click(screen.getByRole("button", { name: "MCP services: 0 selected" }));
+    fireEvent.click(await screen.findByRole("button", { name: "MCP services: 0 selected" }));
     fireEvent.click(await screen.findByRole("switch", { name: "Tracker" }));
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
     const signInSignal = vi.mocked(authorizeRegistryService).mock.calls[0][1];
@@ -1742,24 +1776,21 @@ describe("NewChatLandingScreen create flow", () => {
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
     vi.mocked(registryRequest).mockResolvedValue({ data: [{ ...service, connected: true }] });
     await act(async () => finish());
-    await waitFor(() => expect(readLastMcpServices()).toEqual(["tracker"]));
     fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      await screen.findByRole("button", { name: "MCP services: 1 selected" }),
+    ).toHaveTextContent("Tracker");
     expect(screen.getByTestId("new-chat-landing-submit")).not.toBeDisabled();
     cleanup();
-    writeLastMcpServices([]);
     renderLanding([], { managed_sandboxes_enabled: true, enabled_connections: ["mcp"] });
     expect(await screen.findByRole("button", { name: "MCP services: 1 selected" })).toBeVisible();
     expect(screen.getByTestId("new-chat-landing-input")).toHaveValue("use the tracker");
   });
 
   it.each([false, true])(
-    "ignores remembered MCPs without the admin opt-in (hosted: %s)",
+    "turns no apps on without the admin opt-in (hosted: %s)",
     async (managed) => {
-      writeLastMcpServices(["system.ai.github"]);
-      vi.mocked(authenticatedFetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ id: "conv_new" }),
-      } as Response);
+      created("conv_new");
       renderLanding([], { managed_sandboxes_enabled: managed });
       if (!managed) await waitForWorkspaceSeed();
       expect(screen.queryByTestId("new-chat-landing-mcp-registry-chip")).toBeNull();
@@ -1767,93 +1798,50 @@ describe("NewChatLandingScreen create flow", () => {
       typeMessage("Start without managed registry");
       fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
       await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
-      expect(
-        JSON.parse(vi.mocked(authenticatedFetch).mock.calls[0][1]!.body as string),
-      ).not.toHaveProperty("mcp_registry_services");
-      expect(readLastMcpServices()).toEqual(["system.ai.github"]);
+      expect(sentBody()).not.toHaveProperty("mcp_registry_services");
     },
   );
 
-  it("restores remembered MCPs on a fresh draft and launches only available services without opening the picker", async () => {
-    writeLastMcpServices(["tracker", "removed"]);
+  it("holds the launch until it knows which apps are connected", async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(registryRequest).mockReturnValue(
       new Promise((resolve) => {
         finish = resolve;
       }),
     );
-    vi.mocked(authenticatedFetch).mockResolvedValue({
-      ok: true,
-      json: async () => ({ id: "conv_new" }),
-    } as Response);
+    created("conv_new");
     renderLanding([], { enabled_connections: ["mcp"] });
     await waitForWorkspaceSeed();
-    typeMessage("Use my remembered tools");
+    typeMessage("Use my tools");
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "MCP services: 2 selected" })).toBeVisible();
-    expect(readLastMcpServices()).toEqual(["tracker", "removed"]);
-    await act(async () => finish({ data: [{ id: "tracker", title: "Tracker", connected: true }] }));
+    await act(async () =>
+      finish({
+        data: [
+          { id: "tracker", title: "Tracker", connected: true },
+          { id: "wiki", title: "Wiki", connected: false },
+        ],
+      }),
+    );
     expect(screen.getByRole("button", { name: "MCP services: 1 selected" })).toBeVisible();
     fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
     await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
-    expect(
-      JSON.parse(vi.mocked(authenticatedFetch).mock.calls[0][1]!.body as string),
-    ).toMatchObject({ mcp_registry_services: ["tracker"] });
-    expect(readLastMcpServices()).toEqual(["tracker", "removed"]);
+    expect(sentBody()).toMatchObject({ mcp_registry_services: ["tracker"] });
   });
 
-  it.each(["retry", "opt out"])(
-    "keeps preferences on a catalog failure and allows %s",
-    async (recovery) => {
-      writeLastMcpServices(["tracker"]);
-      vi.mocked(registryRequest).mockRejectedValue(new Error("Catalog unavailable"));
-      renderLanding([], { enabled_connections: ["mcp"] });
-      await waitForWorkspaceSeed();
-      typeMessage("Use my tools");
-      expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-      fireEvent.click(screen.getByTestId("new-chat-landing-mcp-registry-chip"));
-      expect(await screen.findByRole("alert")).toHaveTextContent("Catalog unavailable");
-      expect(readLastMcpServices()).toEqual(["tracker"]);
-      expect(screen.getByRole("button", { name: "MCP services: 1 selected" })).toBeVisible();
-      expect(screen.queryByText(/No longer available/)).toBeNull();
-      if (recovery === "opt out") {
-        fireEvent.click(screen.getByRole("switch", { name: "tracker" }));
-        expect(readLastMcpServices()).toEqual([]);
-        fireEvent.keyDown(document, { key: "Escape" });
-        expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled();
-        vi.mocked(authenticatedFetch).mockResolvedValue({
-          ok: true,
-          json: async () => ({ id: "conv_without_mcp" }),
-        } as Response);
-        fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
-        await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
-        expect(
-          JSON.parse(vi.mocked(authenticatedFetch).mock.calls[0][1]!.body as string),
-        ).not.toHaveProperty("mcp_registry_services");
-        expect(authorizeRegistryService).not.toHaveBeenCalled();
-        return;
-      }
-      const service = { id: "tracker", title: "Tracker", auth: "oauth", connected: false };
-      vi.mocked(registryRequest).mockResolvedValue({ data: [service] });
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      expect(await screen.findByRole("switch", { name: "Tracker" })).toBeChecked();
-      expect(
-        screen.getByRole("button", { name: "MCP services: 1 selected, 1 needs sign-in" }),
-      ).toBeVisible();
-      vi.mocked(authorizeRegistryService).mockResolvedValue();
-      vi.mocked(registryRequest).mockResolvedValue({ data: [{ ...service, connected: true }] });
-      fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
-      await screen.findByText("Connected");
-      expect(readLastMcpServices()).toEqual(["tracker"]);
-      fireEvent.click(screen.getByRole("switch", { name: "Tracker" }));
-      expect(readLastMcpServices()).toEqual([]);
-      cleanup();
-      resetLandingDraft();
-      renderLanding([], { enabled_connections: ["mcp"] });
-      fireEvent.click(screen.getByTestId("new-chat-landing-mcp-registry-chip"));
-      expect(await screen.findByRole("switch", { name: "Tracker" })).not.toBeChecked();
-    },
-  );
+  it("starts with no apps on when the catalog cannot be read", async () => {
+    vi.mocked(registryRequest).mockRejectedValue(new Error("Catalog unavailable"));
+    created("conv_without_mcp");
+    renderLanding([], { enabled_connections: ["mcp"] });
+    await waitForWorkspaceSeed();
+    typeMessage("Use my tools");
+    await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("new-chat-landing-mcp-registry-chip"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Catalog unavailable");
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
+    await waitFor(() => expect(authenticatedFetch).toHaveBeenCalledOnce());
+    expect(sentBody()).not.toHaveProperty("mcp_registry_services");
+  });
 
   it("keeps project placement on the provisional and rekeyed conversation", async () => {
     searchParams = new URLSearchParams("project=Alpha");

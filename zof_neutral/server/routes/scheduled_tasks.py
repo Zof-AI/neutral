@@ -68,7 +68,10 @@ from zof_neutral.server.room_direct_writes import (
 )
 from zof_neutral.server.routes._agent_origin import require_agent_origin
 from zof_neutral.server.routes._auth_helpers import require_access_and_level, require_user
-from zof_neutral.server.routes._browser_session import require_person_to_share_into
+from zof_neutral.server.routes._browser_session import (
+    require_browser_session,
+    require_person_to_share_into,
+)
 from zof_neutral.server.routes._host_launch import resolve_host_owner
 from zof_neutral.server.routes._session_create_validation import (
     validate_existing_host_workspace,
@@ -410,6 +413,18 @@ class UpdateScheduledTaskRequest(BaseModel):
         if "agent_id" in self.model_fields_set and self.agent_id is None:
             raise ValueError("agent_id cannot be null")
         return self
+
+
+def _require_person_to_loosen_automation(
+    request: Request, auth_provider: AuthProvider | None, mode: str | None
+) -> None:
+    """Refuse a program choosing a mode that asks for less than the ordinary one."""
+    from zof_neutral.server.routes._session_loosening import mode_loosens_default
+
+    if mode_loosens_default(mode):
+        require_browser_session(
+            request, auth_provider, "run an automation that asks for less approval", "/"
+        )
 
 
 def retries_supported(request: Request) -> bool:
@@ -1763,6 +1778,7 @@ def create_scheduled_tasks_router(
         owner_id = None if owner == RESERVED_USER_LOCAL else owner
         timezone = await asyncio.to_thread(_resolve_create_timezone, body, store, owner_id)
         permission_mode = validate_scheduled_permission_mode(body.permission_mode)
+        _require_person_to_loosen_automation(request, auth_provider, permission_mode)
         # A reminder runs where its session does, so one in a sandbox wakes that sandbox.
         joined_sandbox = await _reminder_session_sandbox(request, body, owner)
         execution_target = "managed_sandbox" if joined_sandbox else body.execution_target
@@ -2675,6 +2691,7 @@ def create_scheduled_tasks_router(
                 fields["reasoning_effort"] = reasoning_effort
         if "permission_mode" in fields:
             new_mode = validate_scheduled_permission_mode(fields["permission_mode"])
+            _require_person_to_loosen_automation(request, auth_provider, new_mode)
             fields["permission_mode"] = new_mode
             # Gate the mode on the agent's harness. Clearing to null falls back to the
             # agent's own default, which must not skip approval unless the task continues

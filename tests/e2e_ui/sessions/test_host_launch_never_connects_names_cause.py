@@ -22,10 +22,11 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import _register_extra_agent
 from zof_neutral.process_logging import PROCESS_LOG_FILE_ENV_VAR
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 # The error code determines the banner headline.
 _EXPECTED_HEADLINE = "The session's runner isn't connected to the server."

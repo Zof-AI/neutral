@@ -75,6 +75,8 @@ function makeUpdater({
   pinnedSender = true,
   dialogResponses = [{ response: 1 }],
   getCurrentVersion,
+  preview,
+  canSelfInstall,
 } = {}) {
   let store = { ...settings };
   const calls = {
@@ -82,6 +84,7 @@ function makeUpdater({
     showMessageBox: [],
     appQuit: 0,
     downloadUpdate: 0,
+    downloadPage: 0,
     quitAndInstall: [],
     intervals: [],
     clearedIntervals: 0,
@@ -145,6 +148,11 @@ function makeUpdater({
     forceDevUpdateConfig,
     updatesEnabled,
     getCurrentVersion,
+    preview,
+    canSelfInstall,
+    openDownloadPage: async () => {
+      calls.downloadPage += 1;
+    },
   };
 
   const updater = createDesktopUpdater(deps);
@@ -581,7 +589,7 @@ describe("desktop_updater — IPC trust + consent", () => {
     h.updater.registerIpc();
     await h.ipcHandlers.get("zof-neutral:update-download")(h.event);
     assert.equal(h.calls.showMessageBox.length, 1);
-    assert.equal(h.calls.showMessageBox[0].options.message, "Download a Zof Neutral update?");
+    assert.equal(h.calls.showMessageBox[0].options.message, "Download a Neutral update?");
     assert.equal(h.calls.downloadUpdate, 1);
 
     // set-config
@@ -589,7 +597,7 @@ describe("desktop_updater — IPC trust + consent", () => {
     h.updater.init();
     h.updater.registerIpc();
     await h.ipcHandlers.get("zof-neutral:set-update-config")(h.event, { mode: "manual" });
-    assert.equal(h.calls.showMessageBox[0].options.message, "Change Zof Neutral update settings?");
+    assert.equal(h.calls.showMessageBox[0].options.message, "Change Neutral update settings?");
     assert.equal(h.readSettings().update_mode, "manual");
   });
 
@@ -637,5 +645,40 @@ describe("desktop_updater — install handoff", () => {
     // Nothing pending → the before-quit handoff is a no-op.
     assert.equal(h.updater.quitAndInstallIfPending(), false);
     assert.deepEqual(h.calls.quitAndInstall, []);
+  });
+});
+
+describe("desktop_updater — a copy the OS won't update in place", () => {
+  it("opens the download page instead of downloading, without an error", async () => {
+    const h = makeUpdater({ isPackaged: true, preview: true, canSelfInstall: false });
+    h.updater.init();
+    h.autoUpdater.emit("update-available", { version: "0.4.0" });
+    assert.equal(h.updater.getStatus().state, "available");
+    assert.equal(h.updater.getStatus().manualDownload, true);
+
+    await h.updater.downloadUpdate();
+    assert.equal(h.calls.downloadPage, 1);
+    assert.equal(h.calls.downloadUpdate, 0);
+    assert.equal(h.updater.getStatus().state, "available");
+    assert.equal(h.updater.getStatus().lastError, undefined);
+  });
+
+  it("does the same for a server page's update button, with nothing to approve", async () => {
+    const h = makeUpdater({ isPackaged: true, canSelfInstall: false });
+    h.updater.registerIpc();
+    await h.ipcHandlers.get("zof-neutral:update-download")(h.event);
+    assert.equal(h.calls.downloadPage, 1);
+    assert.equal(h.calls.downloadUpdate, 0);
+    assert.deepEqual(h.calls.showMessageBox, []);
+  });
+
+  it("lets a Windows or Linux preview update itself to a signed release", async () => {
+    const h = makeUpdater({ isPackaged: true, preview: true });
+    h.updater.init();
+    assert.equal(h.updater.getStatus().preview, true);
+    assert.equal(h.updater.getStatus().manualDownload, undefined);
+    await h.updater.downloadUpdate();
+    assert.equal(h.calls.downloadUpdate, 1);
+    assert.equal(h.calls.downloadPage, 0);
   });
 });

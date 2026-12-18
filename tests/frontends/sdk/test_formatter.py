@@ -681,7 +681,13 @@ def test_user_message_preserves_all_lines() -> None:
     fmt = RichBlockFormatter()
     long_text = "line1\nline2\nline3\nline4\nline5\nline6"
     item = fmt.user_message(long_text)
-    rendered = str(item)
+    import io
+
+    from rich.console import Console
+
+    buf = io.StringIO()
+    Console(file=buf, width=80, color_system=None).print(item)
+    rendered = buf.getvalue()
     assert "more lines" not in rendered
     assert "line1" in rendered
     assert "line6" in rendered
@@ -1220,13 +1226,14 @@ def test_diamond_split_multi_paragraph() -> None:
     assert isinstance(second_pad, Padding), (
         f"Second StreamReplace should wrap a Padding, got {type(second_pad).__name__}."
     )
+    # Text starts in column 3 with a 2-column right margin (the shared terminal look).
     assert (second_pad.top, second_pad.right, second_pad.bottom, second_pad.left) == (
         1,
-        1,
+        2,
         0,
-        3,
+        2,
     ), (
-        f"Non-diamond paragraph should have (1,1,0,3) padding, got "
+        f"Non-diamond paragraph should have (1,2,0,2) padding, got "
         f"({second_pad.top},{second_pad.right},{second_pad.bottom},{second_pad.left}). "
         f"The 1-top reproduces the inter-block gap."
     )
@@ -1284,8 +1291,8 @@ def test_diamond_consumed_after_first_paragraph() -> None:
         assert isinstance(pad, Padding)
         # All should be regular (1, 1, 0, 3) — never diamond (0, 1, 0, 1).
         actual = (pad.top, pad.right, pad.bottom, pad.left)
-        assert actual == (1, 1, 0, 3), (
-            f"Post-diamond paragraph should have (1,1,0,3) padding, "
+        assert actual == (1, 2, 0, 2), (
+            f"Post-diamond paragraph should have (1,2,0,2) padding, "
             f"got {actual}. If (0,1,0,1), the diamond flag was not "
             f"consumed after the first paragraph."
         )

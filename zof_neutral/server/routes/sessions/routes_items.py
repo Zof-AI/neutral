@@ -34,6 +34,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
 )
+from zof_neutral.server.neutral_room_requests import without_unapproved_requests
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
@@ -44,6 +45,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_access_and_level as _require_access_and_level,
 )
+from zof_neutral.server.routes._browser_session import person_in_browser
 from zof_neutral.server.routes._errors import (
     STALE_CURSOR_RESPONSE,
 )
@@ -179,6 +181,9 @@ def register_items_routes(
             may_settle=lambda _conv: True,
         )
 
+    # How many pages of left-out requests one read skips before answering.
+    _MAX_SKIPPED_PAGES = 20
+
     @router.get(
         "/sessions/{session_id}/items",
         response_model=None,
@@ -235,10 +240,38 @@ def register_items_routes(
         items = await hide_closed_item_addresses(
             request.app.state, conversation_store, session_id, page.data, headers=request.headers
         )
+        first_id = page.first_id
+        if not person_in_browser(request, auth_provider):
+            # Agents rebuild their history from here, so they never read what nobody approved.
+            items = await asyncio.to_thread(
+                without_unapproved_requests, conversation_store, session_id, items
+            )
+            # An empty page would end a reader's loop early, so read on past what was left out.
+            for _ in range(_MAX_SKIPPED_PAGES):
+                if items or before is not None or not page.has_more or page.last_id is None:
+                    break
+                page = await asyncio.to_thread(
+                    conversation_store.list_items,
+                    session_id,
+                    limit=limit,
+                    after=page.last_id,
+                    order=order,
+                    type=type,
+                )
+                shown = await hide_closed_item_addresses(
+                    request.app.state,
+                    conversation_store,
+                    session_id,
+                    page.data,
+                    headers=request.headers,
+                )
+                items = await asyncio.to_thread(
+                    without_unapproved_requests, conversation_store, session_id, shown
+                )
         data = [m.to_api_dict() for m in items]
         return PaginatedList(
             data=data,
-            first_id=page.first_id,
+            first_id=first_id,
             last_id=page.last_id,
             has_more=page.has_more,
         )

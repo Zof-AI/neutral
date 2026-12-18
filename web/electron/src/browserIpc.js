@@ -73,12 +73,12 @@ function buildCookieImportPrompt({ host, scope, profileName, cookieCount }) {
   const what = count > 0 ? `${count} cookie${count === 1 ? "" : "s"}` : "Chrome's cookies";
   if (scope === chromeCookieStoreModule.ALL_SITES_SCOPE) {
     return {
-      message: `Import ${what} for all websites into Zof Neutral?`,
+      message: `Import ${what} for all websites into Neutral?`,
       detail:
         `From Chrome profile "${flattenProfileLabel(profileName, "Unknown")}", for every website ` +
         "it has cookies for.\n\n" +
         "They stay available to this conversation's embedded browser tabs, including any the " +
-        "agent controls, until you quit Zof Neutral. The agent can act as you on every site you " +
+        "agent controls, until you quit Neutral. The agent can act as you on every site you " +
         "are signed in to in that profile.",
     };
   }
@@ -89,11 +89,11 @@ function buildCookieImportPrompt({ host, scope, profileName, cookieCount }) {
       ? `${scope} and its subdomains (this tab is on ${host})`
       : `${scope} and its subdomains`;
   return {
-    message: `Import ${what} into Zof Neutral?`,
+    message: `Import ${what} into Neutral?`,
     detail:
       `From Chrome profile "${flattenProfileLabel(profileName, scope)}" for ${where}.\n\n` +
       "They stay available to this conversation's embedded browser tabs, including any the " +
-      "agent controls, until you quit Zof Neutral.",
+      "agent controls, until you quit Neutral.",
   };
 }
 

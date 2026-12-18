@@ -5,7 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
 SCRIPT = REPO_ROOT / ".github/scripts/security-scan/exfil-scan.py"
 
 

@@ -25,10 +25,10 @@ function confirmBeforeQuitEnabled(settings) {
  */
 function quitPromptDetail({ hosts, localServer }) {
   if (hosts > 0 && localServer) {
-    return "Sessions running on this computer will go offline, and the local Zof Neutral server will stop.";
+    return "Sessions running on this computer will go offline, and the local Neutral server will stop.";
   }
   if (hosts > 0) return "Sessions running on this computer will go offline.";
-  if (localServer) return "The local Zof Neutral server will stop.";
+  if (localServer) return "The local Neutral server will stop.";
   return null;
 }
 

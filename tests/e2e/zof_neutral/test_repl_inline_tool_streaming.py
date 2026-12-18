@@ -100,7 +100,7 @@ def test_repl_inline_tool_call_and_result_streaming(
             running_timeout=_RUNNING_TIMEOUT,
             completion_timeout=_COMPLETION_TIMEOUT,
             running_marker=r"working",
-            completion_pattern=r"❯ ",
+            completion_pattern=r"› ",
         )
         clean_exit(child, timeout=_EXIT_TIMEOUT)
     finally:

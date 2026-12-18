@@ -15,10 +15,10 @@ Usage::
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
 
 import httpx
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e.conftest import (
     configure_mock_llm,
     create_runner_bound_session,
@@ -29,7 +29,7 @@ from tests.e2e.conftest import (
 )
 from tests.e2e.helpers import final_assistant_text
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 # Checked-in test image: 100x100 red square with a blue center.
 _TEST_IMAGE_PATH = _REPO_ROOT / "tests" / "resources" / "test_image.png"

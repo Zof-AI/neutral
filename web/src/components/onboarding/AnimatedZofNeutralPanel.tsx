@@ -1,4 +1,4 @@
-// The onboarding card + animated blob panel + centered Zof mascot.
+// The onboarding card + animated blob panel + centered mascot.
 //
 // Ported from the design handoff, with `motion` replaced by CSS transitions
 // (see AnimatedZofNeutralPanel.css) so we add no animation-library dependency —
@@ -10,10 +10,10 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import BlobGraphic from "./BlobGraphic";
-import { ZofEyes } from "@/components/ZofEyes";
+import { Zip } from "@/components/zip/Zip";
 import "./AnimatedZofNeutralPanel.css";
 
-// Fixed card width (the 56px logo is size-14) — the flow only varies
+// Fixed card width — the flow only varies
 // height/panelHeight per step, so these never needed to be props.
 const CARD_WIDTH = 500;
 
@@ -57,7 +57,7 @@ export function AnimatedZofNeutralPanel({
     <section
       className={`zof-neutral-card${autoHeight ? " zof-neutral-card--auto" : ""}`}
       style={{ width: CARD_WIDTH, ...(autoHeight ? {} : { height }) }}
-      aria-label={`${branding?.name ?? "Zof Neutral"} onboarding`}
+      aria-label={`${branding?.name ?? "Neutral"} onboarding`}
     >
       <div className="zof-neutral-animated-panel" style={{ height: panelHeight, ...maskStyle }}>
         {!branding?.logo && <BlobGraphic />}
@@ -65,9 +65,11 @@ export function AnimatedZofNeutralPanel({
         {panelContent != null ? (
           <div className="zof-neutral-panel-band-content">{panelContent}</div>
         ) : (
-          <ZofEyes
-            className={`zof-neutral-panel-logo size-14${centeredLogo ? " zof-neutral-panel-logo--centered" : ""}`}
-          />
+          <div
+            className={`zof-neutral-panel-logo${centeredLogo ? " zof-neutral-panel-logo--centered" : ""}`}
+          >
+            <Zip scene="welcome" size={120} pointAngle={90} />
+          </div>
         )}
       </div>
 

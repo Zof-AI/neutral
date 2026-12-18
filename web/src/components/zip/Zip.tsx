@@ -6,6 +6,7 @@ import handLeftArt from "./art/hand-left.webp";
 import handRightArt from "./art/hand-right.webp";
 import headArt from "./art/head.webp";
 import type { ZipAction } from "./zipActions";
+import { playZipCue } from "./zipSound";
 import { type ZipPlayOptions, ZipPuppet } from "./zipPuppet";
 import { ZIP_SCENE_SPECS, ZipDirector, type ZipCue, type ZipScene } from "./zipScenes";
 import "./zip.css";
@@ -27,6 +28,7 @@ interface ZipProps {
   label?: string;
   /** Makes Zip a button that answers a click. */
   onTap?: () => void;
+  /** Answers a moment that deserves a sound; plays it unless told otherwise. */
   onCue?: (cue: ZipCue) => void;
   /** Moves even beside another moving Zip; only for showing several at once. */
   alwaysMoves?: boolean;
@@ -50,7 +52,7 @@ function firstTimeToday(): boolean {
 
 /** Zip, Neutral's character. Say what is going on with `scene`; Zip decides what to do about it. */
 export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
-  { scene, size, pointAngle = 0, label, onTap, onCue, alwaysMoves = false, className },
+  { scene, size, pointAngle = 0, label, onTap, onCue = playZipCue, alwaysMoves = false, className },
   ref,
 ) {
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -142,18 +144,19 @@ export const Zip = forwardRef<ZipHandle, ZipProps>(function Zip(
       idle();
     };
 
+    const isNew = arrivedInRef.current !== scene;
+    arrivedInRef.current = scene;
     if (!moving) {
       // Another Zip moves now: keep the scene's pose, without its motion.
       puppet.stop();
       if (spec.hold) puppet.play(spec.hold, { hold: true, angle: pointAngle });
+      if (spec.cue && isNew && !spec.enterOncePerDay) onCueRef.current(spec.cue);
       return;
     }
     puppet.rest();
-    const isNew = arrivedInRef.current !== scene;
-    arrivedInRef.current = scene;
     const arrives = isNew && spec.enter && (!spec.enterOncePerDay || firstTimeToday());
     const actions = arrives && spec.enter ? director.pick(spec.enter) : null;
-    if (spec.cue && isNew && (!spec.enter || arrives)) onCueRef.current?.(spec.cue);
+    if (spec.cue && isNew && (!spec.enter || arrives)) onCueRef.current(spec.cue);
     if (actions) later(puppet.play(actions), settle);
     else settle();
     return () => window.clearTimeout(timer);

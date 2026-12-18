@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import partial
 
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +15,7 @@ from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrap
 from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_HARNESS,
     OPENCODE_NATIVE_MODE_LABEL_KEY,
+    PERMISSION_LAUNCH_ARGS,
     loosens_permission_mode,
     strictest_permission_mode,
 )
@@ -58,6 +59,85 @@ _MODE_LABEL_KEYS = frozenset(
 _OWN_LABEL_PREFIXES = ("zof_neutral", "cost_control.")
 
 
+# Modes that let an agent do no more than its harness's ordinary mode, in any harness.
+_NO_LOOSER_MODES = frozenset({"plan", "default", "read-only", "ask-for-approval", "ask", "normal"})
+# The launch args of those modes, which a new session may start with.
+_NO_LOOSER_LAUNCH_ARGS: tuple[tuple[str, ...], ...] = tuple(
+    tuple(PERMISSION_LAUNCH_ARGS[harness][mode])
+    for harness, mode in (
+        ("claude-native", "plan"),
+        ("claude-native", "default"),
+        ("codex-native", "read-only"),
+        ("codex-native", "ask-for-approval"),
+        ("cursor-native", "plan"),
+        ("cursor-native", "ask"),
+        ("devin-native", "normal"),
+    )
+)
+# Options a new session may start with that only pick a model or effort; with no source to
+# compare against, any other option might change what the agent may do, so it counts.
+_NEUTRAL_VALUE_OPTIONS = frozenset({"--model", "--effort"})
+
+
+def _without(args: list[str], part: tuple[str, ...]) -> list[str]:
+    """*args* with the first run equal to *part* taken out."""
+    for start in range(len(args) - len(part) + 1):
+        if tuple(args[start : start + len(part)]) == part:
+            return args[:start] + args[start + len(part) :]
+    return args
+
+
+def launch_args_loosen(args: Sequence[str], baseline: Sequence[str] | None) -> bool:
+    """Whether *args* could let an agent do more than *baseline* does, or, without one, than
+    its harness's ordinary mode. What can't be told counts, so against a baseline only the
+    same args pass."""
+    from zof_neutral.server.scheduled.fire import launch_args_skip_approval
+
+    wanted = list(args)
+    if baseline is not None:
+        return wanted != list(baseline)
+    if launch_args_skip_approval(wanted):
+        return True
+    for allowed in _NO_LOOSER_LAUNCH_ARGS:
+        wanted = _without(wanted, allowed)
+    rest = iter(wanted)
+    for arg in rest:
+        name, has_value, value = arg.partition("=")
+        if not has_value:
+            value = next(rest, None) or ""
+        # A value that looks like an option may be read as one.
+        if name not in _NEUTRAL_VALUE_OPTIONS or not value or value.startswith("-"):
+            return True
+    return False
+
+
+def mode_loosens_default(mode: str | None) -> bool:
+    """Whether *mode* lets an agent do more than its harness's ordinary mode."""
+    return mode is not None and mode not in _NO_LOOSER_MODES
+
+
+def new_session_loosens(
+    *,
+    launch_args: Sequence[str] | None,
+    permission_mode: str | None = None,
+    labels: Mapping[str, str] | None = None,
+    source: Conversation | None = None,
+    bypass_sandbox: bool = False,
+) -> bool:
+    """Whether a session started with these settings could let its agent do more than
+    *source*, the session it copies or continues, or, without one, than the default mode."""
+    if bypass_sandbox or mode_loosens_default(permission_mode):
+        return True
+    for key, value in (labels or {}).items():
+        folded = fold_label_key(key)
+        if folded in _MODE_LABEL_KEYS and folded != WRAPPER_LABEL_KEY:
+            kept = source is not None and source.labels.get(key) == value
+            if not kept and value not in _NO_LOOSER_MODES:
+                return True
+    baseline = None if source is None else list(source.terminal_launch_args or [])
+    return launch_args is not None and launch_args_loosen(launch_args, baseline)
+
+
 def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
     """Whether a program may not switch to *requested*: only the strictest mode is open to it.
 
@@ -72,9 +152,7 @@ def _mode_loosens(session: Conversation, harness: str, requested: str) -> bool:
         # The server asks for OpenCode itself, so a session of unknown mode never asks.
         return False
     current = confirmed_permission_mode(session, harness)
-    return loosens_permission_mode(
-        harness, current, requested
-    )
+    return loosens_permission_mode(harness, current, requested)
 
 
 def _policies_may_read_labels(
@@ -97,6 +175,18 @@ def _policies_may_read_labels(
     except Exception as exc:  # noqa: BLE001 — unreadable policies count as policies
         _logger.warning("Policies of %s could not be read: %s", session.id, type(exc).__name__)
         return True
+
+
+def edit_sets_mode(body: UpdateSessionRequest) -> bool:
+    """Whether *body* sets launch args, a mode, a sandbox or what approval does, which
+    only the session's owner may change."""
+    return (
+        body.terminal_launch_args is not None
+        or body.permission_mode is not None
+        or body.approval_mode is not None
+        or body.collaboration_mode is not None
+        or any(fold_label_key(key) in _MODE_LABEL_KEYS for key in body.labels or {})
+    )
 
 
 def loosening_edit(
@@ -126,8 +216,8 @@ def loosening_edit(
     # Codex edits nothing while planning, so a program may only start that.
     if body.collaboration_mode not in (None, "plan"):
         return switch
-    if body.terminal_launch_args is not None and body.terminal_launch_args != list(
-        session.terminal_launch_args or []
+    if body.terminal_launch_args is not None and launch_args_loosen(
+        body.terminal_launch_args, list(session.terminal_launch_args or [])
     ):
         return "use other launch options in a new session", "/"
     labels: Mapping[str, str] = body.labels or {}

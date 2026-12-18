@@ -35,7 +35,9 @@ import sys
 import time
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # The hostname the shim makes unresolvable; never touches real DNS.
 _UNRESOLVABLE_HOST = "vpn-only-server.zof-neutral-dns.invalid"

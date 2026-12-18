@@ -8,11 +8,15 @@ import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { getCurrentUserId, subscribeIdentity } from "@/lib/identity";
 import type { RoomRequest, RoomRequestDecision } from "@/lib/roomRequestItems";
+import { useRoomMembersState } from "@/lib/roomMembers";
 import { decideRoomRequest } from "@/lib/roomRequests";
 import { recordRoomRequestDecision, useRoomRequestDecision } from "@/store/roomRequestStore";
 
 const EXPIRED = "Expired after 24 hours";
 const ROOMS_OFF = "Rooms are turned off on this server, so this request expired.";
+const ROOMS_WERE_OFF =
+  "Rooms were turned off on this server, so this request expired. " +
+  "Once they are on, ask for a new one.";
 // Longer waits overflow setTimeout and would fire at once.
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -55,10 +59,14 @@ export function RoomRequestCard({ request }: { request: RoomRequest }) {
   const roomsOn = info === "loading" || isFeatureEnabled(info, "room_collaboration");
   const decision = useRoomRequestDecision(request.id);
   const expired = useExpired(request.expiresAt);
+  const { members } = useRoomMembersState(room);
+  const cutoff = members?.requestsExpiredBefore;
+  // The server expires it the same way; an unreadable time counts as before the switch.
+  const switchedOff = !decision && cutoff != null && !(request.createdAt >= cutoff);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = !decision && !roomsOn;
-  const open = !decision && !expired && !off;
+  const open = !decision && !expired && !off && !switchedOff;
   const mine = viewer !== null && viewer === request.adder;
 
   const decide = async (choice: "approve" | "decline") => {
@@ -121,7 +129,7 @@ export function RoomRequestCard({ request }: { request: RoomRequest }) {
           </>
         )}
         <p role="status" className="text-sm">
-          {off ? ROOMS_OFF : !open && outcome(request, decision)}
+          {off ? ROOMS_OFF : switchedOff ? ROOMS_WERE_OFF : !open && outcome(request, decision)}
           {open && !mine && `Waiting for ${request.adderName} to approve`}
           {open && mine && busy && "Sending…"}
         </p>

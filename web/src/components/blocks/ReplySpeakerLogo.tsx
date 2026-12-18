@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { ComposerAgentIcon } from "@/components/ComposerAgentIcon";
 import type { TurnAgent } from "@/components/chat/agentTurns";
 import { nativeSpecForRecordedAgent } from "@/components/chat/agentTurns";
-import { ZofScannerIcon } from "@/components/icons/ZofScannerIcon";
+import { ZipHead } from "@/components/zip/ZipHead";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
 import { withBasePath } from "@/lib/basePath";
 import type { ReplySpeaker } from "@/lib/conversationItems";
@@ -113,7 +113,7 @@ export function ReplySpeakerHeader({
       hue={speakerHue(speaker)}
       mark={
         speaker === "Zof" ? (
-          <ZofScannerIcon scanning={working} className="size-5 shrink-0" />
+          <ZipHead scanning={working} className="h-5 w-auto" />
         ) : (
           <SpeakerMark
             speaker={speaker}

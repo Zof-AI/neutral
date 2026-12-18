@@ -69,6 +69,8 @@ describe("parseRoomMembers", () => {
       folder: null,
       canManage: false,
       canStopAll: false,
+      // No switch to read means nothing expired by one.
+      requestsExpiredBefore: null,
     });
     expect(parseRoomMembers({ agents: [] })).toBeNull();
   });

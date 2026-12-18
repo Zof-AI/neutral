@@ -16,7 +16,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-_REPO_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT: Path = REPO_ROOT
 _OPENAPI_JSON_PATH: Path = _REPO_ROOT / "openapi.json"
 
 _SESSION_ITEMS_PATH = "/v1/sessions/{session_id}/items"

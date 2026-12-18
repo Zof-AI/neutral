@@ -230,6 +230,8 @@ def register_room_routes(
     async def room_members(request: Request, session_id: str) -> dict[str, Any]:
         conv, user_id = await room_for(request, session_id, LEVEL_READ)
         on = rooms.collaboration
+        # Opening the room finishes any turn a restart cut off, in the background.
+        await rooms.recover_turns(conv)
         members = await asyncio.to_thread(
             rooms.members,
             conv if on else as_ordinary_chat(conv),
@@ -267,6 +269,7 @@ def register_room_routes(
         conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
         if user_id is None:
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
+        person_decides(request, session_id, "remove an agent from this room")
         require_rooms()
         await rooms.remove(request.app, conv, user_id, key)
         return Response(status_code=204)

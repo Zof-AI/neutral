@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec.parser import parse
 
 
@@ -15,7 +16,7 @@ def onboarding_agent_dir() -> Path:
 
     :returns: Absolute path to ``zof_neutral/onboarding/agent/``.
     """
-    return Path(__file__).parent.parent.parent / "zof_neutral" / "onboarding" / "agent"
+    return REPO_ROOT / "zof_neutral" / "onboarding" / "agent"
 
 
 def test_onboarding_agent_parses_successfully(

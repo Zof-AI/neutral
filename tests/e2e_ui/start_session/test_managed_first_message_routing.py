@@ -25,6 +25,7 @@ import httpx
 import pytest
 from playwright.async_api import async_playwright, expect
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.e2e_ui.conftest import _find_free_port, configure_mock_llm, set_fallback_mock_llm
 from tests.e2e_ui.start_session._managed_replica_server import terminate
 from tests.e2e_ui.start_session.test_start_session import _run_in_fresh_loop
@@ -33,7 +34,7 @@ from zof_neutral.native.native_coding_agents import (
     CODEX_NATIVE_AGENT_NAME,
 )
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 _PROMPT = "Confirm this first managed message arrived once."
 _REPLY = "The first managed message arrived once."
 _FOLLOWUP = "Confirm the live stream still works on the host replica."

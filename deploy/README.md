@@ -15,7 +15,7 @@ Zof Neutral server is live with HTTPS in a few minutes.
 
 | Platform | Button | Docs |
 |---|---|---|
-| **Render** | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Zof-AI/zof-neutral) | [`render/README.md`](render/README.md) |
+| **Render** | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Zof-AI/neutral) | [`render/README.md`](render/README.md) |
 | **Railway** | *(button pending; see below)* | [`railway/README.md`](railway/README.md) |
 
 <!-- TODO(oss-release): publish the Railway template at railway.com/new/template
@@ -606,6 +606,19 @@ and invite links are looked up by value, not signed with the secret, so they
 keep working until they expire (sign-in links after
 `ZOF_NEUTRAL_ACCOUNTS_MAGIC_TTL_MINUTES`, default 10; invites after
 `ZOF_NEUTRAL_ACCOUNTS_INVITE_TTL_HOURS`, default 72).
+
+A browser sign-in (accounts or OIDC) also carries a proof signed with a key that
+the server keeps only in memory, so the cookie secret alone is not enough to
+mint a browser session. This closes that route only: while agents run as the
+server's OS user they can still reach the server's files and processes, which
+stays true until agents run as a separate OS user. Restarting or upgrading the
+server ends browser sessions and people sign in again, including on hosts that
+stop the server when idle; CLI logins and refresh tokens keep working.
+Replicas that serve the same browsers must share the key: set
+`ZOF_NEUTRAL_BROWSER_SESSION_KEY` (`openssl rand -hex 32`) to the same value on
+each, and only where agents never run as the server's OS user. The server
+removes the cookie secrets and this key from its environment at startup, so
+processes it starts do not inherit them.
 
 ### Browser origin allowlist
 

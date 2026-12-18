@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.conftest import _FakeProcessManager, _runner_client, _ScriptedHarnessClient
 from tests.runner.helpers import NullServerClient
 from zof_neutral.entities.session_resources import SessionResourceView
@@ -91,7 +92,7 @@ async def test_runner_switches_managed_glm_in_a_real_claude_terminal(
     monkeypatch.setenv("DISABLE_AUTOUPDATER", "1")
     monkeypatch.setenv("DISABLE_TELEMETRY", "1")
     monkeypatch.setenv("DISABLE_ERROR_REPORTING", "1")
-    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    monkeypatch.setenv("PYTHONPATH", str(REPO_ROOT))
     monkeypatch.setattr(claude_native, "resolve_native_claude_config", lambda *, spec: None)
 
     session_id = uuid.uuid4().hex

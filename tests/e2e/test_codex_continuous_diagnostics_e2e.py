@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.repo_paths import REPO_ROOT
+
 _CHILD = """
 import sys
 sys.stderr.write('startup diagnostic\\n')
@@ -115,7 +117,7 @@ async def test_codex_diagnostics_reach_local_and_structured_logs_during_runtime(
         "1" if fail_worker else "0",
         env={
             "PATH": os.defpath,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2]),
+            "PYTHONPATH": str(REPO_ROOT),
             "ZOF_NEUTRAL_HARNESS_STDERR_ENABLED": "1" if enabled else "0",
         },
         stdin=asyncio.subprocess.PIPE,

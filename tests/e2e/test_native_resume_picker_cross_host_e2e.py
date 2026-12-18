@@ -49,12 +49,13 @@ import pytest
 import yaml
 
 from tests._helpers.live_server import find_free_port
+from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.session import bundle_files, post_session_bundle
 
 # Worktree root: tests/e2e/<this file> -> parents[2]. Threaded onto every
 # subprocess PYTHONPATH so the spawned server / daemons / CLI import THIS
 # worktree's code, not a stale editable install.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 
 _SERVER_HEALTH_TIMEOUT_S = 90.0
 _HOST_ONLINE_TIMEOUT_S = 60.0

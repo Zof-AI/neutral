@@ -42,6 +42,7 @@ from dev.benchmarks.zof_neutral.environment import (
 from dev.benchmarks.zof_neutral.journeys import ALL_JOURNEYS, Journey, run_latency, run_throughput
 from dev.benchmarks.zof_neutral.measure import RunResult, aggregate, check_thresholds
 from dev.benchmarks.zof_neutral.schema import SCHEMA_VERSION, build_report
+from tests._helpers.repo_paths import REPO_ROOT
 
 _SMOKE_JOURNEYS = [
     "list_sessions",
@@ -1394,7 +1395,7 @@ def test_sigterm_retries_a_cancellation_a_library_swallowed() -> None:
     """One SIGTERM still unwinds the run when the first cancel never surfaces."""
     result = subprocess.run(
         [sys.executable, "-c", _SWALLOWING_RUN],
-        cwd=Path(bench_run.__file__).resolve().parents[3],
+        cwd=REPO_ROOT,
         env=bench_child_environ(),
         capture_output=True,
         text=True,

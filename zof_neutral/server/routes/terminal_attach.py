@@ -511,7 +511,6 @@ def _room_typing_gate(
     from zof_neutral.server.feature_flags import Feature, FeatureFlags
     from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
     from zof_neutral.server.room_direct_writes import (
-        collaboration_on,
         handed_off_here,
         handed_off_sentence,
     )

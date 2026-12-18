@@ -18,11 +18,10 @@ negative test below guards that OpenCode does not creep back into that spec.
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.spec import load
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+_REPO_ROOT = REPO_ROOT
 
 
 def _sub_agents(bundle: str) -> dict[str, object]:

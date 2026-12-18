@@ -123,7 +123,7 @@ async function ensureUv(deps = {}) {
   const env = deps.env ?? process.env;
   const hasUv = deps.hasUv || ((e) => commandExists("uv", e));
   if (hasUv(env)) return { ok: true, env };
-  onOutput("Installing uv (required by the Zof Neutral installer)…\n");
+  onOutput("Installing uv (required by the Neutral installer)…\n");
   const run = await runStreaming("sh", ["-c", UV_INSTALLER], {
     spawn: deps.spawn,
     onOutput,
@@ -138,7 +138,7 @@ async function ensureUv(deps = {}) {
     return {
       ok: false,
       error:
-        "Couldn't install uv, which the Zof Neutral installer requires. " +
+        "Couldn't install uv, which the Neutral installer requires. " +
         "Install it from https://docs.astral.sh/uv/getting-started/installation/ and try again.",
     };
   }
@@ -196,7 +196,7 @@ const SOURCE_INSTALL_COMMAND =
  */
 async function installCli(deps = {}) {
   const onOutput = deps.onOutput || (() => {});
-  const errorMessage = "Zof Neutral installs from source, so the app doesn't run an installer.";
+  const errorMessage = "Neutral installs from source, so the app doesn't run an installer.";
   const errorAction =
     `In a terminal, run: ${SOURCE_INSTALL_COMMAND}. ` +
     "Then set the CLI path to zof-neutral/.venv/bin/zof-neutral.";

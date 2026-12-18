@@ -19,7 +19,9 @@ from pathlib import Path
 
 import httpx
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+from tests._helpers.repo_paths import REPO_ROOT
+
+_REPO_ROOT = REPO_ROOT
 
 # CPython's defaults for stdio redirected to a file on a cp1252-locale Windows
 # machine: strict stdout, backslashreplace stderr; a console (tty) stays UTF-8.

@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 from starlette.datastructures import Headers
@@ -36,10 +36,6 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.native_coding_agents import (
     NATIVE_CODING_AGENTS,
     native_coding_agent_for_harness,
-)
-from zof_neutral.native.permission_modes import (
-    OPENCODE_NATIVE_HARNESS,
-    OPENCODE_NATIVE_MODE_LABEL_KEY,
 )
 from zof_neutral.runner.neutral_room_git import (
     COLLABORATION_OFF,
@@ -95,6 +91,8 @@ HANDED_OFF_LABEL = "neutral.handed_off"
 # On a sub-agent of the room's own agent, which works in the room's folder: that room.
 ROOM_SUB_AGENT_LABEL = "neutral.room.sub_agent"
 SEEN_LABEL_PREFIX = "neutral.seen."
+# On the room, per agent: a turn whose reply isn't in the room yet, so a restart can finish it.
+TURN_LABEL_PREFIX = "neutral.turn."
 SNAPSHOT_LABEL = "neutral.snapshot"
 # On an agent's session: the landed commit its branch was last moved onto.
 REBASED_LABEL = "neutral.rebased"
@@ -207,6 +205,8 @@ _TURN_POLL_S = 1.5
 # How long a message waits for the snapshot its turn's chip is diffed from.
 _START_SNAPSHOT_S = 10.0
 _TURN_TIMEOUT_S = 30 * 60
+# How long a member may take to stop before it restarts in the room's new mode.
+_MODE_RESTART_S = 20
 # A member left idle this long is stopped; the next tag starts it again.
 IDLE_STOP_S = 15 * 60
 _CHECK_POLL_S = 5.0
@@ -859,6 +859,31 @@ def mark_seen(store: ConversationStore, room: str, key: str, item_id: str | None
         store.set_labels(room, {SEEN_LABEL_PREFIX + key: item_id})
 
 
+def _turn_id(kind: str, sent: str) -> str:
+    """The id of the room's *kind* item ("reply" or "card") for the turn started by *sent*."""
+    return uuid5(NAMESPACE_URL, f"neutral-room-{kind}:{sent}").hex
+
+
+def _turn_response(sent: str) -> str:
+    """The room reply's response id for the turn started by input *sent*, on every server."""
+    return ROOM_AGENT_RESPONSE_PREFIX + _turn_id("turn", sent)
+
+
+def _this_turn(items: list[ConversationItem]) -> list[ConversationItem]:
+    """*items* up to the next message typed into the agent's own chat after the turn's own."""
+    own = False
+    for index, item in enumerate(items):
+        data = item.data
+        if not isinstance(data, MessageData) or data.role != "user" or data.is_meta:
+            continue
+        # The turn's input may be stored under a new id once the agent takes it.
+        if not own:
+            own = True
+            continue
+        return items[:index]
+    return items
+
+
 def _display_names(permissions: PermissionStore | None, user_ids: list[str]) -> dict[str, str]:
     if not user_ids:
         return {}
@@ -991,6 +1016,8 @@ class RoomService:
         self.lanes = RoomLanes()
         # Held while an agent's files are put back, so its next turn starts after.
         self._copy_locks: dict[tuple[str, str], asyncio.Lock] = {}
+        # Rooms and agents whose cut-off turn is being finished here.
+        self._recovering: set[tuple[str, str]] = set()
         self._check_locks: dict[str, asyncio.Lock] = {}
         # The Land running in each room; a second press joins it instead of running twice.
         self._landing: dict[str, Any] = {}
@@ -1116,12 +1143,14 @@ class RoomService:
         host_store: Any = None,
         files: bool = True,
     ) -> dict[str, Any]:
+        from zof_neutral.server.neutral_room_switch import requests_expired_before
         from zof_neutral.zof.copilot_client import load_settings
 
         owner = self.owner(conv.id)
         default = default_agent(conv, owner, main_lane=self.collaboration)
         agents = ([default] if default else []) + room_members(conv.labels)
         settings = room_settings(conv.labels)
+        expired_before = requests_expired_before(self.store)
         host = host_store.get_host(conv.host_id) if host_store and conv.host_id else None
         return {
             "people": self.people(conv.id),
@@ -1140,6 +1169,10 @@ class RoomService:
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
             "can_stop_all": self.collaboration and viewer is not None and viewer == owner,
+            # Waiting requests asked before this were expired by an admin's rooms switch.
+            "requests_expired_before": (
+                expired_before.isoformat(timespec="milliseconds") if expired_before else None
+            ),
             "folder": stored_folder(conv.labels) if files else None,
         }
 
@@ -1890,6 +1923,19 @@ class RoomService:
             )
         owner = await asyncio.to_thread(self.owner, room)
         members = room_members(conv.labels)
+        if (
+            members
+            and self.permissions is not None
+            and actor != owner
+            and any(map(wants_check, turns))
+        ):
+            # A check wakes every agent's computer and pushes their combined work.
+            names = await asyncio.to_thread(_display_names, self.permissions, [owner or ""])
+            who = names.get(owner or "") or "the room's owner"
+            raise ZofNeutralError(
+                f"Only {who} can ask Zof to test the agents' work together.",
+                code=ErrorCode.FORBIDDEN,
+            )
         typed = typed_message(body.data.get("content"))
         files = typed[1] if typed else []
         turns, held, rest = self._hold(conv, owner, members, turns, actor)
@@ -2076,16 +2122,11 @@ class RoomService:
         default = default_agent(conv, owner)
         if default is None or owner is None:
             raise ZofNeutralError("This room has no owner.", code=ErrorCode.CONFLICT)
+        # The room's composer shows the room's mode, so its own agent runs in exactly that one.
         session = await self._create_session(
-            request, conv, replace(default, model=conv.model_override)
+            request, conv, replace(default, model=conv.model_override), exact_mode=True
         )
         await self._label_new_session(session, conv.id, {MAIN_LABEL: session})
-        if default.harness == OPENCODE_NATIVE_HARNESS:
-            # The room's composer shows the room's mode, so its agent runs in that one.
-            asks = conv.labels.get(OPENCODE_NATIVE_MODE_LABEL_KEY) == "default"
-            await self._label_new_session(
-                session, session, {OPENCODE_NATIVE_MODE_LABEL_KEY: "default" if asks else "skip"}
-            )
         # Its first turn gets the room's last messages.
         await asyncio.to_thread(
             self.store.delete_label, conv.id, SEEN_LABEL_PREFIX + MAIN_SEEN_KEY
@@ -2131,11 +2172,14 @@ class RoomService:
         *,
         git: Any = None,
         workspace: str | None = None,
+        exact_mode: bool = False,
     ) -> str:
         """Start *agent*'s session as its adder, in a worktree of the room folder; its id.
 
-        A hand-off passes *git* and *workspace* to bind the source agent's own worktree.
+        A hand-off passes *git* and *workspace* to bind the source agent's own worktree. It
+        starts in the room's mode, never a looser one (see :func:`member_start`).
         """
+        from zof_neutral.server.neutral_room_mode import member_start
         from zof_neutral.server.schemas import SessionCreateRequest
         from zof_neutral.stores.host_store import host_is_live
 
@@ -2173,6 +2217,7 @@ class RoomService:
         if create is None:
             raise ZofNeutralError("Agents can't be started here.", code=ErrorCode.CONFLICT)
         folder = workspace or await self.room_folder(app, conv)
+        launch_args, mode_labels = member_start(conv, agent.harness, exact=exact_mode)
         body = SessionCreateRequest(
             agent_id=registered.id,
             title=f"{agent.name} in {conv.title or 'a room'}",
@@ -2181,6 +2226,7 @@ class RoomService:
             git=git or self.member_git(conv, agent.key),
             model_override=agent.model,
             labels=dict(native.presentation_labels),
+            terminal_launch_args=launch_args,
         )
         try:
             session = await create(request, adder, body)
@@ -2194,10 +2240,27 @@ class RoomService:
                 raise
             raise ZofNeutralError(sentence, code=ErrorCode.CONFLICT) from exc
         # Server-owned: clients can't set neutral.* labels.
-        await self._label_new_session(
-            str(session.id), session.id, {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key}
-        )
+        labels = {MEMBER_ROOM_LABEL: conv.id, MEMBER_KEY_LABEL: agent.key, **mode_labels}
+        labels.update(await asyncio.to_thread(self._room_apps_for, conv, adder))
+        await self._label_new_session(str(session.id), session.id, labels)
         return str(session.id)
+
+    def _room_apps_for(self, conv: Conversation, adder: str) -> dict[str, str]:
+        """The room's connected-app choice for an agent its owner adds; none for anyone else.
+
+        Blocking: reads the room's grants.
+        """
+        from zof_neutral.mcp_selection import FACTORY_MCP_SELECTION, MCP_SELECTION_PREFIX
+
+        owner = self.owner(conv.id) if self.permissions is not None else adder
+        if owner != adder:
+            return {}
+        room = self.store.get_conversation(conv.id) or conv
+        return {
+            key: value
+            for key, value in room.labels.items()
+            if key.startswith(MCP_SELECTION_PREFIX) and key != FACTORY_MCP_SELECTION
+        }
 
     # -- running turns ----------------------------------------------------
 
@@ -2441,12 +2504,16 @@ class RoomService:
         self._cancel_idle(session)
         self._working[(room, agent.key)] = self._working.get((room, agent.key), 0) + 1
         _publish_agent_status(room, agent, "working")
+        pending: str | None = None
         try:
             # Marked working first, so an undo that hasn't started yet refuses instead.
             async with self.copy_lock(room, agent.key):
                 pass
             if own_session and self.collaboration and not await self._catch_up(app, room, agent):
                 return f"{agent.name} couldn't start from the landed work"
+            if own_session and (refused := await self.follow_room_mode(app, room, agent)):
+                await self.post_zof(room, f"{agent.name} didn't start: {refused}")
+                return f"{agent.name} didn't start"
             own = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
             self.lanes.start(room, agent, own.workspace if own else None)
             cursor = await asyncio.to_thread(self._latest_item, session)
@@ -2472,6 +2539,19 @@ class RoomService:
                     return left
                 sent = await startup.enqueue(
                     session, event, user_id=sender, headers=Headers({}), first=False
+                )
+            if own_session:
+                pending = json.dumps(
+                    {
+                        "cursor": cursor,
+                        "sent": sent.id,
+                        "start": before,
+                        "failed_at": failed_before.get(_LAST_TASK_ERROR_AT_LABEL_KEY),
+                    },
+                    sort_keys=True,
+                )
+                await asyncio.to_thread(
+                    self.store.set_labels, room, {TURN_LABEL_PREFIX + agent.key: pending}
                 )
             # A member made a moment ago has no runner yet; its input waits for one.
             deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
@@ -2518,21 +2598,47 @@ class RoomService:
             # A Stop can arrive as the reply does, or not reach the agent: never drop a reply.
             if own_session and stopped_by is None:
                 failure = await self._failure_labels(session, failed_before)
-                await self._mirror_reply(room, agent, items, turn_error(items, failure))
+                await self._mirror_reply(
+                    room,
+                    agent,
+                    items,
+                    turn_error(items, failure),
+                    turn=sent.id,
+                )
             elif own_session and _replied(items):
-                await self._mirror_reply(room, agent, items, None)
+                await self._mirror_reply(room, agent, items, None, turn=sent.id)
             if stopped_by is not None:
                 await self.post_zof(room, await self._stopped_notice(agent, stopped_by))
-            snap = await self._post_changes(room, agent, before)
-            if snap is not None:
+            snap = await self._post_changes(
+                room, agent, before, turn=sent.id if own_session else None
+            )
+            # Shared once: by whichever server removes the turn's record, here or a recovery.
+            won = pending is None or await asyncio.to_thread(
+                self._forget_turn, room, agent.key, pending
+            )
+            pending = None
+            if snap is not None and won:
                 self.after_turn(room, agent, snap)
             if stopped_by is not None:
                 return f"{agent.name} was stopped"
             if await self._failure_labels(session, failed_before):
                 return f"{agent.name}'s turn failed"
             return None
+        except asyncio.CancelledError:
+            # The server is stopping: the turn goes on, and recover_turns finishes it later.
+            pending = None
+            raise
         finally:
             self.lanes.end(session)
+            if pending is not None:
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(
+                        self.store.replace_label_if,
+                        room,
+                        TURN_LABEL_PREFIX + agent.key,
+                        expected=pending,
+                        value=None,
+                    )
             left = self._working.get((room, agent.key), 1) - 1
             if left:
                 self._working[(room, agent.key)] = left
@@ -2787,13 +2893,83 @@ class RoomService:
             return {}
         return labels
 
+    async def recover_turns(self, conv: Conversation) -> None:
+        """Finish turns a restart cut off in room *conv*: their reply and card, exactly once."""
+        for key, value in sorted(conv.labels.items()):
+            agent_key = key.removeprefix(TURN_LABEL_PREFIX)
+            if (
+                agent_key == key
+                or (conv.id, agent_key) in self._working
+                or (conv.id, agent_key) in self._recovering
+            ):
+                continue
+            self._recovering.add((conv.id, agent_key))
+            task = asyncio.create_task(
+                self._recover_turn(conv, agent_key, value), name=f"neutral-room-recover-{conv.id}"
+            )
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+            task.add_done_callback(lambda _t, k=(conv.id, agent_key): self._recovering.discard(k))
+
+    async def _recover_turn(self, conv: Conversation, key: str, value: str) -> None:
+        room = conv.id
+        try:
+            pending = json.loads(value)
+            sent = str(pending["sent"])
+        except (ValueError, KeyError, TypeError):
+            await asyncio.to_thread(self._forget_turn, room, key, value)
+            return
+        agent = next((a for a in self.room_agents(conv) if a.key == key), None)
+        if agent is None or agent.session_id is None:
+            await asyncio.to_thread(self._forget_turn, room, key, value)
+            return
+        items = await self._wait_turn(agent.session_id, pending.get("cursor"), sent)
+        if items is None:
+            return  # Still working; the next look picks it up.
+        current = await asyncio.to_thread(self.store.get_labels, room, (TURN_LABEL_PREFIX + key,))
+        if current.get(TURN_LABEL_PREFIX + key) != value:
+            return
+        # The same checks as a turn that ends here: its adder's output, still theirs to share.
+        if (
+            not await self._genuine(room, agent)
+            or not await asyncio.to_thread(self._still_allowed, agent.added_by or "", room)
+            or await self._left_room(room, agent, ran=True) is not None
+        ):
+            await asyncio.to_thread(self._forget_turn, room, key, value)
+            return
+        from zof_neutral.server.routes._sessions.common import _LAST_TASK_ERROR_AT_LABEL_KEY
+
+        items = _this_turn(items)
+        failed_at = pending.get("failed_at")
+        before = {_LAST_TASK_ERROR_AT_LABEL_KEY: failed_at} if isinstance(failed_at, str) else {}
+        failure = await self._failure_labels(agent.session_id, before)
+        # Both are stored under ids from the turn's input, so a second server, or a restart
+        # halfway, gets the row already there instead of a second one.
+        await self._mirror_reply(room, agent, items, turn_error(items, failure), turn=sent)
+        start = pending.get("start")
+        snap = await self._post_changes(
+            room, agent, start if isinstance(start, dict) else None, turn=sent
+        )
+        # Only the server that removes the record shares the work, so it's pushed once.
+        if await asyncio.to_thread(self._forget_turn, room, key, value) and snap is not None:
+            self.after_turn(room, agent, snap)
+
+    def _forget_turn(self, room: str, key: str, value: str) -> bool:
+        """Remove the turn's record if it still holds *value*; whether this call removed it."""
+        return self.store.replace_label_if(
+            room, TURN_LABEL_PREFIX + key, expected=value, value=None
+        )
+
     async def _mirror_reply(
         self,
         room: str,
         agent: RoomAgent,
         items: list[ConversationItem],
         error: str | None = None,
+        *,
+        turn: str | None = None,
     ) -> None:
+        """Post *agent*'s reply in the room; with *turn* (its input's id), at most once."""
         from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
         replies = [
@@ -2810,7 +2986,7 @@ class RoomService:
             end = "" if error.endswith((".", "!", "?", "…")) else "."
             parts.append(f"{agent.name} couldn't finish: {error}{end}")
         text = "\n\n".join(parts) or f"{agent.name} finished without a reply."
-        response = ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
+        response = _turn_response(turn) if turn else ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
         output = SessionEventInput(
             type="message",
             data={
@@ -2824,9 +3000,12 @@ class RoomService:
                 "content": [{"type": "output_text", "text": text}],
             },
         )
-        (stored,) = await asyncio.to_thread(
-            self.store.append, room, [_build_new_item(output, response)]
-        )
+        item = _build_new_item(output, response)
+        if turn:
+            item = item.model_copy(update={"stable_id": _turn_id("reply", turn)})
+        (stored,) = await asyncio.to_thread(self.store.append, room, [item])
+        if stored.deduplicated:
+            return
         _publish_item(room, stored)
         seen = MAIN_SEEN_KEY if agent.main_lane else agent.key
         await asyncio.to_thread(mark_seen, self.store, room, seen, stored.id)
@@ -2907,7 +3086,12 @@ class RoomService:
             return None
 
     async def _post_changes(
-        self, room: str, agent: RoomAgent, start: dict[str, Any] | None = None
+        self,
+        room: str,
+        agent: RoomAgent,
+        start: dict[str, Any] | None = None,
+        *,
+        turn: str | None = None,
     ) -> dict[str, Any] | None:
         """Post the files this turn changed as a chip under the agent's reply.
 
@@ -2937,22 +3121,32 @@ class RoomService:
         files = result.get("files") if result else None
         if not files:
             return snap
-        reply = await asyncio.to_thread(self._latest_reply, room, agent)
-        response = (
-            reply.response_id if reply is not None else ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
-        )
+        if turn:
+            # Under its own turn's reply, whatever else was posted since.
+            response = _turn_response(turn)
+            resource_id = _turn_id("reply", turn)
+        else:
+            reply = await asyncio.to_thread(self._latest_reply, room, agent)
+            response = (
+                reply.response_id
+                if reply is not None
+                else ROOM_AGENT_RESPONSE_PREFIX + uuid4().hex
+            )
+            resource_id = reply.id if reply is not None else response
         item = NewConversationItem(
             response_id=response,
             type="resource_event",
+            stable_id=_turn_id("card", turn) if turn else None,
             data=ResourceEventData(
                 event_type=CHANGES_EVENT,
                 resource_type=CHANGES_RESOURCE,
-                resource_id=reply.id if reply is not None else response,
+                resource_id=resource_id,
                 resource={"agent_key": agent.key, "agent_name": agent.name, "files": files},
             ),
         )
         (stored,) = await asyncio.to_thread(self.store.append, room, [item])
-        _publish_item(room, stored)
+        if not stored.deduplicated:
+            _publish_item(room, stored)
         return snap
 
     # -- sharing through the remote, and early conflict warnings -------------
@@ -3493,6 +3687,44 @@ class RoomService:
             self.store.get_conversation, session, label_keys=(HANDED_OFF_LABEL,)
         )
         return conv is not None and HANDED_OFF_LABEL not in conv.labels
+
+    async def follow_room_mode(self, app: Any, room: str, agent: RoomAgent) -> str | None:
+        """Put *agent*'s session in the room's mode before its turn; why not, else ``None``.
+
+        A changed mode needs a restart of its process, so one still working is never
+        restarted under it: the turn waits for the person to send it again.
+        """
+        from zof_neutral.server.neutral_room_mode import member_start
+
+        assert agent.session_id is not None
+        conv = await asyncio.to_thread(self.store.get_conversation, room)
+        member = await asyncio.to_thread(self.store.get_conversation, agent.session_id)
+        if conv is None or member is None:
+            return "Zof couldn't read the room's mode"
+        try:
+            args, labels = member_start(conv, agent.harness, exact=agent.main_lane)
+        except ZofNeutralError as exc:
+            return exc.message
+        current = {key: member.labels.get(key) for key in labels}
+        if list(member.terminal_launch_args or []) == list(args or []) and current == labels:
+            return None
+        if await self._runner(agent.session_id) is not None:
+            busy = await asyncio.to_thread(self._agent_busy, agent.session_id)
+            if busy is not None:
+                return "the room's mode changed while it was working; send it again when it's done"
+            if not await self._stop(app, agent):
+                return "the room's mode changed and Zof couldn't restart it in the new one"
+            deadline = time.monotonic() + _MODE_RESTART_S
+            while await self._runner(agent.session_id) is not None:
+                if time.monotonic() > deadline:
+                    return "the room's mode changed and it didn't stop to take the new one"
+                await asyncio.sleep(0.5)
+        await asyncio.to_thread(
+            self.store.update_conversation, agent.session_id, terminal_launch_args=args
+        )
+        if labels:
+            await asyncio.to_thread(self.store.set_labels, agent.session_id, labels)
+        return None
 
     async def _stop(self, app: Any, agent: RoomAgent) -> bool:
         """Stop a member's process; whether it was sent. The next tag starts it again."""

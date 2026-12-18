@@ -1,8 +1,8 @@
 {
   "name": "zof-neutral-desktop-electron",
-  "productName": "Zof Neutral",
+  "productName": "Neutral",
   "version": "0.24.0",
-  "description": "Zof Neutral desktop shell (Electron edition) \u2014 a thin native wrapper around the server-served web UI.",
+  "description": "Neutral desktop shell (Electron edition) \u2014 a thin native wrapper around the server-served web UI.",
   "private": true,
   "main": "src/main.js",
   "homepage": "https://github.com/Zof-AI/zof-neutral#readme",
@@ -18,11 +18,11 @@
     "start": "electron .",
     "dev": "electron .",
     "test": "node --test",
-    "build": "electron-builder -c.appId=ai.zof.neutral-dev -c.productName=\"Zof Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
-    "build:mac": "electron-builder --mac -c.appId=ai.zof.neutral-dev -c.productName=\"Zof Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
+    "build": "electron-builder -c.appId=ai.zof.neutral-dev -c.productName=\"Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
+    "build:mac": "electron-builder --mac -c.appId=ai.zof.neutral-dev -c.productName=\"Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
     "build:mac:release": "ZOF_NEUTRAL_NOTARIZE_DMG=true electron-builder --mac -c.mac.notarize=true -c.dmg.sign=true",
-    "build:linux": "electron-builder --linux -c.appId=ai.zof.neutral-dev -c.productName=\"Zof Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
-    "build:win": "electron-builder --win -c.appId=ai.zof.neutral-dev -c.productName=\"Zof Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
+    "build:linux": "electron-builder --linux -c.appId=ai.zof.neutral-dev -c.productName=\"Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
+    "build:win": "electron-builder --win -c.appId=ai.zof.neutral-dev -c.productName=\"Neutral Dev\" -c.mac.artifactName=\"Zof-Neutral-Dev-${version}-${arch}-mac.${ext}\" -c.dmg.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.nsis.artifactName=\"Zof-Neutral-Dev-Setup-${version}.${ext}\" -c.linux.artifactName=\"Zof-Neutral-Dev-${version}-${arch}.${ext}\" -c.directories.output=dist-dev -c.extraMetadata.zofNeutralBuild=dev -c.electronFuses.enableNodeCliInspectArguments=true",
     "build:overlay": "pnpm --filter web run build:overlay && pnpm --filter web run build:server-selector-v2",
     "predev": "pnpm run build:overlay",
     "prestart": "pnpm run build:overlay",
@@ -41,13 +41,13 @@
   },
   "build": {
     "appId": "ai.zof.neutral",
-    "productName": "Zof Neutral",
+    "productName": "Neutral",
     "directories": {
       "output": "dist"
     },
     "protocols": [
       {
-        "name": "Zof Neutral session link",
+        "name": "Neutral session link",
         "schemes": [
           "zof-neutral"
         ]
@@ -95,7 +95,7 @@
       "entitlements": "signing/entitlements.mac.plist",
       "entitlementsInherit": "signing/entitlements.mac.inherit.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Zof Neutral uses the microphone for voice dictation in the message composer.",
+        "NSMicrophoneUsageDescription": "Neutral uses the microphone for voice dictation in the message composer.",
         "NSPrefersDisplaySafeAreaCompatibilityMode": false
       },
       "gatekeeperAssess": false,

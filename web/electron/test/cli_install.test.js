@@ -25,7 +25,7 @@ function spawnStub(codes, calls) {
 }
 
 describe("installCli", () => {
-  it("shows the Zof Neutral source install and never spawns", async () => {
+  it("shows the Neutral source install and never spawns", async () => {
     const out = [];
     const res = await installCli({ onOutput: (t) => out.push(t) });
     assert.equal(res.ok, false);
