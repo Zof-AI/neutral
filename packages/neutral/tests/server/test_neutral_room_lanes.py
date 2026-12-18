@@ -79,8 +79,9 @@ def app():
     async def dispatch(context, session, event):
         sent.append((context.user_id, session, event.type))
 
-    startup = SimpleNamespace(dispatch=dispatch)
-    return SimpleNamespace(state=SimpleNamespace(startup_inputs=startup), sent=sent)
+    # A local server has no startup queue; the app keeps its event handler on its own.
+    state = SimpleNamespace(startup_inputs=None, post_session_event=dispatch)
+    return SimpleNamespace(state=state, sent=sent)
 
 
 def _call(name, **arguments):
@@ -194,10 +195,32 @@ def test_stop_all_owner_only(rooms, app):
 def test_stop_that_could_not_be_sent_is_never_a_success(rooms):
     rooms.working(rooms.agents[0])
     app = SimpleNamespace(state=SimpleNamespace())
-    with pytest.raises(ZofNeutralError, match="Couldn't reach"):
+    with pytest.raises(ZofNeutralError, match="This server can't stop agents"):
         asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", "leila"))
     with pytest.raises(ZofNeutralError, match="isn't working"):
         asyncio.run(stop_agent(rooms, app, rooms.conversation(), "codex", "leila"))
+
+
+def test_stop_says_why_it_failed(rooms, app, monkeypatch):
+    claude, _ = rooms.agents
+    rooms._working[(rooms.room, claude.key)] = 1
+
+    async def no_runner(_session):
+        return None
+
+    monkeypatch.setattr(rooms, "_runner", no_runner)
+    with pytest.raises(ZofNeutralError, match="Claude Code's computer isn't connected") as offline:
+        asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", "leila"))
+    assert offline.value.http_status == 503
+
+    async def refused(*_args):
+        raise ZofNeutralError("The runner is restarting.")
+
+    rooms.lanes.start(rooms.room, claude, "/work/copy")
+    app.state.post_session_event = refused
+    with pytest.raises(ZofNeutralError, match="Couldn't stop Claude Code: The runner is"):
+        asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", "leila"))
+    assert rooms.lanes.running(claude.session_id).stopped_by is None
 
 
 @pytest.mark.parametrize("reply", [None, "Half done."])
@@ -217,7 +240,6 @@ def test_a_stopped_turn_keeps_the_agent_and_skips_the_rest_of_the_message(
     startup = SimpleNamespace(
         enqueue=enqueue,
         deliver_pending=deliver_pending,
-        dispatch=app.state.startup_inputs.dispatch,
     )
     app.state.startup_inputs = startup
     monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda _app: startup)

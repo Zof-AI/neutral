@@ -143,11 +143,9 @@ async def stop_agent(
         )
     if rooms.agent_status(conv.id, agent) != "working":
         raise ZofNeutralError(f"{agent.name} isn't working.", code=ErrorCode.CONFLICT)
-    if not await _interrupt(rooms, app, conv.id, agent, viewer):
-        raise ZofNeutralError(
-            f"Couldn't reach {agent.name}'s computer to stop it. Try again.",
-            code=ErrorCode.CONFLICT,
-        )
+    refusal = await _interrupt(rooms, app, conv.id, agent, viewer)
+    if refusal is not None:
+        raise refusal
 
 
 async def stop_all_agents(
@@ -163,8 +161,8 @@ async def stop_all_agents(
     failed: list[str] = []
     for agent in agents:
         if rooms.agent_status(conv.id, agent) == "working":
-            done = await _interrupt(rooms, app, conv.id, agent, viewer)
-            (stopped if done else failed).append(agent.key)
+            refusal = await _interrupt(rooms, app, conv.id, agent, viewer)
+            (stopped if refusal is None else failed).append(agent.key)
     return stopped, failed
 
 
@@ -176,28 +174,38 @@ def _agents(rooms: RoomService, conv: Conversation) -> tuple[list[RoomAgent], st
 
 async def _interrupt(
     rooms: RoomService, app: Any, room: str, agent: RoomAgent, viewer: str
-) -> bool:
-    """Send Stop to the agent's session as its adder; whether it was sent."""
+) -> ZofNeutralError | None:
+    """Send Stop to the agent's session as its adder; why it wasn't sent, or ``None``."""
     from zof_neutral.server.schemas import SessionEventInput
     from zof_neutral.server.startup_inputs import StartupInputContext
 
-    dispatch = getattr(getattr(app.state, "startup_inputs", None), "dispatch", None)
-    if dispatch is None or agent.session_id is None or agent.added_by is None:
-        return False
+    # The app's own handler: a server without managed sandboxes has no startup queue.
+    dispatch = getattr(app.state, "post_session_event", None)
+    if dispatch is None:
+        return ZofNeutralError("This server can't stop agents.", code=ErrorCode.CONFLICT)
+    if agent.session_id is None or agent.added_by is None:
+        return ZofNeutralError(f"{agent.name} has no session to stop.", code=ErrorCode.CONFLICT)
     if agent.session_id != room and not await rooms._genuine(room, agent):
-        return False
+        return ZofNeutralError(
+            f"{agent.name} isn't in this room anymore.", code=ErrorCode.CONFLICT
+        )
     lane = rooms.lanes.running(agent.session_id)
     if lane is None and await rooms._runner(agent.session_id) is None:
-        return False
+        return ZofNeutralError(
+            f"{agent.name}'s computer isn't connected, so it couldn't be stopped. "
+            "Check that it's online, then try again.",
+            code=ErrorCode.RUNNER_UNAVAILABLE,
+        )
     if lane is not None:
         # Set first: the turn may end before the interrupt returns.
         lane.stopped_by = viewer
     context = StartupInputContext(app, Headers({}), agent.added_by, uuid4().hex)
     try:
         await dispatch(context, agent.session_id, SessionEventInput(type="interrupt"))
-    except Exception:
+    except Exception as exc:
         _logger.warning("could not stop room agent %s", agent.session_id, exc_info=True)
         if lane is not None:
             lane.stopped_by = None
-        return False
-    return True
+        why = f": {exc}" if isinstance(exc, ZofNeutralError) else ". Try again."
+        return ZofNeutralError(f"Couldn't stop {agent.name}{why}", code=ErrorCode.CONFLICT)
+    return None
