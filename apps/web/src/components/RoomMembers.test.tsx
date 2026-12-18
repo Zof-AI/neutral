@@ -168,6 +168,19 @@ describe("RoomMembersButton", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("gives way in a narrow header, the summary first, so Land beside it stays visible", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(members));
+    renderButton();
+    const trigger = await screen.findByTestId("room-members-trigger");
+    expect(trigger).toHaveClass("min-w-0", "shrink");
+    expect(trigger).not.toHaveClass("shrink-0");
+    expect(await screen.findByText("2 people · 3 agents")).toHaveClass(
+      "hidden",
+      "truncate",
+      "@[44rem]/chat-header:inline",
+    );
+  });
+
   it("counts people and agents, Zof included, and lists each member", async () => {
     vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(members));
     renderButton();

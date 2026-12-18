@@ -638,7 +638,7 @@ export function ChatHeader({
       className={cn(
         // Desktop sessions fade scrolling content behind the header.
         // Mobile keeps only the individual glass button surfaces.
-        "chat-header group/project-header absolute inset-x-0 top-0 z-30 flex h-[76px] md:h-12 items-center justify-between px-4 py-4 md:py-3 md:right-[var(--workspace-panel-offset,0px)]",
+        "chat-header group/project-header @container/chat-header absolute inset-x-0 top-0 z-30 flex h-[76px] md:h-12 items-center justify-between px-4 py-4 md:py-3 md:right-[var(--workspace-panel-offset,0px)]",
         (conversationId || hasPageTitle) && !isMobile && "session-header-glass",
         // Other desktop page titles sit below the sidebar controls.
         hasPageTitle &&
@@ -665,7 +665,7 @@ export function ChatHeader({
           Other page titles sit below that row. */}
       <div
         className={cn(
-          "flex min-w-0 items-center gap-1 md:gap-6 md:has-[[data-factory-project-title]]:flex-1",
+          "flex min-w-0 items-center gap-1 md:gap-3 md:has-[[data-factory-project-title]]:flex-1 md:@[44rem]/chat-header:gap-6",
           !sidebarOpen && !canvas && !hasPageTitle && "traffic-light-clearance",
           !sidebarOpen &&
             hasPageTitle &&
@@ -756,7 +756,12 @@ export function ChatHeader({
         {/* Other users currently viewing this session (presence).
             Self-contained — reads the chat store directly, renders
             nothing when the user is alone. */}
-        {conversationId && !isMobile && <PresenceAvatars />}
+        {conversationId && !isMobile && (
+          // A narrow header keeps its room for the session's own controls.
+          <div className="contents max-@[36rem]/chat-header:hidden">
+            <PresenceAvatars />
+          </div>
+        )}
         {conversationId && isMobile && !pending && (
           <RoomMembersButton key={conversationId} sessionId={conversationId} compact />
         )}
