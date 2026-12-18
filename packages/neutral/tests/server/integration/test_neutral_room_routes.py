@@ -1583,6 +1583,8 @@ async def test_only_the_room_owner_may_switch_its_agent(
         members = await client.get(f"{base}/members", headers=cookies["admin"])
         own = next(agent for agent in members.json()["agents"] if agent["default"])
         assert (own["main_lane"], own["idle"], own["handed_to"]) == (False, False, None)
+        models = await client.get(f"{url}/models?harness=codex-native", headers=cookies[theo])
+        assert models.status_code == 403, models.text
         # The owner passes and reaches the next refusal: its agent has no copy of its own yet.
         owner = await client.post(url, headers=cookies["admin"], json=HANDOFF)
         assert owner.status_code == 409, owner.text

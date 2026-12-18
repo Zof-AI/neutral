@@ -9,7 +9,7 @@ from tests.server.test_neutral_room_handoff import BRIEF, CHECKPOINT, _app, _Han
 from tests.server.test_neutral_rooms import ROOM_HOST
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.native.permission_modes import APPROVAL_SKIPPING_PERMISSION_MODES
-from zof_neutral.server.neutral_room_handoff import HandoffTarget, handoff_draft
+from zof_neutral.server.neutral_room_handoff import HandoffTarget, handoff_draft, handoff_models
 from zof_neutral.server.neutral_room_mode import member_mode, member_start, room_mode
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
@@ -308,3 +308,45 @@ def test_switch_brief_quotes_the_untagged_messages_its_agent_took(store, monkeyp
     assert "> leila: Add payment retries." in brief
     assert "is this safe" not in brief
     assert "> Added retries in payments.py." in brief
+
+
+def test_the_dialog_lists_only_models_the_rooms_computer_confirms(store, monkeypatch):
+    conv, _, _, _ = _room(store)
+    service = _service(store, monkeypatch)
+    offer = {
+        "status": "ok",
+        "models": [{"id": "gpt-5.2", "displayName": "GPT-5.2"}, {"id": 7}, "junk"],
+        "routable_models": ["gpt-5.2-mini"],
+    }
+    app = _host_offers(monkeypatch, store, offer)
+    listed = asyncio.run(handoff_models(service, app, conv, "claude", "theo", "codex-native"))
+    assert listed == [
+        {"id": "gpt-5.2", "name": "GPT-5.2"},
+        {"id": "gpt-5.2-mini", "name": "gpt-5.2-mini"},
+    ]
+
+
+def test_the_model_list_is_for_who_may_switch_and_refuses_what_it_cannot_confirm(
+    store, monkeypatch
+):
+    conv, _, _, _ = _room(store)
+    app = _host_offers(monkeypatch, store, {"status": "error"})
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(
+            handoff_models(
+                _service(store, monkeypatch), app, conv, "claude", "theo", "codex-native"
+            )
+        )
+    assert refused.value.code == ErrorCode.CONFLICT
+    with pytest.raises(ZofNeutralError) as denied:
+        asyncio.run(
+            handoff_models(
+                _service(store, monkeypatch, owner="mina"),
+                app,
+                conv,
+                "claude",
+                "theo",
+                "codex-native",
+            )
+        )
+    assert denied.value.code == ErrorCode.FORBIDDEN
