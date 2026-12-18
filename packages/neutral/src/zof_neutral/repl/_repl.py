@@ -3299,6 +3299,54 @@ def _render_room_reply(
     return True
 
 
+# How long a message typed before start waits for the room's first answer; then the room's
+# "not loaded" refusal shows instead of the message going without its rules.
+_ROOM_FIRST_ANSWER_WAIT_S = 30.0
+
+
+async def _send_when_room_known(
+    known: Callable[[], bool],
+    answered: asyncio.Event,
+    send: Callable[[], Awaitable[None]],
+    timeout: float | None = None,
+) -> None:
+    """Send once the chat's room is known; the send path then applies or refuses its rules."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + (_ROOM_FIRST_ANSWER_WAIT_S if timeout is None else timeout)
+    while not known():
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            break
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(answered.wait(), remaining)
+        answered.clear()
+    await send()
+
+
+async def _stop_turn(room_closed: bool, session: Any, host: TerminalHost) -> None:
+    """After Esc: stop the reply on the server, except in a room or one not loaded yet."""
+    from rich.text import Text as _Text
+
+    if room_closed:
+        # Esc never stops a room's agent; only its adder or the owner may, on purpose.
+        host.output(_Text("\n  Stopped following this reply here; the agent keeps working."))
+        return
+    # Best-effort — server may already have finished.
+    with contextlib.suppress(Exception):
+        await asyncio.shield(session.cancel())
+
+
+def _overview_attach(
+    room_closed: Callable[[], bool], open_terminal: Callable[..., Awaitable[None]]
+) -> Callable[[OverlayTarget], Awaitable[None]]:
+    """Ctrl+O's writable attach; read-only in a room, or before the chat's room is known."""
+
+    async def attach(target: OverlayTarget) -> None:
+        await open_terminal(target, read_only=room_closed())
+
+    return attach
+
+
 def _render_room_notice(
     item: dict[str, object],
     room: Any,
@@ -3693,16 +3741,34 @@ async def run_repl(
     from zof_neutral.repl import _room
 
     room_now: list[_room.Room | None] = [None]
+    # The session whose room question the server last answered; until then room rules apply.
+    room_loaded_for: list[str | None] = [None]
+
+    # Set each time the server answers the room question, so a held first message can go.
+    room_answered = asyncio.Event()
+
+    def _room_known() -> bool:
+        sid = session.session_id
+        return sid is None or room_loaded_for[0] == sid
+
+    def _room_closed() -> bool:
+        return _room.closed(room_now[0], _room_known())
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
         if room is None:
             return None
+        if _room.leads_with_zof(text):
+            return "Zof", "", 1
         agent, note = room.recipient(text)
         target = agent or room.default_agent()
         if target is None:
             return None
-        detail = note or ("offline" if target.status == "offline" else "")
+        detail = (
+            note
+            or ("offline" if target.status == "offline" else "")
+            or _room.waits_for_ok(room, target)
+        )
         return target.name, detail, target.slot
 
     host.pinned_rows_getter = lambda width: (
@@ -4535,6 +4601,16 @@ async def run_repl(
             approval_state.resolve_verdict(verdict)
             return
 
+        # In a room, typed text follows the room's rules, as on the web.
+        sid_now = session.session_id
+        refusal = _room.gate_refusal(
+            room_now[0], sid_now is None or room_loaded_for[0] == sid_now, text
+        )
+        if refusal is not None:
+            host.output(Text(""))
+            host.output(Text("! " + refusal, style=fmt.warning))
+            return
+
         # A line starting with "!" runs a shell command (Claude Code parity);
         # its output is buffered and folded into the next agent turn. "!!"
         # escapes — it sends a literal leading "!" as an ordinary prompt.
@@ -4674,9 +4750,9 @@ async def run_repl(
             # that will never come.
             approval_state.cancel()
             field_input_state.cancel()
-            # Best-effort — server may already have finished.
-            with contextlib.suppress(Exception):
-                await asyncio.shield(session.cancel())
+            await _stop_turn(_room_closed(), session, host)
+            if _room_closed():
+                raise
             from rich.text import Text as RText
 
             host.output(RText.from_markup(f"\n  [{fmt.muted}]cancelled[/{fmt.muted}]"))
@@ -4774,8 +4850,7 @@ async def run_repl(
             read_only=read_only,
         )
 
-    async def _attach_read_write(target: OverlayTarget) -> None:
-        await _attach_handler(target, read_only=False)
+    _attach_read_write = _overview_attach(_room_closed, _attach_handler)
 
     async def _attach_read_only(target: OverlayTarget) -> None:
         await _attach_handler(target, read_only=True)
@@ -4920,6 +4995,7 @@ async def run_repl(
                 if sid != seen:
                     # Another chat or room: forget the last one's name and agents at once.
                     title, seen, room_now[0] = "", sid, None
+                    room_loaded_for[0] = None
                 if sid:
                     if not title:
                         with contextlib.suppress(Exception):
@@ -4928,6 +5004,8 @@ async def run_repl(
                     if sid == session.session_id:
                         if reachable:
                             room_now[0] = fresh
+                            room_loaded_for[0] = sid
+                            room_answered.set()
                         elif room_now[0] is not None:
                             room_now[0] = room_now[0].marked_stale()
             except asyncio.CancelledError:
@@ -5234,7 +5312,12 @@ async def run_repl(
         auto_send_task: asyncio.Task[None] | None = None
         if initial_message:
             # Auto-send the initial message (e.g. onboarding greeting).
-            auto_send_task = asyncio.create_task(on_input(initial_message))
+            # It waits for the first room answer, so a resumed room's rules apply to it too.
+            auto_send_task = asyncio.create_task(
+                _send_when_room_known(
+                    _room_known, room_answered, lambda: on_input(initial_message)
+                )
+            )
         # Background poll that keeps the sub-agent tree (badge + ↓ menu)
         # current at nested depths for the lifetime of ``host.run``.
         subagent_poll_task = asyncio.create_task(_subagent_poll_loop())

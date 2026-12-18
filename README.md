@@ -257,6 +257,8 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 In a room, `/land` shows whose work would land and `/land yes` lands it (owner and managers). `/handoff codex` shows the brief, and `/handoff codex to claude` starts the next agent (the person who added it). A teammate's request to your agent shows its full text, and `/waiting` lists your agents waiting for approval with a link to each. On a server with sign-in, landing, handing off and answering requests need your signed-in browser: the terminal then says so and prints the page to open.
 
+Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
+
 ### What isn't there yet
 
 - Agents that run on each person's own computer.

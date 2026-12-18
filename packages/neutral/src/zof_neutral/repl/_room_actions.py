@@ -131,7 +131,8 @@ async def _land_start(client: Any, room_id: str, shown: Shown, arg: str) -> list
 
 
 def _agent(room: Room, name: str) -> RoomAgent | None:
-    return room.find(name.lstrip("@"))
+    found = room.tagged("@" + name.lstrip("@"))
+    return (found[0] if found else None) or room.find(name.lstrip("@"))
 
 
 async def hand_off(client: Any, room_id: str, room: Room, shown: Shown, arg: str) -> list[str]:
