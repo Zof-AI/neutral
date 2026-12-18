@@ -1,5 +1,5 @@
-// The unsigned preview: its build config, its hand-run workflow and the
-// checksums, all kept apart from signed releases and the update feed.
+// The preview: its build config, its hand-run workflow and the checksums, kept
+// apart from the update feed. Only its Windows installer is signed.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
@@ -18,8 +18,24 @@ const WORKFLOWS = path.join(ROOT, "..", "..", ".github", "workflows");
 const readText = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 const workflow = readText(path.join(WORKFLOWS, "desktop-preview.yml"));
 const VERSION = "1.2.0-preview.3";
+const WIN_SIGNING = {
+  AZURE_CLIENT_ID: "client",
+  AZURE_TENANT_ID: "tenant",
+  AZURE_SUBSCRIPTION_ID: "subscription",
+  AZURE_TRUSTED_SIGNING_ENDPOINT: "https://example.codesigning.azure.net/",
+  AZURE_TRUSTED_SIGNING_ACCOUNT: "account",
+  AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: "profile",
+  AZURE_TRUSTED_SIGNING_PUBLISHER: "Example Publisher",
+};
+const job = (name) => {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `a ${name} job`);
+  const rest = workflow.slice(start + 1);
+  const end = rest.slice(1).search(/\n  [a-z-]+:\n/);
+  return end < 0 ? rest : rest.slice(0, end + 1);
+};
 
-describe("unsigned preview config", () => {
+describe("preview config", () => {
   const config = previewConfig(pkg.build, "1.2.0", "3");
 
   it("seals the Mac app ad hoc and signs nothing with an identity", () => {
@@ -52,11 +68,34 @@ describe("unsigned preview config", () => {
     assert.equal(releaseConfig(pkg.build, {}).extraMetadata, undefined);
   });
 
-  it("says unsigned in every installer's name", () => {
+  it("says unsigned in the name of every installer that is not signed", () => {
     for (const section of [config.mac, config.dmg, config.nsis, config.linux]) {
       assert.match(section.artifactName, /-unsigned\.\$\{ext\}$/);
     }
-    for (const name of previewFiles(VERSION)) assert.match(name, /-unsigned\.\w+$/);
+    for (const name of previewFiles(VERSION).filter((n) => !n.endsWith(".exe"))) {
+      assert.match(name, /-unsigned\.\w+$/);
+    }
+  });
+
+  it("signs the Windows installer with Trusted Signing and drops -unsigned from its name", () => {
+    const signed = previewConfig(pkg.build, "1.2.0", "3", WIN_SIGNING);
+    assert.deepEqual(signed.win.azureSignOptions, {
+      endpoint: WIN_SIGNING.AZURE_TRUSTED_SIGNING_ENDPOINT,
+      codeSigningAccountName: WIN_SIGNING.AZURE_TRUSTED_SIGNING_ACCOUNT,
+      certificateProfileName: WIN_SIGNING.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE,
+      publisherName: WIN_SIGNING.AZURE_TRUSTED_SIGNING_PUBLISHER,
+    });
+    assert.doesNotMatch(signed.nsis.artifactName, /unsigned/);
+    for (const section of [signed.mac, signed.dmg, signed.linux]) {
+      assert.match(section.artifactName, /-unsigned\.\$\{ext\}$/);
+    }
+    assert.equal(signed.mac.identity, "-", "macOS stays ad hoc");
+    assert.equal(previewFiles(VERSION).find((n) => n.endsWith(".exe")), `Zof-Neutral-Setup-${VERSION}.exe`);
+  });
+
+  it("refuses half-configured Windows signing", () => {
+    const { AZURE_TRUSTED_SIGNING_PUBLISHER, ...partial } = WIN_SIGNING;
+    assert.throws(() => previewConfig(pkg.build, "1.2.0", "3", partial), /PUBLISHER/);
   });
 
   it("needs a preview number", () => {
@@ -70,7 +109,7 @@ describe("unsigned preview config", () => {
   });
 });
 
-describe("unsigned preview workflow", () => {
+describe("preview workflow", () => {
   it("names only folders and files that exist in this repository", () => {
     const repo = path.join(ROOT, "..", "..");
     const named = [
@@ -104,17 +143,39 @@ describe("unsigned preview workflow", () => {
     assert.doesNotMatch(stage, /contents: write|pnpm|npm /);
   });
 
-  it("publishes the notes the install page describes", () => {
+  it("publishes notes that link each system's download page", () => {
     const notes = workflow.match(/--notes-file (\S+)/)[1];
     const text = readText(path.join(ROOT, "..", "..", notes));
-    for (const words of ["Gatekeeper", "SmartScreen", "More info", "Run anyway", "Open Anyway", "SHA256SUMS.txt", "shasum -a 256", "Get-FileHash", "sha256sum"]) {
-      assert.ok(text.includes(words), words);
+    assert.ok(text.includes("signed by Zof AI Inc."));
+    for (const system of ["windows", "macos", "linux"]) {
+      assert.ok(text.includes(`/docs/download/${system}.md`), system);
+    }
+  });
+
+  it("gives each system's page its files, checksum command and first-launch steps", () => {
+    const pages = {
+      windows: ["SmartScreen", "More info", "Run anyway", "Get-FileHash", "install.ps1"],
+      macos: ["not signed yet", "Open Anyway", "shasum -a 256", "install_oss.sh"],
+      linux: ["sha256sum", "chmod +x", "apt install", "install_oss.sh"],
+    };
+    const linked = readText(path.join(ROOT, "..", "..", "docs", "download", "windows.md"));
+    const version = linked.match(/desktop-preview-v(\d+\.\d+\.\d+-preview\.\d+)\//)[1];
+    const files = previewFiles(version);
+    const ownFile = { windows: /\.exe$/, macos: /\.dmg$/, linux: /\.(deb|AppImage)$/ };
+    for (const [system, words] of Object.entries(pages)) {
+      const text = readText(path.join(ROOT, "..", "..", "docs", "download", `${system}.md`));
+      for (const word of [...words, "SHA256SUMS.txt", "Neutral CLI not found"]) {
+        assert.ok(text.includes(word), `${system}: ${word}`);
+      }
+      for (const name of files.filter((n) => ownFile[system].test(n))) {
+        assert.ok(text.includes(`desktop-preview-v${version}/${name}`), `${system}: ${name}`);
+      }
     }
   });
 
   it("only drafts a pre-release that is never the latest; a person publishes it", () => {
     const create = workflow.slice(workflow.indexOf("gh release create"));
-    for (const flag of ["--draft", "--prerelease", "--latest=false", "(unsigned preview)"]) {
+    for (const flag of ["--draft", "--prerelease", "--latest=false", "(preview)"]) {
       assert.ok(create.includes(flag), flag);
     }
     assert.doesNotMatch(workflow, /gh release edit|--draft=false/);
@@ -126,9 +187,33 @@ describe("unsigned preview workflow", () => {
     assert.match(release, /tags: \["desktop-v\*"\]/);
   });
 
-  it("reaches no signing secret, Azure login or update feed", () => {
-    assert.doesNotMatch(workflow, /secrets\.|vars\.|azure|id-token|environment:|UPDATE_FEED/i);
+  it("lets only the Windows job reach signing, and nothing reaches the update feed", () => {
+    const windows = job("build-windows");
+    const others = workflow.replace(windows, "");
+    assert.doesNotMatch(others, /secrets\.|vars\.|azure|id-token|environment:/i);
+    assert.doesNotMatch(workflow, /secrets\.|UPDATE_FEED/);
     assert.doesNotMatch(workflow, /latest[^=\s]*\.yml/);
+    assert.match(windows, /\n    environment: desktop-release\n/);
+    assert.match(windows, /\n      id-token: write\n/);
+    assert.match(windows, /azure\/login@[0-9a-f]{40}/);
+    assert.match(windows, /az logout/);
+  });
+
+  it("refuses to ship an unsigned Windows installer", () => {
+    const windows = job("build-windows");
+    assert.match(windows, /release-preflight\.js --platform win .*--require-signing/);
+    assert.match(windows, /--win --config build\/preview\.config\.js/);
+    const verify = windows.slice(windows.indexOf("Verify the Windows signature"));
+    assert.match(verify, /Get-AuthenticodeSignature/);
+    assert.match(verify, /\$sig\.Status -ne 'Valid'/);
+    assert.doesNotMatch(windows.slice(windows.indexOf("Verify the Windows signature")).split("\n      - ")[0], /if:/);
+    assert.doesNotMatch(windows, /actions\/cache|cache:/);
+  });
+
+  it("takes the preview number from the person running it, or the run number", () => {
+    assert.match(workflow, /preview_number:\n\s+description: .*\n\s+type: string\n\s+default: ""/);
+    assert.match(workflow, /PREVIEW_NUMBER: \$\{\{ inputs\.preview_number \|\| github\.run_number \}\}/);
+    assert.doesNotMatch(workflow, /GITHUB_RUN_NUMBER|run: .*inputs\./);
   });
 
   it("gives write access only to the job that runs no dependency code", () => {
@@ -139,7 +224,7 @@ describe("unsigned preview workflow", () => {
   });
 });
 
-describe("unsigned preview files", () => {
+describe("preview files", () => {
   function builds(names) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zof-preview-"));
     for (const name of names) fs.writeFileSync(path.join(dir, name), `bytes of ${name}`);

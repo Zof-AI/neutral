@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Collects the unsigned preview installers and writes SHA256SUMS.txt:
+// Collects the preview installers (Windows signed, the rest unsigned) and writes SHA256SUMS.txt:
 //   node scripts/stage-preview.js <downloaded builds dir> <out dir> <version>
 // Update manifests (latest*.yml) are left out: previews never reach the feed.
 
@@ -11,7 +11,7 @@ function previewFiles(version) {
   return [
     `Zof-Neutral-${version}-arm64-unsigned.dmg`,
     `Zof-Neutral-${version}-x64-unsigned.dmg`,
-    `Zof-Neutral-Setup-${version}-unsigned.exe`,
+    `Zof-Neutral-Setup-${version}.exe`,
     `Zof-Neutral-${version}-x86_64-unsigned.AppImage`,
     `Zof-Neutral-${version}-amd64-unsigned.deb`,
   ];

@@ -59,6 +59,15 @@ function releaseProblems({ platform, env, requireSigning, ref, version }) {
   return problems;
 }
 
+function azureSignOptions(env) {
+  return {
+    endpoint: env.AZURE_TRUSTED_SIGNING_ENDPOINT,
+    codeSigningAccountName: env.AZURE_TRUSTED_SIGNING_ACCOUNT,
+    certificateProfileName: env.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE,
+    publisherName: env.AZURE_TRUSTED_SIGNING_PUBLISHER,
+  };
+}
+
 function isPublishRef(ref) {
   return typeof ref === "string" && ref.startsWith(TAG_PREFIX);
 }
@@ -91,22 +100,22 @@ function releaseConfig(base, env, { allowPartial = false } = {}) {
   if (win.signed) {
     config.win = {
       ...config.win,
-      azureSignOptions: {
-        endpoint: env.AZURE_TRUSTED_SIGNING_ENDPOINT,
-        codeSigningAccountName: env.AZURE_TRUSTED_SIGNING_ACCOUNT,
-        certificateProfileName: env.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE,
-        publisherName: env.AZURE_TRUSTED_SIGNING_PUBLISHER,
-      },
+      azureSignOptions: azureSignOptions(env),
     };
   }
   return config;
 }
 
-// Unsigned installers for a GitHub pre-release. The "-preview.N" version sorts
-// below the signed release, so Windows and Linux previews update to it.
-function previewConfig(base, baseVersion, previewNumber) {
+// Installers for a GitHub pre-release: Windows is signed when its variables are
+// set; macOS and Linux are not. The "-preview.N" version sorts below the signed
+// release, so Windows and Linux previews update to it.
+function previewConfig(base, baseVersion, previewNumber, env = {}) {
   if (!/^[1-9]\d*$/.test(String(previewNumber ?? ""))) {
     throw new Error("Set PREVIEW_NUMBER to a whole number above 0.");
+  }
+  const win = signingStatus("win", env);
+  if (win.partial) {
+    throw new Error(`win signing is half configured; missing ${win.missing.join(", ")}.`);
   }
   const config = structuredClone(base);
   config.extraMetadata = {
@@ -121,7 +130,10 @@ function previewConfig(base, baseVersion, previewNumber) {
   config.mac.identity = "-";
   config.mac.hardenedRuntime = false;
   config.mac.target = config.mac.target.filter(({ target }) => target === "dmg");
-  for (const section of [config.mac, config.dmg, config.nsis, config.linux]) {
+  const unsigned = [config.mac, config.dmg, config.linux];
+  if (win.signed) config.win = { ...config.win, azureSignOptions: azureSignOptions(env) };
+  else unsigned.push(config.nsis);
+  for (const section of unsigned) {
     section.artifactName = section.artifactName.replace(".${ext}", "-unsigned.${ext}");
   }
   return config;

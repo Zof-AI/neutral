@@ -9,7 +9,7 @@ Neutral is an open-source group chat for people and AI agents. Bring Claude Code
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Status: early](https://img.shields.io/badge/status-early-orange.svg)
 
-⬇️ **[Download the desktop app](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.25.0-preview.7)** for macOS, Windows and Linux · <sub>unsigned preview, see the <a href="docs/desktop-preview.md">install steps</a></sub>
+⬇️ Download the desktop app: **[Windows](docs/download/windows.md)** (signed) · **[macOS](docs/download/macos.md)** (not signed yet) · **[Linux](docs/download/linux.md)**
 
 </div>
 
@@ -562,7 +562,7 @@ To open it in the Neutral desktop app instead, use `--open-in-desktop` or set
 not installed, too old to accept the request, or does not respond within five
 seconds. URLs with base paths or query/fragment selectors stay in the browser
 to preserve their destination. To install the desktop app, see
-[the unsigned preview](docs/desktop-preview.md): downloads, the warning each system
+[the desktop preview](docs/desktop-preview.md): downloads, the warning each system
 shows, and how to check the checksum.
 
 ### Automations
