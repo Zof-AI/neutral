@@ -21,7 +21,7 @@ from zof_neutral.server.neutral_rooms import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.server.neutral_rooms import RoomService
 
 _logger = logging.getLogger(__name__)

@@ -22,7 +22,7 @@ from zof_neutral.server.neutral_rooms import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.server.neutral_rooms import RoomService
 
 # Open tabs re-read together after a turn; they share one read of the agents' copies.

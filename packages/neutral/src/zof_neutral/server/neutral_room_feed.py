@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
 
-from zof_neutral.entities.conversation import ConversationItem, ResourceEventData
+from zof_neutral.stores.entities.conversation import ConversationItem, ResourceEventData
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
 from zof_neutral.server.neutral_room_land import LAND_ENDED_EVENT, LANDED_EVENT
@@ -23,7 +23,7 @@ from zof_neutral.server.neutral_rooms import (
 from zof_neutral.util.uuid import parse_uuid
 
 if TYPE_CHECKING:
-    from zof_neutral.entities import Conversation
+    from zof_neutral.stores.entities import Conversation
     from zof_neutral.server.neutral_rooms import RoomService
 
 PAGE = 50
