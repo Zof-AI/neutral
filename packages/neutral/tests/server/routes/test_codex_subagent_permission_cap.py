@@ -220,3 +220,20 @@ def test_child_shares_parents_sandboxless_host(
         )
         is expected
     )
+
+
+@pytest.mark.parametrize("sandboxless", [False, True])
+def test_spec_asking_for_approval_under_codex_default_parent_is_refused(
+    monkeypatch: pytest.MonkeyPatch, sandboxless: bool
+) -> None:
+    parent = _parent(monkeypatch, "codex-native", [])
+    spec = _spec(permission_mode="ask-for-approval")
+    with pytest.raises(ZofNeutralError) as refused:
+        _asking_parent_overrides_headless(
+            parent,
+            spec,
+            list(_CODEX["ask-for-approval"]),
+            codex_sandbox_unavailable=sandboxless,
+        )
+    assert refused.value.code == ErrorCode.FORBIDDEN
+    assert "ask-for-approval" in str(refused.value)
