@@ -284,3 +284,110 @@ def test_a_stopped_turn_keeps_the_agent_and_skips_the_rest_of_the_message(
     assert member_label("claude") in rooms.conversation().labels
     assert rooms.shown(claude)["status"] != "working"
     assert codex.session_id not in ran
+
+
+class _Turns:
+    """Records when each agent's turn starts and ends; a turn runs until the test lets it end."""
+
+    def __init__(self, rooms, monkeypatch):
+        self.log = []
+        self.gates = {}
+
+        async def agent_turn(_app, _room, agent, text, _actor, _files=None):
+            self.log.append(("start", agent.key, text))
+            await self.gates.setdefault(text, asyncio.Event()).wait()
+            self.log.append(("end", agent.key, text))
+
+        monkeypatch.setattr(rooms, "agent_turn", agent_turn)
+
+    def started(self, text):
+        return ("start", text) in [(event, said) for event, _key, said in self.log]
+
+    async def until(self, *texts):
+        async def wait():
+            while not all(self.started(text) for text in texts):
+                await asyncio.sleep(0)
+
+        await asyncio.wait_for(wait(), timeout=2)
+
+    def release(self, text):
+        self.gates.setdefault(text, asyncio.Event()).set()
+
+
+def _send(rooms, app, *turns):
+    rooms.run_turns(app, rooms.room, list(turns), "leila", "m", None, rooms.agents, [])
+
+
+def test_two_agents_turns_run_at_the_same_time(rooms, app, monkeypatch):
+    turns = _Turns(rooms, monkeypatch)
+
+    async def run():
+        _send(rooms, app, Turn("agent", "claude", "essay"))
+        _send(rooms, app, Turn("agent", "codex", "tests"))
+        # Each works in its own copy, so Codex never waits behind Claude Code.
+        await turns.until("essay", "tests")
+        assert rooms.lanes.waiting(rooms.room, "codex") == 0
+        turns.release("essay")
+        turns.release("tests")
+        await asyncio.gather(*rooms._tasks)
+
+    asyncio.run(run())
+    assert [event for event, _key, _text in turns.log[:2]] == ["start", "start"]
+
+
+def test_each_agent_still_takes_its_messages_in_order(rooms, app, monkeypatch):
+    turns = _Turns(rooms, monkeypatch)
+
+    async def run():
+        # The first message's steps run in order, and build on each other.
+        _send(rooms, app, Turn("agent", "claude", "one"), Turn("agent", "codex", "after one"))
+        _send(rooms, app, Turn("agent", "claude", "two"))
+        _send(rooms, app, Turn("agent", "codex", "later"))
+        await turns.until("one")
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not turns.started("two") and not turns.started("after one")
+        assert not turns.started("later")
+        assert (
+            rooms.lanes.waiting(rooms.room, "claude"),
+            rooms.lanes.waiting(rooms.room, "codex"),
+        ) == (1, 2)
+        turns.release("one")
+        # Claude Code's next message and Codex's step now run side by side.
+        await turns.until("two", "after one")
+        assert not turns.started("later")
+        turns.release("after one")
+        await turns.until("later")
+        turns.release("two")
+        turns.release("later")
+        await asyncio.gather(*rooms._tasks)
+
+    asyncio.run(run())
+    started = [(key, text) for event, key, text in turns.log if event == "start"]
+    assert [text for key, text in started if key == "claude"] == ["one", "two"]
+    assert [text for key, text in started if key == "codex"] == ["after one", "later"]
+    assert rooms._turn_order == {}
+
+
+def test_a_check_waits_for_every_agent_before_it(rooms, app, monkeypatch):
+    turns = _Turns(rooms, monkeypatch)
+    checked = []
+
+    async def combined_check(_app, _room, _agents):
+        checked.append([event for event, _key, _text in turns.log])
+
+    monkeypatch.setattr(rooms, "combined_check", combined_check)
+
+    async def run():
+        _send(rooms, app, Turn("agent", "claude", "one"))
+        _send(rooms, app, Turn("agent", "codex", "two"))
+        _send(rooms, app, Turn("zof", "zof", "check"))
+        await turns.until("one", "two")
+        turns.release("one")
+        await asyncio.sleep(0.05)
+        assert checked == []
+        turns.release("two")
+        await asyncio.gather(*rooms._tasks)
+
+    asyncio.run(run())
+    assert checked == [["start", "start", "end", "end"]]

@@ -745,6 +745,66 @@ def wants_check(turn: Turn) -> bool:
     return turn.kind == "zof" and _CHECK_INTENT.search(turn.text) is not None
 
 
+# Zof's own steps keep their order too; an agent key never has this form.
+_ZOF_TURNS = "@zof"
+
+
+class _TurnPlace:
+    """A message's place in line with each agent it has a step for.
+
+    Each agent works in its own copy, so only messages for the same agent wait for each
+    other. A combined check waits for every agent, as it reads all their work.
+    """
+
+    def __init__(
+        self,
+        order: dict[tuple[str, str], asyncio.Future[None]],
+        room: str,
+        turns: list[Turn],
+        agents: list[RoomAgent],
+    ) -> None:
+        everyone = {agent.key for agent in agents}
+        self._order = order
+        self._room = room
+        self._steps = [
+            {_ZOF_TURNS, *everyone}
+            if wants_check(turn)
+            else {turn.target if turn.kind == "agent" else _ZOF_TURNS}
+            for turn in turns
+        ]
+        loop = asyncio.get_running_loop()
+        self._before: dict[str, asyncio.Future[None]] = {}
+        self._mine: dict[str, asyncio.Future[None]] = {}
+        for key in sorted(set().union(*self._steps)):
+            last = order.get((room, key))
+            if last is not None and not last.done():
+                self._before[key] = last
+            self._mine[key] = order[(room, key)] = loop.create_future()
+
+    async def wait(self, index: int) -> None:
+        """Wait until the messages before this one are done with step *index*'s agents."""
+        earlier = {self._before[key] for key in self._steps[index] if key in self._before}
+        if earlier:
+            await asyncio.wait(earlier)
+
+    def done(self, index: int) -> None:
+        """Let the next message have each agent no later step of this one needs."""
+        later = set().union(*self._steps[index + 1 :])
+        for key in list(self._mine):
+            if key not in later:
+                self._release(key)
+
+    def close(self) -> None:
+        for key in list(self._mine):
+            self._release(key)
+
+    def _release(self, key: str) -> None:
+        mine = self._mine.pop(key)
+        mine.set_result(None)
+        if self._order.get((self._room, key)) is mine:
+            del self._order[(self._room, key)]
+
+
 def plan_turns(
     text: str, default: RoomAgent | None, members: list[RoomAgent], *, main_lane: bool = False
 ) -> list[Turn] | None:
@@ -1080,7 +1140,8 @@ class RoomService:
         self._wakes: dict[str, asyncio.Task[bool | str]] = {}
         # When a room runner's relaunch was accepted; it boots without a pending startup.
         self._woke_at: dict[str, float] = {}
-        self._turn_locks: dict[str, asyncio.Lock] = {}
+        # The last message to reach each agent in each room; the next one for it waits on it.
+        self._turn_order: dict[tuple[str, str], asyncio.Future[None]] = {}
         # Sharing and trial merges after turns, one at a time per room.
         self._share_locks: dict[str, asyncio.Lock] = {}
         # What each agent has changed, rebuilt by the next turn. Conflicts are cached
@@ -2341,12 +2402,25 @@ class RoomService:
     ) -> None:
         was_on = self.collaboration
         self.lanes.wait(room, turns)
+        # Taken before the first await, so messages keep their order for each agent.
+        place = _TurnPlace(
+            self._turn_order, room, turns, [*([default] if default else []), *members]
+        )
         try:
-            async with self._turn_locks.setdefault(room, asyncio.Lock()):
-                await self._run_turns(
-                    app, room, turns, actor, source, default, members, files or [], was_on=was_on
-                )
+            await self._run_turns(
+                app,
+                room,
+                turns,
+                actor,
+                source,
+                default,
+                members,
+                files or [],
+                was_on=was_on,
+                place=place,
+            )
         finally:
+            place.close()
             self.lanes.done(room, turns)
             await self._settle_room(room)
 
@@ -2354,7 +2428,7 @@ class RoomService:
         """Tell browsers the routed message is done, unless the room's own agent is busy."""
         from zof_neutral.server.routes._sessions.helpers import _session_status_from_cache
 
-        if self._turn_locks.get(room) is not None and self._turn_locks[room].locked():
+        if any(waiting == room for waiting, _key in self._turn_order):
             return
         conv = await asyncio.to_thread(self.store.get_conversation, room, label_keys=())
         if conv is None or _session_status_from_cache(room, conv.live_status) == "running":
@@ -2376,11 +2450,14 @@ class RoomService:
         files: list[dict[str, Any]] | None = None,
         *,
         was_on: bool = False,
+        place: _TurnPlace | None = None,
     ) -> None:
         from zof_neutral.zof.copilot_client import load_settings
 
         agents = {agent.key: agent for agent in ([default] if default else []) + members}
         for index, turn in enumerate(turns):
+            if place is not None:
+                await place.wait(index)
             self.lanes.next(room, turns, turn)
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
@@ -2431,6 +2508,8 @@ class RoomService:
                     "Something went wrong running this step. The rest of the message was not run.",
                 )
                 return
+            if place is not None:
+                place.done(index)
 
     async def _member_of(self, room: str, key: str, session: str) -> bool:
         """Whether *room* lists *session* as its agent *key*, and its adder may still edit."""

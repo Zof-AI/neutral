@@ -29,6 +29,7 @@ from zof_neutral.server.neutral_rooms import (
     LANDED_LABEL,
     CheckOutcome,
     RoomAgent,
+    Turn,
 )
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
@@ -376,6 +377,48 @@ def test_two_quick_land_presses_run_one_check_and_land_once(store, monkeypatch):
     assert _landed_texts(store, room) == [
         "Leila landed Codex and Claude Code's work after Zof's check."
     ]
+
+
+def test_land_runs_once_while_two_agents_work_at_the_same_time(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _GatedRoom(store, _runner(room), ["passed"])
+    agents = service.room_agents(None)
+    working, release = set(), asyncio.Event()
+
+    async def agent_turn(_app, _room, agent, _text, _actor, _files=None):
+        working.add(agent.key)
+        await release.wait()
+
+    monkeypatch.setattr(service, "agent_turn", agent_turn)
+
+    async def run():
+        for agent in agents:
+            turns = [Turn("agent", agent.key, "go")]
+            service.run_turns(None, room, turns, ACTOR, "m", agents[0], agents[1:], [])
+
+        async def both_working():
+            while working != {"codex", "claude"}:
+                await asyncio.sleep(0)
+
+        await asyncio.wait_for(both_working(), timeout=2)
+        land = RoomLand(service)
+        conv = store.get_conversation(room)
+        first, second = await asyncio.gather(
+            land.start(None, conv, ACTOR), land.start(None, conv, "theo@example.test")
+        )
+        assert first is second
+        while not _combines(service):
+            await asyncio.sleep(0)
+        service.gate.set()
+        await first.done
+        release.set()
+        await service.shutdown()
+
+    asyncio.run(run())
+    assert len(_combines(service)) == 1
+    assert len(_land_calls(service)) == 1
 
 
 def test_land_joins_a_retest_that_is_already_running(store, monkeypatch):
