@@ -100,6 +100,8 @@ REBASED_LABEL = "neutral.rebased"
 LANDED_LABEL = "neutral.room.landed"
 CHANGES_EVENT = "neutral.room_agent.changes"
 CHANGES_RESOURCE = "room_agent_changes"
+# On a Zof message's text block: the same sentence without file names, for viewers.
+WITHOUT_FILES_KEY = "without_files"
 STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
 # On the room: the session its own agent works in, a worktree of the room folder.
@@ -544,6 +546,24 @@ def conflict_notice(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
         first = names.get(pair.get("a", ""), pair.get("a", ""))
         second = names.get(pair.get("b", ""), pair.get("b", ""))
         sentences.append(f"{first} and {second} both changed {', '.join(files)}.")
+    return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
+
+
+def conflict_notice_without_files(pairs: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """:func:`conflict_notice` for someone who may not open the room's files: no names or lines."""
+    sentences = []
+    for pair in pairs[:3]:
+        count = sum(
+            1
+            for file in pair.get("paths", [])
+            if isinstance(file, dict) and isinstance(file.get("path"), str)
+        )
+        if not count:
+            continue
+        first = names.get(pair.get("a", ""), pair.get("a", ""))
+        second = names.get(pair.get("b", ""), pair.get("b", ""))
+        what = "the same file" if count == 1 else f"{count} of the same files"
+        sentences.append(f"{first} and {second} changed {what}.")
     return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
 
 
@@ -3327,6 +3347,7 @@ class RoomService:
         )
         pairs = result.get("pairs") if result and result.get("checked") is True else None
         checked: list[dict[str, Any]] | None = None
+        without_files: str | None = None
         if not isinstance(pairs, list):
             why = _unchecked_reason(result, local=local)
             reason = (result or {}).get("reason")
@@ -3335,7 +3356,9 @@ class RoomService:
         elif pairs:
             checked = _bounded_pairs(pairs)
             state = _conflict_digest(checked)
-            text = conflict_notice(checked, {agent.key: agent.name for agent in agents})
+            names = {agent.key: agent.name for agent in agents}
+            text = conflict_notice(checked, names)
+            without_files = conflict_notice_without_files(checked, names)
         elif (result or {}).get("missing"):
             # Some agents haven't shared yet, so "no conflicts" would be only half true.
             state, text = _digest({"partial": True}), None
@@ -3360,7 +3383,7 @@ class RoomService:
             return
         if checked is not None and shared:
             await self._record_conflicts(conv, checked)
-        await self._say_once(room, CONFLICTS_LABEL, state, text)
+        await self._say_once(room, CONFLICTS_LABEL, state, text, without_files=without_files)
 
     async def _record_conflicts(self, conv: Conversation, pairs: list[dict[str, Any]]) -> None:
         """Keep a checked conflict state as a resource event and tell open rooms."""
@@ -3383,14 +3406,22 @@ class RoomService:
         await asyncio.to_thread(self.store.append, room, [item])
         publish_conflicts(room, pairs)
 
-    async def _say_once(self, room: str, label: str, state: str, text: str | None) -> None:
+    async def _say_once(
+        self,
+        room: str,
+        label: str,
+        state: str,
+        text: str | None,
+        *,
+        without_files: str | None = None,
+    ) -> None:
         """Record *state* under *label*; post *text* only when the state changed."""
         labels = await asyncio.to_thread(self.store.get_labels, room, (label,))
         if labels.get(label) == state:
             return
         await asyncio.to_thread(self.store.set_labels, room, {label: state})
         if text:
-            await self.post_zof(room, text)
+            await self.post_zof(room, text, without_files=without_files)
 
     def _latest_reply(self, room: str, agent: RoomAgent) -> ConversationItem | None:
         for item in self.store.list_items(room, order="desc", type="message", limit=20).data:
@@ -3405,17 +3436,19 @@ class RoomService:
 
     # -- Zof ---------------------------------------------------------------
 
-    async def post_zof(self, room: str, text: str) -> ConversationItem:
+    async def post_zof(
+        self, room: str, text: str, *, without_files: str | None = None
+    ) -> ConversationItem:
+        """Say *text* as Zof; *without_files* is what people who may not open the files read."""
         from zof_neutral.server.routes._sessions.helpers import _build_new_item
 
         response = DIRECT_RESPONSE_PREFIX + uuid4().hex
+        block: dict[str, Any] = {"type": "output_text", "text": text}
+        if without_files is not None:
+            block[WITHOUT_FILES_KEY] = without_files
         output = SessionEventInput(
             type="message",
-            data={
-                "role": "assistant",
-                "agent": "zof",
-                "content": [{"type": "output_text", "text": text}],
-            },
+            data={"role": "assistant", "agent": "zof", "content": [block]},
         )
         (stored,) = await asyncio.to_thread(
             self.store.append, room, [_build_new_item(output, response)]

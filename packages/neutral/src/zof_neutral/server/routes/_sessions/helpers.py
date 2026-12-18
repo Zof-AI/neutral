@@ -130,10 +130,7 @@ from zof_neutral.server.auth import (
     env_var_is_truthy,
 )
 from zof_neutral.server.background_session_titles import saved_workflow_run_title
-from zof_neutral.server.change_contents import (
-    event_without_change_contents,
-    is_change_card_event,
-)
+from zof_neutral.server.change_contents import event_for_reader, event_names_files
 from zof_neutral.server.creation_logging import record_runner_connect_wait
 from zof_neutral.server.host_registry import (
     HostConnection,
@@ -11781,18 +11778,15 @@ async def _stream_live_events(
                     data = await hide_closed_terminal_address(
                         app.state, conversation_store, session_id, data, headers=request.headers
                     )
-                if (
-                    permission_store is not None
-                    and is_change_card_event(data)
-                    and not await asyncio.to_thread(
+                if event_names_files(data):
+                    files = permission_store is None or await asyncio.to_thread(
                         _files_reach_viewer,
                         viewer_id,
                         session_id,
                         permission_store,
                         conversation_store,
                     )
-                ):
-                    data = event_without_change_contents(data)
+                    data = event_for_reader(data, files=files)
                 yield _format_sse(event_type, data)
     except session_stream.SubscriberOverflowError:
         _logger.warning(

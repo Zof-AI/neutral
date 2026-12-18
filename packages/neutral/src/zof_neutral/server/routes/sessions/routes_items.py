@@ -32,7 +32,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
 )
-from zof_neutral.server.change_contents import has_change_card, without_change_contents
+from zof_neutral.server.change_contents import for_reader, names_files
 from zof_neutral.server.neutral_room_requests import without_unapproved_requests
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
@@ -271,10 +271,11 @@ def register_items_routes(
                 items = await asyncio.to_thread(
                     without_unapproved_requests, conversation_store, session_id, shown
                 )
-        if has_change_card(items) and not await asyncio.to_thread(
-            may_read_workspace_files, user_id, conv, permission_store, conversation_store
-        ):
-            items = without_change_contents(items)
+        if names_files(items):
+            files = await asyncio.to_thread(
+                may_read_workspace_files, user_id, conv, permission_store, conversation_store
+            )
+            items = for_reader(items, files=files)
         data = [m.to_api_dict() for m in items]
         return PaginatedList(
             data=data,
