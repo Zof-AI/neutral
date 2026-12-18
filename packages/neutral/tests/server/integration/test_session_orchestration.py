@@ -4115,3 +4115,32 @@ async def test_an_uploaded_codex_child_of_a_manual_parent_asks_instead_of_its_he
     assert uploaded.status_code == 201, uploaded.text
     child = SqlAlchemyConversationStore(db_uri).get_conversation(uploaded.json()["session_id"])
     assert child.terminal_launch_args == PERMISSION_LAUNCH_ARGS["codex-native"]["read-only"]
+
+
+async def test_an_uploaded_codex_child_on_a_sandboxless_host_starts_in_its_parents_default(
+    auth_client, peers, db_uri, monkeypatch
+):
+    """Where Codex's sandbox can't start, a Default parent's child runs in that same Default."""
+    from tests._helpers.session import post_session_bundle
+    from tests.server.helpers import build_agent_bundle
+    from zof_neutral.server.routes.sessions import routes_core
+
+    seen: list[str | None] = []
+
+    def sandboxless(host_registry, parent, store, *, child_host_id, child_runner_id):
+        seen.append(parent.id if parent is not None else None)
+        return True
+
+    monkeypatch.setattr(routes_core, "_child_on_parents_codex_sandboxless_host", sandboxless)
+    source, _, _ = peers
+    _set_native_parent(db_uri, source["id"], ("codex-native", {}, []))
+    bundle = build_agent_bundle(
+        "uploaded-codex-sandboxless-child", executor={"config": {"harness": "codex-native"}}
+    )
+    uploaded = await post_session_bundle(
+        auth_client.post, "/v1/sessions", bundle, metadata={"parent_session_id": source["id"]}
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    assert seen == [source["id"]]
+    child = SqlAlchemyConversationStore(db_uri).get_conversation(uploaded.json()["session_id"])
+    assert not child.terminal_launch_args
