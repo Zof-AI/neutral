@@ -122,7 +122,7 @@ import {
   SERVER_UNREACHABLE_RETRY,
 } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
-import { invalidateRoomChanges } from "@/lib/roomChanges";
+import { invalidateRoomChanges, refreshRoomAfterActivity } from "@/lib/roomChanges";
 import { applyRoomAgentActivity, applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import {
@@ -10198,11 +10198,15 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       return;
     case "room_agent_activity":
       if (event.conversationId === sourceConversationId && queryClient) {
-        applyRoomAgentActivity(queryClient, event.conversationId, event.agentKey, {
-          activity: event.activity,
-          startedAt: event.startedAt,
-          waiting: event.waiting,
-        });
+        const client = queryClient;
+        const room = event.conversationId;
+        refreshRoomAfterActivity(client, room, event.agentKey, () =>
+          applyRoomAgentActivity(client, room, event.agentKey, {
+            activity: event.activity,
+            startedAt: event.startedAt,
+            waiting: event.waiting,
+          }),
+        );
         // The live event names no file; the members list names it to those who may open it.
         if (event.activity?.endsWith(" a file"))
           void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });

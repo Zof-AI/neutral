@@ -4,6 +4,8 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { invalidateRoomActivity } from "./roomActivity";
+import { type RoomMembers, roomMembersKey } from "./roomMembers";
+import { isForbidden, refreshRoomQuery } from "./roomRefresh";
 import { apiErrorFromResponse } from "./sessionsApi";
 
 export type RoomFileChangeKind = "added" | "modified" | "deleted";
@@ -145,15 +147,33 @@ export function useRoomChanges(
     queryFn: ({ signal }) => fetchRoomChanges(room!, signal),
     enabled: !!room && enabled,
     staleTime: 5_000,
-    refetchInterval: working ? WORKING_REFRESH_MS : false,
-    retry: 1,
+    refetchInterval: (query) =>
+      working && !isForbidden(query.state.error) ? WORKING_REFRESH_MS : false,
+    retry: (failures, error) => failures < 1 && !isForbidden(error),
   });
 }
 
 /** Reads the room's work again where it shows: a turn ended, work landed, or an agent left. */
 export function invalidateRoomChanges(client: QueryClient, room: string): void {
-  void client.invalidateQueries({ queryKey: roomChangesKey(room) });
+  refreshRoomQuery(client, roomChangesKey(room));
   invalidateRoomActivity(client, room);
+}
+
+/** Applies an agent's live activity; once it moves on from editing, its file is written. */
+export function refreshRoomAfterActivity(
+  client: QueryClient,
+  room: string,
+  agentKey: string,
+  apply: () => void,
+): void {
+  const before = client
+    .getQueryData<RoomMembers | null>(roomMembersKey(room))
+    ?.agents.find((agent) => agent.key === agentKey)?.activity;
+  apply();
+  const after = client
+    .getQueryData<RoomMembers | null>(roomMembersKey(room))
+    ?.agents.find((agent) => agent.key === agentKey)?.activity;
+  if (before?.startsWith("editing ") && after !== before) invalidateRoomChanges(client, room);
 }
 
 export type RoomFileText =
