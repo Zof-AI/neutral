@@ -23,7 +23,7 @@ from zof_neutral.server.neutral_rooms import (
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
 
 ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
-PAIR = {"a": "claude", "b": "frontend", "paths": [{"path": "apps/web/pay.ts", "lines": [3, 5]}]}
+PAIR = {"a": "claude", "b": "frontend", "paths": [{"path": "web/pay.ts", "lines": [3, 5]}]}
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_feed_says_when_a_conflict_starts_and_ends_once(rooms):
 
     assert [e.kind for e in entries] == ["conflict_cleared", "conflict"]
     assert [a.name for a in entries[1].agents] == ["Claude Code", "Codex · frontend"]
-    assert [f.path for f in entries[1].files] == ["apps/web/pay.ts"]
+    assert [f.path for f in entries[1].files] == ["web/pay.ts"]
 
 
 def test_feed_orders_newest_first_and_pages(rooms, monkeypatch):

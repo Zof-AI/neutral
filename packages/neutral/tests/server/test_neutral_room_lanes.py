@@ -92,13 +92,13 @@ def _call(name, **arguments):
 def test_describe_says_what_a_working_agent_is_doing(rooms):
     claude, codex = rooms.agents
     rooms.working(claude)
-    rooms._paths[rooms.room] = {"claude": ["apps/web/a.ts", "apps/web/b.ts", "api/x.py"]}
+    rooms._paths[rooms.room] = {"claude": ["web/a.ts", "web/b.ts", "api/x.py"]}
     rooms.lanes.note(claude.session_id, [_call("Edit", file_path="/work/copy/web/pay.ts")])
 
     shown = rooms.shown(claude)
-    assert shown["activity"] == "editing apps/web/pay.ts"
+    assert shown["activity"] == "editing web/pay.ts"
     assert shown["started_at"] > 0
-    assert shown["paths"] == ["apps/web/*", "api/x.py"]
+    assert shown["paths"] == ["web/*", "api/x.py"]
     assert (rooms.shown(codex)["activity"], rooms.shown(codex)["started_at"]) == (None, None)
     rooms.lanes.end(claude.session_id)
     assert rooms.shown(claude)["activity"] is None
@@ -107,13 +107,13 @@ def test_describe_says_what_a_working_agent_is_doing(rooms):
 def test_a_viewer_who_cant_open_files_sees_no_file_names(rooms, published):
     claude, _ = rooms.agents
     rooms.working(claude)
-    rooms._paths[rooms.room] = {"claude": ["apps/web/a.ts"]}
+    rooms._paths[rooms.room] = {"claude": ["web/a.ts"]}
     rooms.lanes.note(claude.session_id, [_call("Edit", file_path="/work/copy/web/pay.ts")])
     shown = rooms.describe(rooms.room, claude, "sam", "leila", files=False)
     assert (shown["activity"], shown["paths"]) == ("editing a file", [])
     # The live event reaches everyone in the room, so it never names a file.
     assert "pay.ts" not in str(published)
-    assert rooms.shown(claude)["activity"] == "editing apps/web/pay.ts"
+    assert rooms.shown(claude)["activity"] == "editing web/pay.ts"
 
 
 @pytest.mark.parametrize(
