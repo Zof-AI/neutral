@@ -740,6 +740,31 @@
         "title": "AgentObject",
         "type": "object"
       },
+      "AgentsStopped": {
+        "description": "The agents told to stop, by key, and those that couldn't be reached.",
+        "properties": {
+          "failed": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "stopped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stopped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "AgentsStopped",
+        "type": "object"
+      },
       "AutomaticSessionRenameRequest": {
         "additionalProperties": false,
         "description": "Proposed title for a framework or agent-initiated rename.",
@@ -1163,6 +1188,108 @@
           "response"
         ],
         "title": "CancelledEvent",
+        "type": "object"
+      },
+      "ChangeAuthor": {
+        "description": "An agent with work in the room, and the person who added it.",
+        "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
+          "added_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By Name"
+          },
+          "can_undo": {
+            "default": false,
+            "title": "Can Undo",
+            "type": "boolean"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "files": {
+            "format": "int64",
+            "title": "Files",
+            "type": "integer"
+          },
+          "harness": {
+            "title": "Harness",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "more": {
+            "default": 0,
+            "format": "int64",
+            "title": "More",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "undo_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Blocked"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "harness",
+          "added_by",
+          "added_by_name",
+          "commit",
+          "files"
+        ],
+        "title": "ChangeAuthor",
+        "type": "object"
+      },
+      "ChangedFile": {
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/FileAuthor"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "authors"
+        ],
+        "title": "ChangedFile",
         "type": "object"
       },
       "ChartBlock": {
@@ -4230,6 +4357,232 @@
         "title": "FailedResponseObject",
         "type": "object"
       },
+      "FeedAgent": {
+        "properties": {
+          "harness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Harness"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "FeedAgent",
+        "type": "object"
+      },
+      "FeedEntry": {
+        "description": "One thing that happened. `person` did it, or added the agent that did.",
+        "properties": {
+          "agents": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FeedAgent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "at": {
+            "format": "int64",
+            "title": "At",
+            "type": "integer"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FeedFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "changed",
+              "conflict",
+              "conflict_cleared",
+              "landed",
+              "land_stopped",
+              "handed_off",
+              "undone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "more_files": {
+            "default": 0,
+            "format": "int64",
+            "title": "More Files",
+            "type": "integer"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "kind"
+        ],
+        "title": "FeedEntry",
+        "type": "object"
+      },
+      "FeedFile": {
+        "properties": {
+          "additions": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additions"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "enum": [
+                  "added",
+                  "modified",
+                  "deleted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletions"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "FeedFile",
+        "type": "object"
+      },
+      "FileAuthor": {
+        "description": "One agent's change to a file; counts are `None` for a binary file.",
+        "properties": {
+          "additions": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additions"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletions"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "change",
+          "additions",
+          "deletions",
+          "version"
+        ],
+        "title": "FileAuthor",
+        "type": "object"
+      },
       "FilesystemAttachmentsInfo": {
         "description": "Which uploads native sessions receive as files, for client-side checks.",
         "properties": {
@@ -4396,6 +4749,41 @@
           "tokens"
         ],
         "title": "HandoffDraft",
+        "type": "object"
+      },
+      "HandoffModel": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "HandoffModel",
+        "type": "object"
+      },
+      "HandoffModels": {
+        "description": "Models the room's computer confirms for the next agent; the default needs none.",
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/HandoffModel"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "HandoffModels",
         "type": "object"
       },
       "HarnessEnvironment": {
@@ -8594,6 +8982,112 @@
         "title": "RetryEvent",
         "type": "object"
       },
+      "RevisionText": {
+        "description": "A file's text at one commit; `text` is `None` when it is missing or binary.",
+        "properties": {
+          "binary": {
+            "title": "Binary",
+            "type": "boolean"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "text",
+          "binary",
+          "missing"
+        ],
+        "title": "RevisionText",
+        "type": "object"
+      },
+      "RoomAgentActivityEvent": {
+        "description": "What a coding agent in a shared room is doing changed, or how many messages wait for it.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A short line, e.g. `\"editing web/pay.ts\"`; `None` when unknown.",
+            "title": "Activity"
+          },
+          "agent_key": {
+            "description": "The agent's key in the room, e.g. `\"claude\"`.",
+            "title": "Agent Key",
+            "type": "string"
+          },
+          "conversation_id": {
+            "description": "The room, e.g. `\"conv_abc123\"`.",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "sequence_number": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sequence Number"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When its turn began, Unix seconds; `None` when no turn runs.",
+            "title": "Started At"
+          },
+          "type": {
+            "const": "room.agent_activity",
+            "description": "Always `\"room.agent_activity\"`.",
+            "title": "Type",
+            "type": "string"
+          },
+          "waiting": {
+            "default": 0,
+            "description": "Messages waiting for it.",
+            "format": "int64",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "conversation_id",
+          "agent_key"
+        ],
+        "title": "RoomAgentActivityEvent",
+        "type": "object"
+      },
       "RoomAgentStatusEvent": {
         "description": "A coding agent in a shared room started or finished a turn.",
         "properties": {
@@ -8649,6 +9143,51 @@
           "status"
         ],
         "title": "RoomAgentStatusEvent",
+        "type": "object"
+      },
+      "RoomChanges": {
+        "description": "Work not landed yet, read at `as_of`.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeAuthor"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/UnavailableAuthor"
+            },
+            "title": "Unavailable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "authors",
+          "files",
+          "unavailable",
+          "as_of"
+        ],
+        "title": "RoomChanges",
         "type": "object"
       },
       "RoomConflictPair": {
@@ -8750,6 +9289,61 @@
           "pairs"
         ],
         "title": "RoomConflictsEvent",
+        "type": "object"
+      },
+      "RoomFeed": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/FeedEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ],
+        "title": "RoomFeed",
+        "type": "object"
+      },
+      "RoomFileChange": {
+        "description": "One agent's version of a file beside the version its work started from.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/RevisionText"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "before": {
+            "$ref": "#/components/schemas/RevisionText"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "author",
+          "before",
+          "after"
+        ],
+        "title": "RoomFileChange",
         "type": "object"
       },
       "RoomLandEndedEvent": {
@@ -8933,6 +9527,23 @@
           }
         },
         "title": "RoomSettingsPatch",
+        "type": "object"
+      },
+      "RoomUndo": {
+        "description": "The files that went back.",
+        "properties": {
+          "undone": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Undone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "undone"
+        ],
+        "title": "RoomUndo",
         "type": "object"
       },
       "RoutingDecisionData": {
@@ -10071,6 +10682,7 @@
             "response.reasoning_summary_text.delta": "#/components/schemas/ReasoningSummaryTextDeltaEvent",
             "response.reasoning_text.delta": "#/components/schemas/ReasoningTextDeltaEvent",
             "response.retry": "#/components/schemas/RetryEvent",
+            "room.agent_activity": "#/components/schemas/RoomAgentActivityEvent",
             "room.agent_status": "#/components/schemas/RoomAgentStatusEvent",
             "room.conflicts": "#/components/schemas/RoomConflictsEvent",
             "room.land_ended": "#/components/schemas/RoomLandEndedEvent",
@@ -10177,6 +10789,9 @@
           },
           {
             "$ref": "#/components/schemas/RoomAgentStatusEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RoomAgentActivityEvent"
           },
           {
             "$ref": "#/components/schemas/RoomMembersChangedEvent"
@@ -17714,6 +18329,58 @@
           "path"
         ],
         "title": "UiOpenFileEvent",
+        "type": "object"
+      },
+      "UnavailableAuthor": {
+        "description": "An agent whose work couldn't be read, and why; never shown as \"no changes\".",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "reason"
+        ],
+        "title": "UnavailableAuthor",
+        "type": "object"
+      },
+      "UndoAgentWork": {
+        "additionalProperties": false,
+        "description": "The files to put back, and the work (from `/changes`) the person was shown.",
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commit",
+          "paths"
+        ],
+        "title": "UndoAgentWork",
         "type": "object"
       },
       "UpdateCodexGoalStatusRequest": {
@@ -25551,6 +26218,67 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/activity": {
+      "get": {
+        "description": "Who changed, landed or handed off what, newest first; *after* reads older entries.",
+        "operationId": "room_activity_v1_sessions__session_id__activity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomFeed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Activity",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/agent": {
       "get": {
         "description": "Return the `AgentObject` for the session's bound agent.\n\nReplaces the standalone `GET /api/agents/{id}` endpoint by\nresolving the agent through the session's `agent_id` foreign\nkey. The caller only needs to know the session id.\n\n**Returns:** The bound agent's `AgentObject`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 If the session or agent is not found.",
@@ -26082,6 +26810,49 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/agents/stop": {
+      "post": {
+        "description": "Stop every working agent; the room's owner only.",
+        "operationId": "stop_room_agents_v1_sessions__session_id__agents_stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentsStopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Room Agents",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/agents/work": {
       "get": {
         "description": "What each agent is changing, and the last conflicts found between them.",
@@ -26295,6 +27066,183 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/agents/{key}/handoff/models": {
+      "get": {
+        "description": "The models the next agent may use, as the room's computer confirms them.",
+        "operationId": "room_agent_handoff_models_v1_sessions__session_id__agents__key__handoff_models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "harness",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Harness",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Agent Handoff Models",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/agents/{key}/stop": {
+      "post": {
+        "description": "Stop this agent's turn; it stays in the room with its work so far.",
+        "operationId": "stop_room_agent_v1_sessions__session_id__agents__key__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentsStopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Room Agent",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/agents/{key}/undo": {
+      "post": {
+        "description": "Put files in this agent's copy back; the person who added it only.",
+        "operationId": "undo_room_agent_work_v1_sessions__session_id__agents__key__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAgentWork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomUndo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Room Agent Work",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/auto-title": {
       "post": {
         "description": "Replace the deterministic first-message title when still current.",
@@ -26343,6 +27291,114 @@
           }
         },
         "summary": "Automatically Rename Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/changes": {
+      "get": {
+        "description": "The room's work that hasn't landed, by file, with the agents that changed each.",
+        "operationId": "room_changes_v1_sessions__session_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Changes",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/changes/file": {
+      "get": {
+        "description": "One agent's version of a file beside the version its work started from.",
+        "operationId": "room_changed_file_v1_sessions__session_id__changes_file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "author",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Author",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomFileChange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Changed File",
         "tags": [
           "sessions"
         ]
