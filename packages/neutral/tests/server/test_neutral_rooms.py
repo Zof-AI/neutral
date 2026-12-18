@@ -1874,6 +1874,22 @@ def test_addable_lists_every_registered_native_agent(store):
     assert service.members(room, "leila", agent_store=None)["addable"] == []
 
 
+def test_addable_is_empty_for_a_viewer_who_cannot_add(store, tmp_path):
+    from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    room = _codex_room(store)
+    permissions = SqlAlchemyPermissionStore(f"sqlite:///{tmp_path / 'perms.db'}")
+    permissions.grant("theo", room.id, LEVEL_EDIT)
+    permissions.grant("reader", room.id, LEVEL_READ)
+    service = RoomService(store, permissions)
+    agent_store = _registered("claude-native")
+    # Adding needs edit access; a reader is never offered a list that refuses every pick.
+    assert service.members(room, "theo", agent_store=agent_store)["addable"] != []
+    assert service.members(room, "reader", agent_store=agent_store)["addable"] == []
+    assert service.members(room, None, agent_store=agent_store)["addable"] == []
+
+
 @pytest.mark.parametrize(
     ("readiness", "blocked"),
     [
