@@ -558,13 +558,19 @@ describe("Files tab", () => {
 });
 
 describe("pinning the Files tree", () => {
-  // Between the pinned tree's narrowest page and the width that docks it anyway.
+  // Between the tree's narrowest docking page and the width that docks it without a pin.
   const PIN_BAND_WIDTH = 600;
 
   beforeEach(() => {
     sidebarV2.on = true;
     pageWidth.value = PIN_BAND_WIDTH;
   });
+
+  /** The person unpinned the tree before, so it opens as a popover with a Pin button. */
+  function unpinnedBefore() {
+    window.localStorage.setItem("zof-neutral:files-tree-visible:pinned", "false");
+    window.localStorage.setItem("zof-neutral:file-tab-tree-visible:pinned", "false");
+  }
 
   /** A file tab whose tree picks step it, as the tab store does. */
   function renderStepping(path: string) {
@@ -615,6 +621,7 @@ describe("pinning the Files tree", () => {
   };
 
   it("pin docks the tree beside the file and survives a file pick", async () => {
+    unpinnedBefore();
     renderStepping("a.ts");
     expect(screen.queryByTestId("file-tree")).toBeNull();
     await pinFromPopover();
@@ -626,6 +633,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("pin is remembered after reload", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
     await pinFromPopover();
     cleanup();
@@ -635,6 +643,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("narrow page shows the popover even when pinned", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     await pinFromPopover();
     cleanup();
@@ -652,6 +661,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("unpin returns to the popover", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     await pinFromPopover();
     await userEvent.click(screen.getByRole("button", { name: "Unpin Files tree" }));
@@ -664,6 +674,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("active file highlighted", async () => {
+    unpinnedBefore();
     renderStepping("a.ts");
     await pinFromPopover();
     expect(captured.tree?.activePath).toBe("a.ts");
@@ -673,10 +684,43 @@ describe("pinning the Files tree", () => {
   });
 
   it("shows a resize handle when pinned", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     expect(screen.queryByTestId("workspace-sidebar-resize-handle")).toBeNull();
     await pinFromPopover();
     expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the Files tab", true],
+    ["a file tab", false],
+  ])("docks %s's tree beside the open file with no pin on a page wide enough", (_label, filesTab) => {
+    renderView({ kind: "files", path: "a.ts" }, { filesTab });
+    expect(docked()).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide Files tree" })).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
+  });
+
+  it("opens the tree as a popover with no pin on a page too narrow to dock it", async () => {
+    pageWidth.value = 400;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    expect(within(popover).getByTestId("file-tree")).toBeInTheDocument();
+  });
+
+  it("keeps a tree the person hid hidden, after reload too", async () => {
+    renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
+    expect(docked()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide Files tree" }));
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    cleanup();
+    renderView({ kind: "files", path: "b.ts" }, { filesTab: false });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show Files tree" })).toBeInTheDocument();
   });
 
   it("docks a file tab's tree on a wide page with no click, and remembers hiding it", async () => {
