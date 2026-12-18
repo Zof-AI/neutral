@@ -215,14 +215,14 @@ def test_switch_refuses_an_unknown_agent(store, monkeypatch):
     assert MAIN_HANDED_LABEL not in _labels(store, conv.id)
 
 
-def _host_offers(monkeypatch, answer):
+def _host_offers(monkeypatch, store, answer, created=None):
     async def ask(**kwargs):
         if isinstance(answer, BaseException):
             raise answer
         return answer
 
     monkeypatch.setattr("zof_neutral.server.neutral_room_handoff.request_host_model_options", ask)
-    app = _app(SqlAlchemyConversationStore("sqlite://"), [])
+    app = _app(store, [] if created is None else created)
     app.state.host_registry = SimpleNamespace(get=lambda host: SimpleNamespace(host_id=host))
     return app
 
@@ -240,7 +240,7 @@ def _host_offers(monkeypatch, answer):
 def test_switch_refuses_a_model_it_cannot_confirm(store, monkeypatch, answer):
     conv, _, _, _ = _room(store)
     service = _service(store, monkeypatch)
-    app = _host_offers(monkeypatch, answer if answer is not None else {})
+    app = _host_offers(monkeypatch, store, answer if answer is not None else {})
     if answer is None:
         app.state.host_registry = None
     with pytest.raises(ZofNeutralError) as refused:
@@ -254,8 +254,7 @@ def test_switch_takes_a_model_the_rooms_computer_offers(store, monkeypatch):
     service = _service(store, monkeypatch)
     created: list = []
     offer = {"status": "ok", "models": [{"id": "gpt-5.2"}], "routable_models": ["gpt-5.2-mini"]}
-    app = _host_offers(monkeypatch, offer)
-    app.state.session_create = _app(store, created).state.session_create
+    app = _host_offers(monkeypatch, store, offer, created)
     target = HandoffTarget("codex-native", model="gpt-5.2-mini")
     agent = _switch(service, store, conv, app=app, target=target)
     assert agent.model == created[0][1].model_override == "gpt-5.2-mini"
