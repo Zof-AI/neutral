@@ -20,6 +20,8 @@ from tests.e2e_ui.conftest import open_right_rail
 from tests.e2e_ui.sessions.test_workspace_sidebar_v2 import _set_flag, _start_with_no_pinned_pages
 
 _DESKTOP = {"width": 1440, "height": 900}
+# Its default rail leaves the Files page under 480px, too narrow to dock the tree beside a file.
+NARROW_RAIL = {"width": 1280, "height": 860}
 
 
 def session_workspace(base_url: str, session_id: str) -> Path:

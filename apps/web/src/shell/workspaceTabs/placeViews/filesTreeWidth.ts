@@ -11,7 +11,7 @@ export const FILES_TREE_MIN_WIDTH = 180;
 export const FILES_TREE_MAX_WIDTH = 360;
 /** The tree's largest share of the Files page. */
 export const FILES_TREE_MAX_SHARE = 0.48;
-/** The narrowest Files page a pinned tree docks on; narrower ones open it as a popover. */
+/** The narrowest Files page the tree docks on; narrower ones open it as a popover. */
 export const FILES_TREE_PINNED_MIN_PAGE_WIDTH = 480;
 
 export const FILES_TREE_WIDTH: PaneWidthSpec = {

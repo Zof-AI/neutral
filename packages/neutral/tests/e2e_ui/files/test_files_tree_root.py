@@ -18,6 +18,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from tests.e2e_ui.files._files_page import (
+    NARROW_RAIL,
     open_from_tree,
     open_workspace,
     run_palette,
@@ -108,7 +109,7 @@ def test_a_breadcrumb_root_opens_the_hidden_tree_on_a_narrow_page(
     page: Page, nested_session: tuple[str, str]
 ) -> None:
     base_url, session_id = nested_session
-    sidebar = open_workspace(page, base_url, session_id)
+    sidebar = open_workspace(page, base_url, session_id, viewport=NARROW_RAIL)
     _open_app(page, sidebar, "Files")
     expect(_row(sidebar, "README.md")).to_be_visible(timeout=30_000)
     place = _open_owners(page, sidebar)

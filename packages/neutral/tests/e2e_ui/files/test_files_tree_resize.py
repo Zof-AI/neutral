@@ -27,6 +27,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from tests._helpers.polling import poll_until
 from tests.e2e_ui.files._files_page import (
+    NARROW_RAIL,
     is_mac,
     open_workspace,
     run_palette,
@@ -279,7 +280,7 @@ def test_a_narrow_page_opens_the_tree_popover_from_the_chord(
     page: Page, readme_session: tuple[str, str]
 ) -> None:
     base_url, session_id = readme_session
-    sidebar = open_workspace(page, base_url, session_id)
+    sidebar = open_workspace(page, base_url, session_id, viewport=NARROW_RAIL)
     _open_readme(page, sidebar, full_screen=False)
     popover = page.get_by_role("dialog", name="Workspace files")
     expect(popover).to_have_count(0)
