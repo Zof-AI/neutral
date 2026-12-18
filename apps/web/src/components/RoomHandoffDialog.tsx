@@ -107,6 +107,8 @@ export function RoomHandoffDialog({
         ? "Write a brief for the next agent."
         : null;
   const nextName = addable.find((c) => c.harness === harness)?.name ?? "The next agent";
+  // The room's own agent is switched: the same hand-off, and untagged messages follow it.
+  const switching = agent.isDefault;
   const shownError =
     error ?? (draft.isError ? reason(draft.error, "Couldn't build the brief. Try again.") : null);
 
@@ -140,11 +142,13 @@ export function RoomHandoffDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RoomAgentMark harness={agent.harness} className="size-5" />
-            Hand off {agent.name}&apos;s work
+            {switching ? `Switch ${agent.name} to another agent` : `Hand off ${agent.name}'s work`}
           </DialogTitle>
           <DialogDescription>
             {nextName} picks up on the same branch and files, on the same computer, and runs as you.{" "}
-            {agent.name} stays listed but takes no more work.
+            {switching
+              ? `Untagged messages go to ${nextName} from now on; ${agent.name} stays listed but takes no more work.`
+              : `${agent.name} stays listed but takes no more work.`}
           </DialogDescription>
         </DialogHeader>
 

@@ -21,10 +21,15 @@ export interface RoomAgent {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
-  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  /**
+   * The viewer added this agent and it has work to pass on, so they may hand it off. For the
+   * room's own agent that is its owner switching it, once it works in its own copy.
+   */
   canHandOff: boolean;
   /** It handed its work to another agent and takes no more turns. */
   handedOff: boolean;
+  /** The key of the agent that took its work, when known. */
+  handedTo?: string;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
 }
@@ -78,8 +83,12 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
     // The server shows the session only to the agent's adder, the one person who may hand off.
-    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    canHandOff:
+      (agent.default !== true || agent.main_lane === true) &&
+      agent.idle !== true &&
+      nonEmpty(agent.session_id),
     handedOff: agent.idle === true,
+    ...(agent.idle === true && nonEmpty(agent.handed_to) && { handedTo: agent.handed_to }),
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }

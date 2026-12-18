@@ -4,7 +4,7 @@ import {
   HarnessPickerConfigPage,
 } from "@/components/composer/HarnessPicker";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { WandSparklesIcon } from "lucide-react";
+import { PlusIcon, WandSparklesIcon } from "lucide-react";
 import { CompactShortcutKeys } from "@/components/KeyboardShortcut";
 import { ComposerConfigTooltipRows } from "@/components/composer/ComposerControls";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -52,6 +52,8 @@ export interface RoomRecipientChoice {
   onPick: (agent: RoomAgent) => void;
   /** Left out where the person can't add an agent. */
   onAdd?: () => void;
+  /** Left out unless the person may switch the room's own agent to another kind. */
+  onSwitch?: () => void;
 }
 
 /** A model row's label, with a quiet note when the harness vendor hosts the model. */
@@ -113,6 +115,7 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   renderIcon,
   paletteSettingsSource,
   room,
+  onAddToChat,
 }: {
   appearance?: "composer" | "header";
   busy: boolean;
@@ -146,6 +149,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   paletteSettingsSource?: string;
   /** Name the recipient on the button and list the room's agents; unset outside such a room. */
   room?: RoomRecipientChoice;
+  /** A chat with only its own agent: offer to add another one; unset where that can't be done. */
+  onAddToChat?: () => void;
 }) {
   const isMobile = useIsMobileViewport();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -611,6 +616,18 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
       ) : (
         <>
           {room && <RoomRecipientMenu {...room} />}
+          {!room && onAddToChat && (
+            <>
+              <DropdownMenuItem
+                onSelect={onAddToChat}
+                className="mobile-touch-target min-h-8 items-center gap-2 rounded-lg text-13"
+              >
+                <PlusIcon className="size-4" aria-hidden />
+                Add an agent to this chat…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {(!room || (configurable && !disabled)) && (
             <HarnessPickerConfigRow
               label={nativeAgent?.displayName ?? harnessLabel ?? "Session"}

@@ -102,6 +102,8 @@ STATUS_EVENT = "room.agent_status"
 MEMBERS_EVENT = "room.members_changed"
 # On the room: the session its own agent works in, a worktree of the room folder.
 MAIN_LABEL = "neutral.room.main"
+# On the room: the member its own agent was switched to; untagged messages go there.
+MAIN_HANDED_LABEL = "neutral.room.main_handed_to"
 # The main lane's own seen marker; "main" is a reserved name, so no member can share it.
 MAIN_SEEN_KEY = "main"
 # On the room: set once its agents were told each works in its own copy.
@@ -416,8 +418,34 @@ def default_agent(
         return None
     lane = conv.labels.get(MAIN_LABEL) if main_lane else None
     if lane:
-        return RoomAgent(native.key, native.harness, owner, lane, default=True, main_lane=True)
+        # Any value, even one naming no agent, keeps the switched-from agent idle.
+        handed = conv.labels.get(MAIN_HANDED_LABEL)
+        return RoomAgent(
+            native.key,
+            native.harness,
+            owner,
+            lane,
+            default=True,
+            main_lane=True,
+            idle=handed is not None,
+            handed_to=handed,
+        )
     return RoomAgent(native.key, native.harness, owner, conv.id, default=True)
+
+
+def untagged_target(default: RoomAgent, members: list[RoomAgent]) -> str:
+    """Who takes an untagged message: the room's own agent, or the agent it was switched to.
+
+    Follows later hand-offs too; a chain that ends at an idle agent lets the room say who to tag.
+    """
+    agent, seen = default, {default.key}
+    while agent.idle and agent.handed_to and agent.handed_to not in seen:
+        successor = next((m for m in members if m.key == agent.handed_to), None)
+        if successor is None:
+            break
+        agent = successor
+        seen.add(agent.key)
+    return agent.key
 
 
 @dataclass(frozen=True)
@@ -727,7 +755,9 @@ def plan_turns(
     agents = ([default] if default else []) + members
     turns = split_turns(text, agents)
     if not turns:
-        return [Turn("agent", default.key, text)] if main_lane and default else None
+        if not (main_lane and default):
+            return None
+        return [Turn("agent", untagged_target(default, members), text)]
     if len(turns) == 1:
         only = turns[0]
         if only.kind == "agent" and default and only.target == default.key:
@@ -1120,6 +1150,9 @@ class RoomService:
             "status": self.agent_status(room, agent),
             "default": agent.default,
             "idle": agent.idle,
+            "handed_to": agent.handed_to,
+            # The room's own agent in its own copy, which its owner can switch to another kind.
+            "main_lane": agent.main_lane,
             "added_by": agent.added_by,
             "added_by_name": names.get(agent.added_by or "", agent.added_by),
             # Only the person whose session it is can open it.
@@ -2068,6 +2101,8 @@ class RoomService:
         if (
             not self.collaboration
             or default is None
+            # Switched to another agent: its lane is never started again, only kept.
+            or default.idle
             or (default.main_lane and await self._lane_usable(conv.id, default))
             or not any(turn.kind == "agent" and turn.target == default.key for turn in turns)
         ):
