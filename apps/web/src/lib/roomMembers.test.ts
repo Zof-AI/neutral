@@ -252,7 +252,7 @@ describe("room agent status", () => {
 describe("hand-off", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("lets only the adder hand off a started, non-default agent that hasn't handed off", () => {
+  it("lets only the adder hand off a started agent that hasn't handed off", () => {
     const row = (extra: Record<string, unknown>) =>
       parseRoomAgent({ ...agent("codex", "Codex", "codex-native"), ...extra });
     expect(row({ session_id: "s1" })).toMatchObject({ canHandOff: true, handedOff: false });
@@ -261,8 +261,9 @@ describe("hand-off", () => {
       canHandOff: false,
       handedOff: true,
     });
+    // Nobody but the adder sees the session, so nobody else gets the control.
     expect(
-      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), session_id: "s" })
+      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), session_id: null })
         ?.canHandOff,
     ).toBe(false);
   });
