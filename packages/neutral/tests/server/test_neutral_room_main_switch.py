@@ -313,6 +313,26 @@ def test_the_dialog_lists_only_models_the_rooms_computer_confirms(store, monkeyp
     ]
 
 
+def test_the_dialog_lists_a_model_with_an_alias_once_and_takes_either_name(store, monkeypatch):
+    conv, _, _, _ = _room(store)
+    service = _service(store, monkeypatch)
+    offer = {
+        "status": "ok",
+        "models": [
+            {"id": "opus", "model": "claude-opus-5", "displayName": "Opus"},
+            {"id": "sonnet", "model": "claude-sonnet-5", "displayName": "Sonnet"},
+        ],
+        "routable_models": ["claude-opus-5"],
+    }
+    created: list = []
+    app = _host_offers(monkeypatch, store, offer, created)
+    listed = asyncio.run(handoff_models(service, app, conv, "claude", "theo", "claude-native"))
+    assert listed == [{"id": "opus", "name": "Opus"}, {"id": "sonnet", "name": "Sonnet"}]
+    target = HandoffTarget("codex-native", model="claude-sonnet-5")
+    agent = _switch(service, store, conv, app=app, target=target)
+    assert agent.model == "claude-sonnet-5"
+
+
 def test_the_model_list_is_for_who_may_switch_and_refuses_what_it_cannot_confirm(
     store, monkeypatch
 ):

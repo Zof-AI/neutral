@@ -647,11 +647,18 @@ async def handoff_models(
     """The models the room's computer confirms *harness* offers, for who may hand *key* off."""
     _require_collaboration(rooms)
     await _member(rooms, conv, key, viewer)
-    return await _offered_models(app, conv.host_id, harness)
+    choices, _ = await _offered_models(app, conv.host_id, harness)
+    return choices
 
 
-async def _offered_models(app: Any, host_id: str | None, harness: str) -> list[dict[str, str]]:
-    """Each model id the room's computer lists for *harness*, with its name; refuses otherwise."""
+async def _offered_models(
+    app: Any, host_id: str | None, harness: str
+) -> tuple[list[dict[str, str]], set[str]]:
+    """One choice per model the room's computer lists for *harness*, and every id it accepts.
+
+    A catalog row can name one model twice (an alias ``id`` and its full ``model``); it is
+    listed once, and either name is accepted.
+    """
     registry = getattr(getattr(app, "state", None), "host_registry", None)
     connection = registry.get(host_id) if registry is not None and host_id else None
     if connection is None:
@@ -677,29 +684,35 @@ async def _offered_models(app: Any, host_id: str | None, harness: str) -> list[d
             "This room's computer couldn't list its models.", code=ErrorCode.CONFLICT
         )
     named: dict[str, str] = {}
+    accepted: set[str] = set()
     for row in rows:
         if not isinstance(row, dict):
             continue
+        ids = [value for value in (row.get("id"), row.get("model")) if isinstance(value, str)]
+        ids = [value for value in ids if value]
+        if not ids or ids[0] in accepted:
+            accepted.update(ids)
+            continue
         name = row.get("displayName")
-        for value in (row.get("id"), row.get("model")):
-            if isinstance(value, str) and value:
-                named.setdefault(value, name if isinstance(name, str) and name else value)
+        named[ids[0]] = name if isinstance(name, str) and name else ids[0]
+        accepted.update(ids)
     routable = answer.get("routable_models")
     for value in routable if isinstance(routable, list) else []:
-        if isinstance(value, str) and value:
-            named.setdefault(value, value)
-    return [{"id": model, "name": name} for model, name in named.items()]
+        if isinstance(value, str) and value and value not in accepted:
+            named[value] = value
+            accepted.add(value)
+    return [{"id": model, "name": name} for model, name in named.items()], accepted
 
 
 async def _check_model(app: Any, host_id: str | None, harness: str, model: str) -> None:
     """Refuse *model* unless the computer *host_id* says *harness* offers it there."""
     try:
-        offered = await _offered_models(app, host_id, harness)
+        _, accepted = await _offered_models(app, host_id, harness)
     except ZofNeutralError as exc:
         raise ZofNeutralError(
             f"Neutral can't confirm the model {model}: {exc.message}", code=exc.code
         ) from exc
-    if model not in {row["id"] for row in offered}:
+    if model not in accepted:
         raise ZofNeutralError(
             f"{room_agent_title(harness)} can't use the model {model} on this room's computer. "
             "Pick another model.",
