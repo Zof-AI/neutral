@@ -1925,6 +1925,115 @@ def _ancestor_session_ids(
     return ancestors
 
 
+def _agent_sessions_of_room(room: Conversation) -> set[str]:
+    """The sessions a room's agents run in, as its own server-owned labels list them."""
+    from zof_neutral.server.neutral_rooms import MAIN_LABEL, room_members
+
+    sessions = {agent.session_id for agent in room_members(room.labels) if agent.session_id}
+    if main := room.labels.get(MAIN_LABEL):
+        sessions.add(main)
+    sessions.discard(room.id)
+    return sessions
+
+
+def _room_of_agent_session(
+    conv_store: ConversationStore, session_id: str, *, listed: bool = True
+) -> Conversation | None:
+    """The room an agent runs for in *session_id*; with *listed*, only while the room lists it."""
+    from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL
+
+    conv = conv_store.get_conversation(session_id, label_keys=(MEMBER_ROOM_LABEL,))
+    room_id = conv.labels.get(MEMBER_ROOM_LABEL) if conv is not None else None
+    if not room_id or room_id == session_id:
+        return None
+    room = conv_store.get_conversation(room_id)
+    if room is None or (
+        listed and (room.archived or session_id not in _agent_sessions_of_room(room))
+    ):
+        return None
+    return room
+
+
+def _elicitation_mirror_ids(
+    conv_store: ConversationStore,
+    session_id: str,
+    *,
+    roots: dict[str, str] | None = None,
+    listed: bool = True,
+) -> list[str]:
+    """Sessions that show a session's prompts: its ancestors, then the room its agent is in.
+
+    A room agent runs in its adder's own session, so without the room its approvals would
+    only show there; answering still goes to that session and needs access to it. Clearing
+    passes ``listed=False`` so a card shown before the agent left the room still goes.
+    """
+    mirror_ids = _ancestor_session_ids(conv_store, session_id, roots=roots)
+    top = mirror_ids[-1] if mirror_ids else session_id
+    room = _room_of_agent_session(conv_store, top, listed=listed)
+    if room is not None and room.id not in mirror_ids and room.id != session_id:
+        mirror_ids.append(room.id)
+        if roots is not None:
+            roots[room.id] = room.root_conversation_id
+    return mirror_ids
+
+
+def _viewer_may_see_card(
+    viewer_id: str | None,
+    conv: Conversation,
+    target_session_id: str,
+    permission_store: PermissionStore | None,
+    conv_store: ConversationStore,
+) -> bool:
+    """Whether *conv*'s viewer may see a card mirrored from *target_session_id*.
+
+    A sub-agent's card shows as before. A room agent's card shows only to people who could
+    open its session and files there, so a room's readers never see its commands.
+    """
+    if permission_store is None or target_session_id == conv.id:
+        return True
+    from zof_neutral.server.auth import LEVEL_EDIT
+    from zof_neutral.server.routes._auth_helpers import workspace_files_shared
+
+    target = conv_store.get_conversation(target_session_id)
+    if target is None:
+        return False
+    if target.root_conversation_id == conv.root_conversation_id:
+        return True
+
+    def allowed(level: int) -> bool:
+        return check_session_access(
+            viewer_id, target.id, level, permission_store, conv_store, conversation=target
+        )
+
+    return allowed(LEVEL_EDIT) or (
+        allowed(LEVEL_READ) and workspace_files_shared(target, conv_store)
+    )
+
+
+def _cards_for_viewer(
+    events: list[dict[str, Any]],
+    conv: Conversation,
+    viewer_id: str | None,
+    permission_store: PermissionStore | None,
+    conv_store: ConversationStore,
+) -> list[dict[str, Any]]:
+    """*conv*'s pending cards less those its viewer may not see; blocking."""
+    seen: dict[str, bool] = {}
+    kept: list[dict[str, Any]] = []
+    for event in events:
+        params = event.get("params")
+        target = params.get("target_session_id") if isinstance(params, dict) else None
+        if isinstance(target, str):
+            if target not in seen:
+                seen[target] = _viewer_may_see_card(
+                    viewer_id, conv, target, permission_store, conv_store
+                )
+            if not seen[target]:
+                continue
+        kept.append(event)
+    return kept
+
+
 # Ancestor mirrors run on worker threads and can finish out of order; this
 # keeps a late mirror from overwriting a newer state of the same card.
 _ancestor_elicitation_mirror_lock = threading.Lock()
@@ -1956,7 +2065,7 @@ def _publish_elicitation_request_to_ancestors(
         entry; mirrored as-is only when it has no id.
     """
     roots: dict[str, str] = {}
-    ancestor_ids = _ancestor_session_ids(conv_store, session_id, roots=roots)
+    ancestor_ids = _elicitation_mirror_ids(conv_store, session_id, roots=roots)
     # A recorded root lets snapshots of other trees skip a pending session unread.
     if session_id in roots:
         pending_elicitations.record_root(session_id, roots[session_id])
@@ -2000,7 +2109,7 @@ def _publish_elicitation_resolved_to_ancestors(
     :param reason: Optional no-verdict reason carried through to the
         mirrors; see :func:`_publish_elicitation_resolved`.
     """
-    ancestor_ids = _ancestor_session_ids(conv_store, session_id)
+    ancestor_ids = _elicitation_mirror_ids(conv_store, session_id, listed=False)
     with _ancestor_elicitation_mirror_lock:
         if pending_elicitations.lookup(elicitation_id, conversation_id=session_id) is not None:
             return  # The child re-asked under this id; its request mirror owns the card.
@@ -2042,6 +2151,10 @@ def _pending_elicitation_snapshot_for_session(
         for session_id in pending_elicitations.pending_session_ids()
         if session_id != conv.id
     ]
+    # A room's agents run in sessions of their own, outside its tree.
+    agent_sessions = _agent_sessions_of_room(conv)
+    room_pending = [session_id for session_id in other_pending if session_id in agent_sessions]
+    events.extend(_targeted_unseen(events, room_pending))
     # A session's root never changes, so one recorded under another root would
     # fail the walk's root check below; skip it before the walk reads it.
     roots = pending_elicitations.roots_for(other_pending)
@@ -2052,20 +2165,29 @@ def _pending_elicitation_snapshot_for_session(
     ]
     if not other_pending:
         return events
+    events.extend(
+        _targeted_unseen(events, _pending_descendant_session_ids(conv_store, conv, other_pending))
+    )
+    return events
+
+
+def _targeted_unseen(shown: list[dict[str, Any]], child_ids: list[str]) -> list[dict[str, Any]]:
+    """The children's pending prompts, targeted at them, minus ids already in *shown*."""
     seen = {
         event.get("elicitation_id")
-        for event in events
+        for event in shown
         if isinstance(event.get("elicitation_id"), str)
     }
-    for child_id in _pending_descendant_session_ids(conv_store, conv, other_pending):
+    added: list[dict[str, Any]] = []
+    for child_id in child_ids:
         for event in pending_elicitations.snapshot_for(child_id):
             elicitation_id = event.get("elicitation_id")
             if isinstance(elicitation_id, str) and elicitation_id in seen:
                 continue
             if isinstance(elicitation_id, str):
                 seen.add(elicitation_id)
-            events.append(_targeted_elicitation_event(event, target_session_id=child_id))
-    return events
+            added.append(_targeted_elicitation_event(event, target_session_id=child_id))
+    return added
 
 
 def _pending_descendant_session_ids(
@@ -11476,12 +11598,15 @@ async def _stream_live_events(
     *,
     conversation_store: ConversationStore | None = None,
     without_requests: bool = False,
+    viewer_id: str | None = None,
+    permission_store: PermissionStore | None = None,
 ) -> AsyncIterator[str]:
     """
     Yield SSE-formatted events from the conversation's live stream.
 
     *without_requests* leaves out room requests and their cards, for a reader that isn't a
-    person's browser.
+    person's browser. With *permission_store*, a room agent's approval card reaches only
+    *viewer_id*s who could open that agent's session.
 
     Events are delivered live from the moment :func:`session_stream.subscribe`
     is invoked forward — there is no buffer and no replay. Events
@@ -11595,6 +11720,19 @@ async def _stream_live_events(
                         raise
                 data = validated.model_dump()
                 if (
+                    event_type == "response.elicitation_request"
+                    and permission_store is not None
+                    and not await asyncio.to_thread(
+                        _card_reaches_viewer,
+                        viewer_id,
+                        session_id,
+                        data,
+                        permission_store,
+                        conversation_store,
+                    )
+                ):
+                    continue
+                if (
                     without_requests
                     and (isinstance(data.get("item"), dict) or event_type == _INPUT_CONSUMED)
                     and await asyncio.to_thread(
@@ -11627,6 +11765,24 @@ async def _stream_live_events(
             and presence_root_id is not None
         ):
             presence.disconnect(presence_root_id, viewer_user_id, presence_token)
+
+
+def _card_reaches_viewer(
+    viewer_id: str | None,
+    session_id: str,
+    data: Mapping[str, Any],
+    permission_store: PermissionStore,
+    conv_store: ConversationStore | None,
+) -> bool:
+    """Whether a live approval card on *session_id*'s stream may go to *viewer_id*; blocking."""
+    params = data.get("params")
+    target = params.get("target_session_id") if isinstance(params, Mapping) else None
+    if not isinstance(target, str) or target == session_id:
+        return True
+    conv = conv_store.get_conversation(session_id) if conv_store is not None else None
+    if conv is None or conv_store is None:
+        return False
+    return _viewer_may_see_card(viewer_id, conv, target, permission_store, conv_store)
 
 
 def _validate_terminal_launch_args(value: list[str] | None) -> list[str] | None:

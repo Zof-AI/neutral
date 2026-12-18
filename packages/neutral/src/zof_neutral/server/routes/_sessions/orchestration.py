@@ -280,6 +280,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _blocked_on_for,
     _build_new_item,
     _build_policy_engine_from_spec,
+    _cards_for_viewer,
     _child_session_summary_from_conversation,
     _codex_side_chat_resume_supported,
     _codex_subagent_labels_from_body,
@@ -16993,7 +16994,13 @@ async def _get_session_snapshot(
             if host_store is not None and sandbox_config is not None and conv.host_id is not None
             else None
         )
-        pending = _pending_elicitation_snapshot_for_session(conv_store, conv)
+        pending = _cards_for_viewer(
+            _pending_elicitation_snapshot_for_session(conv_store, conv),
+            conv,
+            viewer_id,
+            permission_store,
+            conv_store,
+        )
         families = None
         if request is not None:
             from zof_neutral.server.session_families import project_families

@@ -5084,6 +5084,8 @@ def register_events_routes(
                 presence_root_id=conv.root_conversation_id,
                 conversation_store=conversation_store,
                 without_requests=not person_in_browser(request, auth_provider),
+                viewer_id=user_id,
+                permission_store=permission_store,
             ),
             media_type="text/event-stream",
             headers={
