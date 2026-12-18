@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
@@ -21,6 +21,7 @@ from zof_neutral.server.neutral_room_brief import BRIEF_CAP
 from zof_neutral.server.neutral_room_handoff import (
     HandoffTarget,
     handoff_draft,
+    handoff_models,
 )
 from zof_neutral.server.neutral_room_land import RoomLand
 from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
@@ -91,6 +92,17 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class HandoffModel(BaseModel):
+    id: str
+    name: str
+
+
+class HandoffModels(BaseModel):
+    """Models the room's computer confirms for the next agent; the default needs none."""
+
+    models: list[HandoffModel]
 
 
 class DecideRequest(BaseModel):
@@ -318,6 +330,18 @@ def register_room_routes(
         conv, user_id = await person_in_room(request, session_id)
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
+
+    @router.get("/sessions/{session_id}/agents/{key}/handoff/models")
+    async def room_agent_handoff_models(
+        request: Request,
+        session_id: str,
+        key: str,
+        harness: str = Query(min_length=1, max_length=64),
+    ) -> HandoffModels:
+        """The models the next agent may use, as the room's computer confirms them."""
+        conv, user_id = await person_in_room(request, session_id)
+        models = await handoff_models(rooms, request.app, conv, key, user_id, harness)
+        return HandoffModels(models=[HandoffModel(**model) for model in models])
 
     @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
     async def start_room_agent_handoff(

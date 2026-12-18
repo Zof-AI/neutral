@@ -24,6 +24,7 @@ import {
   BACKGROUND_WORK_RUNNING,
   briefSize,
   fetchHandoffBrief,
+  fetchHandoffModels,
   HANDOFF_BRIEF_CAP,
   postHandoff,
   type RoomAgent,
@@ -62,6 +63,8 @@ export function RoomHandoffDialog({
     return (ready.find((c) => c.harness !== agent.harness) ?? ready[0])?.harness ?? "";
   });
   const [withDiff, setWithDiff] = useState(false);
+  // Empty keeps the agent's default model; any other value is one the computer confirmed.
+  const [model, setModel] = useState("");
   const [brief, setBrief] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +93,16 @@ export function RoomHandoffDialog({
     gcTime: 0,
     retry: false,
   });
+  const models = useQuery({
+    queryKey: ["room-handoff-models", sessionId, agent.key, harness],
+    queryFn: ({ signal }) => fetchHandoffModels(sessionId, agent.key, harness, signal),
+    enabled: open && harness !== "",
+    staleTime: 60_000,
+    retry: false,
+  });
+  const modelChoices = models.data ?? [];
+  // A model of the kind picked before is never sent with another kind.
+  const pickedModel = modelChoices.some((choice) => choice.id === model) ? model : "";
   const draftBrief = draft.data?.brief;
   useEffect(() => {
     if (draftBrief !== undefined) setBrief(draftBrief);
@@ -119,6 +132,7 @@ export function RoomHandoffDialog({
     try {
       await postHandoff(sessionId, agent.key, {
         harness,
+        ...(pickedModel && { model: pickedModel }),
         brief,
         withDiff,
         stopBackground,
@@ -184,6 +198,36 @@ export function RoomHandoffDialog({
             </p>
           )}
         </div>
+
+        {modelChoices.length > 0 && (
+          <div className="grid gap-1.5">
+            <label htmlFor={`${ids}-model`} className="text-sm font-medium">
+              Model
+            </label>
+            <Select
+              value={pickedModel || "default"}
+              onValueChange={(value) => setModel(value === "default" ? "" : value)}
+              disabled={busy}
+            >
+              <SelectTrigger id={`${ids}-model`} aria-label="Model" className="w-full text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">Default model</SelectItem>
+                {modelChoices.map((choice) => (
+                  <SelectItem key={choice.id} value={choice.id}>
+                    {choice.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {models.isError && (
+          <p className="text-sm text-muted-foreground">
+            Only the default model: {reason(models.error, "Couldn't list the models.")}
+          </p>
+        )}
 
         <div className="grid gap-1.5">
           <label htmlFor={`${ids}-brief`} className="text-sm font-medium">

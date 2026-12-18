@@ -322,8 +322,37 @@ export async function fetchHandoffBrief(
   return { brief, chars, tokens };
 }
 
+export interface HandoffModel {
+  id: string;
+  name: string;
+}
+
+/** The models the room's computer confirms *harness* offers; the server checks again on Start. */
+export async function fetchHandoffModels(
+  sessionId: string,
+  key: string,
+  harness: string,
+  signal?: AbortSignal,
+): Promise<HandoffModel[]> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}/models?harness=${encodeURIComponent(harness)}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const models = (body as { models?: unknown } | null)?.models;
+  return Array.isArray(models)
+    ? models.flatMap((row: unknown) => {
+        const { id, name } = (row ?? {}) as Record<string, unknown>;
+        return nonEmpty(id) && nonEmpty(name) ? [{ id, name }] : [];
+      })
+    : [];
+}
+
 export interface HandoffStart {
   harness: string;
+  /** One the room's computer confirmed; left out keeps the agent's default model. */
+  model?: string;
   brief: string;
   withDiff: boolean;
   /** The person chose to end a command the agent still runs in the background. */
@@ -343,6 +372,7 @@ export async function postHandoff(
       harness: start.harness,
       brief: start.brief,
       with_diff: start.withDiff,
+      ...(start.model && { model: start.model }),
       ...(start.stopBackground && { stop_background: true }),
     }),
   });

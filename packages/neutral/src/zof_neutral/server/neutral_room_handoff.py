@@ -479,16 +479,22 @@ def _check_host(app: Any, host_id: str | None, person: str) -> None:
         raise ZofNeutralError("That computer isn't one of yours.", code=ErrorCode.NOT_FOUND)
 
 
-async def _check_model(app: Any, conv: Conversation, harness: str, model: str) -> None:
-    """Refuse *model* unless the room's computer says *harness* offers it there."""
-    title = room_agent_title(harness)
-    unknown = f"{title} can't use the model {model} on this room's computer. Pick another model."
+async def handoff_models(
+    rooms: RoomService, app: Any, conv: Conversation, key: str, viewer: str, harness: str
+) -> list[dict[str, str]]:
+    """The models the room's computer confirms *harness* offers, for who may hand *key* off."""
+    _require_collaboration(rooms)
+    await _member(rooms, conv, key, viewer)
+    return await _offered_models(app, conv, harness)
+
+
+async def _offered_models(app: Any, conv: Conversation, harness: str) -> list[dict[str, str]]:
+    """Each model id the room's computer lists for *harness*, with its name; refuses otherwise."""
     registry = getattr(getattr(app, "state", None), "host_registry", None)
     connection = registry.get(conv.host_id) if registry is not None and conv.host_id else None
     if connection is None:
         raise ZofNeutralError(
-            f"Neutral can't check the model {model} while this room's computer is offline. "
-            "Start it, or keep the default model.",
+            "This room's computer is offline, so Neutral can't check its models.",
             code=ErrorCode.CONFLICT,
         )
     try:
@@ -500,18 +506,43 @@ async def _check_model(app: Any, conv: Conversation, harness: str, model: str) -
         )
     except (ConnectionError, TimeoutError) as exc:
         raise ZofNeutralError(
-            f"Neutral couldn't check the model {model} on this room's computer. Try again.",
+            "Neutral couldn't check the models on this room's computer. Try again.",
             code=ErrorCode.CONFLICT,
         ) from exc
     rows = answer.get("models") if answer.get("status") == "ok" else None
     if not isinstance(rows, list):
-        raise ZofNeutralError(unknown, code=ErrorCode.INVALID_INPUT)
+        raise ZofNeutralError(
+            "This room's computer couldn't list its models.", code=ErrorCode.CONFLICT
+        )
+    named: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("displayName")
+        for value in (row.get("id"), row.get("model")):
+            if isinstance(value, str) and value:
+                named.setdefault(value, name if isinstance(name, str) and name else value)
     routable = answer.get("routable_models")
-    named = [v for row in rows if isinstance(row, dict) for v in (row.get("id"), row.get("model"))]
-    named += routable if isinstance(routable, list) else []
-    offered = {value for value in named if isinstance(value, str)}
-    if model not in offered:
-        raise ZofNeutralError(unknown, code=ErrorCode.INVALID_INPUT)
+    for value in routable if isinstance(routable, list) else []:
+        if isinstance(value, str) and value:
+            named.setdefault(value, value)
+    return [{"id": model, "name": name} for model, name in named.items()]
+
+
+async def _check_model(app: Any, conv: Conversation, harness: str, model: str) -> None:
+    """Refuse *model* unless the room's computer says *harness* offers it there."""
+    try:
+        offered = await _offered_models(app, conv, harness)
+    except ZofNeutralError as exc:
+        raise ZofNeutralError(
+            f"Neutral can't confirm the model {model}: {exc.message}", code=exc.code
+        ) from exc
+    if model not in {row["id"] for row in offered}:
+        raise ZofNeutralError(
+            f"{room_agent_title(harness)} can't use the model {model} on this room's computer. "
+            "Pick another model.",
+            code=ErrorCode.INVALID_INPUT,
+        )
 
 
 async def _step(
