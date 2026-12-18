@@ -4,10 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useMcpRegistryCatalog, useRegistrySignIn } from "@/hooks/useMcpRegistry";
+import { Link } from "@/lib/routing";
+import { isElectronShell } from "@/lib/nativeBridge";
 import { withBasePath } from "@/lib/basePath";
 import { integrationsPath } from "@/lib/integrationsPaths";
 import type { RegistryService } from "@/lib/mcpRegistry";
 import { cn } from "@/lib/utils";
+
+const manageClass =
+  "shrink-0 border-t border-border px-3 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline";
 
 export function McpRegistryPicker({
   attached,
@@ -191,14 +196,20 @@ export function McpRegistryPicker({
             </li>
           ))}
       </ul>
-      <a
-        className="shrink-0 border-t border-border px-3 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline"
-        href={withBasePath(integrationsPath("apps"))}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {manageLabel}
-      </a>
+      {isElectronShell() ? (
+        <Link className={manageClass} to={integrationsPath("apps")}>
+          {manageLabel}
+        </Link>
+      ) : (
+        <a
+          className={manageClass}
+          href={withBasePath(integrationsPath("apps"))}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {manageLabel}
+        </a>
+      )}
     </div>
   );
 }

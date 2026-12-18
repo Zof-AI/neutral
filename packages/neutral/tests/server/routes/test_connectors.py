@@ -214,6 +214,22 @@ async def test_templates_are_listed_for_members(client: httpx.AsyncClient) -> No
     ]
 
 
+async def test_retry_template_sign_in_reuses_connector(client: httpx.AsyncClient) -> None:
+    import asyncio
+
+    async def add(**extra: str) -> str:
+        response = await client.post(
+            "/v1/connectors",
+            json={"template_id": "tickets", "reuse_existing": True, **extra},
+            headers=as_user(ADMIN),
+        )
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    assert await asyncio.gather(add(), add()) == ["tickets", "tickets"]
+    assert await add(id="other") == "other"
+
+
 async def test_create_from_template_applies_defaults(
     client: httpx.AsyncClient, registry: McpRegistry, prober: FakeProber
 ) -> None:

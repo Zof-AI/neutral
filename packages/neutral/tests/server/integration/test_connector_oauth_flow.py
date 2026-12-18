@@ -484,6 +484,26 @@ async def test_missing_state_secret_or_public_url_returns_503(
     assert response.json()["reason"] == "oauth_not_configured"
 
 
+async def test_local_callback_uses_listener_only_on_loopback(
+    client: httpx.AsyncClient, registry: McpRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await add(client)
+    registry.config = McpRegistryConfig(services=[])
+    monkeypatch.delenv("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", raising=False)
+    registry.set_local_connector_base("0.0.0.0", 54395, "")
+    assert registry.connector_redirect_uri() is None
+    registry.set_local_connector_base("127.0.0.1", 54395, "/local/")
+    response = await connect(client)
+    assert query(response.json()["authorize_url"])["redirect_uri"] == (
+        "http://127.0.0.1:54395/local/v1/connectors/oauth/callback"
+    )
+    monkeypatch.setenv("ZOF_NEUTRAL_ACCOUNTS_BASE_URL", "https://console.example.com")
+    assert (
+        registry.connector_redirect_uri()
+        == "https://console.example.com/v1/connectors/oauth/callback"
+    )
+
+
 async def test_public_url_falls_back_to_the_server_setting(
     client: httpx.AsyncClient, registry: McpRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:

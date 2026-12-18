@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { McpRegistryPicker } from "./McpRegistry";
@@ -23,6 +24,23 @@ beforeEach(() => {
 });
 
 describe("MCP service selection", () => {
+  it("keeps connector management in the desktop window", async () => {
+    vi.stubGlobal("zofNeutralDesktop", { kind: "electron" });
+    try {
+      vi.mocked(registryRequest).mockResolvedValue({ data: [] });
+      render(
+        <MemoryRouter>
+          <McpRegistryPicker attached={[]} onToggle={vi.fn()} busy={false} />
+        </MemoryRouter>,
+      );
+      const link = await screen.findByRole("link", { name: "Manage MCP accounts" });
+      expect(link.getAttribute("href")).toBe("/settings/integrations?tab=apps");
+      expect(link.hasAttribute("target")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a ready-made app's logo, and a letter for any other server", async () => {
     vi.mocked(registryRequest).mockResolvedValue({
       data: [{ ...service, id: "chat", title: "Team chat", template_id: "slack" }, service],
