@@ -169,7 +169,9 @@ class _ConversationStore:
         # stable_id as the row id, which ``get_item`` looks up.
         self.persisted_by_stable_id: dict[str, Any] = {}
 
-    def get_conversation(self, conversation_id: str) -> Conversation | None:
+    def get_conversation(
+        self, conversation_id: str, *, label_keys: tuple[str, ...] | None = None
+    ) -> Conversation | None:
         """Return the conversation or None."""
         return self._conversations.get(conversation_id)
 
@@ -11036,7 +11038,9 @@ class _SubagentTerminalStore:
         self._conv = conv
         self._assistant_text = assistant_text
 
-    def get_conversation(self, conversation_id: str) -> Conversation | None:
+    def get_conversation(
+        self, conversation_id: str, *, label_keys: tuple[str, ...] | None = None
+    ) -> Conversation | None:
         """Return the configured conversation when the id matches."""
         return self._conv if conversation_id == self._conv.id else None
 

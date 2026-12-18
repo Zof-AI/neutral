@@ -49,7 +49,9 @@ class _FakeConversationStore:
     labels: dict[str, str] = field(default_factory=dict)
     appended_items: list[Any] = field(default_factory=list)
 
-    def get_conversation(self, conversation_id: str) -> Conversation:
+    def get_conversation(
+        self, conversation_id: str, *, label_keys: tuple[str, ...] | None = None
+    ) -> Conversation:
         """Return a stub conversation.
 
         :param conversation_id: Session id, e.g. ``"sess_1"``.
