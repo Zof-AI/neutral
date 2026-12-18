@@ -30,15 +30,22 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
 export function EditedFilesCard({
   files,
   agentName,
+  withheld,
   onView,
 }: {
   files: readonly EditedFile[];
   /** Who edited them, in a room with several agents. */
   agentName?: string | null;
+  /** Only counts: this person may not open the session's files, so nothing opens. */
+  withheld?: { fileCount: number; added: number; removed: number } | null;
   onView: (path?: string) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const what = files.length === 1 ? splitPath(files[0]!.path)[1] : `${files.length} files`;
+  const what = withheld
+    ? `${withheld.fileCount} ${withheld.fileCount === 1 ? "file" : "files"}`
+    : files.length === 1
+      ? splitPath(files[0]!.path)[1]
+      : `${files.length} files`;
   const title = agentName ? `${agentName} edited ${what}` : `Edited ${what}`;
   const hidden = files.length - FIRST_ROWS;
   const shown = showAll ? files : files.slice(0, FIRST_ROWS);
@@ -56,45 +63,55 @@ export function EditedFilesCard({
         <div className="min-w-0 flex-1">
           <div className="text-ui font-medium break-words">{title}</div>
           <LineCounts
-            added={files.reduce((sum, file) => sum + file.added, 0)}
-            removed={files.reduce((sum, file) => sum + file.removed, 0)}
+            added={withheld ? withheld.added : files.reduce((sum, file) => sum + file.added, 0)}
+            removed={
+              withheld ? withheld.removed : files.reduce((sum, file) => sum + file.removed, 0)
+            }
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mobile-touch-target shrink-0"
-          onClick={() => onView()}
-        >
-          View changes
-        </Button>
+        {!withheld && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mobile-touch-target shrink-0"
+            onClick={() => onView()}
+          >
+            View changes
+          </Button>
+        )}
       </div>
-      <ul className="border-t border-border">
-        {shown.map((file) => {
-          const [folder, name] = splitPath(file.path);
-          return (
-            <li key={file.path}>
-              <button
-                type="button"
-                title={file.path}
-                aria-label={`${file.path}, ${file.added} added, ${file.removed} removed`}
-                onClick={() => onView(file.path)}
-                className="mobile-touch-target flex w-full items-center gap-3 px-3 py-1.5 text-left text-ui outline-none hover:bg-muted focus-visible:bg-muted dark:hover:bg-muted/50 dark:focus-visible:bg-muted/50"
-              >
-                <span className="flex min-w-0 flex-1">
-                  {/* The folder gives way first, so the file's name stays readable. */}
-                  <span className="min-w-0 shrink-[1000] truncate text-muted-foreground">
-                    {folder}
+      {withheld ? (
+        <p className="border-t border-border px-3 py-2 text-ui text-muted-foreground">
+          The owner hasn&apos;t shared this session&apos;s files with viewers.
+        </p>
+      ) : (
+        <ul className="border-t border-border">
+          {shown.map((file) => {
+            const [folder, name] = splitPath(file.path);
+            return (
+              <li key={file.path}>
+                <button
+                  type="button"
+                  title={file.path}
+                  aria-label={`${file.path}, ${file.added} added, ${file.removed} removed`}
+                  onClick={() => onView(file.path)}
+                  className="mobile-touch-target flex w-full items-center gap-3 px-3 py-1.5 text-left text-ui outline-none hover:bg-muted focus-visible:bg-muted dark:hover:bg-muted/50 dark:focus-visible:bg-muted/50"
+                >
+                  <span className="flex min-w-0 flex-1">
+                    {/* The folder gives way first, so the file's name stays readable. */}
+                    <span className="min-w-0 shrink-[1000] truncate text-muted-foreground">
+                      {folder}
+                    </span>
+                    <span className="min-w-0 truncate font-medium">{name}</span>
                   </span>
-                  <span className="min-w-0 truncate font-medium">{name}</span>
-                </span>
-                <LineCounts added={file.added} removed={file.removed} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <LineCounts added={file.added} removed={file.removed} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {hidden > 0 && (
         <button
           type="button"

@@ -32,6 +32,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
 )
+from zof_neutral.server.change_contents import has_change_card, without_change_contents
 from zof_neutral.server.neutral_room_requests import without_unapproved_requests
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
@@ -40,6 +41,7 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     is_session_owner as _is_session_owner,
 )
+from zof_neutral.server.routes._auth_helpers import may_read_workspace_files
 from zof_neutral.server.routes._auth_helpers import (
     require_access_and_level as _require_access_and_level,
 )
@@ -224,7 +226,8 @@ def register_items_routes(
         access = await _require_access_and_level(
             user_id, session_id, LEVEL_READ, permission_store, conversation_store
         )
-        if access.conversation is None:
+        conv = access.conversation
+        if conv is None:
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
             if conv is None:
                 raise _session_not_found()
@@ -268,6 +271,10 @@ def register_items_routes(
                 items = await asyncio.to_thread(
                     without_unapproved_requests, conversation_store, session_id, shown
                 )
+        if has_change_card(items) and not await asyncio.to_thread(
+            may_read_workspace_files, user_id, conv, permission_store, conversation_store
+        ):
+            items = without_change_contents(items)
         data = [m.to_api_dict() for m in items]
         return PaginatedList(
             data=data,

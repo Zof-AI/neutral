@@ -303,6 +303,24 @@ def require_workspace_files(
     )
 
 
+def may_read_workspace_files(
+    user_id: str | None,
+    conversation: Conversation,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+) -> bool:
+    """Non-raising :func:`require_workspace_files`; ``False`` when the check itself fails."""
+    try:
+        require_workspace_files(user_id, conversation, permission_store, conversation_store)
+    except ZofNeutralError:
+        return False
+    except Exception:
+        rollback_shared_reads()
+        _logger.warning("could not check workspace file access", exc_info=True)
+        return False
+    return True
+
+
 def keep_access(
     connection: HTTPConnection,
     user_id: str | None,

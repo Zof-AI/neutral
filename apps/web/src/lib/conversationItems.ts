@@ -384,6 +384,8 @@ export interface RoomAgentFileChange {
 export interface RoomAgentChanges {
   agentName: string | null;
   files: RoomAgentFileChange[];
+  /** Only counts, when the server keeps names and diffs from someone who may not open the files. */
+  withheld?: { fileCount: number; added: number; removed: number } | null;
 }
 
 const lineCount = (value: unknown) =>
@@ -418,11 +420,22 @@ export function roomAgentChanges(item: Record<string, unknown>): RoomAgentChange
       },
     ];
   });
-  if (files.length === 0) return null;
   const agentName =
     "agent_name" in resource && typeof resource.agent_name === "string" && resource.agent_name
       ? resource.agent_name
       : null;
+  if ("contents_withheld" in resource && resource.contents_withheld === true) {
+    const counts = resource as Record<string, unknown>;
+    const fileCount = lineCount(counts.file_count);
+    if (fileCount === 0) return null;
+    const withheld = {
+      fileCount,
+      added: lineCount(counts.added),
+      removed: lineCount(counts.removed),
+    };
+    return { agentName, files: [], withheld };
+  }
+  if (files.length === 0) return null;
   return { agentName, files };
 }
 

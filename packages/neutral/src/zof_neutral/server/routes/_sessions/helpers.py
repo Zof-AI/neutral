@@ -130,6 +130,10 @@ from zof_neutral.server.auth import (
     env_var_is_truthy,
 )
 from zof_neutral.server.background_session_titles import saved_workflow_run_title
+from zof_neutral.server.change_contents import (
+    event_without_change_contents,
+    is_change_card_event,
+)
 from zof_neutral.server.creation_logging import record_runner_connect_wait
 from zof_neutral.server.host_registry import (
     HostConnection,
@@ -147,6 +151,9 @@ from zof_neutral.server.managed_hosts import (
     RepoWorkspace,
 )
 from zof_neutral.server.permissions import check_session_access
+from zof_neutral.server.routes._auth_helpers import (
+    may_read_workspace_files,
+)
 from zof_neutral.server.routes._auth_helpers import (
     require_access as _require_access,
 )
@@ -11774,6 +11781,18 @@ async def _stream_live_events(
                     data = await hide_closed_terminal_address(
                         app.state, conversation_store, session_id, data, headers=request.headers
                     )
+                if (
+                    permission_store is not None
+                    and is_change_card_event(data)
+                    and not await asyncio.to_thread(
+                        _files_reach_viewer,
+                        viewer_id,
+                        session_id,
+                        permission_store,
+                        conversation_store,
+                    )
+                ):
+                    data = event_without_change_contents(data)
                 yield _format_sse(event_type, data)
     except session_stream.SubscriberOverflowError:
         _logger.warning(
@@ -11795,6 +11814,19 @@ async def _stream_live_events(
             and presence_root_id is not None
         ):
             presence.disconnect(presence_root_id, viewer_user_id, presence_token)
+
+
+def _files_reach_viewer(
+    viewer_id: str | None,
+    session_id: str,
+    permission_store: PermissionStore,
+    conv_store: ConversationStore | None,
+) -> bool:
+    """Whether a live change card's files and diffs may go to *viewer_id*; blocking."""
+    conv = conv_store.get_conversation(session_id) if conv_store is not None else None
+    if conv is None or conv_store is None:
+        return False
+    return may_read_workspace_files(viewer_id, conv, permission_store, conv_store)
 
 
 def _card_reaches_viewer(

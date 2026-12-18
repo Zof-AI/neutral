@@ -154,6 +154,7 @@ from zof_neutral.server.bundles import (
     uploaded_agent_for,
     validate_agent_bundle,
 )
+from zof_neutral.server.change_contents import has_change_card, without_change_contents
 from zof_neutral.server.creation_logging import creation_metadata, creation_stage, session_created
 from zof_neutral.server.factory_turn_cap import enabled as _forwarded_caps_enabled
 from zof_neutral.server.failed_status_diagnostics import failed_status_intake_attributes
@@ -174,6 +175,7 @@ from zof_neutral.server.managed_hosts import (
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
+    may_read_workspace_files,
     require_access_and_level_sync,
     workspace_files_shared,
 )
@@ -17179,6 +17181,10 @@ async def _get_session_snapshot(
         response.items = await hide_closed_item_addresses(
             request.app.state, conv_store, session_id, response.items, headers=request.headers
         )
+    if has_change_card(response.items) and not await asyncio.to_thread(
+        may_read_workspace_files, viewer_id, conv, permission_store, conv_store
+    ):
+        response.items = without_change_contents(response.items)
     response.inference_configured = inference_configured
     response.inference_error = inference_error
     response.usage_included = include_usage
