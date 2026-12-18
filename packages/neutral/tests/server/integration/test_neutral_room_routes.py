@@ -88,8 +88,10 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             assert [(a["name"], a["default"], a["removable"]) for a in body["agents"]] == [
                 ("Codex", True, False)
             ]
-            # Every native agent kind the server has registered can join.
-            assert {a["harness"] for a in body["addable"]} >= {
+            # Reading the room offers no agent to add; edit access offers every registered kind.
+            assert body["addable"] == []
+            editor = (await client.get(f"{base}/members", headers=cookies[theo])).json()
+            assert {a["harness"] for a in editor["addable"]} >= {
                 "claude-native",
                 "codex-native",
                 "cursor-native",

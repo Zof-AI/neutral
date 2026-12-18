@@ -1218,7 +1218,7 @@ class RoomService:
                     "blocked": add_blocked_reason(native.harness, host, viewer),
                     "note": mode_note(conv, native.harness),
                 }
-                for native in addable_agents(agent_store)
+                for native in (addable_agents(agent_store) if self.can_add(conv, viewer) else [])
             ],
             "settings": {"push": settings.push, "base": settings.base},
             "can_manage": self.can_manage(conv, viewer),
@@ -1239,6 +1239,10 @@ class RoomService:
         return check_session_access(
             viewer, conv.id, LEVEL_MANAGE, self.permissions, self.store, conversation=conv
         )
+
+    def can_add(self, conv: Conversation, viewer: str | None) -> bool:
+        """Whether *viewer* may add an agent, so is offered the kinds; the add route checks too."""
+        return viewer is not None and self._still_allowed(viewer, conv.id)
 
     def room_agents(self, conv: Conversation) -> list[RoomAgent]:
         """The room's default agent, then its members in the order they were added."""
