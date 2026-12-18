@@ -6645,7 +6645,12 @@ describe("NewChatLandingScreen", () => {
   ])("uses %s on a first local visit without native terminals", (name, label, harness) => {
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
-      testAgent(name, name, { builtin: true, display_name: label, harness }),
+      testAgent(name, name, {
+        builtin: true,
+        display_name: label,
+        harness,
+        asking_harnesses: [harness],
+      }),
     ]);
     mockHosts([
       {
@@ -6662,6 +6667,51 @@ describe("NewChatLandingScreen", () => {
       screen.getByTestId("new-chat-landing-agent-select").getAttribute("aria-label"),
     ).toContain(label);
     expect(screen.queryByTestId("new-chat-landing-harness-warning")).toBeNull();
+    // The automatic pick asks before every tool, and the composer says so.
+    expect(screen.getByTestId("new-chat-landing-permission-chip")).toHaveAccessibleName(
+      "Permission mode: Asks before tools",
+    );
+  });
+
+  it.each([
+    ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
+    ["codex-sdk-ui", "Codex (SDK)", "codex"],
+  ])("never picks %s automatically when it runs tools without asking", (name, label, harness) => {
+    mockAgents([
+      ...DEFAULT_LANDING_AGENTS,
+      testAgent(name, name, { builtin: true, display_name: label, harness, asking_harnesses: [] }),
+    ]);
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: {
+          "claude-native": false,
+          "codex-native": false,
+          [harness]: true,
+        },
+      },
+    ]);
+    renderLanding();
+    expect(
+      screen.getByTestId("new-chat-landing-agent-select").getAttribute("aria-label"),
+    ).not.toContain(label);
+  });
+
+  it("shows a chosen SDK agent that runs without asking", () => {
+    localStorage.setItem(LAST_AGENT_KEY, "sdk");
+    mockAgents([
+      ...DEFAULT_LANDING_AGENTS,
+      testAgent("sdk", "codex-sdk-ui", {
+        builtin: true,
+        display_name: "Codex (SDK)",
+        harness: "codex",
+        asking_harnesses: [],
+      }),
+    ]);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-permission-chip")).toHaveAccessibleName(
+      "Permission mode: Runs without asking",
+    );
   });
 
   it("falls back from an unavailable remembered native harness to the first ready harness", () => {

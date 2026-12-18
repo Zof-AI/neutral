@@ -58,6 +58,19 @@ export function isAcpHarnessAgent(
   return harness.startsWith("acp:") || LEGACY_ACP_CLI_HARNESS_IDS.has(harness);
 }
 
+/**
+ * Whether a session of this non-native agent asks the person before a tool runs,
+ * as the server reports it. Unknown counts as not asking.
+ *
+ * @param harness - The harness the session runs, when a picker override replaces the agent's own.
+ */
+export function agentAsksBeforeTools(
+  agent: Pick<AvailableAgent, "harness" | "asking_harnesses">,
+  harness: string | null = agent.harness,
+): boolean {
+  return harness !== null && (agent.asking_harnesses ?? []).includes(harness);
+}
+
 // Preferred display order for the built-in group. The server returns
 // agents newest-registered first (agent_store.list sorts by created_at
 // desc), so pin the order users expect; any agent not listed here falls

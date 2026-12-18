@@ -242,3 +242,29 @@ def strictest_permission_mode(harness: str) -> str | None:
 def asks_for_everything(harness: str, mode: str) -> bool:
     """Whether *mode* is *harness*'s ordinary mode, where a person is asked."""
     return PERMISSION_MODE_CONCEPTS.get(harness, {}).get(mode) == "manual"
+
+
+# Codex SDK settings that make a session ask the person before it edits or runs anything.
+CODEX_SDK_ASKING_APPROVAL_POLICY = "on-request"
+CODEX_SDK_ASKING_SANDBOX_MODE = "read-only"
+
+
+def asking_harnesses(config: Mapping[str, object], *, contained: bool) -> list[str]:
+    """The non-native harnesses whose session from this executor config asks before a tool runs.
+
+    :param config: The agent's ``executor.config``, e.g. ``{"permission_mode": "default"}``.
+    :param contained: Whether Neutral sandboxes the worker, which turns Codex's own sandbox off.
+    :returns: Harness ids, e.g. ``["claude-sdk"]``; empty when no harness is known to ask.
+    """
+    harnesses: list[str] = []
+    if asks_for_everything("claude-native", str(config.get("permission_mode"))) or (
+        config.get("permission_mode") == "plan"
+    ):
+        harnesses.append("claude-sdk")
+    if (
+        not contained
+        and config.get("approval_policy") == CODEX_SDK_ASKING_APPROVAL_POLICY
+        and config.get("sandbox_mode") == CODEX_SDK_ASKING_SANDBOX_MODE
+    ):
+        harnesses.append("codex")
+    return harnesses
