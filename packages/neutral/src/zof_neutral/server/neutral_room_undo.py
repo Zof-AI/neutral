@@ -197,8 +197,12 @@ async def _tell(
         shown = ", ".join(undone[:_NAMED_FILES])
         more = len(undone) - _NAMED_FILES
         listed = f"{shown} and {more} more" if more > 0 else shown
+        who = names.get(viewer, "Someone")
+        count = f"{len(undone)} file" if len(undone) == 1 else f"{len(undone)} files"
         await rooms.post_zof(
-            room, f"{names.get(viewer, 'Someone')} undid {agent.name}'s changes to {listed}."
+            room,
+            f"{who} undid {agent.name}'s changes to {listed}.",
+            without_files=f"{who} undid {agent.name}'s changes to {count}.",
         )
     except Exception:
         # The files already went back; a missing notice must not read as a failed undo.

@@ -112,6 +112,7 @@ from zof_neutral.server.bundles import (
     copy_agent_bundle,
     validate_agent_bundle,
 )
+from zof_neutral.server.change_contents import history_names_files
 from zof_neutral.server.creation_logging import creation_metadata, creation_stage, session_created
 from zof_neutral.server.failed_status_diagnostics import bound_runner_connection
 from zof_neutral.server.feature_flags import Feature
@@ -139,7 +140,11 @@ from zof_neutral.server.room_direct_writes import (
     settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
-from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
+from zof_neutral.server.routes._auth_helpers import (
+    SessionAccess,
+    keep_signed_in,
+    may_read_workspace_files,
+)
 from zof_neutral.server.routes._auth_helpers import (
     get_permission_level as _get_permission_level,
 )
@@ -6146,6 +6151,17 @@ def register_core_routes(
         assert fork is not None
         return fork
 
+    def _hides_file_details(
+        user_id: str | None,
+        source: Conversation,
+        permissions: PermissionStore,
+        store: ConversationStore,
+    ) -> bool:
+        """Whether a copy of *source*'s history would show this person files it hides; blocking."""
+        return not may_read_workspace_files(
+            user_id, source, permissions, store
+        ) and history_names_files(store, source.id)
+
     async def _fork_session(
         request: Request,
         source_id: str,
@@ -6198,6 +6214,18 @@ def register_core_routes(
                     f"Session not found: {source_id!r}",
                     code=ErrorCode.NOT_FOUND,
                 )
+        if (
+            copy_history
+            and permission_store is not None
+            and await asyncio.to_thread(
+                _hides_file_details, user_id, source, permission_store, conversation_store
+            )
+        ):
+            raise ZofNeutralError(
+                "You can't copy this session's history: it shows files the owner hasn't "
+                "shared with you. Ask for edit access, or start a new session.",
+                code=ErrorCode.FORBIDDEN,
+            )
         if body.side_chat and not await asyncio.to_thread(
             _is_session_owner,
             user_id,
