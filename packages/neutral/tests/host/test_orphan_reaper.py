@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -19,7 +20,6 @@ from zof_neutral.host.connect import HostProcess, _RunnerHandle
 from zof_neutral.host.frames import HostLaunchRunnerFrame
 from zof_neutral.host.identity import HostIdentity
 from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc
-from zof_neutral.runner.identity import RUNNER_FINISH_WORK_SIGNAL
 
 pytestmark = pytest.mark.posix_only
 
@@ -444,7 +444,7 @@ async def test_launch_protects_child_until_spawn_worker_returns(
             await asyncio.wait_for(asyncio.gather(launch, return_exceptions=True), timeout=5.0)
 
 
-def test_hangup_signals_live_runners_but_not_the_zygote(
+def test_stop_signal_stops_live_runners_but_not_the_zygote(
     host: HostProcess, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     zygote_pid = 4000
@@ -495,11 +495,11 @@ def test_hangup_signals_live_runners_but_not_the_zygote(
         if pid == 4001:
             raise ProcessLookupError(pid)  # a runner that just exited must not stop the sweep
 
-    host.signal_runners_finish_work(kill=kill)
+    host.signal_runners_stop(kill=kill)
 
     assert sent == [
-        (4001, RUNNER_FINISH_WORK_SIGNAL),
-        (4003, RUNNER_FINISH_WORK_SIGNAL),
-        (4005, RUNNER_FINISH_WORK_SIGNAL),
+        (4001, signal.SIGTERM),
+        (4003, signal.SIGTERM),
+        (4005, signal.SIGTERM),
     ]
     assert 4007 not in [pid for pid, _ in sent]  # the reused PID was never signalled

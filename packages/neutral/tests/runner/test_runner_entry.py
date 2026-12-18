@@ -2744,6 +2744,26 @@ def test_run_parent_death_killer_requests_shutdown_then_hard_exits() -> None:
     assert exit_calls == [0]
 
 
+def test_run_parent_death_killer_cleans_up_before_hard_exit() -> None:
+    """The hard exit skips graceful terminal close, so its cleanup runs first, even if it fails."""
+    events: list[str] = []
+
+    def cleanup() -> None:
+        events.append("cleanup")
+        raise RuntimeError("tmux gone")
+
+    _run_parent_death_killer(
+        os.getppid() + 100000,
+        lambda: events.append("shutdown"),
+        poll_interval_s=0.01,
+        grace_s=0.01,
+        exit_fn=lambda code: events.append("exit"),
+        before_hard_exit=cleanup,
+    )
+
+    assert events == ["shutdown", "cleanup", "exit"]
+
+
 def test_run_parent_death_killer_stands_down_when_adopted() -> None:
     """An adopted runner survives the launcher's exit instead of dying.
 

@@ -21,6 +21,7 @@ import logging
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -205,7 +206,6 @@ from zof_neutral.runner.identity import (
     RUNNER_AUTH_REJECTED_EXIT_CODE,
     RUNNER_CONNECT_MARKER_ENV_VAR,
     RUNNER_DELEGATED_AUTH_ENV_VAR,
-    RUNNER_FINISH_WORK_SIGNAL,
     RUNNER_HOST_OWNS_GLOBAL_CLEANUP_ENV_VAR,
     RUNNER_ID_ENV_VAR,
     RUNNER_INITIAL_AUTH_TOKEN_ENV_VAR,
@@ -445,6 +445,9 @@ def _connect_marker_path(log_path: Path) -> Path:
 # Collect adopted children every two seconds. Process discovery runs off-loop;
 # exit-status collection uses nonblocking waits.
 _ORPHAN_REAP_INTERVAL_S = 2.0
+# Runners close their terminals and transcripts on SIGTERM; one shared budget
+# keeps Ctrl-C bounded however many runners are live.
+_RUNNER_SHUTDOWN_GRACE_S = 10.0
 
 
 def _install_child_subreaper() -> bool:
@@ -1701,20 +1704,19 @@ class HostProcess:
         )
         return pids
 
-    def signal_runners_finish_work(self, kill: Callable[[int, int], None] = os.kill) -> None:
-        """Tell live runners to finish in-flight work once this host exits.
+    def signal_runners_stop(self, kill: Callable[[int, int], None] = os.kill) -> None:
+        """Ask live runners to stop because this host is exiting on a stop signal.
 
-        Runs on the hangup signal-exit thread, so it only reads process state
-        and sends signals; the zygote is not a runner and is never signalled.
-        A direct child is filtered by a non-blocking poll(), which keeps its
-        PID reserved while the host remains its parent. A zygote-forked runner,
+        Runs on the signal-exit thread, so it only reads process state and
+        sends SIGTERM; closing the terminal window must not leave agents
+        running. The zygote is not a runner and is never signalled. A direct
+        child is filtered by a non-blocking poll(), which keeps its PID
+        reserved while the host remains its parent. A zygote-forked runner,
         which the host does not reap, is validated against the start identity
         recorded at launch so a reused PID is never signalled.
 
         :param kill: Signal sender, defaults to :func:`os.kill`; injectable for tests.
         """
-        if RUNNER_FINISH_WORK_SIGNAL is None:
-            return
         zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
         for handle in list(self._runners.values()):
             proc = handle.proc
@@ -1727,7 +1729,7 @@ class HostProcess:
             ):
                 continue
             with contextlib.suppress(OSError):
-                kill(pid, RUNNER_FINISH_WORK_SIGNAL)
+                kill(pid, signal.SIGTERM)
 
     @staticmethod
     def _orphan_child_pids() -> list[int]:
@@ -5978,20 +5980,27 @@ class HostProcess:
             with contextlib.suppress(Exception):
                 transport.abort()
 
-    def _cleanup_runners(self) -> None:
-        """Terminate all live runners on shutdown.
+    def _cleanup_runners(self, grace_s: float = _RUNNER_SHUTDOWN_GRACE_S) -> None:
+        """Terminate all live runners on shutdown, sharing one grace period.
 
+        :param grace_s: Seconds all runners together get to close before a kill.
         :returns: None.
         """
         for runner_id, handle in self._runners.items():
             if handle.proc.poll() is None:
                 _logger.info("Terminating runner %s on shutdown", runner_id)
                 handle.proc.terminate()
+        deadline = time.monotonic() + grace_s
+        killed = False
         for runner_id, handle in self._runners.items():
             try:
-                handle.proc.wait(timeout=5.0)
+                handle.proc.wait(timeout=max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 handle.proc.kill()
+                killed = True
+                # Reaped, so the terminal sweep below sees its owner as gone.
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    handle.proc.wait(timeout=2.0)
             # Pair each start line, or the foreground terminal reads as runners left running.
             _print_host_status(
                 f"  ↓ Runner stopped: {runner_id}",
@@ -5999,6 +6008,12 @@ class HostProcess:
                 session_id=handle.session_id,
             )
         self._runners.clear()
+        if killed:
+            # A killed runner never closed its detached tmux servers.
+            from zof_neutral.inner.terminal import reap_orphaned_terminals
+
+            with contextlib.suppress(Exception):
+                reap_orphaned_terminals()
 
     async def _connect_and_serve(self) -> None:
         """Single connection attempt: connect, hello, serve.
@@ -7286,8 +7301,6 @@ def _serve_host_until_exit(
         _print_host_status(f"✗ Chrome browser: {exc}", stderr=True)
     if chrome_browser_host is not None:
         _print_host_status(f"Chrome browser: host-owned Chrome on {chrome_browser_host.cdp_url}")
-        # A stop signal ends the host without its async teardown; stop Chrome then too.
-        crash_reporting.set_signal_exit_callback(chrome_browser_host.stop_for_signal_exit)
 
     if lifecycle_lock is None and daemon_target is not None:
         lifecycle_lock = DaemonLifecycleLock.for_target(daemon_target)
@@ -7299,7 +7312,15 @@ def _serve_host_until_exit(
         server_still_ours=server_still_ours,
         chrome_browser=chrome_browser_host,
     )
-    crash_reporting.set_hangup_callback(host.signal_runners_finish_work)
+
+    def _stop_on_signal_exit() -> None:
+        # A stop signal (SIGTERM, or SIGHUP when the terminal closes) skips the
+        # async teardown, so stop what the host started here.
+        host.signal_runners_stop()
+        if chrome_browser_host is not None:
+            chrome_browser_host.stop_for_signal_exit()
+
+    crash_reporting.set_signal_exit_callback(_stop_on_signal_exit)
     try:
         asyncio.run(host.run())
     except HostConnectError as exc:
@@ -7317,8 +7338,7 @@ def _serve_host_until_exit(
         )
         raise SystemExit(HOST_FATAL_EXIT_CODE) from exc
     finally:
-        # Serving is over: drop the callback so a hangup during the exit-drain
+        # Serving is over: drop the callback so a signal during the exit-drain
         # window cannot signal runners through a torn-down host.
-        crash_reporting.set_hangup_callback(None)
         crash_reporting.set_signal_exit_callback(None)
     return host.lifecycle_lost

@@ -1046,12 +1046,35 @@ def reap_orphaned_terminals() -> int:
 
     :returns: The number of orphaned instance dirs reaped.
     """
+    return _kill_terminal_servers(
+        lambda claim: owner_claim.owner_is_gone(claim, process_alive=_process_alive),
+        "orphan sweep reaped (owner no longer running)",
+    )
+
+
+def kill_terminals_owned_by_this_process() -> int:
+    """Kill this process's terminal tmux servers before a hard exit skips their close.
+
+    :returns: The number of instance dirs reaped.
+    """
+    pid = os.getpid()
+    namespace = owner_claim.current_pid_namespace()
+    return _kill_terminal_servers(
+        lambda claim: claim.pid == pid and claim.pid_ns == namespace,
+        "hard exit reaped its own",
+    )
+
+
+def _kill_terminal_servers(
+    should_reap: Callable[[owner_claim.OwnerClaim], bool], reason: str
+) -> int:
+    """Kill the tmux server of each terminal instance dir whose owner claim matches."""
     if not _tmux_available():
         return 0
     reaped = 0
     for entry in _terminals_tmp_root().glob(f"{_TERMINAL_DIR_PREFIX}*"):
         claim = owner_claim.read_owner_claim(entry)
-        if claim is None or not owner_claim.owner_is_gone(claim, process_alive=_process_alive):
+        if claim is None or not should_reap(claim):
             continue
         socket_path = next(
             (path for path in _instance_socket_paths(entry) if _may_exist(path)),
@@ -1089,8 +1112,8 @@ def reap_orphaned_terminals() -> int:
         # missing socket is called out explicitly so the line never implies
         # a tmux server was killed when none existed.
         logger.warning(
-            "orphan sweep reaped terminal instance dir %s "
-            "(tmux server socket %s%s, owner pid %s no longer running)",
+            "%s terminal instance dir %s (tmux server socket %s%s, owner pid %s)",
+            reason,
             entry.name,
             socket_path,
             "" if had_socket else " was already gone",
