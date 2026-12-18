@@ -8,12 +8,9 @@ asking the user to paste keys they already have.
 
 Detection is almost entirely pure standard library (``os``, ``socket``,
 ``pathlib``) and performs no network I/O beyond a single non-blocking
-localhost TCP probe for Ollama. The one exception is macOS Claude detection:
-Claude Code stores its subscription OAuth in the macOS Keychain (not a file),
-so on macOS — and only when the file check comes up empty — Claude detection
-falls back to a ``claude auth status`` subprocess (see
-:func:`_claude_login_detected`). Linux detection stays purely file-based and
-subprocess-free.
+localhost TCP probe for Ollama. On Windows and macOS, a missing or
+unusable Claude credential file also triggers a local ``claude auth status``
+check. Linux detection remains file-only for Claude.
 
 The output is a list of :class:`DetectedProvider`, one per credential
 found, in a stable priority order (environment keys first, then CLI
@@ -775,39 +772,13 @@ def claude_code_managed_mcp_present() -> bool:
 def _claude_login_detected() -> bool:
     """Return whether a usable Claude Code subscription login is present.
 
-    File-first, with a macOS Keychain fallback. Claude Code stores its OAuth
-    credential in ``~/.claude/.credentials.json`` on Linux but in the **macOS
-    Keychain** on macOS — so the fast, no-subprocess file check
-    (:func:`claude_auth_has_credential`) is accurate on Linux yet silently
-    misses a real, working subscription on a Mac, where that file does not
-    exist. That gap is why ``configure harnesses`` failed to auto-detect a
-    Claude subscription that the same machine could sign in to without a web
-    login (the CLI had already cached the credential in the Keychain).
-
-    To close the gap without slowing the common path, this checks the file
-    first and, only on macOS and only when the file check comes up empty, falls
-    back to the authoritative CLI status check
-    (:func:`zof_neutral.onboarding.harness_install.harness_cli_logged_in`, which
-    runs ``claude auth status`` — the command that reads wherever the CLI
-    actually stored the credential, Keychain included). The fallback costs one
-    subprocess and runs only on macOS when the file is absent (the normal macOS
-    case), so Linux detection stays purely file-based and subprocess-free.
-
-    The fallback is a no-op when the ``claude`` binary is not on ``PATH``
-    (``harness_cli_logged_in`` returns ``False`` there), so a Keychain
-    credential is detected only when the CLI that wrote it is still installed.
-
-    :returns: ``True`` when a usable Claude subscription login is present — via
-        the credentials file on any platform, or via the macOS Keychain through
-        the CLI status fallback; ``False`` otherwise.
+    Prefer the inexpensive file check. On Windows and macOS, ask the CLI
+    about logins outside that file (including the macOS Keychain). The status
+    command never initiates interactive sign-in.
     """
     if claude_auth_has_credential(_claude_credentials_path()):
         return True
-    if sys.platform == "darwin":
-        # macOS stores the Claude OAuth token in the Keychain, not the file
-        # checked above. Ask the CLI itself (``claude auth status`` reads the
-        # Keychain) rather than reimplement Keychain access here. Lazy import
-        # keeps this module's import graph light and pays nothing off-macOS.
+    if sys.platform in {"darwin", "win32"}:
         from zof_neutral.onboarding.harness_install import harness_cli_logged_in
 
         return harness_cli_logged_in(ANTHROPIC_FAMILY)
@@ -882,8 +853,8 @@ def detect_providers() -> list[DetectedProvider]:
        variables that are set and non-empty are reported, in the order they
        appear in ``PROVIDER_ENV_VARS``.
     2. A logged-in Claude CLI — ``~/.claude/.credentials.json`` carries a
-       usable login (see :func:`claude_auth_has_credential`), or, on macOS,
-       the credential lives in the Keychain and ``claude auth status`` reports
+       usable login (see :func:`claude_auth_has_credential`), or, on Windows or
+       macOS, ``claude auth status`` reports
        a login (see :func:`_claude_login_detected`).
     3. A custom, auth-carrying model provider in ``~/.codex/config.toml``
        (see :func:`codex_config_custom_provider`) — e.g. the Databricks AI
@@ -895,8 +866,8 @@ def detect_providers() -> list[DetectedProvider]:
     5. A reachable local Ollama (``localhost:11434`` TCP-connectable).
 
     No network I/O is performed except the single Ollama probe (see
-    :func:`_ollama_reachable`). On macOS, a ``claude auth status`` subprocess
-    may run as the Claude Keychain fallback (see :func:`_claude_login_detected`).
+    :func:`_ollama_reachable`). On Windows or macOS, a ``claude auth status`` subprocess
+    may run as a fallback (see :func:`_claude_login_detected`).
 
     :returns: One :class:`DetectedProvider` per credential found, in the
         priority order above. Empty when nothing is detected.
