@@ -5364,12 +5364,15 @@ async def test_alive_runner_ids_preserves_exit_reporting(tmp_path: Path, forked:
         alive_proc.wait()
 
 
-def test_cleanup_runners_terminates_all(tmp_path: Path) -> None:
+def test_cleanup_runners_terminates_all(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """
     Verify that _cleanup_runners terminates every tracked runner.
 
     This is the graceful shutdown path (Ctrl-C / finally block).
-    If any runner survives, the host leaves orphaned processes.
+    If any runner survives, the host leaves orphaned processes. The terminal
+    says so per runner, or its start lines read as runners left running.
     """
     host = _make_host_process()
     procs = []
@@ -5389,6 +5392,9 @@ def test_cleanup_runners_terminates_all(tmp_path: Path) -> None:
         assert proc.poll() is not None, f"Runner pid={proc.pid} should be dead after cleanup"
     # Tracking dict should be empty.
     assert host._runners == {}
+    output = capsys.readouterr().out
+    for name in ("runner_a", "runner_b", "runner_c"):
+        assert f"↓ Runner stopped: {name}" in output
 
 
 def test_reap_orphans_reaps_orphaned_children(tmp_path: Path) -> None:
@@ -11507,6 +11513,7 @@ async def test_fatal_upgrade_error_bodyless_4xx_falls_back_to_generic() -> None:
 @_FORWARDS_SESSION_ENV
 async def test_handle_launch_supersedes_previous_runner_for_same_session(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A relaunch for a session tears down that session's previous runner.
 
@@ -11577,6 +11584,7 @@ async def test_handle_launch_supersedes_previous_runner_for_same_session(
         await asyncio.sleep(0.01)
     assert maintenance_reasons == ["runner_superseded"]
     assert second.runner_id in host._runners
+    assert f"↓ Runner stopped: {first.runner_id}" in capsys.readouterr().out
     first_env, replacement_env = spawned_envs
     assert first_env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
     assert (

@@ -86,6 +86,7 @@ These steps install Neutral on your own machine and run it.
 - macOS, Linux or Windows (PowerShell). On Windows the Claude Code and Codex terminal commands need tmux, so use WSL2 for those.
 - tmux, for Claude Code and Codex terminals (`brew install tmux` or `apt install tmux`). On Linux, also bubblewrap (`apt install bubblewrap`).
 - The coding agent you want to use, installed and signed in on your machine. For example, the `claude` or `codex` CLI. These agent CLIs need Node.js 22 or newer; Neutral itself does not.
+- Only to install from source: Node.js **22.13 or newer** (`node --version`). The web build needs it; an older Node 22 isn't enough.
 
 ### 1. Install
 
@@ -147,6 +148,19 @@ zof-neutral host --server http://127.0.0.1:6767
 `zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
 
 To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
+
+#### Run a separate test setup
+
+Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.yaml`. To try Neutral without touching them, give both terminals their own folder and a free port:
+
+```bash
+export ZOF_NEUTRAL_DATA_DIR=/tmp/neutral-test/data     # database, accounts, sign-ins, logs
+export ZOF_NEUTRAL_CONFIG_HOME=/tmp/neutral-test/config # config.yaml, including the default server
+ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server --port 6800   # terminal 1
+zof-neutral login http://127.0.0.1:6800 && zof-neutral host --server http://127.0.0.1:6800   # terminal 2, same exports
+```
+
+The test server starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
 
 ### 3. Connect a coding agent
 

@@ -18,6 +18,7 @@ import {
   terminalCommandSubmission,
   workspaceAnswerReference,
   zofCheckMarker,
+  parseRoomAgentActivity,
   parseRoomLandEnd,
   roomLandEndedItem,
 } from "./conversationItems";
@@ -59,6 +60,7 @@ import type {
   SessionInputConsumedEvent,
   SessionInterruptedEvent,
   SessionPresenceEvent,
+  RoomAgentActivityEvent,
   RoomAgentStatusEvent,
   RoomLandEndedEvent,
   RoomMembersChangedEvent,
@@ -1059,6 +1061,17 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       agentName: typeof data.agent_name === "string" ? data.agent_name : agentKey,
       status,
     } satisfies RoomAgentStatusEvent;
+  }
+  if (eventType === "room.agent_activity") {
+    const { conversation_id: conversationId, agent_key: agentKey } = data;
+    if (typeof conversationId !== "string" || !conversationId) return null;
+    if (typeof agentKey !== "string" || !agentKey) return null;
+    return {
+      type: "room_agent_activity",
+      conversationId,
+      agentKey,
+      ...parseRoomAgentActivity(data),
+    } satisfies RoomAgentActivityEvent;
   }
   if (eventType === "room.land_ended") {
     const conversationId = data.conversation_id;

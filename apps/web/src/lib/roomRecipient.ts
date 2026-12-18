@@ -72,6 +72,18 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Who untagged messages reach: the room's own agent, or the agent it was switched to. */
+function roomMainAgent(agents: readonly RoomAgent[]): RoomAgent | null {
+  let main = agents.find((agent) => agent.isDefault) ?? null;
+  const seen = new Set<string>();
+  while (main?.handedOff && main.handedTo && !seen.has(main.key)) {
+    seen.add(main.key);
+    const next: string = main.handedTo;
+    main = agents.find((agent) => agent.key === next) ?? main;
+  }
+  return main;
+}
+
 export interface RoomRecipient {
   /** Who the next untagged message goes to; null where there is nobody to choose between. */
   recipient: RoomAgent | null;
@@ -104,7 +116,7 @@ export function useRoomRecipient(
           : null;
       return { recipient: null, lost, pending: snapshot !== "" && state === "loading" };
     }
-    const main = members.agents.find((agent) => agent.isDefault) ?? null;
+    const main = roomMainAgent(members.agents);
     const choice = snapshot ? (JSON.parse(snapshot) as Choice) : null;
     const picked =
       choice &&

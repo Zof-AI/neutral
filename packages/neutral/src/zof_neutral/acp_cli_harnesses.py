@@ -90,6 +90,27 @@ class AcpCliHarness:
 # Keyed by canonical harness id. Keep keys sorted; each row's registrations
 # derive from here (see the module docstring for the full list).
 ACP_CLI_HARNESSES: dict[str, AcpCliHarness] = {
+    "cursor-acp": AcpCliHarness(
+        install=HarnessInstallSpec(
+            "Cursor (ACP)",
+            "cursor-agent",
+            None,
+            login_args=("login",),
+            install_hint="https://cursor.com/docs/cli/installation",
+        ),
+        args=("acp",),
+    ),
+    # The legacy devin-acp alias belongs to the native terminal wrapper.
+    "devin-stdio": AcpCliHarness(
+        install=HarnessInstallSpec(
+            "Devin (ACP)",
+            "devin",
+            None,
+            login_args=("auth", "login"),
+            install_hint="https://cli.devin.ai/",
+        ),
+        args=("acp",),
+    ),
     # Grok Build (xAI's ``grok`` CLI) drives ``grok agent stdio``. Ships via a
     # curl installer (not npm) and authenticates through its own ``grok login``
     # (xAI OAuth, device-code capable) or ``XAI_API_KEY``; Zof Neutral stores no
@@ -126,5 +147,25 @@ ACP_CLI_HARNESSES: dict[str, AcpCliHarness] = {
         ),
         args=("acp",),
         zof_neutral_mcp=False,
+    ),
+    "kiro-acp": AcpCliHarness(
+        install=HarnessInstallSpec(
+            "Kiro (ACP)",
+            "kiro-cli",
+            None,
+            login_args=("login",),
+            install_hint="https://kiro.dev/docs/cli/installation/",
+        ),
+        args=("acp",),
+    ),
+    "opencode-acp": AcpCliHarness(
+        install=HarnessInstallSpec(
+            "OpenCode (ACP)",
+            "opencode",
+            None,
+            login_args=("auth", "login"),
+            install_hint="https://opencode.ai/docs/",
+        ),
+        args=("acp",),
     ),
 }

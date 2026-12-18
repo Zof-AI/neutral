@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckIcon, GitMergeIcon, Loader2Icon } from "lucide-react";
+import { CheckIcon, GitMergeIcon, Loader2Icon, XIcon } from "lucide-react";
 import { RoomLandConfirmDialog } from "@/components/RoomLandConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useZofMentionInvite } from "@/hooks/useZofThirdEyeVariant";
@@ -81,6 +81,12 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
   if (!members.agents.some((agent) => !agent.isDefault)) return null;
 
   const busy = shown.kind === "starting" || shown.kind === "running";
+  // Outcomes are full sentences; the header has no room for them, so they drop below as a banner.
+  const banner =
+    shown.kind === "landed" ||
+    shown.kind === "failed" ||
+    shown.kind === "notice" ||
+    shown.kind === "stale";
   const start = async (doing: string, confirm?: string) => {
     const run = await landRoom(sessionId, confirm);
     setState(run ? { kind: "running", run, doing } : { kind: "notice", sentence: UNNAMED_RUN });
@@ -101,7 +107,7 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
     });
 
   return (
-    <div className="flex min-w-0 shrink items-center gap-1.5" data-testid="room-land">
+    <div className="relative flex min-w-0 shrink items-center gap-1.5" data-testid="room-land">
       <Button
         type="button"
         variant="ghost"
@@ -117,29 +123,52 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
         )}
         Land
       </Button>
-      <span
-        role="status"
-        aria-live="polite"
-        aria-busy={busy}
-        data-testid="room-land-status"
+      <div
         className={cn(
-          "flex min-w-0 max-w-md items-center gap-1 text-sm break-words whitespace-normal",
-          shown.kind === "failed" ? "text-destructive" : "text-muted-foreground",
+          "items-start gap-1.5",
+          banner
+            ? "absolute top-full left-0 z-30 mt-2 flex w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border bg-card px-3 py-2 shadow-md"
+            : "flex min-w-0",
         )}
       >
-        {shown.kind === "starting" && "Checking what can land…"}
-        {shown.kind === "running" && shown.doing}
-        {shown.kind === "landed" && (
-          <>
-            {shown.checked && (
-              <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
-            )}
-            <span className="text-foreground">{shown.sentence}</span>
-          </>
+        <span
+          role="status"
+          aria-live="polite"
+          aria-busy={busy}
+          data-testid="room-land-status"
+          data-layout={banner ? "banner" : "inline"}
+          className={cn(
+            "flex min-w-0 items-center gap-1 text-sm",
+            banner ? "break-words" : "truncate whitespace-nowrap",
+            shown.kind === "failed" ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {shown.kind === "starting" && "Checking what can land…"}
+          {shown.kind === "running" && shown.doing}
+          {shown.kind === "landed" && (
+            <>
+              {shown.checked && (
+                <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-hidden />
+              )}
+              <span className="text-foreground">{shown.sentence}</span>
+            </>
+          )}
+          {shown.kind === "stale" && STILL_CHECKING}
+          {(shown.kind === "failed" || shown.kind === "notice") && shown.sentence}
+        </span>
+        {banner && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Dismiss"
+            onClick={() => setState({ kind: "idle" })}
+            className="-my-0.5 -mr-1 shrink-0 text-muted-foreground hover:text-foreground"
+          >
+            <XIcon className="size-3.5" aria-hidden />
+          </Button>
         )}
-        {shown.kind === "stale" && STILL_CHECKING}
-        {(shown.kind === "failed" || shown.kind === "notice") && shown.sentence}
-      </span>
+      </div>
       <RoomLandConfirmDialog
         preview={shown.kind === "confirm" ? shown.preview : null}
         onLand={(preview) => void attempt(() => start(LANDING, preview.confirm))}
