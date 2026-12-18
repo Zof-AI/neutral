@@ -463,6 +463,10 @@ _METADATA_OBSERVATION_EVENT_TYPES = frozenset(
 
 # Bounds the side-chat source walk; nested side chats rarely go past a few levels.
 _MAX_SIDE_CHAT_SOURCE_DEPTH = 16
+ROOM_INTERRUPT_OWNER_ONLY = (
+    "Only the room's owner can stop the room's agent. "
+    "Stop an agent you added from the room's member list."
+)
 
 
 def _relaunch_connect_timeout_s(*, acknowledged: bool) -> float:
@@ -2740,6 +2744,17 @@ def register_events_routes(
             await _require_access(
                 user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
             )
+        if (
+            body.type == _INTERRUPT_TYPE
+            and rooms is not None
+            and rooms.collaboration
+            and has_room_agents(conv.labels)
+            and not _has_bound_runner_authority(request, conv)
+        ):
+            # The room's own agent stops only for its adder, the owner, as the stop route says.
+            owner = await asyncio.to_thread(rooms.owner, conv.id)
+            if owner is not None and user_id != owner:
+                raise ZofNeutralError(ROOM_INTERRUPT_OWNER_ONLY, code=ErrorCode.FORBIDDEN)
         if body.type in (_INTERRUPT_TYPE, _STOP_SESSION_TYPE):
             await _finish_native_zof_turn(conv)
             recoverer = getattr(request.app.state, "host_session_recoverer", None)
