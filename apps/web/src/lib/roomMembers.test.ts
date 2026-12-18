@@ -267,6 +267,21 @@ describe("hand-off", () => {
     ).toBe(false);
   });
 
+  it("lets the room's owner switch its own agent once it works in its own copy", () => {
+    const own = (extra: Record<string, unknown>) =>
+      parseRoomAgent({ ...agent("claude-code", "Claude Code", "claude-native"), ...extra });
+    expect(own({ session_id: "lane", main_lane: true })).toMatchObject({
+      canHandOff: true,
+      handedOff: false,
+    });
+    // In the chat's own folder there is no copy to switch, and others never see its session.
+    expect(own({ session_id: "room", main_lane: false })?.canHandOff).toBe(false);
+    expect(own({ session_id: null, main_lane: true })?.canHandOff).toBe(false);
+    expect(
+      own({ session_id: "lane", main_lane: true, idle: true, handed_to: "codex" }),
+    ).toMatchObject({ canHandOff: false, handedOff: true, handedTo: "codex" });
+  });
+
   it("sizes a brief in characters and about a quarter as many tokens", () => {
     expect(briefSize("x".repeat(4210))).toEqual({
       chars: 4210,

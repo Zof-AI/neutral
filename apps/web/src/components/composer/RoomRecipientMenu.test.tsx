@@ -85,6 +85,16 @@ describe("RoomRecipientMenu", () => {
     expect(onPick).toHaveBeenCalledTimes(1);
   });
 
+  it("offers Switch agent only to who may switch the room's own agent", () => {
+    const onSwitch = vi.fn();
+    open({ onSwitch });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Switch agent…" }));
+    expect(onSwitch).toHaveBeenCalledOnce();
+    cleanup();
+    open();
+    expect(screen.queryByRole("menuitem", { name: "Switch agent…" })).toBeNull();
+  });
+
   it("offers Add agent only where the person can add one", () => {
     const { onAdd } = open();
     fireEvent.click(screen.getByRole("menuitem", { name: "Add agent…" }));

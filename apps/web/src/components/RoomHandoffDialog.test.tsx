@@ -160,6 +160,36 @@ describe("RoomHandoffDialog", () => {
     expect(screen.getByText(/Codex stays listed but takes no more work/)).toBeInTheDocument();
   });
 
+  it("switches the room's own agent through the same Start, and says what changes", async () => {
+    const own: RoomAgent = { ...codex, isDefault: true, removable: false };
+    const fetch = serve();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RoomHandoffDialog
+          open
+          onOpenChange={vi.fn()}
+          sessionId={ROOM}
+          agent={own}
+          addable={addable}
+        />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Switch Codex to another agent/ }),
+    ).toBeVisible();
+    expect(screen.getByText(/Untagged messages go to Claude Code from now on/)).toBeInTheDocument();
+    fireEvent.change(await brief(), { target: { value: "Edited goal" } });
+    fireEvent.click(start());
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(DRAFT_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ harness: "claude-native", brief: "Edited goal", with_diff: false }),
+      }),
+    );
+  });
+
   it("shows why the draft was refused and offers no Start", async () => {
     serve(undefined, () =>
       refusal("Only Theo Vale, who added this agent, can hand off its work.", 403),
