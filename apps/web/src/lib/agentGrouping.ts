@@ -23,6 +23,8 @@ export const BUILTIN_AGENTS = new Set([
   "qwen-native-ui", // Qwen Code
   "kimi-native-ui", // Kimi
   "devin-native-ui", // Devin
+  "claude-sdk-ui",
+  "codex-sdk-ui",
   "polly",
   "debby",
 ]);
@@ -56,6 +58,38 @@ export function isAcpHarnessAgent(
   return harness.startsWith("acp:") || LEGACY_ACP_CLI_HARNESS_IDS.has(harness);
 }
 
+/** Only server-seeded standalone harnesses qualify for first-run selection. */
+export function isDirectPickerAgent(agent: AvailableAgent): boolean {
+  if (!agent.builtin || agent.mine || !agent.harness) return false;
+  const { name, harness } = agent;
+  return (
+    (name === "claude-sdk-ui" && harness === "claude-sdk") ||
+    (name === "codex-sdk-ui" && harness === "codex") ||
+    (name === harness &&
+      (agent.acpHarness === true ||
+        ["cursor-acp", "devin-stdio", "kiro-acp", "opencode-acp", "grok", "jcode"].includes(
+          harness,
+        ))) ||
+    (name === `${harness}-direct-ui` &&
+      ["goose", "hermes", "kimi", "pi", "qwen", "antigravity", "copilot", "cursor"].includes(
+        harness,
+      ))
+  );
+}
+
+/**
+ * Whether a new session of this agent asks the person before a tool runs,
+ * as the server reports it. Unknown counts as not asking.
+ *
+ * @param harness - The harness the session runs, when a picker override replaces the agent's own.
+ */
+export function agentAsksBeforeTools(
+  agent: Pick<AvailableAgent, "harness" | "asking_harnesses">,
+  harness: string | null = agent.harness,
+): boolean {
+  return harness !== null && (agent.asking_harnesses ?? []).includes(harness);
+}
+
 // Preferred display order for the built-in group. The server returns
 // agents newest-registered first (agent_store.list sorts by created_at
 // desc), so pin the order users expect; any agent not listed here falls
@@ -70,6 +104,8 @@ export const AGENT_DISPLAY_ORDER = [
   "Antigravity",
   "Qwen Code",
   "Kimi",
+  "Claude Code (SDK)",
+  "Codex (SDK)",
   "Polly",
   "Debby",
 ];
@@ -165,7 +201,7 @@ export function partitionPickerEntries<T extends AvailableAgent>(
   agents: readonly T[],
 ): { harnesses: T[]; agents: T[] } {
   const harnessBacked = (a: T): boolean =>
-    !a.mine && (isNativeCodingAgent(a) || isAcpHarnessAgent(a));
+    !a.mine && (isNativeCodingAgent(a) || isAcpHarnessAgent(a) || isDirectPickerAgent(a));
   return {
     harnesses: agents.filter(harnessBacked),
     agents: agents.filter((a) => !harnessBacked(a)),

@@ -34,6 +34,7 @@ from starlette.types import Message
 
 from zof_neutral.db.utils import builtin_agent_id, installed_agent_id
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.native.permission_modes import asking_harnesses
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.agent_config import agent_config_object, edit_agent_bundle
 from zof_neutral.server.auth import AuthProvider
@@ -71,6 +72,15 @@ _USER_AGENTS_PAGE_LIMIT = 50
 _IN_USE_COUNT_CAP = 100
 
 
+def spec_asking_harnesses(spec: AgentSpec) -> list[str]:
+    """The non-native harnesses whose session from *spec* asks before a tool runs."""
+    if spec.executor.type != "zof-neutral":
+        return []
+    sandbox = spec.os_env.sandbox if spec.os_env is not None else None
+    contained = sandbox is not None and sandbox.type != "none"
+    return asking_harnesses(spec.executor.config, contained=contained)
+
+
 def _to_agent_object(agent: Agent, agent_cache: AgentCache) -> AgentObject:
     """
     Convert a runtime Agent entity to an API-layer AgentObject.
@@ -91,6 +101,7 @@ def _to_agent_object(agent: Agent, agent_cache: AgentCache) -> AgentObject:
     terminals: list[str] = []
     harness: str | None = None
     loads_user_settings = True
+    asking: list[str] = []
     # Prefer the stored entity's description; fall back to the spec's
     # top-level description when the stored value is unset (single-file
     # YAML agents don't persist it at registration today). Lets the
@@ -129,6 +140,7 @@ def _to_agent_object(agent: Agent, agent_cache: AgentCache) -> AgentObject:
         # when the bundle can't be loaded (the except below).
         harness = loaded.spec.executor.harness_kind
         loads_user_settings = loaded.spec.loads_user_settings
+        asking = spec_asking_harnesses(loaded.spec)
     except Exception:  # spec load failure must not break the list
         _logger.debug(
             "Failed to load spec for agent %s; mcp_servers/skills will be empty",
@@ -154,6 +166,7 @@ def _to_agent_object(agent: Agent, agent_cache: AgentCache) -> AgentObject:
         # by a same-named ``zof-neutral run`` upload, but lets a newer
         # upload supersede the latter.
         builtin=agent.session_id is None and agent.id == builtin_agent_id(agent.name),
+        asking_harnesses=asking,
     )
 
 

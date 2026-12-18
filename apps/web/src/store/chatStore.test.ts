@@ -4785,6 +4785,37 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
     });
   });
 
+  describe("session.changed_files.invalidated, open folders", () => {
+    it("refetches the open folders on a slower trailing beat, so deleted files leave the tree", async () => {
+      vi.useFakeTimers();
+      const spy = vi.spyOn(client, "invalidateQueries");
+      const changed = () =>
+        handleSessionEvent({
+          type: "session_changed_files_invalidated",
+          sessionId: "conv_abc",
+          environmentId: "default",
+        });
+      const openFolderRefetches = () =>
+        spy.mock.calls.filter(
+          ([filters]) =>
+            JSON.stringify(filters?.queryKey) === JSON.stringify(["workspace-dir", "conv_abc"]) &&
+            filters?.refetchType === "active",
+        ).length;
+
+      changed();
+      await vi.advanceTimersByTimeAsync(2_000);
+      changed();
+      expect(openFolderRefetches()).toBe(0);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(openFolderRefetches()).toBe(1);
+
+      changed();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(openFolderRefetches()).toBe(2);
+      spy.mockRestore();
+    });
+  });
+
   describe("session.terminal.activity", () => {
     it("records an activity pulse so the badge can light without an attach", () => {
       const before = useTerminalActivityStore.getState().lastActive["terminal_zsh_s1"];
