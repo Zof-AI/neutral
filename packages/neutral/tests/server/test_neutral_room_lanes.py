@@ -1,0 +1,264 @@
+"""What each agent in a room is doing, how many messages wait for it, and Stop."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from zof_neutral.stores.entities.conversation import FunctionCallData, MessageData
+from zof_neutral.errors import ZofNeutralError
+from zof_neutral.server import neutral_room_lanes
+from zof_neutral.server.feature_flags import Feature, FeatureFlags
+from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
+from zof_neutral.server.neutral_rooms import (
+    MEMBER_KEY_LABEL,
+    MEMBER_ROOM_LABEL,
+    RoomAgent,
+    RoomService,
+    Turn,
+    encode_member,
+    member_label,
+)
+from zof_neutral.server.routes._sessions.helpers import _build_new_item
+from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+
+ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
+
+
+class _Rooms(RoomService):
+    """Theo added Claude Code and Sam added Codex to Leila's room."""
+
+    def __init__(self, store):
+        super().__init__(store, None, features=ROOM_ON)
+        self.room = store.create_conversation(title="Checkout").id
+        self.agents = []
+        for number, (key, harness, adder) in enumerate(
+            [("claude", "claude-native", "theo"), ("codex", "codex-native", "sam")]
+        ):
+            session = store.create_conversation(title=key).id
+            store.set_labels(session, {MEMBER_ROOM_LABEL: self.room, MEMBER_KEY_LABEL: key})
+            agent = RoomAgent(key, harness, adder, session, added_at=number)
+            store.set_labels(self.room, {member_label(key): encode_member(agent)})
+            self.agents.append(agent)
+
+    def owner(self, room):
+        return "leila"
+
+    def conversation(self):
+        return self.store.get_conversation(self.room)
+
+    def working(self, *agents):
+        for agent in agents:
+            self._working[(self.room, agent.key)] = 1
+            self.lanes.start(self.room, agent, "/work/copy")
+
+    def shown(self, agent, viewer="leila"):
+        return self.describe(self.room, agent, viewer, "leila")
+
+
+@pytest.fixture
+def published(monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        neutral_room_lanes.session_stream, "publish", lambda room, event: events.append(event)
+    )
+    return events
+
+
+@pytest.fixture
+def rooms(tmp_path, published):
+    return _Rooms(SqlAlchemyConversationStore(f"sqlite:///{tmp_path / 'rooms.db'}"))
+
+
+@pytest.fixture
+def app():
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append((context.user_id, session, event.type))
+
+    startup = SimpleNamespace(dispatch=dispatch)
+    return SimpleNamespace(state=SimpleNamespace(startup_inputs=startup), sent=sent)
+
+
+def _call(name, **arguments):
+    return SimpleNamespace(
+        data=FunctionCallData(agent="a", name=name, arguments=json.dumps(arguments), call_id="c")
+    )
+
+
+def test_describe_says_what_a_working_agent_is_doing(rooms):
+    claude, codex = rooms.agents
+    rooms.working(claude)
+    rooms._paths[rooms.room] = {"claude": ["web/a.ts", "web/b.ts", "api/x.py"]}
+    rooms.lanes.note(claude.session_id, [_call("Edit", file_path="/work/copy/web/pay.ts")])
+
+    shown = rooms.shown(claude)
+    assert shown["activity"] == "editing web/pay.ts"
+    assert shown["started_at"] > 0
+    assert shown["paths"] == ["web/*", "api/x.py"]
+    assert (rooms.shown(codex)["activity"], rooms.shown(codex)["started_at"]) == (None, None)
+    rooms.lanes.end(claude.session_id)
+    assert rooms.shown(claude)["activity"] is None
+
+
+def test_a_viewer_who_cant_open_files_sees_no_file_names(rooms, published):
+    claude, _ = rooms.agents
+    rooms.working(claude)
+    rooms._paths[rooms.room] = {"claude": ["web/a.ts"]}
+    rooms.lanes.note(claude.session_id, [_call("Edit", file_path="/work/copy/web/pay.ts")])
+    shown = rooms.describe(rooms.room, claude, "sam", "leila", files=False)
+    assert (shown["activity"], shown["paths"]) == ("editing a file", [])
+    # The live event reaches everyone in the room, so it never names a file.
+    assert "pay.ts" not in str(published)
+    assert rooms.shown(claude)["activity"] == "editing web/pay.ts"
+
+
+@pytest.mark.parametrize(
+    ("call", "line"),
+    [
+        (("Read", {"file_path": "/home/someone/.ssh/config"}), "reading a file"),
+        (("Bash", {"command": "curl -H 'token: abc' https://example.com"}), "running a command"),
+    ],
+)
+def test_activity_never_shows_a_command_or_a_folder_outside_the_copy(rooms, published, call, line):
+    claude, _ = rooms.agents
+    rooms.working(claude)
+    rooms.lanes.note(claude.session_id, [_call(call[0], **call[1])])
+    assert rooms.shown(claude)["activity"] == line
+    assert "someone" not in str(published)
+    assert "abc" not in str(published)
+
+
+def test_activity_event_throttled(rooms, published):
+    claude, _ = rooms.agents
+    rooms.working(claude)
+    for name in ("a.py", "b.py", "c.py"):
+        rooms.lanes.note(claude.session_id, [_call("Edit", file_path=f"/work/copy/{name}")])
+    assert [event["activity"] for event in published] == ["editing a file"]
+
+
+def test_waiting_counts_the_messages_behind_a_running_turn(rooms, published):
+    first = [Turn("agent", "claude", "go"), Turn("agent", "codex", "then")]
+    second = [Turn("agent", "claude", "again"), Turn("zof", "zof", "retest")]
+    lanes = rooms.lanes
+    lanes.wait(rooms.room, first)
+    lanes.wait(rooms.room, second)
+    lanes.next(rooms.room, first, first[0])
+    assert (lanes.waiting(rooms.room, "claude"), lanes.waiting(rooms.room, "codex")) == (1, 1)
+    assert published[-1]["waiting"] == 1
+    # A message that ends early leaves nothing waiting behind it.
+    lanes.done(rooms.room, first)
+    lanes.done(rooms.room, second)
+    assert (lanes.waiting(rooms.room, "claude"), lanes.waiting(rooms.room, "codex")) == (0, 0)
+
+
+def test_stop_only_adder_or_owner(rooms, app):
+    claude, codex = rooms.agents
+    rooms.working(claude, codex)
+
+    def stop(viewer):
+        return asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", viewer))
+
+    with pytest.raises(ZofNeutralError) as refused:
+        stop("sam")
+    assert refused.value.http_status == 403
+    assert app.sent == []
+    for viewer in ("theo", "leila"):
+        stop(viewer)
+    # Sent as its adder, whose session it is, and to no other agent.
+    assert app.sent == [("theo", claude.session_id, "interrupt")] * 2
+    assert [rooms.shown(claude, v)["stoppable"] for v in ("theo", "leila", "sam", None)] == [
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+def test_stop_all_owner_only(rooms, app):
+    rooms.working(rooms.agents[0])
+    with pytest.raises(ZofNeutralError) as refused:
+        asyncio.run(stop_all_agents(rooms, app, rooms.conversation(), "theo"))
+    assert refused.value.http_status == 403
+    shown = [
+        rooms.members(rooms.conversation(), v)["can_stop_all"] for v in ("leila", "theo", None)
+    ]
+    assert shown == [True, False, False]
+    result = asyncio.run(stop_all_agents(rooms, app, rooms.conversation(), "leila"))
+    assert result == (["claude"], [])
+
+
+def test_stop_that_could_not_be_sent_is_never_a_success(rooms):
+    rooms.working(rooms.agents[0])
+    app = SimpleNamespace(state=SimpleNamespace())
+    with pytest.raises(ZofNeutralError, match="Couldn't reach"):
+        asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", "leila"))
+    with pytest.raises(ZofNeutralError, match="isn't working"):
+        asyncio.run(stop_agent(rooms, app, rooms.conversation(), "codex", "leila"))
+
+
+@pytest.mark.parametrize("reply", [None, "Half done."])
+def test_a_stopped_turn_keeps_the_agent_and_skips_the_rest_of_the_message(
+    rooms, app, monkeypatch, reply
+):
+    claude, codex = rooms.agents
+    ran = []
+
+    async def enqueue(session, event, **_kwargs):
+        ran.append(session)
+        return SimpleNamespace(id="sent")
+
+    async def deliver_pending(_app, _session):
+        return True
+
+    startup = SimpleNamespace(
+        enqueue=enqueue,
+        deliver_pending=deliver_pending,
+        dispatch=app.state.startup_inputs.dispatch,
+    )
+    app.state.startup_inputs = startup
+    monkeypatch.setattr("zof_neutral.server.startup_inputs.session_inputs", lambda _app: startup)
+
+    async def wait(session, cursor, sent=None):
+        await stop_agent(rooms, app, rooms.conversation(), "claude", "leila")
+        if reply is None:
+            return []
+        data = {
+            "role": "assistant",
+            "agent": claude.agent_name,
+            "content": [{"type": "output_text", "text": reply}],
+        }
+        item = _build_new_item(SessionEventInput(type="message", data=data), "r")
+        return rooms.store.append(session, [item])
+
+    async def no_runner(*_args):
+        return None
+
+    monkeypatch.setattr(rooms, "_wait_turn", wait)
+    monkeypatch.setattr(rooms, "_runner_call", no_runner)
+    turns = [Turn("agent", "claude", "@Claude Code, go"), Turn("agent", "codex", "@Codex, then")]
+
+    async def run():
+        await rooms._run(app, rooms.room, turns, "leila", "m", None, rooms.agents)
+        await rooms.shutdown()
+
+    asyncio.run(run())
+
+    assert ran == [claude.session_id]
+    said = [
+        item.data.content[0]["text"]
+        for item in rooms.store.list_items(rooms.room, order="asc", type="message").data
+        if isinstance(item.data, MessageData)
+    ]
+    # What it had already said still reaches the room.
+    assert said == [
+        *([reply] if reply else []),
+        "leila stopped Claude Code. Its work so far is kept.",
+        "Codex's turn didn't run because Claude Code was stopped.",
+    ]
+    assert member_label("claude") in rooms.conversation().labels
+    assert rooms.shown(claude)["status"] != "working"
+    assert codex.session_id not in ran

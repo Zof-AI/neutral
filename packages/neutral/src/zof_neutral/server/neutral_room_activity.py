@@ -71,6 +71,14 @@ def _activity_line(tool_name: object, arguments: object, workspace_root: str | N
     return _GENERIC
 
 
+def without_path(line: str | None) -> str | None:
+    """*line* with its file left out, for someone who may not see the room's files."""
+    if line is None:
+        return None
+    verb = line.partition(" ")[0]
+    return f"{verb} a file" if verb in {"editing", "reading"} else line
+
+
 def fold_paths(paths: Iterable[object], *, workspace_root: str | None = None) -> list[str]:
     """At most three globs covering the paths, folding shared folders first."""
     if paths is None or isinstance(paths, str):

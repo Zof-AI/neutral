@@ -131,6 +131,7 @@ from zof_neutral.server.neutral_rooms import (
     room_members,
     split_turns,
     typed_message,
+    untagged_target,
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
@@ -1252,7 +1253,8 @@ def register_events_routes(
         main_lane = rooms is not None and rooms.collaboration
         # With rooms off, the chat's own agent takes every message, tags included.
         members = room_members(conv.labels) if main_lane else []
-        default = default_agent(conv, None)
+        # With its main lane, so an untagged message reaches the agent it was switched to.
+        default = default_agent(conv, None, main_lane=main_lane)
         turns = plan_turns(text, default, members, main_lane=main_lane)
         if (
             turns is not None
@@ -1312,11 +1314,11 @@ def register_events_routes(
     def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
         """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
         typed = typed_message(body.data.get("content"))
-        default = default_agent(conv, None)
+        default = default_agent(conv, None, main_lane=True)
         # Hidden context is the server's to add, so a person's meta message isn't routed.
         if typed is None or default is None or body.data.get("is_meta"):
             return None
-        return [Turn("agent", default.key, typed[0])]
+        return [Turn("agent", untagged_target(default, room_members(conv.labels)), typed[0])]
 
     async def _finish_native_zof_turn(
         conv: Conversation,

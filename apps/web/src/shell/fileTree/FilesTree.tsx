@@ -18,6 +18,7 @@ import {
   type FileTreeDirectoryHandle,
   type FileTreeItemHandle,
   type FileTreeModel,
+  type FileTreeProps,
   useFileTree,
 } from "@/components/file-tree/vendored";
 import { FILE_TREE_THEME, WORKSPACE_FILE_TREE_CLASS } from "@/components/file-tree/fileTreeStyle";
@@ -98,6 +99,8 @@ export interface FilesTreeProps {
   /** The listings left out the file `activeReveal` asked for, or a folder above it. */
   onActiveRevealMissed?: (file: string) => void;
   label: string;
+  /** A short mark at a row's end, such as who is changing the file. */
+  rowDecoration?: FileTreeProps["renderRowDecoration"];
 }
 
 /** What each conversation's tree had open, by browsed folder, while the panel is closed. */
@@ -493,6 +496,7 @@ function FilesTreeRows(props: FilesTreeProps) {
         model={model}
         aria-label={props.label}
         className={WORKSPACE_FILE_TREE_CLASS}
+        renderRowDecoration={props.rowDecoration}
         // The panel's own menu opens, with the row's file actions.
         onRowMenu={(row, anchor) =>
           setMenu({

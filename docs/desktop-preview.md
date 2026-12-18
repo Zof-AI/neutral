@@ -26,6 +26,23 @@ the settings gear):
 - Installed from source: `<your clone>/.venv/bin/zof-neutral` (macOS, Linux) or
   `<your clone>\.venv\Scripts\zof-neutral.exe` (Windows)
 
+## Choosing a local agent
+
+On a first local visit, if the default terminal agent is unavailable, Neutral looks for
+a ready agent on this computer that asks before running tools. It prefers agents with
+visible credentials and respects your previous selection. A CLI may still ask you to sign
+in or select a provider.
+
+The composer shows each agent's permission mode. Agents marked **Runs without asking**
+(for example Kimi Code, Hermes and the ACP entries) run tools without approval, so
+Neutral never picks them for you; choose one only if that is what you want.
+
+On Windows, choose **Cursor (ACP)**, **OpenCode (ACP)**, **Kiro (ACP)** or **Devin (ACP)**
+to run the installed vendor CLI without tmux. These entries require a CLI version that
+supports the Agent Client Protocol. For Cursor, sign in with `cursor-agent login` if
+needed. For OpenCode, use `opencode auth login` if your chosen provider requires it.
+The separate Cursor SDK option requires its own API key and the optional SDK.
+
 ## Download
 
 From [the preview release](https://github.com/Zof-AI/neutral/releases/tag/desktop-preview-v0.25.0-preview.7),

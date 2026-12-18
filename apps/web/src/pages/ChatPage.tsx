@@ -310,17 +310,19 @@ import {
   SlashCommandMenu,
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
-import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
+import { RoomLanes } from "@/components/RoomLanes";
+import { RoomOverlapWarning } from "@/components/RoomMembers";
 import {
   composerMentionTargets,
   roomTagsOf,
   useRoomMembers,
   useRoomMembersState,
   type RoomAgent,
+  type RoomMembers,
 } from "@/lib/roomMembers";
 import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
 import { unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
-import { requestAddRoomAgent } from "@/lib/roomAddAgent";
+import { requestAddRoomAgent, requestHandOffRoomAgent } from "@/lib/roomAddAgent";
 import {
   addressMessage,
   forgetRoomRecipient,
@@ -3613,21 +3615,30 @@ function ComposerImpl(
     (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
       // Built-in commands run in any case, e.g. "/Goal".
       Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
-  const recipientChoice = useMemo(
-    () =>
-      conversationId && recipient && composerRoomMembers
-        ? {
-            agents: composerRoomMembers.agents,
-            recipient,
-            onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
-            onAdd:
-              composerRoomMembers.addable.length > 0
-                ? () => requestAddRoomAgent(conversationId)
-                : undefined,
-          }
-        : undefined,
-    [conversationId, recipient, composerRoomMembers],
-  );
+  const recipientChoice = useMemo(() => {
+    if (!conversationId || !recipient || !composerRoomMembers) return undefined;
+    const own = switchableOwnAgent(composerRoomMembers);
+    return {
+      agents: composerRoomMembers.agents,
+      recipient,
+      onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
+      onAdd:
+        composerRoomMembers.addable.length > 0
+          ? () => requestAddRoomAgent(conversationId)
+          : undefined,
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipient, composerRoomMembers]);
+  // A chat with only its own agent: the same menu offers to switch it or add another one.
+  const chatAgent = useMemo(() => {
+    if (!conversationId || recipientChoice || !composerRoomMembers) return undefined;
+    if (composerRoomMembers.addable.length === 0) return undefined;
+    const own = switchableOwnAgent(composerRoomMembers);
+    return {
+      onAdd: () => requestAddRoomAgent(conversationId),
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipientChoice, composerRoomMembers]);
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -5263,7 +5274,7 @@ function ComposerImpl(
           bottom corners when the surface below is at least as wide,
           otherwise page background shows and the tray floats detached. */}
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
-        <RoomTypingIndicator sessionId={conversationId} />
+        <RoomLanes sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
         {held && recipient && (
           <RoomUnknownName
@@ -5712,6 +5723,7 @@ function ComposerImpl(
                     }
                     {...sessionHarnessPicker}
                     room={recipientChoice}
+                    chatAgent={chatAgent}
                   />
                 </div>
               </MobileHeaderControlPortal>
@@ -6276,4 +6288,10 @@ export function shouldShowPollyCodexGoalControl(
     session?.agentName?.toLowerCase() === "polly" &&
     session?.harness === "codex"
   );
+}
+
+/** The room's own agent when the viewer may switch it: its owner, with rooms on. */
+function switchableOwnAgent(members: RoomMembers): RoomAgent | undefined {
+  if (members.addable.length === 0) return undefined;
+  return members.agents.find((agent) => agent.isDefault && agent.canHandOff);
 }

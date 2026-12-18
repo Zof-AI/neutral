@@ -1316,7 +1316,17 @@ export function ApprovalCard({
         )}
         {mustOpen ? (
           <>
-            <ElicitationMessage message={message} className="whitespace-pre-line" />
+            {isCodexCommandApproval ? (
+              // Codex's title repeats the whole command in markdown that breaks across lines.
+              <>
+                <span>Codex wants to run this command.</span>
+                {codexCommand.reason && (
+                  <span className="text-foreground">{codexCommand.reason}</span>
+                )}
+              </>
+            ) : (
+              <ElicitationMessage message={message} className="whitespace-pre-line" />
+            )}
             <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words">
               {isCodexCommandApproval ? codexCommand.command : contentPreview}
             </pre>

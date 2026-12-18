@@ -57,6 +57,9 @@ export interface AvailableAgent {
   // these under Agents whatever their harness: an installed agent on a native
   // CLI is still the user's agent, not a harness row.
   mine?: true;
+  // Harnesses whose new session from this agent asks before a tool runs,
+  // e.g. ["claude-sdk"]. Absent on older servers, where none is known to ask.
+  asking_harnesses?: readonly string[];
   // Session id used to fetch the full agent spec on hover. Only set on
   // session-discovered agents (custom uploads); absent on catalog agents
   // whose full data is already present from GET /v1/agents.
@@ -64,6 +67,16 @@ export interface AvailableAgent {
 }
 
 const DISPLAY_NAMES: Record<string, string> = {
+  "claude-sdk-ui": "Claude Code (SDK)",
+  "codex-sdk-ui": "Codex (SDK)",
+  "goose-direct-ui": "Goose (CLI)",
+  "hermes-direct-ui": "Hermes (CLI)",
+  "kimi-direct-ui": "Kimi Code (CLI)",
+  "pi-direct-ui": "Pi (CLI)",
+  "qwen-direct-ui": "Qwen Code (CLI)",
+  "antigravity-direct-ui": "Antigravity (SDK)",
+  "copilot-direct-ui": "GitHub Copilot (SDK)",
+  "cursor-direct-ui": "Cursor (SDK)",
   // nessie is no longer seeded, but older deployments retain their row.
   nessie: "Nessie",
   polly: "Polly",
@@ -140,6 +153,7 @@ interface BuiltinAgentWire {
   builtin?: boolean;
   created_at?: number | null;
   updated_at?: number | null;
+  asking_harnesses?: string[];
 }
 
 interface BuiltinAgentsListWire {
@@ -204,6 +218,7 @@ function agentFromWire(a: BuiltinAgentWire): AvailableAgent {
     // undefined as "protected" (same as true), so omission is safe.
     ...(a.builtin !== undefined ? { builtin: a.builtin } : {}),
     ...(a.created_at !== undefined ? { created_at: a.created_at } : {}),
+    ...(a.asking_harnesses !== undefined ? { asking_harnesses: a.asking_harnesses } : {}),
   };
 }
 

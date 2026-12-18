@@ -25,6 +25,7 @@ import { isOwnerLevel } from "@/lib/permissionsApi";
 import { shortcutAriaKeys, shortcutKeys } from "@/lib/shortcuts/registry";
 import { cn } from "@/lib/utils";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
+import { useRoomFilePresence } from "@/hooks/useRoomFilePresence";
 import { useSession } from "@/hooks/useSession";
 import {
   IgnoredFilesSearchError,
@@ -205,6 +206,7 @@ export function FilesPageTree({
   // Until this listing answers, assume its host can leave ignored files out, so none show early.
   const searchHidesIgnored = !showIgnored && listingIgnoredFiles(files) !== "included";
   const changes = useWorkspaceChangedFiles(conversationId);
+  const rowDecoration = useRoomFilePresence(conversationId, browsed ?? workspaceRoot, active);
   const reveal = useTreeActiveReveal({
     conversationId,
     active,
@@ -628,6 +630,7 @@ export function FilesPageTree({
         onActiveRevealMissed={reveal.onActiveRevealMissed}
         onActiveRevealHandled={reveal.onActiveRevealHandled}
         label="Workspace files"
+        rowDecoration={rowDecoration}
       />
     );
   };

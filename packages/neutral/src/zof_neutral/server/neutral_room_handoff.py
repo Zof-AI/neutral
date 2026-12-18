@@ -27,18 +27,27 @@ from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_room_requests import approved_text
 from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
+    MAIN_HANDED_LABEL,
     REPORTS_BACKGROUND_WORK,
     RoomAgent,
     Turn,
     _display_names,
     _item_text,
+    default_agent,
     encode_member,
     has_background_work,
+    publish_members_changed,
+    room_agent_title,
     room_members,
     room_settings,
     split_turns,
 )
-from zof_neutral.server.room_direct_writes import mark_handed_off, unmark_handed_off
+from zof_neutral.server.room_direct_writes import (
+    mark_handed_off,
+    room_joining,
+    unmark_handed_off,
+)
+from zof_neutral.server.routes._host_model_options import request_host_model_options
 from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.entities.conversation import MessageData
 from zof_neutral.zof import ROOM_REQUEST_RESPONSE_PREFIX
@@ -63,7 +72,12 @@ OTHER_HOST_NOT_READY = (
 _SEVERAL_COMMANDS = re.compile(r"[;&|\n`(]")
 _COMMAND_WORD = re.compile(r"[a-z][a-z0-9._:-]{0,23}")
 CHECKPOINT_MESSAGE = "handoff checkpoint"
+SWITCH_SAME_COMPUTER = "A chat's agent can be switched only on the chat's own computer."
+SWITCH_UNDER_WAY = "A switch is already under way in this chat."
+# Chats this process is switching, so a second press never adds and starts a second agent.
+_switching: set[str] = set()
 _ROOM_MESSAGES = 200
+_MODEL_CHECK_S = 10.0
 _AGENT_MESSAGES = 50
 # Zof's own sentences that report a combined check's result.
 _CHECK_RESULTS = (
@@ -122,12 +136,24 @@ async def start_handoff(
     _require_collaboration(rooms)
     app = request.app
     room = conv.id
+    own = default_agent(conv, None)
+    if own is not None and source_key == own.key:
+        source = await _own_agent(rooms, conv, started_by)
+        if not source.main_lane:
+            # Unlocked: joining takes the member lock itself.
+            return await _switch_chat(
+                rooms, request, conv, source, target, brief, stop_background=stop_background
+            )
     async with rooms._member_locks.setdefault(room, asyncio.Lock()):
         fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
         source = await _member(rooms, fresh, source_key, started_by)
         _check_brief(brief)
         _ready(source, fresh)
         assert source.session_id is not None
+        if target.model is not None:
+            # On the computer the next agent will run on.
+            host = target.host_id or fresh.host_id
+            await _check_model(app, host, target.harness, target.model)
         await _settled(rooms, room, source, stop_background=stop_background)
         # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
@@ -174,7 +200,7 @@ async def start_handoff(
             await asyncio.to_thread(
                 rooms.store.set_labels, source.session_id, {HANDED_OFF_LABEL: agent.name}
             )
-            await asyncio.to_thread(rooms._save_agent, room, handed)
+            await asyncio.to_thread(_save_source, rooms, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
             await _settled(rooms, room, source, stop_background=stop_background)
             # Terminals first, while the agent's pane is still listed; then stop its process.
@@ -198,17 +224,40 @@ async def start_handoff(
             )
         except BaseException:
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(rooms._save_agent, room, source)
+                await asyncio.to_thread(_save_source, rooms, room, source)
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(
                     rooms.store.delete_label, source.session_id, HANDED_OFF_LABEL
                 )
             unmark_handed_off(source.session_id)
             raise
-        person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
-        notice = await rooms.post_zof(
-            room, f"{person} handed {source.name}'s work to {created.name}."
-        )
+        notice = await _announce(rooms, room, source, created, started_by)
+    _first_turn(rooms, app, room, created, brief, started_by, notice)
+    return created
+
+
+async def _announce(
+    rooms: RoomService, room: str, source: RoomAgent, created: RoomAgent, started_by: str
+) -> Any:
+    person = _display_names(rooms.permissions, [started_by]).get(started_by, started_by)
+    said = (
+        f"{person} switched this room's agent from {source.name} to {created.name}."
+        if source.default
+        else f"{person} handed {source.name}'s work to {created.name}."
+    )
+    return await rooms.post_zof(room, said)
+
+
+def _first_turn(
+    rooms: RoomService,
+    app: Any,
+    room: str,
+    created: RoomAgent,
+    brief: str,
+    started_by: str,
+    notice: Any,
+) -> None:
+    """The brief is the successor's first turn, run after the room's earlier turns."""
     task = asyncio.create_task(
         rooms._run(
             app, room, [Turn("agent", created.key, brief)], started_by, notice.id, None, [created]
@@ -217,6 +266,133 @@ async def start_handoff(
     )
     rooms._tasks.add(task)
     task.add_done_callback(rooms._tasks.discard)
+
+
+async def _switch_chat(
+    rooms: RoomService,
+    request: Any,
+    conv: Conversation,
+    source: RoomAgent,
+    target: HandoffTarget,
+    brief: str,
+    *,
+    stop_background: bool,
+) -> RoomAgent:
+    """Switch a chat's own agent that works in the chat's folder, with no copy of its own.
+
+    The new agent joins as a room agent would, on a branch made from a snapshot of the folder,
+    unsaved files included; the folder itself is not touched.
+    """
+
+    app = request.app
+    room = conv.id
+    adder = source.added_by
+    assert adder is not None
+    if room in _switching:
+        raise ZofNeutralError(SWITCH_UNDER_WAY, code=ErrorCode.CONFLICT)
+    _switching.add(room)
+    try:
+        # New input waits ("try again") until the new agent has started on the chat's work.
+        with room_joining(room):
+            created = await _switch_chat_held(
+                rooms, request, conv, source, target, brief, stop_background=stop_background
+            )
+    finally:
+        _switching.discard(room)
+    notice = await _announce(rooms, room, source, created, adder)
+    _first_turn(rooms, app, room, created, brief, adder, notice)
+    return created
+
+
+async def _switch_chat_held(
+    rooms: RoomService,
+    request: Any,
+    conv: Conversation,
+    source: RoomAgent,
+    target: HandoffTarget,
+    brief: str,
+    *,
+    stop_background: bool,
+) -> RoomAgent:
+    from zof_neutral.server.schemas import SessionGitOptions
+
+    app = request.app
+    room = conv.id
+    adder = source.added_by
+    assert adder is not None
+    _check_brief(brief)
+    _ready(source, conv)
+    if target.host_id is not None and target.host_id != conv.host_id:
+        raise ZofNeutralError(SWITCH_SAME_COMPUTER, code=ErrorCode.CONFLICT)
+    if target.model is not None:
+        await _check_model(app, conv.host_id, target.harness, target.model)
+    await _settled(rooms, room, source, stop_background=stop_background)
+    # Refused before anything runs: the kind and name are checked before the join.
+    await asyncio.to_thread(
+        rooms._new_agent,
+        conv,
+        adder,
+        target.harness,
+        target.model,
+        name=target.name,
+        agent_store=getattr(app.state, "agent_store", None),
+    )
+    agent = await rooms.add(
+        conv,
+        adder,
+        target.harness,
+        target.model,
+        name=target.name,
+        agent_store=getattr(app.state, "agent_store", None),
+        app=app,
+    )
+    failed = f"Couldn't save {source.name}'s work, so nothing was switched."
+    try:
+        snap = await _step(
+            rooms,
+            app,
+            source,
+            "snapshot",
+            {"ref": f"refs/neutral/{room}/{source.key}", "base": ""},
+            failed,
+        )
+        commit = snap.get("commit")
+        if not isinstance(commit, str):
+            raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
+        # Named by the snapshot, so a retry after a failed switch never meets its old branch.
+        branch = f"neutral/{room}/{agent.key}-{commit[:12]}"
+        made = await _step(
+            rooms, app, source, "branch_from", {"commit": commit, "branch": branch}, failed
+        )
+        if made.get("commit") != commit:
+            raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
+        async with rooms._member_locks.setdefault(room, asyncio.Lock()):
+            fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
+            joined = next((a for a in room_members(fresh.labels) if a.key == agent.key), None)
+            if joined is None or joined.added_at != agent.added_at or joined.session_id:
+                raise ZofNeutralError(
+                    f"{agent.name} changed while the switch ran, so nothing was switched. "
+                    "Try again.",
+                    code=ErrorCode.CONFLICT,
+                )
+            created = await rooms._create_member(
+                request,
+                fresh,
+                joined,
+                git=SessionGitOptions(branch_name=branch, existing_branch=True),
+                # The snapshot's repository, where the branch was made.
+                workspace=fresh.workspace,
+            )
+            # Only now do untagged messages go to it: it runs on the chat's work.
+            await asyncio.to_thread(
+                _save_source, rooms, room, replace(source, idle=True, handed_to=created.key)
+            )
+    except BaseException:
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(_save_source, rooms, room, source)
+        with contextlib.suppress(Exception):
+            await rooms.remove(app, conv, adder, agent.key)
+        raise
     return created
 
 
@@ -293,8 +469,40 @@ def _require_collaboration(rooms: RoomService) -> None:
         raise ZofNeutralError(COLLABORATION_OFF, code=ErrorCode.CONFLICT)
 
 
+def _save_source(rooms: RoomService, room: str, agent: RoomAgent) -> None:
+    """Record whether *agent* handed its work on; the room's own agent keeps it on the room."""
+    if not agent.default:
+        rooms._save_agent(room, agent)
+        return
+    if agent.idle:
+        rooms.store.set_labels(room, {MAIN_HANDED_LABEL: agent.handed_to or ""})
+    else:
+        rooms.store.delete_label(room, MAIN_HANDED_LABEL)
+    publish_members_changed(room)
+
+
+async def _own_agent(rooms: RoomService, conv: Conversation, viewer: str) -> RoomAgent:
+    """The room's own agent in its own copy, for the room's owner only, who added it."""
+    owner = await asyncio.to_thread(rooms.owner, conv.id)
+    # Without accounts there is one person, who owns every room.
+    adder = owner if rooms.permissions is not None or owner is not None else viewer
+    agent = default_agent(conv, adder, main_lane=True)
+    assert agent is not None
+    if adder is None or viewer != adder:
+        name = "the room's owner"
+        if adder is not None:
+            name = (await asyncio.to_thread(_display_names, rooms.permissions, [adder]))[adder]
+        raise ZofNeutralError(
+            f"Only {name}, who owns this room, can switch its agent.", code=ErrorCode.FORBIDDEN
+        )
+    return agent
+
+
 async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str) -> RoomAgent:
     """*key*'s agent, for its adder only: the successor runs and spends as that person."""
+    own = default_agent(conv, None)
+    if own is not None and key == own.key:
+        return await _own_agent(rooms, conv, viewer)
     agent = next((a for a in room_members(conv.labels) if a.key == key), None)
     if agent is None:
         raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
@@ -430,6 +638,72 @@ def _check_host(app: Any, host_id: str | None, person: str) -> None:
         raise ZofNeutralError("That computer isn't one of yours.", code=ErrorCode.NOT_FOUND)
 
 
+async def handoff_models(
+    rooms: RoomService, app: Any, conv: Conversation, key: str, viewer: str, harness: str
+) -> list[dict[str, str]]:
+    """The models the room's computer confirms *harness* offers, for who may hand *key* off."""
+    _require_collaboration(rooms)
+    await _member(rooms, conv, key, viewer)
+    return await _offered_models(app, conv.host_id, harness)
+
+
+async def _offered_models(app: Any, host_id: str | None, harness: str) -> list[dict[str, str]]:
+    """Each model id the room's computer lists for *harness*, with its name; refuses otherwise."""
+    registry = getattr(getattr(app, "state", None), "host_registry", None)
+    connection = registry.get(host_id) if registry is not None and host_id else None
+    if connection is None:
+        raise ZofNeutralError(
+            "This room's computer is offline, so Neutral can't check its models.",
+            code=ErrorCode.CONFLICT,
+        )
+    try:
+        answer = await request_host_model_options(
+            host_registry=registry,
+            host_conn=connection,
+            harness=harness,
+            timeout_s=_MODEL_CHECK_S,
+        )
+    except (ConnectionError, TimeoutError) as exc:
+        raise ZofNeutralError(
+            "Neutral couldn't check the models on this room's computer. Try again.",
+            code=ErrorCode.CONFLICT,
+        ) from exc
+    rows = answer.get("models") if answer.get("status") == "ok" else None
+    if not isinstance(rows, list):
+        raise ZofNeutralError(
+            "This room's computer couldn't list its models.", code=ErrorCode.CONFLICT
+        )
+    named: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("displayName")
+        for value in (row.get("id"), row.get("model")):
+            if isinstance(value, str) and value:
+                named.setdefault(value, name if isinstance(name, str) and name else value)
+    routable = answer.get("routable_models")
+    for value in routable if isinstance(routable, list) else []:
+        if isinstance(value, str) and value:
+            named.setdefault(value, value)
+    return [{"id": model, "name": name} for model, name in named.items()]
+
+
+async def _check_model(app: Any, host_id: str | None, harness: str, model: str) -> None:
+    """Refuse *model* unless the computer *host_id* says *harness* offers it there."""
+    try:
+        offered = await _offered_models(app, host_id, harness)
+    except ZofNeutralError as exc:
+        raise ZofNeutralError(
+            f"Neutral can't confirm the model {model}: {exc.message}", code=exc.code
+        ) from exc
+    if model not in {row["id"] for row in offered}:
+        raise ZofNeutralError(
+            f"{room_agent_title(harness)} can't use the model {model} on this room's computer. "
+            "Pick another model.",
+            code=ErrorCode.INVALID_INPUT,
+        )
+
+
 async def _step(
     rooms: RoomService,
     app: Any,
@@ -522,9 +796,10 @@ def _brief_lines(rooms: RoomService, conv: Conversation, agent: RoomAgent) -> li
         if item.response_id.startswith(ROOM_REQUEST_RESPONSE_PREFIX):
             # Only what was approved may become the next agent's goal, not the whole message.
             text = approved_text(rooms.store, conv.id, item.id, agent.key)
-        if text and any(
-            turn.kind == "agent" and turn.target == agent.key for turn in split_turns(text, agents)
-        ):
+        turns = split_turns(text, agents) if text else []
+        # The room's own agent took every untagged message.
+        took = agent.default and not turns
+        if text and (took or any(t.kind == "agent" and t.target == agent.key for t in turns)):
             asked.append((item, text))
     names = _display_names(
         rooms.permissions, sorted({item.created_by for item, _ in asked if item.created_by})

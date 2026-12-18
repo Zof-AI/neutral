@@ -2821,6 +2821,11 @@ class HostProcess:
                     runner_id,
                     session_id,
                 )
+                _print_host_status(
+                    f"  ↓ Runner stopped: {runner_id} (replaced)",
+                    runner_id=runner_id,
+                    session_id=handle.session_id,
+                )
             except Exception:  # must never die unobserved
                 _logger.warning(
                     "Failed to stop superseded runner %s for session %s; "
@@ -5982,11 +5987,17 @@ class HostProcess:
             if handle.proc.poll() is None:
                 _logger.info("Terminating runner %s on shutdown", runner_id)
                 handle.proc.terminate()
-        for handle in self._runners.values():
+        for runner_id, handle in self._runners.items():
             try:
                 handle.proc.wait(timeout=5.0)
             except subprocess.TimeoutExpired:
                 handle.proc.kill()
+            # Pair each start line, or the foreground terminal reads as runners left running.
+            _print_host_status(
+                f"  ↓ Runner stopped: {runner_id}",
+                runner_id=runner_id,
+                session_id=handle.session_id,
+            )
         self._runners.clear()
 
     async def _connect_and_serve(self) -> None:
