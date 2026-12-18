@@ -59,7 +59,6 @@ from zof_neutral.host.daemon_lifecycle import DaemonLifecycleLock
 from zof_neutral.host.frames import (
     DISK_STATUS_MAX_VOLUMES,
     HARNESS_NOT_CONFIGURED_ERROR_CODE,
-    HOST_CAPABILITIES,
     LAUNCH_HANDLER_FAILED_ERROR_CODE,
     RUNNER_LOG_TAIL_HEADING,
     SERVER_CAP_DISK_STATUS,
@@ -6367,6 +6366,10 @@ class HostProcess:
             pass
         # A server that no longer sends the setting must not inherit the last one's.
         self._chrome_profile_setup_json = None
+        from zof_neutral.host.codex_sandbox_probe import host_capabilities
+
+        # Probed once per process; the first hello pays a short subprocess.
+        capabilities = await asyncio.to_thread(host_capabilities)
         hello = HostHelloFrame(
             version=VERSION,
             frame_protocol_version=1,
@@ -6378,7 +6381,7 @@ class HostProcess:
             interactive_shells=self._interactive_shells,
             telemetry_opt_out=_tel_opt_out,
             installation_id=_tel_install_id,
-            capabilities=list(HOST_CAPABILITIES),
+            capabilities=capabilities,
             connection_id=connection_id,
             workspace_socket=str(binding.path) if (binding := self._workspace_binding) else None,
             workspace_token_key=binding.token_key if binding else None,

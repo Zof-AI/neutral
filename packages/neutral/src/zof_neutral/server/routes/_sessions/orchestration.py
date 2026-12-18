@@ -13750,13 +13750,92 @@ _SPEC_PERMISSION_MODE_KEYS = ("permission_mode", "yolo", "exec_mode")
 
 
 def _asking_parent_overrides_headless(
-    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+    parent: Conversation | None,
+    spec: AgentSpec | None,
+    args: list[str] | None,
+    *,
+    codex_sandbox_unavailable: bool = False,
 ) -> list[str] | None:
     """*args* for a Codex child, capped to its parent's mode: never looser than the parent.
 
     A spec that chooses nothing starts in the cap. A spec that chooses a looser mode than a
-    parent's known mode is refused, so the person changes the parent's mode instead.
+    parent's known mode is refused, so the person changes the parent's mode instead. Where
+    Codex's own sandbox can't start, see :func:`_codex_child_args_without_sandbox`.
     """
+    capped = _codex_child_args_capped_to_parent(parent, spec, args)
+    if not codex_sandbox_unavailable or spec is None or _spec_harness(spec) != "codex-native":
+        return capped
+    return _codex_child_args_without_sandbox(parent, spec, args, capped)
+
+
+# Codex modes that run commands inside Codex's own Linux sandbox (bubblewrap).
+_CODEX_SANDBOXED_MODES = frozenset({"read-only", "ask-for-approval", "approve-for-me"})
+
+
+def _codex_child_args_without_sandbox(
+    parent: Conversation | None,
+    spec: AgentSpec,
+    spec_args: list[str] | None,
+    capped: list[str] | None,
+) -> list[str] | None:
+    """*capped* for a host where Codex's sandbox can't start, never looser than the parent.
+
+    A read-only cap would fail every command there, so a child that would otherwise run as
+    its Codex Default parent does gets exactly that Default (the same host's Codex config).
+    Any other child that needs the sandbox is refused with the reason.
+    """
+    from zof_neutral.server.neutral_room_mode import room_mode
+
+    mode = _codex_mode_of_args(capped)
+    if mode not in _CODEX_SANDBOXED_MODES:
+        return capped
+    spec_keeps_default = _spec_leaves_permission_mode_open(spec) or (
+        _codex_mode_of_args(spec_args) is None
+    )
+    if (
+        spec_keeps_default
+        and parent is not None
+        and room_mode(parent) == ("codex-native", "default")
+    ):
+        return []
+    raise ZofNeutralError(
+        f"This Codex sub-agent would start in Codex {mode!r}, but Codex's sandbox can't start "
+        "on this host (it allows no user namespaces, e.g. inside gVisor), so every command "
+        "would fail. Put the parent in Codex Default or Full Access, or remove the sub-agent's "
+        "own permission setting.",
+        code=ErrorCode.RUNNER_CAPABILITY_MISMATCH,
+    )
+
+
+def _child_on_parents_codex_sandboxless_host(
+    host_registry: HostRegistry | None,
+    parent: Conversation | None,
+    conversation_store: ConversationStore,
+    *,
+    child_host_id: str | None,
+    child_runner_id: str | None,
+) -> bool:
+    """Whether a child runs on its parent's host, and that connected host reported that
+    Codex's sandbox can't start there. Unknown is ``False``, which keeps the stricter cap."""
+    from zof_neutral.host.frames import CAP_CODEX_SANDBOX_UNAVAILABLE
+    from zof_neutral.runner import routing
+
+    if parent is None or host_registry is None:
+        return False
+    parent_host_id = routing.routing_host_id(parent, conversation_store)
+    if parent_host_id is None:
+        return False
+    on_parents_runner = child_runner_id is not None and child_runner_id == parent.runner_id
+    if child_host_id != parent_host_id and not (child_host_id is None and on_parents_runner):
+        return False
+    conn = host_registry.get(parent_host_id)
+    return conn is not None and CAP_CODEX_SANDBOX_UNAVAILABLE in conn.hello.capabilities
+
+
+def _codex_child_args_capped_to_parent(
+    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+) -> list[str] | None:
+    """*args* for a Codex child, capped to its parent's mode; see the caller."""
     from zof_neutral.native.permission_modes import (
         PERMISSION_LAUNCH_ARGS,
         loosens_permission_mode,
@@ -14678,8 +14757,19 @@ async def _create_session_from_existing_agent(
                 code=ErrorCode.INVALID_INPUT,
             ) from exc
         if inherits_modes and sub_spec is not None and _spec_harness(sub_spec) == selected_harness:
+            sandboxless = await asyncio.to_thread(
+                _child_on_parents_codex_sandboxless_host,
+                getattr(request.app.state, "host_registry", None),
+                _parent_for_routing,
+                conversation_store,
+                child_host_id=body.host_id,
+                child_runner_id=inherited_runner_id,
+            )
             validated_launch_args = _asking_parent_overrides_headless(
-                _parent_for_routing, sub_spec, validated_launch_args
+                _parent_for_routing,
+                sub_spec,
+                validated_launch_args,
+                codex_sandbox_unavailable=sandboxless,
             )
     elif body.permission_mode is not None:
         validated_launch_args = permission_launch_args
@@ -15387,6 +15477,7 @@ def _create_session_from_bundle(
     created_by: str | None = None,
     agent_store: AgentStore | None = None,
     parent: Conversation | None = None,
+    codex_sandbox_unavailable: bool = False,
 ) -> CreatedSessionResponse:
     """
     Validate, store, and persist a bundled session request.
@@ -15419,6 +15510,8 @@ def _create_session_from_bundle(
         gives every upload its own row.
     :param parent: The authorized parent session row of a child upload. A
         child whose spec sets no launch args starts in its current mode.
+    :param codex_sandbox_unavailable: The child runs on its parent's host, where Codex's
+        own sandbox can't start.
     :returns: Response with the new session id.
     :raises ZofNeutralError: If bundle validation or agent insert
         integrity checks fail, or the parent session vanished
@@ -15474,7 +15567,7 @@ def _create_session_from_bundle(
                 parent, _spec_harness(spec), spec
             )
         terminal_launch_args = _asking_parent_overrides_headless(
-            parent, spec, terminal_launch_args
+            parent, spec, terminal_launch_args, codex_sandbox_unavailable=codex_sandbox_unavailable
         )
         metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
     elif metadata.terminal_launch_args is None:
@@ -17176,6 +17269,7 @@ __all__ = [
     "_build_session_response",
     "_cancel_pending_archive_stop",
     "_cancel_runner_relays",
+    "_child_on_parents_codex_sandboxless_host",
     "_child_session_summaries_from_conversations",
     "_create_session_from_bundle",
     "_create_session_from_existing_agent",

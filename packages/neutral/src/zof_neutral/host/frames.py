@@ -82,6 +82,9 @@ CAP_CODEX_SIDE_CHAT_RESUME = "codex_side_chat_resume"
 # The runner starts a codex-native session whose collaboration-mode label is
 # ``plan`` (armed on the New Session screen) in Codex Plan mode:
 CAP_CODEX_PLAN_AT_LAUNCH = "codex_plan_at_launch"
+# Not a feature: the host can't create user namespaces (e.g. inside gVisor), so Codex's
+# own read-only and workspace-write sandboxes can't start there. See codex_sandbox_probe.
+CAP_CODEX_SANDBOX_UNAVAILABLE = "codex_sandbox_unavailable"
 # The host answers ``host.mcp_servers`` with its user-level MCP inventory:
 CAP_MCP_INVENTORY = "mcp_inventory"
 CAP_HARNESS_STARTUP = "harness_startup"

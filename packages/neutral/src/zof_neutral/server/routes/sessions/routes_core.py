@@ -269,6 +269,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
     _build_session_list_item,
     _build_session_response,
     _cancel_pending_archive_stop,
+    _child_on_parents_codex_sandboxless_host,
     _create_session_from_bundle,
     _create_session_from_existing_agent,
     _ensure_native_terminal_ready,
@@ -2997,6 +2998,14 @@ def register_core_routes(
 
             # A create that stops before it is seeded leaves nothing it made behind;
             # only a child create stops with its request.
+            sandboxless = await asyncio.to_thread(
+                _child_on_parents_codex_sandboxless_host,
+                getattr(request.app.state, "host_registry", None),
+                parent_conv,
+                conversation_store,
+                child_host_id=parsed_metadata.host_id,
+                child_runner_id=inherited_runner_id,
+            )
             async with _create_undone_on_failure(
                 undo_cancelled=parsed_metadata.parent_session_id is not None
             ) as unreturned:
@@ -3016,6 +3025,7 @@ def register_core_routes(
                         created_by=user_id,
                         agent_store=agent_store,
                         parent=parent_conv,
+                        codex_sandbox_unavailable=sandboxless,
                     )
                 )
                 try:
