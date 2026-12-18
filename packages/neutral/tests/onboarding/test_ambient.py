@@ -364,18 +364,19 @@ def test_codex_auth_effective_mode_missing_file(clean_env) -> None:
 
 
 @pytest.mark.parametrize("logged_in", [True, False])
-def test_windows_claude_login_off_path(clean_env, monkeypatch, logged_in):
+@pytest.mark.parametrize("system", ["darwin", "win32"])
+def test_desktop_claude_login_off_path(clean_env, monkeypatch, logged_in, system):
     """The desktop host can discover Claude without a fresh shell or a credential file."""
     import subprocess
 
     from zof_neutral.onboarding import harness_install
     from zof_neutral.util import platform
 
-    binary = clean_env / ".local" / "bin" / "claude.exe"
+    binary = clean_env / ".local" / "bin" / ("claude.exe" if system == "win32" else "claude")
     binary.parent.mkdir(parents=True)
-    binary.touch()
-    monkeypatch.setattr(ambient.sys, "platform", "win32")
-    monkeypatch.setattr(platform, "IS_WINDOWS", True)
+    binary.touch(mode=0o755)
+    monkeypatch.setattr(ambient.sys, "platform", system)
+    monkeypatch.setattr(platform, "IS_WINDOWS", system == "win32")
     monkeypatch.delenv("ZOF_NEUTRAL_CLAUDE_PATH", raising=False)
     monkeypatch.setattr(harness_install.shutil, "which", lambda name: None)
     monkeypatch.setattr(harness_install, "_LOGIN_PROBE_CACHE", {})

@@ -1916,7 +1916,15 @@ def test_windows_sdk_agents_follow_host_platform_and_allowlist(
     monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
     stores = (seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache)
     server_app._ensure_default_agents(*stores)
-    for name, harness in (("claude-sdk-ui", "claude-sdk"), ("codex-sdk-ui", "codex")):
+    for name, harness in (
+        ("claude-sdk-ui", "claude-sdk"),
+        ("codex-sdk-ui", "codex"),
+        ("goose-direct-ui", "goose"),
+        ("hermes-direct-ui", "hermes"),
+        ("kimi-direct-ui", "kimi"),
+        ("pi-direct-ui", "pi"),
+        ("qwen-direct-ui", "qwen"),
+    ):
         row = seed_stores.agent_store.get_by_name(name)
         if not windows:
             assert row is None
@@ -1929,6 +1937,25 @@ def test_windows_sdk_agents_follow_host_platform_and_allowlist(
         suppressed = server_app._ensure_default_agents(*stores)
         assert "codex-sdk-ui" in suppressed
         assert "claude-sdk-ui" not in suppressed
+
+
+def test_windows_optional_picker_agents_require_the_sdk(
+    seed_stores: _SeedStores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def version(distribution: str) -> str:
+        if distribution == "github-copilot-sdk":
+            return "1.0"
+        raise server_app.metadata.PackageNotFoundError(distribution)
+
+    monkeypatch.setattr(server_app, "IS_WINDOWS", True)
+    monkeypatch.setattr(server_app.metadata, "version", version)
+    monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
+    store = seed_stores.agent_store
+    server_app._ensure_default_agents(store, seed_stores.artifact_store, seed_stores.agent_cache)
+    assert store.get_by_name("copilot-direct-ui") is not None
+    assert store.get_by_name("cursor-direct-ui") is None
+    assert store.get_by_name("antigravity-direct-ui") is None
+    assert store.get_by_name("cursor-acp") is not None
 
 
 @pytest.mark.parametrize(
@@ -1958,6 +1985,44 @@ def test_windows_sdk_agents_ask_before_tools(
     for key, value in config.items():
         assert loaded.spec.executor.config[key] == value
     assert harness in _to_agent_object(row, seed_stores.agent_cache).asking_harnesses
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "goose-direct-ui",
+        "hermes-direct-ui",
+        "kimi-direct-ui",
+        "pi-direct-ui",
+        "qwen-direct-ui",
+        "antigravity-direct-ui",
+        "copilot-direct-ui",
+        "cursor-direct-ui",
+        "cursor-acp",
+        "devin-stdio",
+        "kiro-acp",
+        "opencode-acp",
+    ],
+)
+def test_picker_agents_that_cannot_ask_are_reported_as_not_asking(
+    seed_stores: _SeedStores, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    from zof_neutral.server.routes.builtin_agents import _to_agent_object
+
+    monkeypatch.setattr(server_app, "IS_WINDOWS", True)
+    monkeypatch.setattr(server_app.metadata, "version", lambda _distribution: "1.0")
+    monkeypatch.delenv(SEEDED_AGENTS_ENV, raising=False)
+    server_app._ensure_default_agents(
+        seed_stores.agent_store, seed_stores.artifact_store, seed_stores.agent_cache
+    )
+    row = seed_stores.agent_store.get_by_name(name)
+    assert row is not None
+    listed = _to_agent_object(row, seed_stores.agent_cache)
+    assert listed.harness not in listed.asking_harnesses
+    if name.endswith("-direct-ui"):
+        # Harnesses with an asking mode (Cursor's per-tool approval) still start in it.
+        loaded = seed_stores.agent_cache.load(row.id, row.bundle_location, expand_env=False)
+        assert loaded.spec.executor.config["permission_mode"] == "default"
 
 
 @pytest.mark.parametrize(

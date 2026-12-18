@@ -2910,8 +2910,9 @@ def test_stale_login_cache_cannot_shadow_claude_sdk_fallback(
     # binary path). Binary resolution is stubbed so the cache is hit — and the
     # status subprocess never spawns — on machines with no claude install.
     fake_binary = "/fake/bin/claude"
+    # Claude resolves through the same ladder the SDK launches with.
     monkeypatch.setattr(
-        harness_install, "shutil", SimpleNamespace(which=lambda _name: fake_binary)
+        harness_install, "resolve_cli_binary", lambda _name, **_kwargs: fake_binary
     )
     harness_install._LOGIN_PROBE_CACHE[("anthropic", fake_binary)] = time.monotonic() + 3600.0
     monkeypatch.setenv("HOME", str(config_home))

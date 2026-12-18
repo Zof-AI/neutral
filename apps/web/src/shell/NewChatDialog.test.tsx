@@ -6670,6 +6670,36 @@ describe("NewChatLandingScreen", () => {
     expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
   });
 
+  it("never picks an ACP agent automatically when Neutral cannot make it ask", () => {
+    mockAgents([
+      ...DEFAULT_LANDING_AGENTS,
+      testAgent("opencode-acp", "opencode-acp", {
+        builtin: true,
+        harness: "opencode-acp",
+        asking_harnesses: [],
+      }),
+      testAgent("cursor-acp", "cursor-acp", {
+        builtin: true,
+        display_name: "Cursor (ACP)",
+        harness: "cursor-acp",
+        asking_harnesses: [],
+      }),
+    ]);
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: {
+          "claude-native": false,
+          "codex-native": false,
+          "opencode-acp": true,
+          "cursor-acp": true,
+        },
+      },
+    ]);
+    renderLanding();
+    expect(screen.getByTestId("new-chat-landing-agent-select")).toHaveAccessibleName(/Claude Code/);
+  });
+
   it.each([
     ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
     ["codex-sdk-ui", "Codex (SDK)", "codex"],
@@ -6707,6 +6737,20 @@ describe("NewChatLandingScreen", () => {
   it.each([
     ["claude-sdk-ui", "Claude Code (SDK)", "claude-sdk"],
     ["codex-sdk-ui", "Codex (SDK)", "codex"],
+    ["goose-direct-ui", "Goose (CLI)", "goose"],
+    ["hermes-direct-ui", "Hermes (CLI)", "hermes"],
+    ["kimi-direct-ui", "Kimi Code (CLI)", "kimi"],
+    ["pi-direct-ui", "Pi (CLI)", "pi"],
+    ["qwen-direct-ui", "Qwen Code (CLI)", "qwen"],
+    ["antigravity-direct-ui", "Antigravity (SDK)", "antigravity"],
+    ["copilot-direct-ui", "GitHub Copilot (SDK)", "copilot"],
+    ["cursor-direct-ui", "Cursor (SDK)", "cursor"],
+    ["cursor-acp", "Cursor (ACP)", "cursor-acp"],
+    ["devin-stdio", "Devin (ACP)", "devin-stdio"],
+    ["opencode-acp", "OpenCode (ACP)", "opencode-acp"],
+    ["kiro-acp", "Kiro (ACP)", "kiro-acp"],
+    ["grok", "Grok Build", "grok"],
+    ["jcode", "Jcode", "jcode"],
   ])("never picks %s automatically when it runs tools without asking", (name, label, harness) => {
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
@@ -6728,14 +6772,18 @@ describe("NewChatLandingScreen", () => {
     ).not.toContain(label);
   });
 
-  it("shows a chosen SDK agent that runs without asking", () => {
-    localStorage.setItem(LAST_AGENT_KEY, "sdk");
+  it.each([
+    ["codex-sdk-ui", "Codex (SDK)", "codex"],
+    ["kimi-direct-ui", "Kimi Code (CLI)", "kimi"],
+    ["hermes-direct-ui", "Hermes (CLI)", "hermes"],
+  ])("shows that a chosen %s runs without asking", (name, label, harness) => {
+    localStorage.setItem(LAST_AGENT_KEY, "picked");
     mockAgents([
       ...DEFAULT_LANDING_AGENTS,
-      testAgent("sdk", "codex-sdk-ui", {
+      testAgent("picked", name, {
         builtin: true,
-        display_name: "Codex (SDK)",
-        harness: "codex",
+        display_name: label,
+        harness,
         asking_harnesses: [],
       }),
     ]);
@@ -12337,13 +12385,13 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
 
   const SMART_ROUTING_ROW = "new-chat-landing-harness-smart-routing";
 
-  function expectSmartRoutingHidden(): void {
+  function expectSmartRoutingHidden(visibleAgent = "a1"): void {
     expect(screen.queryByTestId(SMART_ROUTING_ROW)).toBeNull();
     const heading = screen.getByText("Harnesses");
     expect(
       heading.closest('[role="menu"]')?.querySelector("[data-harness-menu-section-label]"),
     ).toBe(heading);
-    expect(screen.getByTestId("new-chat-landing-agent-a1")).toBeVisible();
+    expect(screen.getByTestId(`new-chat-landing-agent-${visibleAgent}`)).toBeVisible();
   }
 
   function openPicker(): void {
@@ -12396,7 +12444,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
     mockHosts([{ ...host("online"), configured_harnesses: configured } as Host]);
     renderLanding({ smart_routing_enabled: true });
     openPicker();
-    expectSmartRoutingHidden();
+    expectSmartRoutingHidden(configured["claude-native"] ? "a1" : "a2");
   });
 
   it("shows the row when the host reports both native CLIs ready", () => {
