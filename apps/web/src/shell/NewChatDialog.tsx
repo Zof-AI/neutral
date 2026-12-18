@@ -3895,7 +3895,7 @@ function NewChatLandingContent({
     pickedAgentId !== null &&
     pickedAgentId !== PENDING_AGENT_ID &&
     !agentList.some((agent) => agent.id === pickedAgentId);
-  const selectedAgent = useMemo(
+  const selectedAgent = useMemo<AvailableAgent | undefined>(
     () =>
       effectiveAgentId === PENDING_AGENT_ID && pendingAgent
         ? ({
