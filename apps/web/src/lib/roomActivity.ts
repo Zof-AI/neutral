@@ -2,6 +2,7 @@
 
 import { type QueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
+import { isForbidden, refreshRoomQuery } from "./roomRefresh";
 import { apiErrorFromResponse } from "./sessionsApi";
 
 const KINDS = [
@@ -101,13 +102,13 @@ export function useRoomActivity(room: string, active: boolean) {
     getNextPageParam: (page) => page.next,
     enabled: active,
     staleTime: 5_000,
-    refetchInterval: REFRESH_MS,
-    retry: 1,
+    refetchInterval: (query) => (isForbidden(query.state.error) ? false : REFRESH_MS),
+    retry: (failures, error) => failures < 1 && !isForbidden(error),
   });
 }
 
 export function invalidateRoomActivity(client: QueryClient, room: string): void {
-  void client.invalidateQueries({ queryKey: roomActivityKey(room) });
+  refreshRoomQuery(client, roomActivityKey(room));
 }
 
 const listed = (names: readonly string[]): string =>
