@@ -301,6 +301,28 @@ describe("hand-off", () => {
     ).toMatchObject({ canHandOff: false, handedOff: true, handedTo: "codex" });
   });
 
+  it("marks who untagged messages reach, following every switch and hand-off", () => {
+    const members = parse({
+      people: [],
+      agents: [
+        { ...agent("claude-code", "Claude Code", "claude-native"), idle: true, handed_to: "codex" },
+        { ...agent("codex", "Codex", "codex-native"), idle: true, handed_to: "claude-2" },
+        agent("claude-2", "Claude Code 2", "claude-native"),
+        agent("helper", "Helper", "claude-native"),
+      ],
+      zof: false,
+      addable: [],
+    });
+    expect(members.agents.filter((a) => a.takesUntagged).map((a) => a.key)).toEqual(["claude-2"]);
+    const unswitched = parse({
+      people: [],
+      agents: [agent("claude-code", "Claude Code", "claude-native")],
+      zof: false,
+      addable: [],
+    });
+    expect(unswitched.agents[0]?.takesUntagged).toBe(true);
+  });
+
   it("sizes a brief in characters and about a quarter as many tokens", () => {
     expect(briefSize("x".repeat(4210))).toEqual({
       chars: 4210,

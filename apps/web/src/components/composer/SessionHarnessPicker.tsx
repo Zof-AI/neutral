@@ -550,6 +550,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
       />
     </>
   );
+  // The room's own agent handed its work on, so its model no longer reaches anyone.
+  const ownHandedOff = room?.agents.some((agent) => agent.isDefault && agent.handedOff) ?? false;
   const picker = (
     <HarnessPicker
       contentSide={appearance === "header" ? "bottom" : "top"}
@@ -617,7 +619,7 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
         <>
           {room && <RoomRecipientMenu {...room} />}
           {!room && chatAgent && <ChatAgentActions {...chatAgent} />}
-          {(!room || (configurable && !disabled)) && (
+          {(!room || (configurable && !disabled && !ownHandedOff)) && (
             <HarnessPickerConfigRow
               label={nativeAgent?.displayName ?? harnessLabel ?? "Session"}
               value={routingOn ? SMART_ROUTING_LABEL : (modelSummary ?? "Default")}

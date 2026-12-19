@@ -286,3 +286,15 @@ it("opens on the room's agents from the keyboard shortcut, with the model one ro
   expect(screen.getByTestId("composer-agent-edit")).toBeInTheDocument();
   expect(screen.queryByTestId("composer-agent-config-menu")).toBeNull();
 });
+
+it("drops the model row once the room's own agent has switched to another agent", async () => {
+  const own = { ...roomAgent("codex", "Codex", true), handedOff: true, handedTo: "menu" };
+  const successor = { ...roomAgent("menu", "Menu finisher", false), takesUntagged: true };
+  render(
+    roomPicker({ room: { agents: [own, successor], recipient: successor, onPick: () => {} } }),
+  );
+  fireEvent.keyDown(screen.getByTestId("composer-config-gear"), { key: "ArrowDown" });
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(2);
+  // Its model belongs to an agent that takes no more work.
+  expect(screen.queryByTestId("composer-agent-edit")).toBeNull();
+});

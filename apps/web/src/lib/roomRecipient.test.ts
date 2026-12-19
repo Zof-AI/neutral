@@ -65,6 +65,12 @@ describe("addressMessage", () => {
     expect(address("add a test", main).plainText).toBe("add a test");
   });
 
+  it("leaves a message to the agent the room's own agent was switched to as typed", () => {
+    // Untagged, the room sends it to whoever holds the work when it arrives, even mid-hand-off.
+    const successor = { ...finisher, takesUntagged: true };
+    expect(address("add a test", successor).plainText).toBe("add a test");
+  });
+
   it.each([
     "@Codex, review this",
     "@Menu finisher, go",

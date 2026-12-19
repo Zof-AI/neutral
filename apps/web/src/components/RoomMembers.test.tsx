@@ -204,6 +204,29 @@ describe("RoomMembersButton", () => {
     expect(within(panel).getAllByRole("button", { name: /^Remove/ })).toHaveLength(1);
   });
 
+  it("moves the default badge and the Switch control to the agent the room switched to", async () => {
+    const [own, codex] = members.agents;
+    const switched = {
+      ...members,
+      agents: [
+        { ...own, idle: true, handed_to: "codex" },
+        { ...codex, status: "idle", added_by: "u1", session_id: "s_codex" },
+      ],
+    };
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(switched));
+    renderButton();
+    const panel = await openPanel();
+    expect(
+      within(panel)
+        .getAllByTestId("room-agent")
+        .map((row) => row.textContent),
+    ).toEqual([
+      "Zof",
+      "Claude CodeHanded off · added by Leila Arden",
+      "CodexdefaultIdle · added by Theo ValeSwitchRemove",
+    ]);
+  });
+
   it("adds and removes agents, then reads the members again", async () => {
     const fetch = vi
       .spyOn(identity, "authenticatedFetch")
