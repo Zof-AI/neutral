@@ -13,6 +13,9 @@ from pathlib import Path
 
 import pytest
 
+# The generated helper parses the Databricks CLI's JSON with jq.
+requires_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
+
 
 def _run_generated_helper(
     command: str,
@@ -88,6 +91,7 @@ def _recorded_fallback(tmp_path: Path) -> str:
     return 'ucode-token --host "https://example.databricks.com"'
 
 
+@requires_jq
 @pytest.mark.posix_only
 def test_the_generated_helper_serves_the_cached_token_when_a_refresh_fails(
     tmp_path: Path,
@@ -148,6 +152,7 @@ def test_the_generated_helper_selects_by_profile_when_one_is_named() -> None:
     assert "databricks auth token --profile" not in unnamed
 
 
+@requires_jq
 @pytest.mark.posix_only
 def test_the_named_profile_wins_and_the_recorded_command_stays_unused(
     tmp_path: Path,
@@ -191,6 +196,7 @@ def test_the_recorded_command_runs_when_the_named_profile_yields_nothing(
     assert (tmp_path / "fallback-ran").exists()
 
 
+@requires_jq
 @pytest.mark.posix_only
 def test_a_working_profile_outranks_an_ambient_bearer(
     tmp_path: Path,
@@ -549,6 +555,7 @@ def test_the_sdk_path_bounds_and_restores_the_network_timeout(
     assert socket.getdefaulttimeout() == before
 
 
+@requires_jq
 @pytest.mark.posix_only
 def test_the_generated_helper_retries_a_transient_mint_failure(tmp_path: Path) -> None:
     """
@@ -586,6 +593,7 @@ def test_the_generated_helper_retries_a_transient_mint_failure(tmp_path: Path) -
     assert result.stdout.strip() == "retried"
 
 
+@requires_jq
 @pytest.mark.posix_only
 @pytest.mark.parametrize(
     "template", ["x$(touch {marker})", "x`touch {marker}`", 'x"; touch {marker}; "']
