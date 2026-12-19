@@ -17761,6 +17761,11 @@
             "title": "Stop Background",
             "type": "boolean"
           },
+          "stop_turn": {
+            "default": false,
+            "title": "Stop Turn",
+            "type": "boolean"
+          },
           "with_diff": {
             "default": false,
             "title": "With Diff",

@@ -165,6 +165,7 @@ def _start(
     created=None,
     app=None,
     stop_background=False,
+    stop_turn=False,
 ):
     made = [] if created is None else created
     app = app or _app(store, made, [_host(ROOM_HOST, "theo"), _host(OTHER_HOST, "theo")])
@@ -178,6 +179,7 @@ def _start(
             brief,
             actor,
             stop_background=stop_background,
+            stop_turn=stop_turn,
         )
         await asyncio.gather(*list(service._tasks))
         return agent
@@ -233,16 +235,64 @@ def test_handoff_marks_source_idle_not_removed(store):
     ]
 
 
-def test_handoff_refused_while_working(store):
+WORKING = "Claude Code is working on a turn. Handing off would stop it."
+
+
+def test_handoff_asks_while_working(store):
     conv, _, _, _ = _room(store)
     service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
     service._working[(conv.id, "claude")] = 1
     created: list = []
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, conv, created=created)
-    assert refused.value.code == "conflict"
-    assert refused.value.message == "Claude Code is working. Hand off when its turn ends."
+    assert (refused.value.code, refused.value.message) == ("agent_working", WORKING)
     assert service.calls == [] and created == []
+
+
+def _turn_ends_on_interrupt(service, conv, app):
+    dispatch = app.state.post_session_event
+
+    async def interrupt(context, session, event):
+        if event.type == "interrupt":
+            service._working.pop((conv.id, "claude"), None)
+        return await dispatch(context, session, event)
+
+    app.state.post_session_event = interrupt
+
+
+def test_handoff_stops_the_turn_once_the_person_chose_to(store, monkeypatch):
+    conv, member, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    monkeypatch.setattr(service, "_genuine", _genuine)
+    service._working[(conv.id, "claude")] = 1
+    app = _app(store, [])
+    _turn_ends_on_interrupt(service, conv, app)
+    _start(service, store, conv, app=app, stop_turn=True)
+    assert app.stops[0] == ("theo", member.session_id, "interrupt")
+    # The checkpoint runs only after the turn ended.
+    assert service.calls[0][1] == "checkpoint"
+    assert _member(store, conv.id, "claude").idle is True
+
+
+def test_a_turn_that_doesnt_end_refuses_the_handoff(store, monkeypatch):
+    from zof_neutral.server import neutral_room_handoff
+
+    monkeypatch.setattr(neutral_room_handoff, "_TURN_STOP_S", 0.05)
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(store, {"checkpoint": CHECKPOINT})
+    monkeypatch.setattr(service, "_genuine", _genuine)
+    service._working[(conv.id, "claude")] = 1
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, created=created, app=_app(store, created), stop_turn=True)
+    assert refused.value.message == (
+        "Claude Code didn't stop its turn, so nothing was handed off. Try again."
+    )
+    assert service.calls == [] and created == []
+
+
+async def _genuine(room, agent):
+    return True
 
 
 def test_handoff_stops_when_checkpoint_fails(store):
@@ -590,7 +640,7 @@ def test_choosing_to_stop_a_command_never_stops_a_turn(store):
     service._working[(conv.id, "claude")] = 1
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, conv, stop_background=True)
-    assert refused.value.message == "Claude Code is working. Hand off when its turn ends."
+    assert (refused.value.code, refused.value.message) == ("agent_working", WORKING)
 
 
 def test_handoff_refused_when_the_source_status_is_unreadable(store, monkeypatch):

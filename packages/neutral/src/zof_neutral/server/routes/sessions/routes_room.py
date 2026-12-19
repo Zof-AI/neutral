@@ -158,6 +158,8 @@ class StartHandoff(BaseModel):
     with_diff: bool = False
     # The person's choice to end a background command; without it such a hand-off is refused.
     stop_background: bool = False
+    # The person's choice to end the agent's running turn; without it such a hand-off is refused.
+    stop_turn: bool = False
 
 
 class RoomSettingsPatch(BaseModel):
@@ -468,7 +470,14 @@ def register_room_routes(
             brief = str(draft["brief"])
         target = HandoffTarget(body.harness, body.name, body.model, body.host_id)
         agent = await rooms.start_handoff(
-            request, conv, key, target, brief, user_id, stop_background=body.stop_background
+            request,
+            conv,
+            key,
+            target,
+            brief,
+            user_id,
+            stop_background=body.stop_background,
+            stop_turn=body.stop_turn,
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
