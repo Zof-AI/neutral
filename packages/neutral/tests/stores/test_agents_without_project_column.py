@@ -48,6 +48,8 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyCon
 
 # The down_revision of b6331f2646e7, which adds ``agents.project_id``.
 _REVISION_WITHOUT_COLUMN = "84d572255c16"
+_OLD_METADATA = "omnigent_conversation_metadata"
+_NEW_METADATA = "zof_neutral_conversation_metadata"
 # A statement that reads or writes the ``agents`` table itself.
 _ON_AGENTS = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+[`\"]?agents\b", re.IGNORECASE)
 _ALICE = {"X-Forwarded-Email": "alice@example.com"}
@@ -70,6 +72,10 @@ def no_column_db_uri(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         _REVISION_WITHOUT_COLUMN,
         root_uri=root_uri,
     ) as scratch:
+        # This build also needs the later rename (zn1a2b3c4d5e) of the metadata table, which a
+        # database this old predates; apply just that, so ``agents`` still lacks the column.
+        with scratch.begin() as conn:
+            conn.execute(sa.text(f"ALTER TABLE {_OLD_METADATA} RENAME TO {_NEW_METADATA}"))
         uri = scratch.url.render_as_string(hide_password=False)
         try:
             with pytest.MonkeyPatch.context() as patch:
