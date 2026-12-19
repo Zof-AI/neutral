@@ -975,6 +975,8 @@ class TerminalHost:
             list(toolbar_hints) if toolbar_hints is not None else ["esc cancel", "ctrl+c exit"]
         )
         self._tasks: list[asyncio.Task[None]] = []
+        # Called when Esc finds nothing to cancel, so the app can say what Esc can't stop.
+        self.on_idle_escape: Callable[[], None] | None = None
         self.theme = get_theme(theme) if isinstance(theme, str) else theme
         self._console = Console(highlight=False, theme=self.theme.rich_theme)
         self._stream_start: float | None = None
@@ -1066,7 +1068,10 @@ class TerminalHost:
             if self._subagent_menu_open:
                 self._close_subagent_menu()
                 return
+            idle = all(task.done() for task in self._tasks)
             self.cancel()
+            if idle and self.on_idle_escape is not None:
+                self.on_idle_escape()
 
         # Multi-line input bindings — multiline=True is set on
         # the prompt session below so the buffer accepts ``\n``,

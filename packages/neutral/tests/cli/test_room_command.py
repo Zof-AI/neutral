@@ -146,7 +146,8 @@ def test_room_opens_by_name_through_the_room_view(server: dict[str, Any]) -> Non
     result = CliRunner().invoke(room_cli.room, ["Checkout retry"])
     assert result.exit_code == 0, result.output
     assert server["opened"][0]["conversation_id"] == "conv_room"
-    assert server["opened"][0]["resume_parts"][:3] == ["cli", "room", "conv_room"]
+    # The exit hint is the command people type, never the internal group name.
+    assert server["opened"][0]["resume_parts"][:3] == ["zof-neutral", "room", "conv_room"]
     # A native harness's room opens here too, never its terminal: the server routes the turns.
     assert server["opened"][0]["room_view"] is True
 
