@@ -175,6 +175,38 @@ async def test_load_room_without_me_still_names_others() -> None:
     assert room.author("u_sam") == ("Sam", False)
 
 
+@pytest.mark.asyncio
+async def test_load_room_reads_requests_waiting_for_you_only_with_an_agent_of_yours() -> None:
+    asked = {"id": "req_1", "agent": "a", "agent_name": "Codex", "from_name": "Sam"}
+    asked |= {"created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-02T00:00:00Z"}
+    reads: list[str] = []
+
+    def client(members: dict[str, Any]) -> Any:
+        async def get(url: str, timeout: Any) -> httpx.Response:
+            reads.append(url.removeprefix("http://s"))
+            if url.endswith("/v1/me"):
+                return httpx.Response(200, json={"id": "u_me"})
+            if url.endswith("/requests"):
+                return httpx.Response(200, json={"requests": [asked, {"id": 3}]})
+            if url.endswith("/members"):
+                return httpx.Response(200, json=members)
+            return httpx.Response(404, json={})
+
+        return SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
+
+    mine = {**MEMBERS, "agents": [{**MEMBERS["agents"][0], "session_id": "s_a"}]}
+    mine["agents"] += MEMBERS["agents"][1:]
+    room, ok = await _room.load_room(client(mine), "conv_1")
+    assert ok and room is not None
+    assert [(r.id, r.agent_name, r.from_name) for r in room.requests] == [
+        ("req_1", "Codex", "Sam")
+    ]
+    reads.clear()
+    room, ok = await _room.load_room(client(MEMBERS), "conv_1")
+    assert ok and room is not None and room.requests == ()
+    assert "/v1/sessions/conv_1/requests" not in reads
+
+
 class _Host:
     def __init__(self) -> None:
         self.outputs: list[Any] = []

@@ -174,6 +174,46 @@ def request_item(
     )
 
 
+# Requests expire in a day, so the room's latest events hold every one still waiting.
+WAITING_SCAN = 500
+# What a list of waiting requests shows: never the text, which only a browser may read.
+WAITING_FIELDS = ("id", "agent", "agent_name", "from_name", "created_at", "expires_at")
+
+
+def waiting_for(
+    store: ConversationStore, room: str, viewer: str, expired_before: datetime | None
+) -> list[dict[str, Any]]:
+    """Requests in *room* waiting for *viewer*'s OK, oldest first, without their text; blocking."""
+    page = store.list_items(room, limit=WAITING_SCAN, order="desc", type="resource_event")
+    decided: set[str] = set()
+    waiting: list[dict[str, Any]] = []
+    now = _now()
+    for item in page.data:
+        data = item.data
+        if not isinstance(data, ResourceEventData) or not isinstance(data.resource, dict):
+            continue
+        if data.event_type == DECISION_EVENT:
+            decided.add(str(data.resource.get("id")))
+            continue
+        asked = data.resource
+        if data.event_type != REQUEST_EVENT or asked.get("adder") != viewer:
+            continue
+        # A decision is newer than its request, so this newest-first page already saw it.
+        if asked.get("id") in decided:
+            continue
+        try:
+            created = datetime.fromisoformat(asked["created_at"])
+            expires = datetime.fromisoformat(asked["expires_at"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if now >= expires or (expired_before is not None and created < expired_before):
+            continue
+        shown = {key: asked.get(key) for key in WAITING_FIELDS}
+        if all(isinstance(value, str) for value in shown.values()):
+            waiting.append(shown)
+    return waiting[::-1]
+
+
 def _digest(room: str, asked: dict[str, Any]) -> str:
     """Names everything the card shows and the server acts on, so an answer fits only this."""
     request = {key: value for key, value in asked.items() if key != DIGEST_KEY}

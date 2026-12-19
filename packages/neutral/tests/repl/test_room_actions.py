@@ -291,30 +291,68 @@ def test_decisions_and_land_results_print_and_other_items_do_not() -> None:
     )
 
 
+WAITING = {
+    "requests": [
+        {
+            "id": "req_12345678abc",
+            "agent": "codex",
+            "agent_name": "Codex",
+            "from_name": "Sam",
+            "created_at": "2026-01-01T00:00:00Z",
+            "expires_at": "2026-01-02T00:00:00Z",
+        }
+    ],
+    "decide_in_browser": True,
+}
+IN_BROWSER = "  Only a browser signed in to Neutral can approve or decline: http://s/c/r1"
+
+
+def _asked() -> _room.Room:
+    return _room_of().with_requests(_room.waiting_requests(WAITING))
+
+
 @pytest.mark.asyncio
-async def test_approve_needs_a_shown_request_and_shows_the_browser_refusal() -> None:
-    refusal = "Only a person signed in to Neutral in a browser can decide a request."
-    path = ("POST", "/v1/sessions/r1/requests/req_12345678abc")
-    client, shown = _client({path: (403, _error(refusal))}), _room_actions.Shown()
-    said = await _room_actions.decide(client, "r1", shown, "req_1234", "approve")
-    assert said == ["Type /approve and the ID of a request shown in this room."]
+async def test_approve_and_decline_point_to_the_browser_without_a_failing_call() -> None:
+    client = _client({})
+    said = await _room_actions.decide(client, "r1", _room_of(), _room_actions.Shown(), "")
+    assert said == ["Type /waiting to see what waits for you."]
+    said = await _room_actions.decide(client, "r1", _asked(), _room_actions.Shown(), "zz")
+    assert said == ["No request zz waits for you. Type /waiting to see what does."]
+    said = await _room_actions.decide(client, "r1", _asked(), _room_actions.Shown(), "req_1234")
+    assert said == ["! Sam's request to your Codex · req_1234", IN_BROWSER]
+    # The server takes a decision only from a signed-in browser, so none is sent from here.
     assert client._http.calls == []
-    _room_actions.notice(_request(), _room_of(), client, "r1", shown)
-    said = await _room_actions.decide(client, "r1", shown, "req_1234", "approve")
-    assert said == [
-        f"! {refusal}",
-        "  Nothing was approved.",
-        "  Answer it on the web: http://s/c/r1",
-    ]
-    assert client._http.calls == [(*path, {"decision": "approve", "request_digest": "d1"})]
 
 
 def test_waiting_points_to_each_agents_own_page() -> None:
     room = _room_of().with_waiting({"codex"})
-    assert _room_actions.waiting(_client({}), room) == [
+    assert _room_actions.waiting(_client({}), room, "r1") == [
         "! Codex is waiting for approval: http://s/c/s_codex"
     ]
-    assert _room_actions.waiting(_client({}), _room_of()) == ["Nothing is waiting for you."]
+    assert _room_actions.waiting(_client({}), _room_of(), "r1") == ["Nothing is waiting for you."]
+
+
+def test_waiting_lists_teammates_requests_with_their_ids_and_the_browser() -> None:
+    assert _room_actions.waiting(_client({}), _asked(), "r1") == [
+        "! Sam asks your Codex to act · req_1234",
+        IN_BROWSER,
+    ]
+
+
+def test_a_request_that_arrives_is_announced_once() -> None:
+    shown = _room_actions.Shown()
+    assert _room_actions.arrived(_room_of(), _client({}), "r1", shown) == []
+    lines = _room_actions.arrived(_asked(), _client({}), "r1", shown)
+    assert lines == [
+        "! Sam asks your Codex to act · req_1234",
+        "  It runs on your computer and account. Type /waiting to see what waits for you.",
+        IN_BROWSER,
+    ]
+    assert _room_actions.arrived(_asked(), _client({}), "r1", shown) == []
+    # One the stream already printed isn't printed again.
+    streamed = _room_actions.Shown()
+    _room_actions.notice(_request(), _room_of(), _client({}), "r1", streamed)
+    assert _room_actions.arrived(_asked(), _client({}), "r1", streamed) == []
 
 
 def test_the_chat_screen_prints_a_streamed_request_in_the_room() -> None:
@@ -338,3 +376,19 @@ def test_the_chat_screen_prints_a_streamed_request_in_the_room() -> None:
         Console(file=buf, width=80, color_system=None).print(part)
     assert "! Sam asks your Codex to act · req_1234\n  Also cover refunds" in buf.getvalue()
     assert not _render_room_notice(item, None, session, _client({}), host, fmt)  # type: ignore[arg-type]
+
+
+def test_the_chat_screen_announces_a_request_a_refresh_found() -> None:
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _announce_room_requests
+
+    printed: list[Any] = []
+    host = SimpleNamespace(output=printed.append)
+    session = SimpleNamespace(session_id="r1", _room_shown=_room_actions.Shown())
+    fmt = RichBlockFormatter(theme="dark")
+    _announce_room_requests(_asked(), session, _client({}), host, fmt)  # type: ignore[arg-type]
+    assert "Sam asks your Codex to act" in "".join(str(part) for part in printed)
+    printed.clear()
+    _announce_room_requests(_asked(), session, _client({}), host, fmt)  # type: ignore[arg-type]
+    assert printed == []

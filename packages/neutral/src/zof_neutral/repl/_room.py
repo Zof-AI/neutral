@@ -69,6 +69,15 @@ class RoomAgent:
 
 
 @dataclass(frozen=True)
+class WaitingRequest:
+    """A teammate's request to your agent; the server shows its text only in a browser."""
+
+    id: str
+    agent_name: str
+    from_name: str
+
+
+@dataclass(frozen=True)
 class Room:
     """What the terminal knows about a room, as of its last refresh."""
 
@@ -85,6 +94,8 @@ class Room:
     level: int | None = None
     # Whether *level* was read; an unread level sends nothing.
     access_known: bool = True
+    # Teammates' requests waiting for your OK, as of the last refresh.
+    requests: tuple[WaitingRequest, ...] = ()
     _by_key: dict[str, RoomAgent] = field(default_factory=dict, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -102,6 +113,9 @@ class Room:
             for a in self.agents
         )
         return replace(self, agents=agents, _by_key={})
+
+    def with_requests(self, requests: tuple[WaitingRequest, ...]) -> Room:
+        return replace(self, requests=requests, _by_key={})
 
     @property
     def is_room(self) -> bool:
@@ -329,7 +343,34 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
         return None, True
     level, known = await _access_level(client, session_id, timeout)
     room = replace(room, level=level, access_known=known, _by_key={})
+    room = room.with_requests(await _waiting_requests(client, session_id, room, timeout))
     return room.with_waiting(await _waiting_for_approval(client, room, timeout)), True
+
+
+def waiting_requests(body: Any) -> tuple[WaitingRequest, ...]:
+    """Parse ``GET /requests``; an entry missing a field is left out."""
+    raw = body.get("requests") if isinstance(body, dict) else None
+    return tuple(
+        WaitingRequest(r["id"], r["agent_name"], r["from_name"])
+        for r in raw or []
+        if isinstance(r, dict)
+        and all(isinstance(r.get(k), str) for k in ("id", "agent_name", "from_name"))
+    )
+
+
+async def _waiting_requests(
+    client: Any, session_id: str, room: Room, timeout: Any
+) -> tuple[WaitingRequest, ...]:
+    """Requests waiting for you; asked only when an agent here is yours (its session is named)."""
+    if not any(a.session_id for a in room.agents):
+        return ()
+    try:
+        resp = await client._http.get(
+            f"{client._base_url}/v1/sessions/{session_id}/requests", timeout=timeout
+        )
+        return waiting_requests(resp.json()) if resp.status_code == 200 else ()
+    except Exception:  # noqa: BLE001 — unread reads as none; the web still shows the card
+        return ()
 
 
 async def _access_level(client: Any, session_id: str, timeout: Any) -> tuple[int | None, bool]:
