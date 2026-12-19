@@ -1,5 +1,8 @@
 """Real HTTP MCP and OAuth refresh through the policy adapter and runner client."""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -8,6 +11,7 @@ import pytest
 from tests.e2e.test_mcp_registry import demo_mcp as demo_mcp
 from tests.server.helpers import create_test_session
 from tests.server.test_credential_store import _FakeCipher
+from zof_neutral.runner import pending_approvals
 from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
 from zof_neutral.server.mcp_registry import McpRegistry, McpRegistryConfig, McpService
 from zof_neutral.server.routes.connections_base import ConnectionError
@@ -53,6 +57,37 @@ def app(runtime_init, db_uri, tmp_path, demo_mcp, monkeypatch):
     )
 
 
+@asynccontextmanager
+async def _accepting_approvals(client: httpx.AsyncClient, sid: str) -> AsyncIterator[None]:
+    """Accept each connector-call approval as the person would, on the server and the runner.
+
+    Only the session's runner may name a turn, so these calls come from no known turn and
+    every connector call asks; without an answer each one waits out the approval timeout.
+    """
+
+    async def accept() -> None:
+        answered: set[str] = set()
+        while True:
+            for elicitation_id in list(pending_approvals._pending):
+                if elicitation_id not in answered:
+                    response = await client.post(
+                        f"/v1/sessions/{sid}/elicitations/{elicitation_id}/resolve",
+                        json={"action": "accept"},
+                    )
+                    assert response.status_code == 202, response.text
+                    answered.add(elicitation_id)
+                pending_approvals.resolve(elicitation_id, True)
+            await asyncio.sleep(0.01)
+
+    task = asyncio.create_task(accept())
+    try:
+        yield
+    finally:
+        task.cancel()
+        if task.done() and not task.cancelled() and (error := task.exception()) is not None:
+            raise error
+
+
 @pytest.mark.asyncio
 async def test_real_http_oauth_refresh_through_gateway(client, app, demo_mcp):
     registry = app.state.mcp_registry
@@ -81,31 +116,34 @@ async def test_real_http_oauth_refresh_through_gateway(client, app, demo_mcp):
         name="http-gateway",
         mcp_servers=[MCPServerConfig(name="tracker", transport="registry")],
     )
-    proxy = ProxyMcpManager(sid, client)
-    schemas = await proxy.schemas_for(spec)
-    assert schemas.tool_names == {"tracker__whoami", "tracker__read_ticket"}
-    grant = store.get("local", "mcp:tracker", with_secret=True)
-    assert grant is not None
-    # Force the real provider refresh path without waiting for the token TTL.
-    store.update_secret("local", "mcp:tracker", secret=grant.secret, metadata={"expires_at": 0})
-    result = await proxy.call_tool(spec, "tracker__whoami", {})
-    assert "alice@example.test" in result
-    assert '"refresh_count":1' in result.replace(" ", "")
-    fresh = ProxyMcpManager(sid, client)
-    assert "TEST-123" in await fresh.call_tool(
-        spec, "tracker__read_ticket", {"ticket_id": "TEST-123"}
-    )
-    # A replacement registry also reuses the persisted account and refreshed grant.
-    replacement = McpRegistry(registry.config, store)
-    result = await replacement.execute(
-        "tracker", "local", app.state, tool="read_ticket", arguments={"ticket_id": "TEST-123"}
-    )
-    assert "TEST-123" in result.content[0].text
-    with pytest.raises(ConnectionError, match="not allowed"):
-        await registry.execute("tracker", "local", app.state, tool="delete_ticket")
-    disconnected = await client.delete("/v1/mcp-registry/services/tracker/connection")
-    assert disconnected.status_code == 200
-    assert "Connect" in await proxy.call_tool(spec, "tracker__whoami", {})
-    with pytest.raises(ConnectionError, match="Connect"):
-        await replacement.execute("tracker", "local", app.state, tool="whoami")
+    async with _accepting_approvals(client, sid):
+        proxy = ProxyMcpManager(sid, client)
+        schemas = await proxy.schemas_for(spec)
+        assert schemas.tool_names == {"tracker__whoami", "tracker__read_ticket"}
+        grant = store.get("local", "mcp:tracker", with_secret=True)
+        assert grant is not None
+        # Force the real provider refresh path without waiting for the token TTL.
+        store.update_secret(
+            "local", "mcp:tracker", secret=grant.secret, metadata={"expires_at": 0}
+        )
+        result = await proxy.call_tool(spec, "tracker__whoami", {})
+        assert "alice@example.test" in result
+        assert '"refresh_count":1' in result.replace(" ", "")
+        fresh = ProxyMcpManager(sid, client)
+        assert "TEST-123" in await fresh.call_tool(
+            spec, "tracker__read_ticket", {"ticket_id": "TEST-123"}
+        )
+        # A replacement registry also reuses the persisted account and refreshed grant.
+        replacement = McpRegistry(registry.config, store)
+        result = await replacement.execute(
+            "tracker", "local", app.state, tool="read_ticket", arguments={"ticket_id": "TEST-123"}
+        )
+        assert "TEST-123" in result.content[0].text
+        with pytest.raises(ConnectionError, match="not allowed"):
+            await registry.execute("tracker", "local", app.state, tool="delete_ticket")
+        disconnected = await client.delete("/v1/mcp-registry/services/tracker/connection")
+        assert disconnected.status_code == 200
+        assert "Connect" in await proxy.call_tool(spec, "tracker__whoami", {})
+        with pytest.raises(ConnectionError, match="Connect"):
+            await replacement.execute("tracker", "local", app.state, tool="whoami")
     assert (await client.get("/v1/mcp-registry/services")).json()["data"][0]["connected"] is False
