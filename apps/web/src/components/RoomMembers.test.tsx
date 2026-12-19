@@ -79,6 +79,11 @@ async function openPanel() {
   return screen.findByTestId("room-members-panel");
 }
 
+/** The member list, opened again only if a dialog closed it. */
+async function shownPanel() {
+  return screen.queryByTestId("room-members-panel") ?? openPanel();
+}
+
 describe("RoomMembersButton", () => {
   describe("hand off", () => {
     // The viewer added Codex, so the server shows them its session.
@@ -239,12 +244,25 @@ describe("RoomMembersButton", () => {
       );
     renderButton();
     const panel = await openPanel();
+    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+    // Removing asks first; Cancel changes nothing.
     fireEvent.click(within(panel).getByRole("button", { name: "Remove Codex" }));
+    let confirm = await screen.findByRole("dialog", { name: "Remove Codex?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deletes()).toHaveLength(0);
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Remove Codex" }));
+    confirm = await screen.findByRole("dialog", { name: "Remove Codex?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(`/v1/sessions/${ROOM}/agents/codex`, { method: "DELETE" }),
     );
-    fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
-    fireEvent.click(within(panel).getByRole("button", { name: "Codex" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const reads = () =>
+      fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`).length;
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Add agent" }));
+    const beforeAdd = reads();
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Codex" }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(`/v1/sessions/${ROOM}/agents`, {
         method: "POST",
@@ -252,11 +270,8 @@ describe("RoomMembersButton", () => {
         body: JSON.stringify({ harness: "codex-native" }),
       }),
     );
-    await waitFor(() =>
-      expect(
-        fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`),
-      ).toHaveLength(4),
-    );
+    // The list is read again once the agent is added.
+    await waitFor(() => expect(reads()).toBeGreaterThan(beforeAdd));
   });
 
   it("shows the server's reason when adding fails", async () => {

@@ -349,6 +349,8 @@ export interface ElicitationResolved {
    * is gone rather than decided. Never present alongside `action`.
    */
   reason?: "unanswered";
+  /** Who gave the verdict, e.g. ``"editor@example.test"``; only with ``action``. */
+  resolvedBy?: string;
 }
 
 /** A provider-native tool output (web_search, mcp, etc.). */

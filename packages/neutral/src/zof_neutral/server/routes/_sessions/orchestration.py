@@ -3012,6 +3012,8 @@ async def _resolve_elicitation(
     data: dict[str, Any],
     runner_router: RunnerRouter | None,
     conversation_store: ConversationStore | None = None,
+    *,
+    answered_by: str | None = None,
 ) -> None:
     """
     Resolve one outstanding elicitation from an approval payload.
@@ -3056,6 +3058,7 @@ async def _resolve_elicitation(
     :param conversation_store: Optional store used to mirror the
         resolved signal into ancestor streams when ``session_id`` is
         a child session. ``None`` keeps the signal scoped locally.
+    :param answered_by: User id of the person who answered, named on every viewer's card.
     """
     # Empty-string default is intentional, NOT a fail-loud miss: the
     # resolve-URL caller always supplies the id (it comes from the URL
@@ -3196,7 +3199,9 @@ async def _resolve_elicitation(
     # The verdict rides along so the parent-side resolution notice
     # states how the gate was answered instead of a bare "resolved".
     if isinstance(elicitation_id, str) and elicitation_id:
-        _publish_elicitation_resolved(session_id, elicitation_id, action=data.get("action"))
+        _publish_elicitation_resolved(
+            session_id, elicitation_id, action=data.get("action"), resolved_by=answered_by
+        )
         if conversation_store is not None:
             await asyncio.to_thread(
                 _publish_elicitation_resolved_to_ancestors,
@@ -3204,6 +3209,8 @@ async def _resolve_elicitation(
                 session_id,
                 elicitation_id,
                 data.get("action"),
+                None,
+                answered_by,
             )
     # Runner-side elicitations (policy approvals, scaffold dispatch)
     # resolve when the canonical approval event reaches the runner.

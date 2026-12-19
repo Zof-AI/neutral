@@ -2796,6 +2796,37 @@ describe("ElicitationCard — prompts mirrored from a sub-agent", () => {
       {},
     );
     expect(screen.getByTestId("approval-card-requester")).toHaveTextContent("Requested by Codex 2");
+    // The header names the same agent, not the kind it runs as.
+    expect(screen.getByText("· Codex 2")).toBeDefined();
+    expect(screen.queryByText("· Claude Code")).toBeNull();
+  });
+
+  it("names who answered a room agent's request", () => {
+    viewer.id = "owner@example.test";
+    try {
+      const { unmount } = renderCard(
+        elicitationItem({
+          targetSessionId: "conv_codex",
+          roomAgent: { key: "codex-2", name: "Codex 2" },
+          status: "responded",
+          response: { action: "decline", by: "editor@example.test" },
+        }),
+        {},
+      );
+      expect(screen.getByText("Rejected by Editor")).toBeDefined();
+      expect(screen.getByText("· Codex 2")).toBeDefined();
+      unmount();
+      renderCard(
+        elicitationItem({
+          status: "responded",
+          response: { action: "accept", by: "owner@example.test" },
+        }),
+        {},
+      );
+      expect(screen.getByText("Approved by you")).toBeDefined();
+    } finally {
+      viewer.id = null;
+    }
   });
 
   it("finds a deeper descendant in the cached tree", () => {
