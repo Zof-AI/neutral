@@ -1202,7 +1202,9 @@ def test_absent_work_rules_preserve_the_legacy_kind_and_landing_contract() -> No
     digest = hashlib.sha256(
         json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-    assert digest == "7e13396192a404ef40a134ed9e4614b147e2d455e57c75c819d1c777a96f326e"
+    # Re-pinned after the rename: mapping zof_neutral/zof-neutral/Zof Neutral back to the old
+    # name reproduces the previous digest, so only tool and server names changed.
+    assert digest == "18a840fb73481bac506d179de20e29b738295b9345c74b0f508338811925a579"
 
     # Review/SHA diagnostics belong to landing, not the human question's routing.
     for approved in (None, "b" * 40):
