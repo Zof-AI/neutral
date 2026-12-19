@@ -143,6 +143,26 @@ def test_save_report_writes_and_rotates(data_dir: Path) -> None:
     assert all((p.stat().st_mode & 0o077) == 0 for p in remaining)
 
 
+def test_save_report_never_rotates_away_the_report_it_just_wrote(data_dir: Path) -> None:
+    """Rotation must keep the new report even when older ones look newer.
+
+    Same-tick writes (or clock skew) leave older reports with an mtime at or
+    past the new one; sorting on mtime alone then deleted the report just saved.
+    """
+    ch.install_crash_handler("zof-neutral", "Zof-AI/zof-neutral", keep_reports=2)
+    crashes = data_dir / "crashes"
+    crashes.mkdir(parents=True, exist_ok=True)
+    future = 4_000_000_000
+    for name in ("crash-a.md", "crash-b.md"):
+        (crashes / name).write_text("old\n", encoding="utf-8")
+        os.utime(crashes / name, (future, future))
+
+    path = ch._save_report("new\n")
+
+    assert path.exists()
+    assert len(list(crashes.glob("crash-*.md"))) == 2
+
+
 def test_save_report_keeps_every_same_second_report(data_dir: Path) -> None:
     """Repeated crashes inside one second/process must not overwrite each other.
 
