@@ -104,6 +104,27 @@ def test_land_ignores_ignored_files(repo):
     assert asyncio.run(land(repo, repo, commit, head))["landed"] == commit
 
 
+@pytest.mark.parametrize(
+    "junk", ["__pycache__/checkout.cpython-313.pyc", "app/__pycache__/x.pyc", ".mypy_cache/x"]
+)
+def test_land_ignores_untracked_cache_files_without_a_gitignore(repo, junk):
+    head, commit = _checked(repo)
+    (repo / junk).parent.mkdir(parents=True, exist_ok=True)
+    (repo / junk).write_bytes(b"cache")
+
+    assert asyncio.run(land(repo, repo, commit, head))["landed"] == commit
+
+
+def test_land_still_refuses_an_untracked_file_beside_a_cache(repo):
+    head, commit = _checked(repo)
+    (repo / "__pycache__").mkdir()
+    (repo / "__pycache__" / "x.pyc").write_bytes(b"cache")
+    (repo / "notes.py").write_text("x\n")
+
+    with pytest.raises(RoomGitError, match="has changes that aren't landed work"):
+        asyncio.run(land(repo, repo, commit, head))
+
+
 def test_land_refuses_moved_head(repo):
     head, commit = _checked(repo)
     moved = _commit(repo, "readme.md", "moved\n")
