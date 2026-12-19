@@ -168,14 +168,21 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
     refusal = own_session_refusal(labels)
     if refusal is not None:
         raise click.ClickException(refusal)
+    if isinstance(chosen, RoomRow):
+        in_room = True
+    else:
+        me_body = _get(base_url, "/v1/me")
+        me = me_body.get("id") if isinstance(me_body, dict) else None
+        in_room = is_room(session, me if isinstance(me, str) else None)
     from zof_neutral.chat import run_attach
 
+    # Only a room skips a native harness's own terminal; a plain chat opens as attach does.
     run_attach(
         base_url=base_url,
         conversation_id=room_id,
         auto_open_conversation=False,
         resume_parts=["cli", "room", room_id, "--server", base_url],
-        room_view=True,
+        room_view=in_room,
     )
 
 
