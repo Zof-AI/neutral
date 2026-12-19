@@ -39,6 +39,7 @@ from typing import Any
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner.datamodel import (
     CredentialProxySpec,
@@ -47,7 +48,7 @@ from zof_neutral.inner.datamodel import (
     TcpEgressRoute,
 )
 
-_BWRAP_AVAILABLE = shutil.which("bwrap") is not None
+_BWRAP_AVAILABLE = bwrap_usable()
 _SANDBOX_EXEC_AVAILABLE = shutil.which("sandbox-exec") is not None
 
 

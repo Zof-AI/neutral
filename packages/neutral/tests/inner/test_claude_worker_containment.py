@@ -22,6 +22,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.egress_ca import prepare_isolated_egress_ca
 from tests._helpers.live_server import terminate_process
 from tests._helpers.polling import poll_until
@@ -238,7 +239,7 @@ def test_brokered_model_access_requires_worker_environment(
 def real_worker_spec(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> OSEnvSpec:
     if sys.platform == "darwin" and shutil.which("sandbox-exec"):
         backend = "darwin_seatbelt"
-    elif sys.platform == "linux" and shutil.which("bwrap"):
+    elif bwrap_usable():
         backend = "linux_bwrap"
     else:
         pytest.skip("requires Seatbelt or bubblewrap")

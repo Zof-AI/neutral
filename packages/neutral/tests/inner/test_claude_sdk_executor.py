@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.live_server import terminate_process
 from tests._helpers.managed_mcp import expand_entry_value
 from tests._helpers.repo_paths import REPO_ROOT
@@ -5631,9 +5632,7 @@ def test_seatbelt_relay_answers_with_its_control_socket_dir_still_uncreated(
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-@pytest.mark.skipif(
-    sys.platform != "linux" or not shutil.which("bwrap"), reason="needs bubblewrap on Linux"
-)
+@pytest.mark.skipif(not bwrap_usable(), reason="needs a working bubblewrap on Linux")
 def test_bwrap_cli_reaches_its_own_relay_bridge_but_not_another_sessions(tmp_path: Path) -> None:
     from zof_neutral.harnesses.claude_native.bridge import prepare_acp_mcp_bridge_dir
     from zof_neutral.inner.bwrap_sandbox import BwrapSandboxBackend
