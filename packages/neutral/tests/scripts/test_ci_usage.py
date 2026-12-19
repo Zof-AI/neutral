@@ -11,12 +11,26 @@ import yaml
 
 from scripts.dev.ci_usage import chat_request, main, ocr_request_headers, probe
 from tests._helpers.repo_paths import REPO_ROOT
-from tests._helpers.workflows import read_ci_file, read_workflow
+from tests._helpers.workflows import ci_file_or_none, read_ci_file, read_workflow
 from tests.e2e.helpers import harness_model_base_url, model_base_url
 from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
 
 ROOT = REPO_ROOT
-INVENTORY = json.loads(read_ci_file(".github/model-usage.json"))
+_INVENTORY_FILE = ".github/model-usage.json"
+
+
+def _inventory() -> dict:
+    return json.loads(read_ci_file(_INVENTORY_FILE))
+
+
+def _pipeline_workflows() -> list:
+    """Parametrise from the inventory; when it is absent, skip only this test, not the module."""
+    text = ci_file_or_none(_INVENTORY_FILE)
+    if text is None:
+        reason = f"{_INVENTORY_FILE} is not part of this checkout"
+        return [pytest.param(None, marks=pytest.mark.skip(reason=reason))]
+    inventory = json.loads(text)
+    return sorted(inventory["model_workflows"] | inventory["mock_workflows"])
 
 
 @pytest.fixture(autouse=True)
@@ -200,17 +214,18 @@ def _workflow(name):
 
 
 def test_every_workflow_has_an_explicit_model_usage_classification():
+    inventory = _inventory()
     categories = [
-        set(INVENTORY["model_workflows"]),
-        set(INVENTORY["mock_workflows"]),
-        set(INVENTORY["non_model_workflows"]),
+        set(inventory["model_workflows"]),
+        set(inventory["mock_workflows"]),
+        set(inventory["non_model_workflows"]),
     ]
     classified = set().union(*categories)
     assert len(classified) == sum(map(len, categories)), "workflow classified more than once"
     assert classified == {path.name for path in (ROOT / ".github/workflows").glob("*.yml")}, (
         "Review .github/model-usage.json when adding or removing a workflow"
     )
-    for name in INVENTORY["non_model_workflows"]:
+    for name in inventory["non_model_workflows"]:
         source = read_workflow(name)
         assert not re.search(
             r"secrets\.(?:LLM_API_KEY|GATEWAY_BASE_URL|OPENAI_API_KEY|ANTHROPIC_API_KEY)\b"
@@ -219,15 +234,14 @@ def test_every_workflow_has_an_explicit_model_usage_classification():
         ), f"{name} acquired a model consumer; classify it and add tagged transport"
 
 
-@pytest.mark.parametrize(
-    "name", sorted(INVENTORY["model_workflows"] | INVENTORY["mock_workflows"])
-)
+@pytest.mark.parametrize("name", _pipeline_workflows())
 def test_workflow_and_shared_callers_retain_their_pipeline_identity(name):
+    inventory = _inventory()
     definition = _workflow(name)
     expected = (
-        INVENTORY["model_workflows"]
+        inventory["model_workflows"]
         .get(name, {})
-        .get("pipeline", INVENTORY["mock_workflows"].get(name))
+        .get("pipeline", inventory["mock_workflows"].get(name))
     )
     inherited = definition.get("env", {}).get("ZOF_NEUTRAL_CI_PIPELINE")
     if name == "open-code-review.yml":

@@ -14,15 +14,18 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
-from tests._helpers.workflows import read_workflow
+from tests._helpers.workflows import load_workflow, read_workflow
 
 ROOT = REPO_ROOT
-WORKFLOW = yaml.safe_load(read_workflow("merge-ready.yml"))
 HEAD = "a" * 40
 
 
+def _workflow() -> dict:
+    return load_workflow("merge-ready.yml")
+
+
 def _step(job: str, step_id: str) -> dict:
-    return next(step for step in WORKFLOW["jobs"][job]["steps"] if step.get("id") == step_id)
+    return next(step for step in _workflow()["jobs"][job]["steps"] if step.get("id") == step_id)
 
 
 def _run_step(
@@ -176,7 +179,7 @@ def test_explicit_reevaluation_can_revoke_unlabelled_green(
 
 
 def test_all_status_writers_share_the_head_lock_even_when_resolution_is_skipped() -> None:
-    evaluate = WORKFLOW["jobs"]["evaluate"]
+    evaluate = _workflow()["jobs"]["evaluate"]
     assert evaluate["needs"] == ["resolve-head", "request-automerge"]
     assert "!cancelled()" in evaluate["if"]
     assert "needs.resolve-head.result == 'success'" in evaluate["if"]
@@ -200,7 +203,8 @@ def test_all_status_writers_share_the_head_lock_even_when_resolution_is_skipped(
 
 
 def test_expiry_dispatch_skips_full_evaluation_and_uses_the_locked_head() -> None:
-    inputs = WORKFLOW["on" if "on" in WORKFLOW else True]["workflow_dispatch"]["inputs"]
+    workflow = _workflow()
+    inputs = workflow["on" if "on" in workflow else True]["workflow_dispatch"]["inputs"]
     assert inputs["expire_only"]["type"] == "boolean"
     assert inputs["expire_only"]["default"] is False
     expiry = _step("evaluate", "expiry")
@@ -220,7 +224,7 @@ def test_expiry_dispatch_skips_full_evaluation_and_uses_the_locked_head() -> Non
             "steps.labels.outputs.dependency_required == 'true'"
             in _step("evaluate", step_id)["if"]
         )
-    steps = WORKFLOW["jobs"]["evaluate"]["steps"]
+    steps = _workflow()["jobs"]["evaluate"]["steps"]
     for name in ("Post Merge Ready status on PR head SHA", "Fail job when gate is red"):
         step = next(step for step in steps if step["name"] == name)
         assert "steps.eligible.outputs.run == 'true'" in step["if"]
@@ -292,14 +296,14 @@ console.log(JSON.stringify(writes));
 
 
 def test_merge_requests_survive_replacement_of_a_pending_evaluator() -> None:
-    request = WORKFLOW["jobs"]["request-automerge"]
+    request = _workflow()["jobs"]["request-automerge"]
     assert "needs" not in request
     assert "contains(github.event.comment.body, '/merge')" in request["if"]
     assert "github.event.issue.state == 'open'" in request["if"]
     assert "concurrency" not in request
-    assert "concurrency" not in WORKFLOW
+    assert "concurrency" not in _workflow()
     assert "statuses" not in request["permissions"]
-    resolve = WORKFLOW["jobs"]["resolve-head"]
+    resolve = _workflow()["jobs"]["resolve-head"]
     assert resolve["needs"] == "request-automerge"
     assert "!cancelled()" in resolve["if"]
     assert "needs.request-automerge.result == 'success'" in resolve["if"]
@@ -308,7 +312,7 @@ def test_merge_requests_survive_replacement_of_a_pending_evaluator() -> None:
     assert record["if"] == "steps.authz.outputs.authorized == 'true'"
     assert "steps.command.outputs.skip != 'true'" in _step("request-automerge", "authz")["if"]
 
-    steps = WORKFLOW["jobs"]["evaluate"]["steps"]
+    steps = _workflow()["jobs"]["evaluate"]["steps"]
     publish = next(
         step for step in steps if step["name"] == "Post Merge Ready status on PR head SHA"
     )
