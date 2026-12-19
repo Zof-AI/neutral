@@ -1756,8 +1756,6 @@ def auth_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     venv.EnvBuilder(with_pip=False, symlinks=sys.platform != "linux").create(runtime)
     interpreter = runtime / "bin/python"
     if sys.platform == "linux":
-        interpreter.unlink()
-        interpreter.symlink_to(f"python{sys.version_info.major}.{sys.version_info.minor}")
         # Keep the test base runtime private without copying the entire stdlib.
         base = tmp_path / "auth-base"
         base_bin = base / "bin"
@@ -1765,6 +1763,10 @@ def auth_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
         base_python = base_bin / f"python{sys.version_info.major}.{sys.version_info.minor}"
         shutil.copy2(sys._base_executable, base_python)
         base_python.chmod(0o500)
+        # Link to the base like a Linux venv does: a standalone (uv) CPython copied into
+        # the venv ignores pyvenv.cfg's home and cannot find its stdlib.
+        interpreter.unlink()
+        interpreter.symlink_to(base_python)
         (base / "lib").mkdir()
         (base / "lib" / base_python.name).symlink_to(
             Path(sysconfig.get_path("stdlib")).resolve(strict=True), target_is_directory=True
