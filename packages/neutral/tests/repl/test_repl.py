@@ -3385,3 +3385,28 @@ def test_describe_active_credential_declines_own_auth_acp_harnesses() -> None:
     # resolver: qwen consumes the openai family at spawn.
     qwen_cred = describe_active_credential(config, "qwen")
     assert qwen_cred is not None and qwen_cred.provider_name == "openai"
+
+
+@pytest.mark.parametrize(
+    ("wire", "shown"),
+    [
+        ("claude-native-ui", "Claude Code"),
+        ("codex-native-ui", "Codex"),
+        ("opencode-native-ui", "OpenCode"),
+        ("my-coding_agent", "my coding agent"),
+    ],
+)
+def test_native_agents_show_their_friendly_names(wire: str, shown: str) -> None:
+    from zof_neutral.repl._repl import _humanize_agent_name
+
+    assert _humanize_agent_name(wire) == shown
+
+
+def test_a_resume_hint_that_already_names_the_chat_is_used_as_is() -> None:
+    from zof_neutral.repl._repl import _resume_hint
+
+    room = ["zof-neutral", "room", "conv_1", "--server", "http://s"]
+    assert _resume_hint(room, "conv_1") == "zof-neutral room conv_1 --server http://s"
+    assert _resume_hint(["zof-neutral", "run", "a.yaml"], "conv_1") == (
+        "zof-neutral run a.yaml --resume conv_1"
+    )

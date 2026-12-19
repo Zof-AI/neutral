@@ -181,7 +181,7 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
         base_url=base_url,
         conversation_id=room_id,
         auto_open_conversation=False,
-        resume_parts=["cli", "room", room_id, "--server", base_url],
+        resume_parts=["zof-neutral", "room", room_id, "--server", base_url],
         room_view=in_room,
     )
 

@@ -724,7 +724,24 @@ def _humanize_agent_name(agent_name: str) -> str:
     :returns: The display form, e.g. ``"resume test"`` or
         ``"my agent"``.
     """
+    from zof_neutral.native.native_coding_agents import native_coding_agent_for_agent_name
+
+    native = native_coding_agent_for_agent_name(agent_name)
+    if native is not None:
+        # A native agent's wire name (``claude-native-ui``) is internal; show the room's name.
+        from zof_neutral.server.neutral_rooms import room_agent_title
+
+        return room_agent_title(native.harness)
     return agent_name.replace("-", " ").replace("_", " ")
+
+
+def _resume_hint(resume_parts: list[str], conv_id: str) -> str:
+    """The exit hint; a command that already names the chat (``zof-neutral room ID``) is whole."""
+    import shlex
+
+    return shlex.join(
+        resume_parts if conv_id in resume_parts else [*resume_parts, "--resume", conv_id]
+    )
 
 
 class TimedFormatter(RichBlockFormatter):  # type: ignore[misc]
@@ -3323,6 +3340,13 @@ async def _send_when_room_known(
     await send()
 
 
+def _room_escape_hint(room: Any, room_url: str | None) -> str | None:
+    """What idle Esc says in a room while an agent works: the server stops them only on the web."""
+    if room is None or room_url is None or not any(a.status == "working" for a in room.agents):
+        return None
+    return f"Stopping a room's agents needs the web app: open {room_url}"
+
+
 async def _stop_turn(
     room_closed: bool, session: Any, host: TerminalHost, room_url: str | None = None
 ) -> None:
@@ -3782,6 +3806,14 @@ async def run_repl(
         from zof_neutral.conversation_browser import conversation_url
 
         return conversation_url(client._base_url, session.session_id)
+
+    def _on_idle_escape() -> None:
+        # A room's agent works on, and the terminal can't stop it, so Esc says where to.
+        hint = _room_escape_hint(room_now[0], _room_url())
+        if hint is not None:
+            host.output(Text("\n  " + hint))
+
+    host.on_idle_escape = _on_idle_escape
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
@@ -5398,9 +5430,7 @@ async def run_repl(
     # form. ``resume_parts`` already carries --server etc.
     resume_hint: str | None = None
     if conv_id is not None and not ephemeral and resume_parts is not None:
-        import shlex
-
-        resume_hint = shlex.join([*resume_parts, "--resume", conv_id])
+        resume_hint = _resume_hint(resume_parts, conv_id)
     host.output(fmt.goodbye(resume_hint=resume_hint))
     unregister_skill_commands(_registered_skill_cmds)
     return conv_id

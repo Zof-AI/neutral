@@ -204,6 +204,38 @@ async def test_esc_stops_the_server_reply_only_outside_a_room(
     assert bool(printed) is room_closed
 
 
+@pytest.mark.parametrize(("status", "said"), [("working", True), ("idle", False)])
+def test_idle_esc_in_a_room_points_to_the_web_app_while_an_agent_works(
+    status: str, said: bool
+) -> None:
+    from zof_neutral.repl._repl import _room_escape_hint
+
+    body = {
+        "people": [{"id": "u_me", "name": "Ada"}],
+        "agents": [
+            {"key": "claude", "name": "Claude Code", "status": status, "default": True},
+            {"key": "codex", "name": "Codex", "status": "idle"},
+        ],
+    }
+    room = _room.room_from_members(body, "u_me", "")
+    hint = _room_escape_hint(room, "http://s/c/conv_room")
+    assert (
+        hint == "Stopping a room's agents needs the web app: open http://s/c/conv_room"
+    ) is said
+    assert said or hint is None
+    assert _room_escape_hint(None, "http://s/c/conv_room") is None
+
+
+def test_esc_with_nothing_to_cancel_calls_the_idle_hook() -> None:
+    from zof_neutral_ui_sdk.terminal import TerminalHost
+
+    host, called = TerminalHost(model_name="test"), []
+    host.on_idle_escape = lambda: called.append(True)
+    (binding,) = host._kb.get_bindings_for_keys(("escape",))
+    binding.handler(SimpleNamespace())
+    assert called == [True]
+
+
 @pytest.mark.asyncio
 async def test_esc_in_a_room_says_stopping_its_agents_needs_the_web_app() -> None:
     from zof_neutral.repl._repl import _stop_turn
