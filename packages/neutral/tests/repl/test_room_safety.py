@@ -205,6 +205,18 @@ async def test_esc_stops_the_server_reply_only_outside_a_room(
 
 
 @pytest.mark.asyncio
+async def test_esc_in_a_room_says_stopping_its_agents_needs_the_web_app() -> None:
+    from zof_neutral.repl._repl import _stop_turn
+
+    session, printed = _Session(), []
+    host = SimpleNamespace(output=printed.append)
+    await _stop_turn(True, session, host, room_url="http://s/c/conv_room")  # type: ignore[arg-type]
+    assert session.cancelled == 0
+    said = "".join(str(line) for line in printed)
+    assert "Stopping a room's agents needs the web app: open http://s/c/conv_room" in said
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("room_closed", [True, False])
 async def test_ctrl_o_attaches_read_only_in_a_room_or_before_it_loads(room_closed: bool) -> None:
     from zof_neutral.repl._repl import _overview_attach

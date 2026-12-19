@@ -3323,12 +3323,16 @@ async def _send_when_room_known(
     await send()
 
 
-async def _stop_turn(room_closed: bool, session: Any, host: TerminalHost) -> None:
+async def _stop_turn(
+    room_closed: bool, session: Any, host: TerminalHost, room_url: str | None = None
+) -> None:
     """After Esc: stop the reply on the server, except in a room or one not loaded yet."""
     from rich.text import Text as _Text
 
     if room_closed:
-        # Esc never stops a room's agent; only its adder or the owner may, on purpose.
+        # The server stops a room's agents only for its owner in the web app, so Esc says where.
+        if room_url is not None:
+            host.output(_Text(f"\n  Stopping a room's agents needs the web app: open {room_url}"))
         host.output(_Text("\n  Stopped following this reply here; the agent keeps working."))
         return
     # Best-effort — server may already have finished.
@@ -3753,6 +3757,13 @@ async def run_repl(
 
     def _room_closed() -> bool:
         return _room.closed(room_now[0], _room_known())
+
+    def _room_url() -> str | None:
+        if room_now[0] is None or not session.session_id:
+            return None
+        from zof_neutral.conversation_browser import conversation_url
+
+        return conversation_url(client._base_url, session.session_id)
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
@@ -4750,7 +4761,7 @@ async def run_repl(
             # that will never come.
             approval_state.cancel()
             field_input_state.cancel()
-            await _stop_turn(_room_closed(), session, host)
+            await _stop_turn(_room_closed(), session, host, _room_url())
             if _room_closed():
                 raise
             from rich.text import Text as RText

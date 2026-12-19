@@ -167,7 +167,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
-from zof_neutral.server.routes._browser_session import needs_browser_session, person_in_browser
+from zof_neutral.server.routes._browser_session import (
+    needs_browser_session,
+    person_in_browser,
+    require_person,
+    session_page,
+)
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -2764,6 +2769,10 @@ def register_events_routes(
                 raise ZofNeutralError(ROOM_INTERRUPT_OWNER_ONLY, code=ErrorCode.FORBIDDEN)
             # The room's agents run in sessions of their own; a dispatched stop lands there.
             if owner is not None and isinstance(request, Request):
+                # Stop all's own rule: a person in the web app, never an agent or a program.
+                require_person(
+                    request, auth_provider, "stop the room's agents", session_page(conv.id)
+                )
                 stopped, failed = await stop_all_agents(rooms, request.app, conv, owner)
                 if failed:
                     names = await asyncio.to_thread(_room_agent_names, rooms, conv, failed)

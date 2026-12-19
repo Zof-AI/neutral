@@ -2401,7 +2401,9 @@ async def test_flag_off_an_editor_still_interrupts_as_before(accounts_app, db_ur
     assert sent.status_code != 403, sent.text
 
 
-async def _owner_interrupts_working_codex(app, db_uri, monkeypatch, dispatch, *, sender="admin"):
+async def _owner_interrupts_working_codex(
+    app, db_uri, monkeypatch, dispatch, *, sender="admin", carried="browser"
+):
     """The room's owner presses Interrupt while Codex works in a session of its own."""
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=app)
@@ -2424,7 +2426,18 @@ async def _owner_interrupts_working_codex(app, db_uri, monkeypatch, dispatch, *,
             lambda _self, _room, agent: "working" if agent.key == "codex" else "idle",
         )
         monkeypatch.setattr(RoomService, "_runner", AsyncMock(return_value=object()))
-        return await client.post(f"{base}/events", headers=cookies[sender], json=INTERRUPT)
+        headers = cookies[sender]
+        if carried == "agent":
+            headers = {**headers, **AGENT_HEADER}
+        elif carried == "command line":
+            # The owner's own sign-in, as a command-line tool or an agent holds it.
+            login = await client.post(
+                "/auth/login",
+                json={"username": sender, "password": "admin-pw-12345", "issue_refresh": True},
+            )
+            client.cookies.clear()
+            headers = {"Authorization": f"Bearer {login.json()['token']}"}
+        return await client.post(f"{base}/events", headers=headers, json=INTERRUPT)
 
 
 async def test_the_owners_interrupt_stops_the_rooms_working_agents(
@@ -2463,4 +2476,21 @@ async def test_an_editors_interrupt_stops_no_agent(
         accounts_app.app, db_uri, monkeypatch, dispatch, sender="leila@example.test"
     )
     assert answer.status_code == 403, answer.text
+    assert sent == []
+
+
+@pytest.mark.parametrize("carried", ["agent", "command line"])
+async def test_only_the_owner_in_the_web_app_stops_the_rooms_agents(
+    collaboration, accounts_app, db_uri, monkeypatch, carried
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append(session)
+
+    answer = await _owner_interrupts_working_codex(
+        accounts_app.app, db_uri, monkeypatch, dispatch, carried=carried
+    )
+    assert answer.status_code == 403, answer.text
+    assert "web app" in answer.text or "browser" in answer.text
     assert sent == []
