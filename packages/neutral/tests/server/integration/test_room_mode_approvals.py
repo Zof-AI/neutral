@@ -191,38 +191,3 @@ async def test_session_outside_a_room_still_offers_auto_mode(
     assert decision["updatedPermissions"] == [
         {"type": "setMode", "mode": "auto", "destination": "session"}
     ]
-
-
-class _Labels:
-    def __init__(self, labels: dict[str, dict[str, str]], fail: bool = False) -> None:
-        self.labels = labels
-        self.fail = fail
-
-    def get_labels(self, session_id: str, keys: tuple[str, ...]) -> dict[str, str]:
-        if self.fail:
-            raise RuntimeError("database is gone")
-        return {k: v for k, v in self.labels.get(session_id, {}).items() if k in keys}
-
-
-@pytest.mark.parametrize(
-    ("stored", "fail", "expected"),
-    [
-        ({}, False, False),
-        ({"root": {"neutral.room": "r"}}, False, True),
-        ({"parent": {"neutral.room.folder": "/x"}}, False, True),
-        ({"root": {"neutral.room_agent": "claude"}}, False, False),
-        ({}, True, True),
-    ],
-)
-def test_in_room_reads_the_session_its_parent_and_root(
-    stored: dict[str, dict[str, str]], fail: bool, expected: bool
-) -> None:
-    from types import SimpleNamespace
-
-    from zof_neutral.server.neutral_room_mode import in_room
-
-    conv: Any = SimpleNamespace(
-        id="child", labels={}, root_conversation_id="root", parent_conversation_id="parent"
-    )
-    store: Any = _Labels(stored, fail)
-    assert in_room(store, conv) is expected

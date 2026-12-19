@@ -1283,6 +1283,15 @@ def register_events_routes(
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
 
+    async def _follows_room_mode(conv: Conversation) -> bool:
+        """Whether *conv*'s mode is its room's: a mode its terminal reports is then only a report.
+
+        The room puts the agent back in its mode before its next turn.
+        """
+        from zof_neutral.server.neutral_room_mode import follows_room_mode
+
+        return await asyncio.to_thread(follows_room_mode, conversation_store, conv)
+
     def _room_runner_closed(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
     ) -> bool:
@@ -3935,7 +3944,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3972,7 +3982,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:

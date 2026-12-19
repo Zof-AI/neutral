@@ -4795,6 +4795,15 @@ def register_core_routes(
         await _require_access(
             user_id, session_id, required_level, permission_store, conversation_store
         )
+        if set_launch_args:
+            from zof_neutral.server.neutral_room_mode import ROOM_MODE_LOCKED, follows_room_mode
+
+            locked = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if locked is None:
+                raise _session_not_found()
+            # Only the room's mode moves a room agent; the room re-reads it before each turn.
+            if await asyncio.to_thread(follows_room_mode, conversation_store, locked):
+                raise ZofNeutralError(ROOM_MODE_LOCKED, code=ErrorCode.FORBIDDEN)
         if body.share_workspace_files:
             require_person(
                 request,

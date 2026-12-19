@@ -71,6 +71,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Final
@@ -182,12 +183,14 @@ def create_terminal_attach_router(
             conversation_store=conversation_store,
         )
         typing_gate = None
+        keystrokes = None
         if not read_only:
             refused = await _room_typing_closed(websocket, session_id, conversation_store)
             if refused is not None:
                 await _end_closed_attach(websocket, refused)
                 return
             typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
+            keystrokes = await _room_keystrokes(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -274,6 +277,7 @@ def create_terminal_attach_router(
                                 session_id, terminal_id, attach_started_at
                             ),
                             may_type=typing_gate,
+                            keystrokes=keystrokes,
                         )
             except _RunnerWSClosed as closed:
                 code = (
@@ -536,6 +540,31 @@ def _room_typing_gate(
     return refusal
 
 
+# Shift+Tab, as xterm and the kitty keyboard protocol send it: it cycles the agent's mode.
+_MODE_CYCLE = re.compile(rb"\x1b\[Z|\x1b\[9;2(?::\d+)?u")
+
+
+def without_mode_cycle(data: bytes) -> bytes:
+    """*data* without Shift+Tab, so typing can't move a room agent out of the room's mode."""
+    return _MODE_CYCLE.sub(b"", data)
+
+
+async def _room_keystrokes(
+    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
+) -> Callable[[bytes], bytes] | None:
+    """The filter for typing into a room agent's terminal; an unread session is filtered too."""
+    from zof_neutral.server.neutral_room_mode import in_room
+
+    conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
+    if conv is None or conversation_store is None:
+        return without_mode_cycle
+    try:
+        room = await asyncio.to_thread(in_room, conversation_store, conv)
+    except Exception:  # noqa: BLE001 - unsure keeps the room's mode
+        room = True
+    return without_mode_cycle if room else None
+
+
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:
     """Log how long an attach took to deliver its first terminal output."""
     _logger.info(
@@ -582,6 +611,7 @@ async def _shuttle_ws_frames(
     runner_ws: object,
     on_first_output: Callable[[], None] | None = None,
     may_type: Callable[[], Awaitable[str | None]] | None = None,
+    keystrokes: Callable[[bytes], bytes] | None = None,
 ) -> None:
     """
     Forward frames between *browser_ws* (FastAPI) and *runner_ws*
@@ -605,6 +635,7 @@ async def _shuttle_ws_frames(
         reaches the browser.
     :param may_type: Before each browser frame, the reason to refuse it; a reason closes
         the attach with it.
+    :param keystrokes: Rewrites each typed frame before it reaches the terminal.
     """
     from websockets.exceptions import ConnectionClosed
 
@@ -622,6 +653,10 @@ async def _shuttle_ws_frames(
                 if text is not None:
                     await runner_ws.send(text)  # type: ignore[attr-defined]
                 elif data is not None:
+                    if keystrokes is not None:
+                        data = keystrokes(data)
+                        if not data:
+                            continue
                     await runner_ws.send(data)  # type: ignore[attr-defined]
         except WebSocketDisconnect:
             return
