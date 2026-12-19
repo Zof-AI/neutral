@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -1172,6 +1173,8 @@ def _run_merge_gate(
     repeats), so a test can model checks that GitHub updates between reads.
     The fake date fixes the policy clock without a production override.
     """
+    if not shutil.which("bash") or not shutil.which("jq"):
+        pytest.skip("evaluate-checks.sh and its fake gh require bash and jq")
     fixtures = tmp_path / "api.json"
     fixtures.write_text(json.dumps(snapshots))
     gh = tmp_path / "gh"
