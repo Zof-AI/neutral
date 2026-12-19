@@ -3372,6 +3372,24 @@ def _render_room_notice(
     return True
 
 
+def _announce_room_requests(
+    room: Any, session: Any, client: Any, host: TerminalHost, fmt: RichBlockFormatter
+) -> None:
+    """Print teammates' requests to your agents that a refresh found and nothing printed yet.
+
+    The live stream leaves requests out for anything but a signed-in browser, so the refresh is
+    how this terminal learns of them.
+    """
+    from zof_neutral.repl import _room_actions
+
+    shown = getattr(session, "_room_shown", None)
+    if room is None or shown is None or not session.session_id:
+        return
+    lines = _room_actions.arrived(room, client, session.session_id, shown)
+    if lines:
+        _print_room_lines(host, fmt, lines)
+
+
 def _print_room_lines(host: TerminalHost, fmt: RichBlockFormatter, lines: list[str]) -> None:
     """Room output in the shared grid: a mark in column 1, text from column 3."""
     from rich.text import Text as _Text
@@ -5017,6 +5035,7 @@ async def run_repl(
                             room_now[0] = fresh
                             room_loaded_for[0] = sid
                             room_answered.set()
+                            _announce_room_requests(fresh, session, client, host, fmt)
                         elif room_now[0] is not None:
                             room_now[0] = room_now[0].marked_stale()
             except asyncio.CancelledError:
@@ -5595,7 +5614,7 @@ async def _cmd_handoff(
     )
 
 
-@_cmd("/approve", "Approve a teammate's request to your agent")
+@_cmd("/approve", "Where to approve a teammate's request to your agent")
 async def _cmd_approve(
     arg: str,
     session: _ReplSession,
@@ -5609,11 +5628,11 @@ async def _cmd_approve(
         session,
         host,
         fmt,
-        lambda _room, shown, rid: _room_actions.decide(client, rid, shown, arg, "approve"),
+        lambda room, shown, rid: _room_actions.decide(client, rid, room, shown, arg),
     )
 
 
-@_cmd("/decline", "Decline a teammate's request to your agent")
+@_cmd("/decline", "Where to decline a teammate's request to your agent")
 async def _cmd_decline(
     arg: str,
     session: _ReplSession,
@@ -5627,11 +5646,11 @@ async def _cmd_decline(
         session,
         host,
         fmt,
-        lambda _room, shown, rid: _room_actions.decide(client, rid, shown, arg, "decline"),
+        lambda room, shown, rid: _room_actions.decide(client, rid, room, shown, arg),
     )
 
 
-@_cmd("/waiting", "Your agents waiting for approval, and where to answer")
+@_cmd("/waiting", "Approvals and teammates' requests waiting for you, and where to answer")
 async def _cmd_waiting(
     arg: str,  # noqa: ARG001 — dispatch-contract params
     session: _ReplSession,
@@ -5641,8 +5660,8 @@ async def _cmd_waiting(
 ) -> None:
     from zof_neutral.repl import _room_actions
 
-    async def run(room: Any, _shown: Any, _rid: str) -> list[str]:
-        return _room_actions.waiting(client, room)
+    async def run(room: Any, _shown: Any, rid: str) -> list[str]:
+        return _room_actions.waiting(client, room, rid)
 
     await _room_action(session, host, fmt, run)
 

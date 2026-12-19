@@ -35,8 +35,8 @@ from zof_neutral.server.neutral_room_land import (
     RoomLand,
 )
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
-from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
-from zof_neutral.server.neutral_room_switch import as_ordinary_chat
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests, waiting_for
+from zof_neutral.server.neutral_room_switch import as_ordinary_chat, requests_expired_before
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -152,6 +152,22 @@ class DecideRequest(BaseModel):
 class RequestDecided(BaseModel):
     id: str
     status: Literal["approved", "declined"]
+
+
+class WaitingRequest(BaseModel):
+    id: str
+    agent: str
+    agent_name: str
+    from_name: str
+    created_at: str
+    expires_at: str
+
+
+class WaitingRequests(BaseModel):
+    """Requests waiting for the caller's OK; only a signed-in browser shows their text or decides."""
+
+    requests: list[WaitingRequest]
+    decide_in_browser: bool = True
 
 
 class StartHandoff(BaseModel):
@@ -433,6 +449,20 @@ def register_room_routes(
             raise ZofNeutralError(LAND_MESSAGE_TOO_LONG, code=ErrorCode.INVALID_INPUT)
         run = await land.start(request.app, conv, user_id, confirm, message)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.get("/sessions/{session_id}/requests")
+    async def room_waiting_requests(request: Request, session_id: str) -> WaitingRequests:
+        """Requests waiting for the caller, who added the agent asked; never an agent's read."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        if is_agent_connection(request):
+            raise ZofNeutralError(
+                "An agent can't read a room's waiting requests.", code=ErrorCode.FORBIDDEN
+            )
+        if user_id is None or not rooms.collaboration:
+            return WaitingRequests(requests=[])
+        expired_before = await asyncio.to_thread(requests_expired_before, store)
+        waiting = await asyncio.to_thread(waiting_for, store, conv.id, user_id, expired_before)
+        return WaitingRequests(requests=[WaitingRequest(**asked) for asked in waiting])
 
     @router.post("/sessions/{session_id}/requests/{request_id}")
     async def decide_room_request(

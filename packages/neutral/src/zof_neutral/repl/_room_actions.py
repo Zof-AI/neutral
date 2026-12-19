@@ -15,7 +15,7 @@ from urllib.parse import quote
 from zof_neutral_ui_sdk.terminal import _look
 
 from zof_neutral.repl._changes import _reason
-from zof_neutral.repl._room import Room, RoomAgent
+from zof_neutral.repl._room import Room, RoomAgent, WaitingRequest
 
 # A preview older than this must be looked at again before it can be confirmed.
 PREVIEW_FRESH_S = 300.0
@@ -32,6 +32,8 @@ class Shown:
     land: tuple[float, str | None] | None = None
     briefs: dict[str, str] = field(default_factory=dict)
     requests: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Requests already printed, so a refresh announces each one once.
+    announced: set[str] = field(default_factory=set)
 
 
 def _path(room_id: str, *parts: str) -> str:
@@ -214,33 +216,67 @@ def _code(resp: Any) -> str | None:
     return code if isinstance(code, str) else None
 
 
-async def decide(client: Any, room_id: str, shown: Shown, arg: str, decision: str) -> list[str]:
-    """``/approve ID`` or ``/decline ID`` for a request this terminal showed in full."""
-    wanted = arg.strip()
-    asked = [r for i, r in shown.requests.items() if wanted and i.startswith(wanted)]
-    if len(asked) != 1:
-        return [f"Type /{decision} and the ID of a request shown in this room."]
-    request = asked[0]
-    status, answer = await _call(
-        client,
-        "POST",
-        _path(room_id, "requests", str(request["id"])),
-        {"decision": decision, "request_digest": request.get("request_digest")},
+def _in_browser(client: Any, room_id: str) -> str:
+    return f"  Only a browser signed in to Neutral can approve or decline: {page(client, room_id)}"
+
+
+def _asks(request: WaitingRequest) -> str:
+    return (
+        f"! {_look.clean(request.from_name)} asks your {_look.clean(request.agent_name)} "
+        f"to act · {request.id[:8]}"
     )
-    if status == 200:
-        return [f"{'Approved' if decision == 'approve' else 'Declined'}."]
-    lines = _refused(status, answer, "approved" if decision == "approve" else "declined")
-    return [*lines, f"  Answer it on the web: {page(client, room_id)}"] if status else lines
 
 
-def waiting(client: Any, room: Room) -> list[str]:
-    """Your agents with an approval waiting, and where to answer each."""
-    mine = [a for a in room.agents if a.status == "waiting" and a.session_id]
-    if not mine:
-        return ["Nothing is waiting for you."]
+async def decide(client: Any, room_id: str, room: Room, shown: Shown, arg: str) -> list[str]:
+    """``/approve ID`` or ``/decline ID``: where to answer, since only a browser may decide.
+
+    The server refuses a decision from any token, so sending one from here would only fail.
+    """
+    wanted = arg.strip()
+    if not wanted:
+        return ["Type /waiting to see what waits for you."]
+    known = {r.id: r for r in room.requests}
+    for ident, asked in shown.requests.items():
+        known.setdefault(
+            ident,
+            WaitingRequest(
+                ident, str(asked.get("agent_name") or ""), str(asked.get("from_name") or "")
+            ),
+        )
+    matches = [r for i, r in known.items() if i.startswith(wanted)]
+    if len(matches) != 1:
+        return [f"No request {_look.clean(wanted)} waits for you. Type /waiting to see what does."]
+    request = matches[0]
     return [
+        f"! {_look.clean(request.from_name)}'s request to your "
+        f"{_look.clean(request.agent_name)} · {request.id[:8]}",
+        _in_browser(client, room_id),
+    ]
+
+
+def waiting(client: Any, room: Room, room_id: str) -> list[str]:
+    """Your agents with an approval waiting, teammates' requests to them, and where to answer."""
+    mine = [a for a in room.agents if a.status == "waiting" and a.session_id]
+    lines = [
         f"! {_look.clean(a.name)} is waiting for approval: {page(client, a.session_id or '')}"
         for a in mine
+    ]
+    if room.requests:
+        lines += [_asks(request) for request in room.requests]
+        lines.append(_in_browser(client, room_id))
+    return lines or ["Nothing is waiting for you."]
+
+
+def arrived(room: Room, client: Any, room_id: str, shown: Shown) -> list[str]:
+    """The lines for requests to your agents not printed yet; each is announced once."""
+    fresh = [r for r in room.requests if r.id not in shown.announced]
+    if not fresh:
+        return []
+    shown.announced.update(r.id for r in fresh)
+    return [
+        *(_asks(request) for request in fresh),
+        "  It runs on your computer and account. Type /waiting to see what waits for you.",
+        _in_browser(client, room_id),
     ]
 
 
@@ -281,6 +317,7 @@ def _request_lines(
     short = str(resource["id"])[:8]
     if room.me is not None and resource.get("adder") == room.me:
         shown.requests[str(resource["id"])] = resource
+        shown.announced.add(str(resource["id"]))
         return [
             f"! {asker} asks your {agent} to act · {short}",
             *text,
