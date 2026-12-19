@@ -75,6 +75,7 @@ CHECKPOINT_MESSAGE = "handoff checkpoint"
 SWITCH_SAME_COMPUTER = "A chat's agent can be switched only on the chat's own computer."
 SWITCH_UNDER_WAY = "A switch is already under way in this chat."
 # Chats this process is switching, so a second press never adds and starts a second agent.
+# custom-lint: disable-next=workspace-scoped-cache -- conversation ids are globally unique
 _switching: set[str] = set()
 _ROOM_MESSAGES = 200
 _MODEL_CHECK_S = 10.0
@@ -661,7 +662,7 @@ async def _offered_models(
     """
     registry = getattr(getattr(app, "state", None), "host_registry", None)
     connection = registry.get(host_id) if registry is not None and host_id else None
-    if connection is None:
+    if registry is None or connection is None:
         raise ZofNeutralError(
             "This room's computer is offline, so Neutral can't check its models.",
             code=ErrorCode.CONFLICT,
