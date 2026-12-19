@@ -5467,6 +5467,11 @@ def _runner_with_stubborn_child() -> tuple[subprocess.Popen[bytes], int]:
 def _kill_if_alive(pid: int) -> None:
     with contextlib.suppress(OSError):
         os.kill(pid, signal.SIGKILL)
+    # On a subreaper the orphan is now ours: reap it, or a later reaper test collects it.
+    with contextlib.suppress(ChildProcessError):
+        deadline = time.monotonic() + 2.0
+        while os.waitpid(pid, os.WNOHANG) == (0, 0) and time.monotonic() < deadline:
+            time.sleep(0.02)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")

@@ -6041,9 +6041,11 @@ class HostProcess:
         roots = [
             handle.proc.pid for handle in self._runners.values() if handle.proc.poll() is None
         ]
-        zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
-        if zygote_pid is not None:
+        zygote_pid = getattr(self._zygote, "unreaped_pid", None)
+        if isinstance(zygote_pid, int):
             roots.append(zygote_pid)
+        else:
+            zygote_pid = None
         tree: dict[int, float] = {}
         for pid in roots:
             with contextlib.suppress(Exception):
