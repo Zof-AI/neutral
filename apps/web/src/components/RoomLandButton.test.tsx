@@ -301,6 +301,53 @@ describe("RoomLandButton", () => {
     expect(status()).toHaveAttribute("data-layout", "inline");
   });
 
+  it("dismisses an outcome on its own, a failure after longer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockServer(baseMembers, () =>
+        Response.json({ error: { code: "conflict", message: "Nothing landed." } }, { status: 409 }),
+      );
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      await waitFor(() => expect(status()).toHaveTextContent("Nothing landed."));
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(status()).toHaveTextContent("Nothing landed.");
+      act(() => vi.advanceTimersByTime(6_000));
+      expect(status()).toHaveTextContent("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("dismisses a landing after a few seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockServer();
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      await screen.findByText("Zof is checking the combined work…");
+      landEnded();
+      await waitFor(() => expect(status()).toHaveAttribute("data-layout", "banner"));
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(status()).toHaveAttribute("data-layout", "inline");
+      expect(status()).toHaveTextContent("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops the banner leftward under the header, clear of the controls to its right", async () => {
+    mockServer(baseMembers, () =>
+      Response.json({ error: { code: "conflict", message: "Nothing landed." } }, { status: 409 }),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    await waitFor(() => expect(status()).toHaveAttribute("data-layout", "banner"));
+    const banner = status().parentElement!;
+    expect(banner).toHaveClass("right-0");
+    expect(banner).not.toHaveClass("left-0");
+  });
+
   it("keeps progress on one line beside the button", async () => {
     mockServer();
     renderButton();
@@ -348,6 +395,7 @@ describe("RoomLandButton", () => {
       files: 3,
       added: 7,
       removed: 3,
+      message: "Land work from Claude Code and Codex\n\nFiles:\n- app.py",
     };
     const open = async (land = accepted()) => {
       const fetch = mockServer({ ...baseMembers, zof: false }, land, () => Response.json(work));
@@ -378,13 +426,30 @@ describe("RoomLandButton", () => {
       const { fetch, dialog } = await open();
       fireEvent.click(dialog.getByRole("button", { name: "Land" }));
       await waitFor(() => expect(landCalls(fetch)).toHaveLength(1));
-      expect(landCalls(fetch)[0]?.[1]?.body).toBe(JSON.stringify({ confirm: "ok-1" }));
+      expect(landCalls(fetch)[0]?.[1]?.body).toBe(
+        JSON.stringify({ confirm: "ok-1", message: work.message }),
+      );
       expect(await screen.findByText("Landing the agents' work…")).toBeInTheDocument();
       expect(status()).not.toHaveTextContent("Zof is checking");
       const sentence = "Landed, not checked by Zof. Leila Arden landed Codex's work.";
       landEnded({ sentence, checked: false });
       await waitFor(() => expect(status()).toHaveTextContent(sentence));
       expect(status().querySelector("svg")).toBeNull();
+    });
+
+    it("lands one commit with the message as the person edited it", async () => {
+      const { fetch, dialog } = await open();
+      const message = dialog.getByRole("textbox", { name: "Commit message" });
+      expect(message).toHaveValue(work.message);
+      fireEvent.change(message, { target: { value: "  " } });
+      expect(dialog.getByRole("button", { name: "Land" })).toBeDisabled();
+      fireEvent.change(message, { target: { value: "Add refunds\n\nAsked for by QA.\n" } });
+      fireEvent.click(dialog.getByRole("button", { name: "Land" }));
+      await waitFor(() => expect(landCalls(fetch)).toHaveLength(1));
+      expect(JSON.parse(String(landCalls(fetch)[0]?.[1]?.body))).toEqual({
+        confirm: "ok-1",
+        message: "Add refunds\n\nAsked for by QA.",
+      });
     });
 
     it("shows why when the work changed before it landed", async () => {
@@ -415,6 +480,24 @@ describe("RoomLandButton", () => {
       await waitFor(() => expect(status()).toHaveTextContent(sentence));
       expect(screen.queryByRole("dialog")).toBeNull();
     });
+  });
+
+  it("asks for the commit message before Zof checks and lands the work", async () => {
+    const message = "Land work from frontend\n\nFiles:\n- app.py";
+    const fetch = mockServer(baseMembers, accepted(), () =>
+      Response.json({ confirm: null, running: false, agents: [], message }),
+    );
+    renderButton();
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Zof checks the combined work first/)).toBeInTheDocument();
+    expect(dialog.queryByText("Not checked by Zof. Only conflicts were checked.")).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Connect Zof for a full check" })).toBeNull();
+    expect(landCalls(fetch)).toHaveLength(0);
+    fireEvent.click(dialog.getByRole("button", { name: "Land" }));
+    await waitFor(() => expect(landCalls(fetch)).toHaveLength(1));
+    expect(landCalls(fetch)[0]?.[1]?.body).toBe(JSON.stringify({ message }));
+    expect(await screen.findByText("Zof is checking the combined work…")).toBeInTheDocument();
   });
 
   it("joins a Land that is already running without asking", async () => {

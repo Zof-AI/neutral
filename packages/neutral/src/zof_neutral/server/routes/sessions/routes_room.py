@@ -29,7 +29,11 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
     handoff_models,
 )
-from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_land import (
+    LAND_MESSAGE_TOO_LONG,
+    MAX_LAND_MESSAGE,
+    RoomLand,
+)
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
 from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat
@@ -86,6 +90,8 @@ class LandPress(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     confirm: str | None = Field(default=None, min_length=1, max_length=64)
+    # The Land commit's message as the person edited it; the default when left out.
+    message: str | None = Field(default=None, min_length=1, max_length=100_000)
 
 
 class LandingAgent(BaseModel):
@@ -109,6 +115,8 @@ class LandPreview(BaseModel):
     files: int = 0
     added: int = 0
     removed: int = 0
+    # The Land commit message the dialog starts from; empty while a Land runs.
+    message: str = ""
 
 
 class HandoffDraft(BaseModel):
@@ -394,11 +402,14 @@ def register_room_routes(
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         work = await land.preview(request.app, conv)
-        if isinstance(work, str):
-            return LandPreview(running=work == "running")
+        if work == "running":
+            return LandPreview(running=True)
+        if work == "checked":
+            return LandPreview(message=await land.default_message(conv))
         return LandPreview(
             confirm=work.confirm,
             agents=[LandingAgent(**agent) for agent in work.agents],
+            message=await land.default_message(conv, work.names),
             **work.total,
         )
 
@@ -415,7 +426,10 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "land this room's work")
         confirm = body.confirm if body is not None else None
-        run = await land.start(request.app, conv, user_id, confirm)
+        message = body.message.strip() or None if body is not None and body.message else None
+        if message is not None and len(message) > MAX_LAND_MESSAGE:
+            raise ZofNeutralError(LAND_MESSAGE_TOO_LONG, code=ErrorCode.INVALID_INPUT)
+        run = await land.start(request.app, conv, user_id, confirm, message)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
 
     @router.post("/sessions/{session_id}/requests/{request_id}")

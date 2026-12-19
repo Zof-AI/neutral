@@ -1406,8 +1406,8 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
     async def preview(self, app, conv):
         return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1")
 
-    async def start(self, app, conv, actor, confirmed=None):
-        oks.append(confirmed)
+    async def start(self, app, conv, actor, confirmed=None, message=None):
+        oks.append((confirmed, message))
         return LandRun(
             "a" * 32, "2026-12-15T10:00:00Z", asyncio.get_running_loop().create_future()
         )
@@ -1419,7 +1419,13 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
         base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
         shown = await client.post(f"{base}/land/preview", headers=cookies["admin"])
         assert shown.status_code == 200, shown.text
-        assert shown.json() == {"confirm": "ok-1", "running": False, "agents": [agent], **counts}
+        assert shown.json() == {
+            "confirm": "ok-1",
+            "running": False,
+            "agents": [agent],
+            "message": "Land work from Codex",
+            **counts,
+        }
         ok = {"confirm": "ok-1"}
         # An agent can't OK unchecked work with its person's sign-in, nor with the token a
         # runner or command-line tool holds for them, nor can a member.
@@ -1431,9 +1437,15 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
             denied = await client.post(f"{base}/land", headers=headers, json=ok)
             assert denied.status_code == 403, denied.text
         assert oks == []
-        started = await client.post(f"{base}/land", headers=cookies["admin"], json=ok)
+        started = await client.post(
+            f"{base}/land", headers=cookies["admin"], json={**ok, "message": " Add refunds\n"}
+        )
         assert started.status_code == 202, started.text
-    assert oks == ["ok-1"]
+        too_long = {**ok, "message": "x" * 5001}
+        refused = await client.post(f"{base}/land", headers=cookies["admin"], json=too_long)
+        assert refused.status_code == 400, refused.text
+        assert "commit message is too long" in refused.text
+    assert oks == [("ok-1", "Add refunds")]
 
 
 async def test_land_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
@@ -1476,7 +1488,7 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
 
     leila = "leila@example.test"
 
-    async def start(self, app, conv, actor, confirmed=None):
+    async def start(self, app, conv, actor, confirmed=None, message=None):
         return LandRun(
             "a" * 32, "2026-12-14T10:00:00Z", asyncio.get_running_loop().create_future()
         )

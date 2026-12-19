@@ -19,9 +19,12 @@ from zof_neutral.server.neutral_room_land import (
     LAND_ZOF_BROKEN,
     LAND_ZOF_JOINED,
     LANDED_EVENT,
+    MAX_LAND_MESSAGE,
+    MESSAGE_FILES,
     LandRequest,
     LocalWork,
     RoomLand,
+    land_message,
 )
 from zof_neutral.server.neutral_rooms import (
     COMBINED_LABEL,
@@ -115,6 +118,14 @@ def _start(service, store, room):
 
 
 def _land_calls(service):
+    """Where and what each Land wrote; the commit's message and author are tested on their own."""
+    return [
+        {key: value for key, value in payload.items() if key not in ("message", "author")}
+        for payload in _land_payloads(service)
+    ]
+
+
+def _land_payloads(service):
     return [payload for _, step, payload in service.calls if step == "land"]
 
 
@@ -1075,3 +1086,96 @@ def test_a_local_install_without_accounts_says_you(store):
     assert said == (
         "Landed, not checked by Zof. You landed Codex's work. Only conflicts were checked."
     )
+
+
+SQUASHED = "5" * 40
+
+
+def test_land_lands_one_commit_by_the_person_with_the_default_message(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    one = {"landed": SQUASHED, "combined": COMBINED, "branch": "main"}
+    service = _LandRoom(store, _runner(room, land=one), ["passed"])
+    service.changed_paths = lambda _room: {"claude": ["refunds.py", "app.py"], "codex": ["x.py"]}
+    _start(service, store, room)
+    (payload,) = _land_payloads(service)
+    assert payload["author"] == {"name": "Leila", "email": ACTOR}
+    assert payload["message"] == (
+        "Land work from Codex and Claude Code\n\nFiles:\n- app.py\n- refunds.py\n- x.py"
+    )
+    # The folder is on the one Land commit, so the agents catch up with that commit.
+    (event,) = _events(store, room)
+    assert event.resource["commit"] == SQUASHED
+    assert store.get_labels(room, (LANDED_LABEL,)) == {LANDED_LABEL: f"main@{SQUASHED}"}
+    assert _ended(store, room)[-1]["commit"] == SQUASHED
+
+
+def test_a_confirmed_land_sends_the_persons_own_message(store, no_zof):
+    room = _room(store)
+    service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    confirm = _work(service, store, room).confirm
+
+    async def run():
+        land = RoomLand(service)
+        started = await land.start(
+            None, store.get_conversation(room), ACTOR, confirm, "Add refunds\n\nAsked for by QA."
+        )
+        return await started.done
+
+    assert asyncio.run(run()) is True
+    assert _land_payloads(service)[0]["message"] == "Add refunds\n\nAsked for by QA."
+
+
+def test_a_runner_answer_for_another_combined_commit_is_refused(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    other = {"landed": SQUASHED, "combined": "6" * 40, "branch": "main"}
+    service = _LandRoom(store, _runner(room, land=other), ["passed"])
+    _start(service, store, room)
+    assert _events(store, room) == []
+    assert "isn't on the combined work" in _room_texts(store, room)[-1]
+
+
+@pytest.mark.parametrize(
+    ("actor", "author"),
+    [
+        ("local", None),
+        (None, None),
+        ("sam.rivera@example.com", {"name": "Sam Rivera", "email": "sam.rivera@example.com"}),
+        ("sam", {"name": "sam", "email": "sam@neutral.invalid"}),
+        ("sam <x>", {"name": "sam x", "email": "sam--x-@neutral.invalid"}),
+    ],
+)
+def test_the_land_commit_names_the_person_who_landed(store, actor, author):
+    service = _LandRoom(store, None, [])
+    assert asyncio.run(RoomLand(service)._author(actor)) == author
+
+
+def test_the_default_message_names_the_agents_and_caps_the_files():
+    paths = [f"f{index:02}.py" for index in range(MESSAGE_FILES + 3)]
+    message = land_message(("Codex", "Claude Code", "Codex"), paths)
+    lines = message.splitlines()
+    assert lines[:3] == ["Land work from Codex and Claude Code", "", "Files:"]
+    assert lines[3:-1] == [f"- {path}" for path in paths[:MESSAGE_FILES]]
+    assert lines[-1] == "- and 3 more"
+    assert land_message((), []) == "Land the room's work"
+
+
+def test_the_preview_message_covers_the_agents_with_work(store):
+    room = _room(store)
+    service = _LandRoom(store, None, [])
+    service.changed_paths = lambda _room: {"claude": ["b.py", "a.py"], "codex": ["main.py"]}
+    message = asyncio.run(RoomLand(service).default_message(store.get_conversation(room)))
+    assert message == "Land work from Claude Code\n\nFiles:\n- a.py\n- b.py"
+
+
+def test_the_default_message_stays_within_what_land_accepts():
+    names = tuple(f"Agent {index} " + "x" * 50 for index in range(12))
+    paths = [f"{index}/" + "deep/" * 800 + "file.py" for index in range(40)]
+    message = land_message(names, paths)
+    assert len(message) <= MAX_LAND_MESSAGE
+    lines = message.splitlines()
+    assert lines[-1] == f"- and {40 - MESSAGE_FILES} more"
+    assert all(len(line) <= 200 for line in lines[3:])
