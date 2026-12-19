@@ -140,8 +140,9 @@ async def codex_launch_harness(
         model: str | None,
         spec: AgentSpec | None = None,
         terminal_launch_args: Sequence[str] = (),
+        relay: object | None = None,
     ) -> codex_app.NativeCodexLaunch:
-        del terminal_launch_args
+        del terminal_launch_args, relay
         provider = "session-provider" if spec is not None else "ambient-provider"
         if routing["databricks_profile"]:
             return codex_app.NativeCodexLaunch([], model or _PROVIDER_DEFAULT, provider)
@@ -651,8 +652,9 @@ async def test_generic_provider_fallback_rebuilds_model_config_overrides(
         model: str | None,
         spec: AgentSpec | None = None,
         terminal_launch_args: Sequence[str] = (),
+        relay: object | None = None,
     ) -> codex_app.NativeCodexLaunch:
-        del spec, terminal_launch_args
+        del spec, terminal_launch_args, relay
         model = model or _PROVIDER_DEFAULT
         return codex_app.NativeCodexLaunch(
             config_overrides=[
@@ -762,8 +764,9 @@ async def test_subscription_fallback_pins_only_fresh_account_default(
         model: str | None,
         spec: AgentSpec | None = None,
         terminal_launch_args: Sequence[str] = (),
+        relay: object | None = None,
     ) -> codex_app.NativeCodexLaunch:
-        del spec, terminal_launch_args
+        del spec, terminal_launch_args, relay
         return codex_app.NativeCodexLaunch(
             config_overrides=['model_provider="openai"'], model=model, profile=None
         )

@@ -74,6 +74,7 @@ packages/neutral/tests/server/routes/test_failed_status_attribution.py
 packages/neutral/tests/server/test_proactive_agent.py
 packages/neutral/tests/server/test_server_signing_secrets.py
 packages/neutral/tests/terminals/test_control_bridge.py
+packages/neutral/tests/test_install_oss.py
 packages/neutral/tests/test_kimi_native_forwarder.py
 packages/neutral/tests/testing/test_progress_log.py
 packages/neutral/tests/testing/test_tmp_path_database_release.py

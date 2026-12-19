@@ -1318,7 +1318,7 @@ async def test_bound_opencode_switch_qualifies_the_literal_gateway_id(
                 json={"type": "model_change", "model": "zof-neutral/literal"},
             )
     assert response.status_code == 200, response.text
-    assert update.call_args.args[1] == "zof-neutral/zof_neutral/literal"
+    assert update.call_args.args[1] == "zof-neutral/zof-neutral/literal"
 
 
 @pytest.mark.asyncio
