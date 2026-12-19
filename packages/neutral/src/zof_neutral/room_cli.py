@@ -191,6 +191,7 @@ def _get(base_url: str, path: str, params: dict[str, str | int] | None = None) -
     from zof_neutral import cli as _cli
     from zof_neutral.util.server_url import display_server_url
 
+    # custom-lint: disable-next=session-list-visibility -- callers listing sessions pass it
     result = _cli._host_http_json(base_url=base_url, method="GET", path=path, params=params)
     if result.status_code == 0:
         raise click.ClickException(
@@ -206,7 +207,11 @@ def _get(base_url: str, path: str, params: dict[str, str | int] | None = None) -
 def _list_rooms(base_url: str) -> list[RoomRow]:
     me_body = _get(base_url, "/v1/me")
     me = me_body.get("id") if isinstance(me_body, dict) else None
-    page = _get(base_url, "/v1/sessions", {"limit": _LIST_LIMIT, "sort_by": "updated_at"})
+    page = _get(
+        base_url,
+        "/v1/sessions",
+        params={"limit": _LIST_LIMIT, "sort_by": "updated_at", "visibility": "all"},
+    )
     if not isinstance(page, dict):
         raise click.ClickException("The server didn't list your chats. Try again in a moment.")
     return rooms_from_sessions(page.get("data") or [], me if isinstance(me, str) else None)
