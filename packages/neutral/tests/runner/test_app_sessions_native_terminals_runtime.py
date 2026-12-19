@@ -437,7 +437,11 @@ async def test_auto_create_codex_terminal_keeps_loop_responsive_during_credentia
     launch_resolutions = 0
 
     def resolve_launch(
-        *, model: str | None, spec: Any = None, terminal_launch_args: Any = ()
+        *,
+        model: str | None,
+        spec: Any = None,
+        terminal_launch_args: Any = (),
+        relay: Any = None,
     ) -> codex_app_mod.NativeCodexLaunch:
         nonlocal launch_resolutions
         launch_resolutions += 1
@@ -5472,8 +5476,8 @@ async def test_auto_create_codex_terminal_default_pin_requires_a_fresh_catalog(
     monkeypatch.setattr(
         codex_app_mod,
         "resolve_native_codex_launch",
-        lambda *, model, spec=None, terminal_launch_args=(): codex_app_mod.NativeCodexLaunch(
-            config_overrides=[], model=model, profile=None
+        lambda *, model, spec=None, terminal_launch_args=(), relay=None: (
+            codex_app_mod.NativeCodexLaunch(config_overrides=[], model=model, profile=None)
         ),
     )
     monkeypatch.setattr(codex_app_mod, "codex_launch_catalog", REAL_CODEX_LAUNCH_CATALOG)
@@ -5723,8 +5727,8 @@ async def test_auto_create_codex_terminal_accepts_gateway_spelled_override(
     monkeypatch.setattr(
         codex_app_mod,
         "resolve_native_codex_launch",
-        lambda *, model, spec=None, terminal_launch_args=(): codex_app_mod.NativeCodexLaunch(
-            config_overrides=[], model=model, profile=None
+        lambda *, model, spec=None, terminal_launch_args=(), relay=None: (
+            codex_app_mod.NativeCodexLaunch(config_overrides=[], model=model, profile=None)
         ),
     )
     monkeypatch.setattr(codex_app_mod, "codex_launch_catalog", REAL_CODEX_LAUNCH_CATALOG)
