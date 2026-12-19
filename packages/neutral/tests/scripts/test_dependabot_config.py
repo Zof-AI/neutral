@@ -175,6 +175,8 @@ def test_app_refresh_permissions_cover_optional_and_reusable_workflows(monkeypat
     if allowed:
         require_refresh_permissions(workflows, {path}, "dependabot/uv/ruff")
     else:
+        # The refusal reads the workflow's own permissions, so it needs the file.
+        read_ci_file(path)
         with pytest.raises(NeedsReview, match="automatic branch refresh") as raised:
             require_refresh_permissions(workflows, {path}, "dependabot/uv/ruff")
         assert path in str(raised.value)
