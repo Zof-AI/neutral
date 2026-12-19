@@ -150,19 +150,22 @@ async def stop_agent(
 
 async def stop_all_agents(
     rooms: RoomService, app: Any, conv: Conversation, viewer: str
-) -> tuple[list[str], list[str]]:
-    """Stop every working agent, for the room's owner; the keys stopped and those that weren't."""
+) -> tuple[list[str], dict[str, str]]:
+    """Stop every working agent, for the room's owner; the keys stopped, and why others weren't."""
     agents, owner = await asyncio.to_thread(_agents, rooms, conv)
     if viewer != owner:
         raise ZofNeutralError(
             "Only the room's owner can stop every agent.", code=ErrorCode.FORBIDDEN
         )
     stopped: list[str] = []
-    failed: list[str] = []
+    failed: dict[str, str] = {}
     for agent in agents:
         if rooms.agent_status(conv.id, agent) == "working":
             refusal = await _interrupt(rooms, app, conv.id, agent, viewer)
-            (stopped if refusal is None else failed).append(agent.key)
+            if refusal is None:
+                stopped.append(agent.key)
+            else:
+                failed[agent.key] = refusal.message
     return stopped, failed
 
 
@@ -191,6 +194,13 @@ async def _interrupt(
         )
     lane = rooms.lanes.running(agent.session_id)
     if lane is None and await rooms._runner(agent.session_id) is None:
+        if rooms._working.get((room, agent.key)):
+            # Its turn is still being set up (a runner restarting for the room's mode, say).
+            return ZofNeutralError(
+                f"{agent.name} is still starting, so it couldn't be stopped yet. "
+                "Try again in a moment.",
+                code=ErrorCode.RUNNER_UNAVAILABLE,
+            )
         return ZofNeutralError(
             f"{agent.name}'s computer isn't connected, so it couldn't be stopped. "
             "Check that it's online, then try again.",
