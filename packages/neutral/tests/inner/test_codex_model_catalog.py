@@ -264,12 +264,19 @@ def test_the_catalog_probe_runs_off_the_event_loop(
 
     from zof_neutral.harnesses.codex_native import app_server as codex_native_app_server
 
-    for module in (codex_executor, codex_native_app_server):
+    # The native harness populates through ``bridge_session_codex_home`` (relay-aware).
+    for module, populate in (
+        (codex_executor, "_populate_codex_home_config"),
+        (codex_native_app_server, "bridge_session_codex_home"),
+    ):
         source = inspect.getsource(module)
-        assert "await asyncio.to_thread(\n            _populate_codex_home_config," in source, (
+        assert f"await asyncio.to_thread(\n            {populate}," in source, (
             f"{module.__name__} must populate the codex home off the event loop"
         )
+        assert f"\n        {populate}(" not in source
         assert "\n        _populate_codex_home_config(" not in source
+    bridge = inspect.getsource(codex_native_app_server.bridge_session_codex_home)
+    assert "_populate_codex_home_config(" in bridge
     del tmp_path, monkeypatch
 
 
