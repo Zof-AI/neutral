@@ -110,6 +110,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "/v1/sessions": _Result(200, {"data": SESSIONS}),
         "/v1/sessions/conv_room": _Result(200, SESSIONS[1]),
         "/v1/sessions/conv_member": _Result(200, SESSIONS[4]),
+        "/v1/sessions/conv_plain": _Result(200, SESSIONS[0]),
     }
     opened: list[dict[str, Any]] = []
     monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: "http://s")
@@ -137,6 +138,14 @@ def test_room_opens_by_name_through_the_room_view(server: dict[str, Any]) -> Non
     assert server["opened"][0]["resume_parts"][:3] == ["cli", "room", "conv_room"]
     # A native harness's room opens here too, never its terminal: the server routes the turns.
     assert server["opened"][0]["room_view"] is True
+
+
+def test_room_opens_a_plain_session_as_before_not_as_a_room(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(room_cli.room, ["conv_plain"])
+    assert result.exit_code == 0, result.output
+    # Not a room: attach keeps its native redirect for a harness's own terminal.
+    assert server["opened"][0]["conversation_id"] == "conv_plain"
+    assert server["opened"][0]["room_view"] is False
 
 
 def test_room_refuses_to_open_an_agents_own_session(server: dict[str, Any]) -> None:
