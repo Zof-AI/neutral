@@ -746,6 +746,9 @@ def test_a_nested_submodule_filter_is_refused(repo, tmp_path, program, marker):
     _submodule_setup(tmp_path, repo)
     sub = repo / "sub"
     _git(sub, "checkout", "-q", "-b", "nest")
+    # The submodule clone has no identity, and the private global config has none either.
+    _git(sub, "config", "user.email", "dev@example.com")
+    _git(sub, "config", "user.name", "Dev")
     _git(sub, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "inner")
     _git(sub, "commit", "-qm", "nest")
     nested = _module_dir(repo) / "modules" / "inner"
