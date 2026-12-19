@@ -10953,6 +10953,22 @@ def _picks_a_lasting_choice(session_id: str, elicitation_id: object, content: ob
     return not isinstance(one_time, list) or picked not in one_time
 
 
+async def _refuse_standing_grant_in_room(
+    conv: Conversation, conversation_store: ConversationStore, answer: Mapping[str, Any]
+) -> None:
+    """Keep a room's agents in the room's mode: in a room, a person approves each request.
+
+    :raises ZofNeutralError: 403 when the answer would also change the mode or allow later
+        requests unasked.
+    """
+    from zof_neutral.server.neutral_room_mode import ROOM_APPROVES_ONCE, in_room
+
+    if not _grants_more_than_this_request(conv.id, answer):
+        return
+    if await asyncio.to_thread(in_room, conversation_store, conv):
+        raise ZofNeutralError(ROOM_APPROVES_ONCE, code=ErrorCode.FORBIDDEN)
+
+
 async def _require_owner_for_standing_grant(
     user_id: str | None,
     conv: Conversation,
@@ -11038,6 +11054,7 @@ async def _require_answerable(
         return shown_digest(found[1]) if found is not None else None
 
     checked = _now_shown()
+    await _refuse_standing_grant_in_room(conv, conversation_store, answer)
     await _require_owner_for_standing_grant(
         user_id, conv, request.app.state.permission_store, conversation_store, answer
     )

@@ -53,7 +53,7 @@ export function describeApprovalFailure(
   meta?: Record<string, unknown>,
 ): Pick<ApprovalSendFailure, "reason" | "detail"> {
   const reason = approvalSendFailureReason(error, content, meta);
-  return reason === "changed" && error instanceof ApiError
+  return (reason === "changed" || reason === "owner") && error instanceof ApiError
     ? { reason, detail: error.message }
     : { reason };
 }

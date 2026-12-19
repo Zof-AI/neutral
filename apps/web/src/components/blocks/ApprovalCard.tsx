@@ -1021,7 +1021,7 @@ export function ApprovalCard({
     : sendFailure?.reason === "offline"
       ? "Not sent. You're offline."
       : ownerOnlyRefused
-        ? "Not sent. Only the owner can allow more than this one request."
+        ? `Not sent. ${sendFailure.detail ?? "Only the owner can allow more than this one request."}`
         : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
