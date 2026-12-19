@@ -377,16 +377,20 @@ def _save_report(report_md: str) -> Path:
     path.write_text(report_md, encoding="utf-8")
     with contextlib.suppress(OSError):
         os.chmod(path, 0o600)
-    _rotate(d, _CONFIG.get("keep_reports", 10))
+    _rotate(d, _CONFIG.get("keep_reports", 10), newest=path)
     return path
 
 
-def _rotate(d: Path, keep: int) -> None:
-    """Keep only the newest ``keep`` ``crash-*.md`` reports."""
+def _rotate(d: Path, keep: int, newest: Path | None = None) -> None:
+    """Keep only the newest ``keep`` ``crash-*.md`` reports.
+
+    ``newest`` always survives: same-tick writes share an mtime, so the sort
+    alone could prune the report that was just saved.
+    """
     with contextlib.suppress(Exception):
         files = sorted(
             d.glob("crash-*.md"),
-            key=lambda p: p.stat().st_mtime,
+            key=lambda p: (p == newest, p.stat().st_mtime),
             reverse=True,
         )
         for old in files[keep:]:
