@@ -5541,10 +5541,11 @@ async def _room_action(
     """Run one room action and print its lines; outside a room, say where it works."""
     room = _open_room(session)
     shown = getattr(session, "_room_shown", None)
-    if room is None or shown is None or not session.session_id:
+    session_id = getattr(session, "session_id", None)
+    if room is None or shown is None or not session_id:
         _print_room_lines(host, fmt, ["This works in a room. Open one with zof-neutral room."])
         return
-    _print_room_lines(host, fmt, await run(room, shown, session.session_id))
+    _print_room_lines(host, fmt, await run(room, shown, session_id))
 
 
 @_cmd("/land", "Land the agents' work in the room's folder (owner and managers)")
