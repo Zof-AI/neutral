@@ -1562,14 +1562,15 @@ def test_overview_lists_all_harnesses_in_priority_order(isolated_config, monkeyp
         "Antigravity",
         "Qwen Code",
         "Goose",
-        # Devin's NATIVE row (devin-native) renders in the slot its former builtin
-        # ACP row held. The ACP harness is deprecated: it stays resolvable via
-        # `--harness devin-acp` but is no longer offered here, so native Devin is
-        # the sole "Devin" row. The remaining builtin ACP CLI rows follow, sorted
-        # by id, before the non-ACP harnesses.
+        # Devin's NATIVE row (devin-native), then the builtin ACP CLI rows sorted
+        # by id (devin-stdio is the terminal-free Devin), before the non-ACP rows.
         "Devin",
+        "Cursor (ACP)",
+        "Devin (ACP)",
         "Grok Build",
         "Jcode",
+        "Kiro (ACP)",
+        "OpenCode (ACP)",
         "Copilot",
         "Kiro",
         "Kimi Code",
@@ -1637,9 +1638,8 @@ def test_overview_shows_one_row_when_acp_agent_shadows_builtin(
     which the fixed row argv cannot express — and the builtin is dropped so the
     list never shows two identically labeled rows from different sources.
 
-    Devin is the contrast: its ACP row is keyed ``devin-acp`` and the bare
-    ``devin`` spelling belongs to the native wrap, so a configured ``acp:devin``
-    agent adds its own row rather than shadowing either.
+    Devin is the contrast: its ACP row is keyed ``devin-stdio`` and the bare
+    ``devin`` spelling belongs to the native wrap, so neither is shadowed here.
     """
     from rich.text import Text
 
@@ -1658,10 +1658,9 @@ def test_overview_shows_one_row_when_acp_agent_shadows_builtin(
     # "Grok Build", so its absence proves the row was dropped rather than
     # rendered alongside the user's.
     assert "Grok Build" not in names, f"builtin grok row should be shadowed, got {names}"
-    # Devin is unaffected by a collision elsewhere: its native row stays. The ACP
-    # row is deprecated, so it is not offered here regardless of this collision.
+    # Devin is unaffected by a collision elsewhere: its native and ACP rows stay.
     assert names.count("Devin") == 1, f"expected the native Devin row, got {names}"
-    assert "Devin (ACP)" not in names
+    assert names.count("Devin (ACP)") == 1, f"expected the Devin ACP row, got {names}"
     # The surviving row is the user's: its status carries the configured command,
     # not the builtin's "own auth" label.
     # (the status is width-capped, so match its head rather than the full command)
@@ -1739,9 +1738,8 @@ def test_setup_imports_openclaw_agents(isolated_config) -> None:
         encoding="utf-8",
     )
 
-    # 16 is the OpenClaw import row: hiding Devin's builtin ACP row moved every
-    # row after it one lower (see the dispatch table's note).
-    stdin = "\n".join(["16", "", "", "q"]) + "\n"
+    # 20 is the OpenClaw import row (see the dispatch table's note).
+    stdin = "\n".join(["20", "", "", "q"]) + "\n"
     result = CliRunner().invoke(cli, ["setup", "--no-internal-beta"], input=stdin)
 
     assert result.exit_code == 0, result.output
@@ -1763,7 +1761,7 @@ def test_setup_imports_openclaw_agents_from_user_selected_path(isolated_config) 
         encoding="utf-8",
     )
 
-    stdin = "\n".join(["16", "", str(selected), "", "q"]) + "\n"
+    stdin = "\n".join(["20", "", str(selected), "", "q"]) + "\n"
     result = CliRunner().invoke(cli, ["setup", "--no-internal-beta"], input=stdin)
 
     assert result.exit_code == 0, result.output
@@ -1780,7 +1778,7 @@ def test_setup_rejects_user_selected_unrelated_file(isolated_config) -> None:
     selected = isolated_config / "package.json"
     selected.write_text('{"name": "unrelated"}', encoding="utf-8")
 
-    stdin = "\n".join(["16", "", str(selected), "2", "q"]) + "\n"
+    stdin = "\n".join(["20", "", str(selected), "2", "q"]) + "\n"
     result = CliRunner().invoke(cli, ["setup", "--no-internal-beta"], input=stdin)
 
     assert result.exit_code == 0, result.output
@@ -1971,17 +1969,15 @@ def test_overview_truncates_long_status_for_narrow_terminal(isolated_config, mon
         ("5", "_manage_hermes_harness"),
         ("8", "_manage_qwen_harness"),
         ("9", "_manage_goose_harness"),
-        # 10 is Devin's NATIVE row (devin-native), in the slot its builtin ACP
-        # row used to hold. The ACP path is deprecated (not offered), so 11-12
-        # are the remaining builtin ACP CLI rows (Grok Build, Jcode; sorted by
-        # id); every row after them sits one lower.
+        # 10 is Devin's NATIVE row (devin-native); 11-16 are the builtin ACP CLI
+        # rows (Cursor, Devin, Grok Build, Jcode, Kiro, OpenCode; sorted by id).
         ("10", "_manage_devin_harness"),
         ("11", "_show_acp_cli_harness"),
-        ("12", "_show_acp_cli_harness"),
-        ("13", "_manage_copilot_harness"),
-        ("14", "_manage_kiro_harness"),
-        ("15", "_manage_kimi_harness"),
-        ("17", "_add_acp_agent"),
+        ("16", "_show_acp_cli_harness"),
+        ("17", "_manage_copilot_harness"),
+        ("18", "_manage_kiro_harness"),
+        ("19", "_manage_kimi_harness"),
+        ("21", "_add_acp_agent"),
     ],
 )
 def test_overview_dispatches_to_correct_manager(
