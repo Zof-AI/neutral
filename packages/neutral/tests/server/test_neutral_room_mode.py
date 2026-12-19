@@ -264,3 +264,104 @@ def test_adding_codex_to_a_manual_room_says_what_it_asks(store):
         "Codex asks before every edit; read-only commands like listing files run without asking."
     )
     assert notes["claude-native"] is None
+
+
+class _Store:
+    def __init__(self, rows, fail=False):
+        self.rows = rows
+        self.fail = fail
+
+    def get_conversation(self, session_id, *, label_keys=None):
+        if self.fail:
+            raise RuntimeError("database is gone")
+        labels = self.rows.get(session_id)
+        return None if labels is None else SimpleNamespace(id=session_id, labels=labels)
+
+
+def _conv(labels=None, root="root", parent="parent"):
+    return SimpleNamespace(
+        id="child", labels=labels or {}, root_conversation_id=root, parent_conversation_id=parent
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "fail", "expected"),
+    [
+        ({"child": {}, "root": {}, "parent": {}}, False, False),
+        # A room whose folder fell back to its workspace has members but no folder label.
+        ({"child": {}, "root": {member_label("codex"): "{}"}, "parent": {}}, False, True),
+        ({"child": {"neutral.room.main": "s"}, "root": {}, "parent": {}}, False, True),
+        ({"child": {}, "root": {}, "parent": {"neutral.room": "r"}}, False, True),
+        ({"child": {}, "root": {}, "parent": {"neutral.room.sub_agent": "r"}}, False, True),
+        # A parent that can't be read, or a store that fails, counts as a room.
+        ({"child": {}, "root": {}}, False, True),
+        ({}, True, True),
+    ],
+)
+def test_in_room_reads_every_room_label_of_the_session_its_parent_and_root(rows, fail, expected):
+    from zof_neutral.server.neutral_room_mode import in_room
+
+    assert in_room(_Store(rows, fail), _conv()) is expected
+
+
+def test_in_room_rereads_a_session_loaded_without_its_labels():
+    from zof_neutral.server.neutral_room_mode import in_room
+
+    rows = {"child": {member_label("claude"): "{}"}, "root": {}, "parent": {}}
+    assert in_room(_Store(rows), _conv(labels={})) is True
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ({"child": {"neutral.room": "r"}}, True),
+        ({"child": {"neutral.room.sub_agent": "r"}}, True),
+        ({"child": {}, "root": {"neutral.room": "r"}, "parent": {}}, True),
+        # The room itself keeps its mode control.
+        ({"child": {member_label("claude"): "{}"}, "root": {}, "parent": {}}, False),
+        ({"child": {}, "root": {}, "parent": {}}, False),
+        ({"child": {}}, True),
+    ],
+)
+def test_follows_room_mode_is_a_room_agent_or_its_child(rows, expected):
+    from zof_neutral.server.neutral_room_mode import follows_room_mode
+
+    assert follows_room_mode(_Store(rows), _conv()) is expected
+
+
+@pytest.mark.parametrize("reported", [None, "plan", "auto", "bypassPermissions"])
+def test_a_member_reported_in_a_looser_mode_is_restarted_in_the_rooms(store, reported):
+    from zof_neutral.stores.conversation_store import CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY
+
+    conv = _folder_room(store)
+    store.update_conversation(conv.id, terminal_launch_args=CLAUDE_ASKS)
+    args, labels = member_start(store.get_conversation(conv.id), "claude-native")
+    member = store.create_conversation(title="Claude", terminal_launch_args=args)
+    # Shift+Tab in its terminal: the args and mode label still say the room's mode.
+    if reported is not None:
+        labels = {**labels, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY: reported}
+    store.set_labels(member.id, labels)
+    agent = RoomAgent("claude", "claude-native", "leila", member.id, added_at=1)
+    service = _FolderRoom(store, [])
+    stopped: list = []
+    runner = [object()]
+
+    async def stop(app, stopping):
+        stopped.append(stopping.key)
+        runner.clear()
+        return True
+
+    async def runner_of(session):
+        return runner[0] if runner else None
+
+    service._stop = stop
+    service._runner = runner_of
+    service._agent_busy = lambda session: None
+    assert asyncio.run(service.follow_room_mode(None, conv.id, agent)) is None
+    looser = reported in ("auto", "bypassPermissions")
+    assert stopped == (["claude"] if looser else [])
+    after = store.get_conversation(member.id)
+    assert (CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY in after.labels) is (
+        reported is not None and not looser
+    )
+    assert after.terminal_launch_args == args

@@ -161,8 +161,11 @@ def member_start(
     return list(PERMISSION_LAUNCH_ARGS[harness][mode]), ({label: mode} if label else {})
 
 
-# On a room, a room agent's own session, and a sub-agent of the room's own agent.
-ROOM_LABELS = ("neutral.room.folder", "neutral.room", "neutral.room.sub_agent")
+# Every room label: the room's own ("neutral.room.*", its agents "neutral.agent.*") and a
+# room agent's ("neutral.room", "neutral.room_agent", "neutral.room.sub_agent").
+_ROOM_LABEL_PREFIXES = ("neutral.room", "neutral.agent.")
+# On a room agent's own session, and a sub-agent of the room's own agent.
+_ROOM_AGENT_LABELS = ("neutral.room", "neutral.room.sub_agent")
 
 ROOM_APPROVES_ONCE = (
     "In a room, an approval covers this one request: the room's mode decides what agents may "
@@ -170,15 +173,41 @@ ROOM_APPROVES_ONCE = (
 )
 
 
-def in_room(conversation_store: ConversationStore, conv: Conversation) -> bool:
-    """Whether *conv* or its root is a room or works for one; an unreadable root counts as one."""
-    if any(conv.labels.get(key) for key in ROOM_LABELS):
-        return True
+ROOM_MODE_LOCKED = (
+    "This agent works in its room's mode. To change it, change the room's mode, which every "
+    "agent in the room follows."
+)
+
+
+def _related_labels(
+    conversation_store: ConversationStore, conv: Conversation
+) -> list[dict[str, str]] | None:
+    """The labels of *conv*, its parent and its root, read again; ``None`` if one can't be."""
     ids = {conv.id, conv.root_conversation_id, conv.parent_conversation_id} - {None}
+    found = [dict(conv.labels)]
     try:
-        return any(
-            conversation_store.get_labels(session_id, ROOM_LABELS)
-            for session_id in sorted(str(i) for i in ids)
-        )
+        for session_id in sorted(str(i) for i in ids):
+            row = conversation_store.get_conversation(session_id)
+            if row is None:
+                return None
+            found.append(dict(row.labels))
     except Exception:  # noqa: BLE001 - not knowing must not widen what an agent may do
-        return True
+        return None
+    return found
+
+
+def in_room(conversation_store: ConversationStore, conv: Conversation) -> bool:
+    """Whether *conv*, its parent or its root is a room or works for one; unsure counts as yes."""
+    found = _related_labels(conversation_store, conv)
+    return found is None or any(
+        key.startswith(_ROOM_LABEL_PREFIXES) for labels in found for key in labels
+    )
+
+
+def follows_room_mode(conversation_store: ConversationStore, conv: Conversation) -> bool:
+    """Whether *conv* is a room agent's session or its child, whose mode is the room's.
+
+    The room itself is left out: its mode control is where the room's mode is changed.
+    """
+    found = _related_labels(conversation_store, conv)
+    return found is None or any(labels.get(key) for labels in found for key in _ROOM_AGENT_LABELS)
