@@ -44,6 +44,28 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
+# Caches tools write beside the code are never anyone's work, even without a .gitignore.
+_NOT_CACHES = tuple(
+    f":(exclude,glob)**/{pattern}"
+    for pattern in (
+        "__pycache__/**",
+        "*.py[co]",
+        ".pytest_cache/**",
+        ".mypy_cache/**",
+        ".ruff_cache/**",
+        ".DS_Store",
+    )
+)
+_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES]
+_FOLDER_STATUS = [
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--ignore-submodules=all",
+    "--",
+    ".",
+    *_NOT_CACHES,
+]
 # No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
@@ -388,7 +410,7 @@ async def snapshot(workspace: Path, ref: str, author: object = None) -> dict[str
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
         await _git(["read-tree", head], top, env=index)
-        await _git(["add", "--all", "--", "."], top, env=index)
+        await _git(_ADD_WORK, top, env=index)
         tree = (await _git(["write-tree"], top, env=index)).strip()
     head_tree = (await _git(["rev-parse", f"{head}^{{tree}}"], top)).strip()
     commit = head
@@ -673,7 +695,7 @@ async def checkpoint(workspace: Path, message: str = "handoff checkpoint") -> di
     if branch.code != 0:
         raise RoomGitError("The agent's copy is not on a branch, so its work can't be saved.")
     unsaved = "Zof couldn't save the agent's work as a commit. Try again."
-    added = await asyncio.to_thread(_git_sync, ["add", "--all", "--", "."], top)
+    added = await asyncio.to_thread(_git_sync, _ADD_WORK, top)
     if added.code != 0:
         raise RoomGitError(unsaved)
     staged = await asyncio.to_thread(_git_sync, ["diff", "--cached", "--quiet"], top)
@@ -938,9 +960,7 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
     ):
         raise RoomGitError("Invalid agent name or revision.")
     top = await asyncio.to_thread(_land_folder, workspace, folder)
-    status = await _git(
-        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
-    )
+    status = await _git(_FOLDER_STATUS, top)
     if status.strip():
         raise RoomGitError(
             "The room folder has changes that aren't landed work. Commit or clear them first."
@@ -1334,9 +1354,7 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         raise RoomGitError("Invalid revision.")
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    status = _git_sync(
-        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
-    )
+    status = _git_sync(_FOLDER_STATUS, top)
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
@@ -2207,7 +2225,7 @@ def _tree_now(top: Path, head: str) -> str:
     """The working tree as :func:`snapshot` would record it, without touching the index."""
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+        for args in (["read-tree", head], _ADD_WORK):
             if _git_sync(args, top, env=index).code != 0:
                 raise RoomGitError("Git couldn't read the agent's files.")
         return _git_sync(["write-tree"], top, env=index).stdout.strip()

@@ -110,6 +110,23 @@ def test_a_folder_with_its_own_changes_is_refused(room):
 
 
 @pytest.mark.parametrize(
+    "junk",
+    ["__pycache__/app.cpython-313.pyc", "pkg/__pycache__/m.pyc", ".pytest_cache/v", ".DS_Store"],
+)
+def test_cache_files_neither_block_land_nor_count_as_work(room, junk):
+    plain, folder, copies = room
+    for where in (folder, copies["codex"]):
+        (where / junk).parent.mkdir(parents=True, exist_ok=True)
+        (where / junk).write_bytes(b"cache")
+    (copies["codex"] / "app.py").write_text(APP.replace("one", "ONE"))
+    found = _combine(room)
+    assert found["agents"] == {"codex": {"files": 1, "added": 1, "removed": 1}}
+    head = found["head"]
+    asyncio.run(land(plain, folder, found["commit"], head))
+    assert junk not in _git(folder, "ls-files")
+
+
+@pytest.mark.parametrize(
     ("url", "github"),
     [
         ("https://github.com/example/payments-demo.git", True),
