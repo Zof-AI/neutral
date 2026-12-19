@@ -620,6 +620,8 @@ class Turn:
     kind: Literal["agent", "zof", "absent"]
     target: str
     text: str
+    # Agents tagged together ("@Claude Code @Codex do X") share a number and start at once.
+    group: int = 0
 
 
 def _kind_tags(native: Any) -> set[str]:
@@ -702,33 +704,59 @@ def _tag_at(text: str, at: int, aliases: list[tuple[str, Turn]]) -> tuple[Turn, 
     return None
 
 
+_TAG_JOINER = re.compile(r"(?:[ \t,]|and\b|&)*", re.IGNORECASE)
+
+
+def _tag_group(text: str, at: int, aliases: list[tuple[str, Turn]]) -> list[Turn] | None:
+    """The tags at *at* and those right after it, joined only by spaces, commas or "and"."""
+    tagged = _tag_at(text, at, aliases)
+    if tagged is None:
+        return None
+    group = [tagged[0]]
+    end = tagged[1]
+    while True:
+        joined = _TAG_JOINER.match(text, end)
+        following = _tag_at(text, joined.end() if joined else end, aliases)
+        if following is None:
+            return group
+        group.append(following[0])
+        end = following[1]
+
+
 def split_turns(text: str, agents: list[RoomAgent]) -> list[Turn]:
     """Split a message that starts with a tag into ordered turns.
 
     Only a tag that starts the message or a sentence (after ``.``, ``!``, ``?`` or a
-    line break) routes; a mid-sentence ``@Codex`` is plain text. Returns ``[]`` when
-    the message doesn't start with a known tag.
+    line break) routes; a mid-sentence ``@Codex`` is plain text. Agents tagged together
+    there, as in ``@Claude Code @Codex do X``, each get the sentence and start at once.
+    Returns ``[]`` when the message doesn't start with a known tag.
     """
     aliases = _aliases(agents)
     start = len(text) - len(text.lstrip())
-    first = _tag_at(text, start, aliases)
+    first = _tag_group(text, start, aliases)
     if first is None:
         return []
-    cuts = [(start, first[0])]
+    cuts = [(start, first)]
     for match in re.finditer("@", text):
         at = match.start()
-        if at <= start:
+        if at <= cuts[-1][0]:
             continue
         before = text[:at].rstrip(" \t")
         if not before or before[-1] not in ".!?\n":
             continue
-        tagged = _tag_at(text, at, aliases)
+        tagged = _tag_group(text, at, aliases)
         if tagged is not None:
-            cuts.append((at, tagged[0]))
+            cuts.append((at, tagged))
     turns = []
-    for index, (at, target) in enumerate(cuts):
+    groups = 0
+    for index, (at, targets) in enumerate(cuts):
         end = cuts[index + 1][0] if index + 1 < len(cuts) else len(text)
-        turns.append(Turn(target.kind, target.target, text[at:end].strip()))
+        unique = list(dict.fromkeys(targets))
+        group = 0
+        if len(unique) > 1:
+            groups += 1
+            group = groups
+        turns += [Turn(t.kind, t.target, text[at:end].strip(), group) for t in unique]
     return turns
 
 
@@ -2504,25 +2532,31 @@ class RoomService:
         from zof_neutral.zof.copilot_client import load_settings
 
         agents = {agent.key: agent for agent in ([default] if default else []) + members}
-        for index, turn in enumerate(turns):
-            if place is not None:
-                await place.wait(index)
+
+        skipped: set[int] = set()
+
+        async def skip(rest: list[Turn], reason: str) -> None:
+            # Agents tagged together share what follows them; say once that it won't run.
+            if rest and id(rest) not in skipped:
+                skipped.add(id(rest))
+                await self.post_zof(room, skipped_notice(rest, agents, reason))
+
+        async def step(index: int, turn: Turn, rest: list[Turn]) -> bool:
+            """Run one step; whether the message goes on. *rest* is what follows it."""
             self.lanes.next(room, turns, turn)
             try:
                 if not await asyncio.to_thread(self._still_allowed, actor, room):
-                    return
+                    return False
                 if was_on and not self.collaboration:
                     # A step already running finishes; the rest don't start.
                     reason = "rooms were turned off on this server"
-                    await self.post_zof(room, skipped_notice(turns[index:], agents, reason))
-                    return
+                    await self.post_zof(room, skipped_notice([turn, *rest], agents, reason))
+                    return False
                 handed = agents.get(turn.target) if turn.kind == "agent" else None
                 if handed is not None and handed.idle:
                     await self.post_zof(room, _handed_off_notice(handed, agents))
-                    if rest := turns[index + 1 :]:
-                        reason = f"{handed.name} handed its work on"
-                        await self.post_zof(room, skipped_notice(rest, agents, reason))
-                    return
+                    await skip(rest, f"{handed.name} handed its work on")
+                    return False
                 if turn.kind == "agent" and turn.target in agents:
                     self._release_turn_source(room, turn.target, source)
                     stopped = await self.agent_turn(
@@ -2530,21 +2564,16 @@ class RoomService:
                     )
                     if stopped is not None:
                         # Later steps build on this one, so they don't run on top of it.
-                        rest = turns[index + 1 :]
-                        if rest:
-                            await self.post_zof(room, skipped_notice(rest, agents, stopped))
-                        return
+                        await skip(rest, stopped)
+                        return False
                 elif turn.kind == "zof" and wants_check(turn) and members:
                     await self.combined_check(app, room, agents.values())
                 elif turn.kind == "zof" and load_settings() is None:
                     await self.post_zof(room, ZOF_NOT_CONNECTED)
-                    rest = turns[index + 1 :]
                     if index == 0 and rest:
                         # Nobody may mistake an agent's reply for the answer Zof didn't give.
-                        await self.post_zof(
-                            room, skipped_notice(rest, agents, "Zof isn't connected in this room")
-                        )
-                        return
+                        await skip(rest, "Zof isn't connected in this room")
+                        return False
                 elif turn.kind == "zof":
                     await self._zof_advice(room, actor, turn.text, source)
                 else:
@@ -2557,9 +2586,30 @@ class RoomService:
                     room,
                     "Something went wrong running this step. The rest of the message was not run.",
                 )
+                return False
+            return True
+
+        index = 0
+        while index < len(turns):
+            # Agents tagged together each work in their own copy, so they start at once.
+            together = [index]
+            while (
+                turns[index].group
+                and together[-1] + 1 < len(turns)
+                and turns[together[-1] + 1].group == turns[index].group
+            ):
+                together.append(together[-1] + 1)
+            rest = turns[together[-1] + 1 :]
+            if place is not None:
+                for at in together:
+                    await place.wait(at)
+            went_on = await asyncio.gather(*(step(at, turns[at], rest) for at in together))
+            if not all(went_on):
                 return
             if place is not None:
-                place.done(index)
+                for at in together:
+                    place.done(at)
+            index = together[-1] + 1
 
     async def _member_of(self, room: str, key: str, session: str) -> bool:
         """Whether *room* lists *session* as its agent *key*, and its adder may still edit."""
