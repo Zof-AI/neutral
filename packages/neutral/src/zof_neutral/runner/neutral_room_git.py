@@ -1349,9 +1349,81 @@ def _checked_land_folder(workspace: Path, folder: Path) -> Path:
     raise RoomGitError("The folder to land into must be the room's folder.")
 
 
-def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
+_MAX_LAND_MESSAGE = 5000
+_LAND_EMAIL = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,190}")
+_DEFAULT_LANDER = ("Neutral user", "neutral-user@neutral.invalid")
+# Which combined commit each one-commit Land squashed, so agents see their work landed.
+_LANDED_FROM = "refs/neutral/landed-from/"
+
+
+def _land_message(message: object) -> str:
+    if (
+        not isinstance(message, str)
+        or not message.strip()
+        or len(message) > _MAX_LAND_MESSAGE
+        or "\x00" in message
+    ):
+        raise RoomGitError("Invalid Land message.")
+    return message.strip() + "\n"
+
+
+def _lander(top: Path, author: object) -> tuple[str, str]:
+    """Who the Land commit names: the person who landed, else the folder's git identity."""
+    if author is not None:
+        name = author.get("name") if isinstance(author, dict) else None
+        email = author.get("email") if isinstance(author, dict) else None
+        if (
+            not isinstance(name, str)
+            or not isinstance(email, str)
+            or not name.strip()
+            or len(name) > 120
+            or not name.isprintable()
+            or "<" in name
+            or ">" in name
+            or not _LAND_EMAIL.fullmatch(email)
+        ):
+            raise RoomGitError("Invalid Land author.")
+        return name.strip(), email
+    found = [_git_sync(["config", "--get", key], top) for key in ("user.name", "user.email")]
+    name, email = (result.stdout.strip() for result in found)
+    if all(result.code == 0 for result in found) and name and _LAND_EMAIL.fullmatch(email):
+        return name, email
+    return _DEFAULT_LANDER
+
+
+def _squash(top: Path, commit: str, expected_head: str, message: str, author: object) -> str:
+    """One commit on *expected_head* with *commit*'s files, by the person who landed."""
+    name, email = _lander(top, author)
+    identity = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+    made = _git_sync(
+        ["commit-tree", f"{commit}^{{tree}}", "-p", expected_head, "-m", message],
+        top,
+        env=identity,
+    )
+    squashed = made.stdout.strip()
+    if made.code != 0 or not _SHA.fullmatch(squashed):
+        raise RoomGitError("Git couldn't land the work in the room folder.")
+    # Kept only so catch-up knows the agents' snapshots landed; failure loses nothing else.
+    _git_sync(["update-ref", f"{_LANDED_FROM}{squashed}", commit], top)
+    return squashed
+
+
+def _land_sync(
+    workspace: Path,
+    folder: Path,
+    commit: str,
+    expected_head: str,
+    message: object = None,
+    author: object = None,
+) -> dict[str, str]:
     if not (_SHA.fullmatch(commit) and _SHA.fullmatch(expected_head)):
         raise RoomGitError("Invalid revision.")
+    text = None if message is None else _land_message(message)
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
     status = _git_sync(_FOLDER_STATUS, top)
@@ -1379,16 +1451,32 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         )
     if descends.code != 0:
         raise unreadable
-    merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", commit], top)
+    target = commit if text is None else _squash(top, commit, expected_head, text, author)
+    merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", target], top)
     landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
-    if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != commit:
+    if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != target:
         raise RoomGitError("Git couldn't land the work in the room folder.")
-    return {"landed": commit, "branch": name}
+    if text is None:
+        return {"landed": commit, "branch": name}
+    return {"landed": target, "combined": commit, "branch": name}
 
 
-async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
-    """Fast-forward the room folder's branch to *commit* if nothing moved since *expected_head*."""
-    return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
+async def land(
+    workspace: Path,
+    folder: Path,
+    commit: str,
+    expected_head: str,
+    *,
+    message: object = None,
+    author: object = None,
+) -> dict[str, str]:
+    """Land *commit* on the room folder's branch if nothing moved since *expected_head*.
+
+    With *message*, its files land as one commit by *author*; without, the branch fast-forwards.
+    """
+    return await asyncio.to_thread(
+        _land_sync, workspace, folder, commit, expected_head, message, author
+    )
 
 
 _MAX_NAME_BYTES = 255
@@ -1886,7 +1974,14 @@ def register_neutral_room_routes(
                 raise RoomGitError("The folder to land into must be the room's folder.")
             if not (isinstance(commit, str) and isinstance(head, str)):
                 raise RoomGitError("Invalid revision.")
-            result = await land(await workspace(session_id), Path(folder), commit, head)
+            result = await land(
+                await workspace(session_id),
+                Path(folder),
+                commit,
+                head,
+                message=data.get("message"),
+                author=data.get("author"),
+            )
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
@@ -2152,16 +2247,37 @@ def _folded(name: bytes) -> bytes:
     return name.lower()
 
 
+def _holds(top: Path, head: str, work: str, target: str) -> tuple[bool, list[str]]:
+    """Whether *target* descends from *work* or a commit with its tree, and what it added."""
+    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+        return True, []
+    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
+    added = _git_sync(["log", "--format=%H %T", "-n", "1000", f"{head}..{target}"], top)
+    if added.code != 0:
+        return False, []
+    pairs = [line.split(" ", 1) for line in added.stdout.splitlines() if " " in line]
+    return bool(tree) and any(found == tree for _, found in pairs), [sha for sha, _ in pairs]
+
+
 def _landed_already(top: Path, head: str, work: str, target: str) -> bool:
     """Whether *target* holds *work*: it descends from it, or from a commit with its tree.
 
     Land combines snapshots, and a later snapshot of the same tree is a new commit.
     """
-    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+    held, added = _holds(top, head, work, target)
+    if held:
         return True
-    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
-    trees = _git_sync(["log", "--format=%T", "-n", "1000", f"{head}..{target}"], top)
-    return trees.code == 0 and bool(tree) and tree in trees.stdout.split()
+    # A one-commit Land squashed a combined commit; the work landed if that held it.
+    sources = _git_sync(
+        ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", _LANDED_FROM], top
+    )
+    landed = set(added)
+    for line in sources.stdout.splitlines() if sources.code == 0 else []:
+        squashed, _, combined = line.partition(" ")
+        if squashed in landed and _SHA.fullmatch(combined):
+            if _holds(top, head, work, combined)[0]:
+                return True
+    return False
 
 
 def _rebase_onto_sync(

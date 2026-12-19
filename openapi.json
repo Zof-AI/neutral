@@ -5509,6 +5509,19 @@
               }
             ],
             "title": "Confirm"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
           }
         },
         "title": "LandPress",
@@ -5546,6 +5559,11 @@
             "format": "int64",
             "title": "Files",
             "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
           },
           "removed": {
             "default": 0,
