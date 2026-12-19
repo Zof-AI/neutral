@@ -3764,6 +3764,7 @@ class RoomService:
         started_by: str,
         *,
         stop_background: bool = False,
+        stop_turn: bool = False,
     ) -> RoomAgent:
         """The one path that hands *source*'s work to a new agent; a person's Start calls it."""
         from zof_neutral.server.neutral_room_handoff import start_handoff
@@ -3778,6 +3779,7 @@ class RoomService:
             brief,
             started_by,
             stop_background=stop_background,
+            stop_turn=stop_turn,
         )
         try:
             await self.record(

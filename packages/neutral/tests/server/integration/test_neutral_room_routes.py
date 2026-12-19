@@ -1563,6 +1563,31 @@ async def test_handoff_stops_a_command_only_when_the_request_says_so(
     assert chosen == [False, True]
 
 
+async def test_handoff_stops_a_turn_only_when_the_request_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    chosen = []
+
+    async def start_handoff(self, *args, stop_turn, **kwargs):
+        chosen.append(stop_turn)
+        raise ZofNeutralError(
+            "Codex is working on a turn. Handing off would stop it.",
+            code=ErrorCode.AGENT_WORKING,
+        )
+
+    monkeypatch.setattr(RoomService, "start_handoff", start_handoff)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        asked = await client.post(url, headers=cookies[theo], json=HANDOFF)
+        assert asked.status_code == 409, asked.text
+        assert asked.json()["error"]["code"] == "agent_working"
+        await client.post(url, headers=cookies[theo], json={**HANDOFF, "stop_turn": True})
+    assert chosen == [False, True]
+
+
 async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)

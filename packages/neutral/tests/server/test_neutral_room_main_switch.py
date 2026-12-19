@@ -158,7 +158,7 @@ def test_switch_main_refused_while_working(store, monkeypatch):
     created: list = []
     with pytest.raises(ZofNeutralError) as refused:
         _switch(service, store, conv, created=created)
-    assert refused.value.message == "Claude Code is working. Hand off when its turn ends."
+    assert refused.value.message == "Claude Code is working on a turn. Handing off would stop it."
     assert (created, service.calls) == ([], [])
     assert MAIN_HANDED_LABEL not in _labels(store, conv.id)
 

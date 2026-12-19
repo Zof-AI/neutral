@@ -1,10 +1,7 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
-import {
-  parseRoomAgentActivity,
-  type RoomAgentActivity,
-} from "./conversationItems";
+import { parseRoomAgentActivity, type RoomAgentActivity } from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
 import { zofRoutesAt, type RoomTags } from "./roomTags";
 import type { ThirdEyeSituation } from "./zofThirdEye";
@@ -308,6 +305,8 @@ export async function landRoom(sessionId: string, confirm?: string): Promise<Roo
 
 /** The server's code for a hand-off that would stop a background command. */
 export const BACKGROUND_WORK_RUNNING = "background_work_running";
+/** The server refused because the hand-off would end the agent's running turn. */
+export const AGENT_WORKING = "agent_working";
 
 /** The server's own cap on a hand-off brief; an edited brief over it is refused. */
 export const HANDOFF_BRIEF_CAP = 12_000;
@@ -394,6 +393,8 @@ export interface HandoffStart {
   withDiff: boolean;
   /** The person chose to end a command the agent still runs in the background. */
   stopBackground?: boolean;
+  /** The person chose to end the agent's running turn. */
+  stopTurn?: boolean;
 }
 
 /** The person's Start: checkpoint the agent's work and start the next agent on it. */
@@ -411,6 +412,7 @@ export async function postHandoff(
       with_diff: start.withDiff,
       ...(start.model && { model: start.model }),
       ...(start.stopBackground && { stop_background: true }),
+      ...(start.stopTurn && { stop_turn: true }),
     }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);

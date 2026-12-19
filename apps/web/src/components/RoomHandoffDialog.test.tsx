@@ -347,14 +347,48 @@ describe("RoomHandoffDialog", () => {
     });
   });
 
-  it("keeps the dialog open with the server's reason when Start is refused", async () => {
-    serve(() => refusal("Codex is working. Hand off when its turn ends."));
+  it("offers Wait or Stop while the agent is mid-turn, and stops the turn only when chosen", async () => {
+    const sentence = "Codex is working on a turn. Handing off would stop it.";
+    let tries = 0;
+    const fetch = serve(() =>
+      ++tries === 1
+        ? Response.json({ error: { code: "agent_working", message: sentence } }, { status: 409 })
+        : Response.json(codex, { status: 201 }),
+    );
     const onOpenChange = renderDialog();
     expect(await brief()).toHaveValue("Goal");
     fireEvent.click(start());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Codex is working. Hand off when its turn ends.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+    const wait = screen.getByRole("button", { name: "Wait" });
+    await waitFor(() => expect(wait).toHaveFocus());
+    const stop = await screen.findByRole("button", { name: "Stop its turn and hand off" });
+    await waitFor(() => expect(stop).toBeEnabled(), { timeout: 5000 });
+    fireEvent.click(stop);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    const bodies = fetch.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+    expect(bodies[0]).not.toHaveProperty("stop_turn");
+    expect(bodies[1]).toMatchObject({ stop_turn: true });
+    expect(bodies[1]).not.toHaveProperty("stop_background");
+  });
+
+  it("keeps Start and Cancel outside the scrolling body, so they stay in view", async () => {
+    serve();
+    renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    const body = screen.getByTestId("room-handoff-body");
+    expect(body).toHaveClass("overflow-y-auto");
+    expect(body).not.toContainElement(start());
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("keeps the dialog open with the server's reason when Start is refused", async () => {
+    serve(() => refusal("Codex has a message waiting."));
+    const onOpenChange = renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    fireEvent.click(start());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Codex has a message waiting.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(start()).toBeEnabled();
   });

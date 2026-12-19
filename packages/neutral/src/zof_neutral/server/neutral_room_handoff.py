@@ -7,6 +7,7 @@ import contextlib
 import itertools
 import logging
 import re
+import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -80,6 +81,9 @@ _switching: set[str] = set()
 _ROOM_MESSAGES = 200
 _MODEL_CHECK_S = 10.0
 _AGENT_MESSAGES = 50
+# How long a stopped turn may take to end before the hand-off gives up.
+_TURN_STOP_S = 20.0
+_TURN_POLL_S = 0.25
 # Zof's own sentences that report a combined check's result.
 _CHECK_RESULTS = (
     "Retest passed.",
@@ -126,6 +130,7 @@ async def start_handoff(
     started_by: str,
     *,
     stop_background: bool = False,
+    stop_turn: bool = False,
 ) -> RoomAgent:
     """Checkpoint *source_key*'s work, start *target* on its branch, and send it *brief*.
 
@@ -143,7 +148,14 @@ async def start_handoff(
         if not source.main_lane:
             # Unlocked: joining takes the member lock itself.
             return await _switch_chat(
-                rooms, request, conv, source, target, brief, stop_background=stop_background
+                rooms,
+                request,
+                conv,
+                source,
+                target,
+                brief,
+                stop_background=stop_background,
+                stop_turn=stop_turn,
             )
     async with rooms._member_locks.setdefault(room, asyncio.Lock()):
         fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
@@ -158,7 +170,9 @@ async def start_handoff(
             # On the computer the next agent will run on.
             host = target.host_id or fresh.host_id
             await _check_model(app, host, target.harness, target.model)
-        await _settled(rooms, room, source, stop_background=stop_background)
+        await _settled(
+            rooms, app, room, source, stop_background=stop_background, stop_turn=stop_turn
+        )
         # The successor runs and spends as the person who added the source agent.
         agent = await asyncio.to_thread(
             rooms._new_agent,
@@ -206,7 +220,9 @@ async def start_handoff(
             )
             await asyncio.to_thread(_save_source, rooms, room, handed)
             # A message sent during the checkpoint would run after the hand-off; refuse it.
-            await _settled(rooms, room, source, stop_background=stop_background)
+            await _settled(
+                rooms, app, room, source, stop_background=stop_background, stop_turn=False
+            )
             # Terminals first, while the agent's pane is still listed; then stop its process.
             if not await _close_terminals(rooms, source):
                 raise ZofNeutralError(
@@ -281,6 +297,7 @@ async def _switch_chat(
     brief: str,
     *,
     stop_background: bool,
+    stop_turn: bool,
 ) -> RoomAgent:
     """Switch a chat's own agent that works in the chat's folder, with no copy of its own.
 
@@ -299,7 +316,14 @@ async def _switch_chat(
         # New input waits ("try again") until the new agent has started on the chat's work.
         with room_joining(room):
             created = await _switch_chat_held(
-                rooms, request, conv, source, target, brief, stop_background=stop_background
+                rooms,
+                request,
+                conv,
+                source,
+                target,
+                brief,
+                stop_background=stop_background,
+                stop_turn=stop_turn,
             )
     finally:
         _switching.discard(room)
@@ -317,6 +341,7 @@ async def _switch_chat_held(
     brief: str,
     *,
     stop_background: bool,
+    stop_turn: bool,
 ) -> RoomAgent:
     from zof_neutral.server.schemas import SessionGitOptions
 
@@ -330,7 +355,7 @@ async def _switch_chat_held(
         raise ZofNeutralError(SWITCH_SAME_COMPUTER, code=ErrorCode.CONFLICT)
     if target.model is not None:
         await _check_model(app, conv.host_id, target.harness, target.model)
-    await _settled(rooms, room, source, stop_background=stop_background)
+    await _settled(rooms, app, room, source, stop_background=stop_background, stop_turn=stop_turn)
     # Refused before anything runs: the kind and name are checked before the join.
     await asyncio.to_thread(
         rooms._new_agent,
@@ -526,13 +551,21 @@ async def _member(rooms: RoomService, conv: Conversation, key: str, viewer: str)
 
 
 async def _settled(
-    rooms: RoomService, room: str, agent: RoomAgent, *, stop_background: bool
+    rooms: RoomService,
+    app: Any,
+    room: str,
+    agent: RoomAgent,
+    *,
+    stop_background: bool,
+    stop_turn: bool,
 ) -> None:
     """Refuse while *agent* works or has a message waiting, or its state can't be read.
 
-    Also while it runs something in the background, unless the person chose to stop that.
+    Also while it runs a turn or something in the background, unless the person chose to stop it.
     """
     assert agent.session_id is not None
+    if stop_turn:
+        await _stop_turn(rooms, app, room, agent)
     try:
         status = await asyncio.to_thread(rooms.agent_status, room, agent)
         waiting = await asyncio.to_thread(
@@ -548,7 +581,8 @@ async def _settled(
         ) from exc
     if status == "working":
         raise ZofNeutralError(
-            f"{agent.name} is working. Hand off when its turn ends.", code=ErrorCode.CONFLICT
+            f"{agent.name} is working on a turn. Handing off would stop it.",
+            code=ErrorCode.AGENT_WORKING,
         )
     if waiting:
         raise ZofNeutralError(
@@ -563,6 +597,26 @@ async def _settled(
         raise ZofNeutralError(
             f"{running} Handing off would stop it.", code=ErrorCode.BACKGROUND_WORK_RUNNING
         )
+
+
+async def _stop_turn(rooms: RoomService, app: Any, room: str, agent: RoomAgent) -> None:
+    """End *agent*'s running turn, as the strip's Stop does, and wait until it has ended."""
+    from zof_neutral.server.neutral_room_lanes import _interrupt
+
+    if await asyncio.to_thread(rooms.agent_status, room, agent) != "working":
+        return
+    assert agent.added_by is not None
+    refusal = await _interrupt(rooms, app, room, agent, agent.added_by)
+    if refusal is not None:
+        raise refusal
+    deadline = time.monotonic() + _TURN_STOP_S
+    while await asyncio.to_thread(rooms.agent_status, room, agent) == "working":
+        if time.monotonic() >= deadline:
+            raise ZofNeutralError(
+                f"{agent.name} didn't stop its turn, so nothing was handed off. Try again.",
+                code=ErrorCode.CONFLICT,
+            )
+        await asyncio.sleep(_TURN_POLL_S)
 
 
 def _still_running(agent: RoomAgent, own: Conversation) -> str | None:

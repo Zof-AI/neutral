@@ -140,7 +140,7 @@ def test_chat_switch_refused_while_its_agent_works(store, monkeypatch):
     service._working[(conv.id, "claude")] = 1
     with pytest.raises(ZofNeutralError) as refused:
         _switch(service, store, conv)
-    assert refused.value.message == "Claude Code is working. Hand off when its turn ends."
+    assert refused.value.message == "Claude Code is working on a turn. Handing off would stop it."
     assert (service.calls, service.joined) == ([], [])
 
 
