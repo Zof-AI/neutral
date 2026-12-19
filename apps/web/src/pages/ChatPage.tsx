@@ -313,6 +313,7 @@ import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { RoomLanes } from "@/components/RoomLanes";
 import { RoomOverlapWarning } from "@/components/RoomMembers";
 import {
+  anyRoomAgentWorking,
   composerMentionTargets,
   roomTagsOf,
   useRoomMembers,
@@ -878,6 +879,8 @@ export function ChatPage() {
   const roomMembers = useRoomMembers(useChatStore((s) => s.conversationId));
   const chatHarness = useChatStore((s) => s.sessionHarness);
   const roomTags = useMemo(() => roomTagsOf(roomMembers, chatHarness), [roomMembers, chatHarness]);
+  // A room goes idle once a message is routed; Interrupt and Esc still stop its working agents.
+  const agentsWorking = anyRoomAgentWorking(roomMembers);
 
   // The open session's derived liveness — the single signal the chat
   // surface switches on to pick the right affordance (normal chat, a
@@ -1162,8 +1165,8 @@ export function ChatPage() {
   );
 
   const onStop = useCallback(() => {
-    useChatStore.getState().stop();
-  }, []);
+    useChatStore.getState().stop({ roomAgentsWorking: agentsWorking });
+  }, [agentsWorking]);
 
   // A client-only conversation has no server session to POST to yet. Keep the
   // composer editable so the user can draft the next message during creation,
@@ -1305,6 +1308,7 @@ export function ChatPage() {
       conversationId={effectiveConvId ?? null}
       status={status}
       isWorking={isWorking}
+      roomAgentsWorking={agentsWorking}
       showsWorking={showsWorking}
       runnerOnline={runnerOnline}
       lastTaskError={failedSessionLastError(activeSession)}
@@ -1463,6 +1467,8 @@ interface MainAgentSurfaceProps {
   /** Local stream OR cross-client `session.status: running`. Gates the
    *  composer's Stop/Interrupt button — the parent's OWN turn only. */
   isWorking: boolean;
+  /** A room's agents work in their own sessions; Interrupt and Esc stop them too. */
+  roomAgentsWorking: boolean;
   /** Display-only main-chat indicator after elicitation/offline gates.
    *  Never includes child-session activity and never gates Stop/Interrupt. */
   showsWorking: boolean;
@@ -1662,6 +1668,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   conversationId,
   status,
   isWorking,
+  roomAgentsWorking,
   showsWorking,
   runnerOnline,
   lastTaskError,
@@ -2060,6 +2067,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
             disabled={disabled}
             status={status}
             isWorking={isWorking}
+            roomAgentsWorking={roomAgentsWorking}
             onSend={dockTarget ? sendFromDock : handleSend}
             onNewSession={onNewSession}
             onSendSlashCommand={dockTarget ? sendSlashCommandFromDock : handleSendSlashCommand}
@@ -2247,6 +2255,8 @@ interface ComposerProps {
   status: "idle" | "streaming";
   /** Local stream OR cross-client `session.status: running`. */
   isWorking: boolean;
+  /** A room's agents work in their own sessions; Interrupt and Esc stop them too. */
+  roomAgentsWorking?: boolean;
   disabled: boolean;
   onSend: (
     text: string,
@@ -2640,6 +2650,7 @@ function ComposerImpl(
   {
     status,
     isWorking,
+    roomAgentsWorking = false,
     disabled,
     onSend,
     onSendSlashCommand,
@@ -2683,6 +2694,7 @@ function ComposerImpl(
   }: ComposerProps,
   ref: ForwardedRef<ComposerHandle>,
 ) {
+  const canInterrupt = isWorking || roomAgentsWorking;
   const composerEngine = useRequestedComposerEngine();
   // On the CodeMirror engine the whole draft is one document; ChatComposer says when it switches.
   const {
@@ -2916,7 +2928,7 @@ function ComposerImpl(
   }, [pendingPicker, harnessSlotOffered, permissionSlotOffered, bumpPicker]);
   useStopResponsePaletteCommand({
     conversationId: composerSessionId,
-    working: isWorking,
+    working: canInterrupt,
     readOnly: isReadOnly,
     stop: onStop,
   });
@@ -3738,7 +3750,7 @@ function ComposerImpl(
   const hasDraft =
     fullText.trim().length > 0 || files.length > 0 || hasMentions || localReviewComments.length > 0;
   const showInterruptButton =
-    isWorking &&
+    canInterrupt &&
     (!hasDraft ||
       hasPendingElicitation ||
       isTempConvId(conversationId) ||
@@ -5037,7 +5049,7 @@ function ComposerImpl(
     // Esc cancels an in-flight turn. When idle it's a no-op — clearing on
     // Esc destroys typed prompts with no undo (common muscle memory after
     // dismissing autocomplete suggestions).
-    if (e.key === "Escape" && canStopResponse({ working: isWorking, readOnly: isReadOnly })) {
+    if (e.key === "Escape" && canStopResponse({ working: canInterrupt, readOnly: isReadOnly })) {
       e.preventDefault();
       onStop();
       return;

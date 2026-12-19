@@ -115,6 +115,7 @@ from zof_neutral.server.failed_status_diagnostics import (
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
 from zof_neutral.server.neutral_room_folder import RetryLater
+from zof_neutral.server.neutral_room_lanes import stop_all_agents
 from zof_neutral.server.neutral_room_switch import (
     as_ordinary_chat,
     refuse_older_computer,
@@ -166,7 +167,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
-from zof_neutral.server.routes._browser_session import needs_browser_session, person_in_browser
+from zof_neutral.server.routes._browser_session import (
+    needs_browser_session,
+    person_in_browser,
+    require_person,
+    session_page,
+)
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -467,6 +473,12 @@ ROOM_INTERRUPT_OWNER_ONLY = (
     "Only the room's owner can stop the room's agent. "
     "Stop an agent you added from the room's member list."
 )
+
+
+def _room_agent_names(rooms: Any, conv: Conversation, keys: list[str]) -> str:
+    """The display names of the room agents with *keys*, joined for a message."""
+    names = {agent.key: agent.name for agent in rooms.room_agents(conv)}
+    return " and ".join(names.get(key, key) for key in keys)
 
 
 def _relaunch_connect_timeout_s(*, acknowledged: bool) -> float:
@@ -2755,6 +2767,21 @@ def register_events_routes(
             owner = await asyncio.to_thread(rooms.owner, conv.id)
             if owner is not None and user_id != owner:
                 raise ZofNeutralError(ROOM_INTERRUPT_OWNER_ONLY, code=ErrorCode.FORBIDDEN)
+            # The room's agents run in sessions of their own; a dispatched stop lands there.
+            if owner is not None and isinstance(request, Request):
+                # Stop all's own rule: a person in the web app, never an agent or a program.
+                require_person(
+                    request, auth_provider, "stop the room's agents", session_page(conv.id)
+                )
+                stopped, failed = await stop_all_agents(rooms, request.app, conv, owner)
+                if failed:
+                    names = await asyncio.to_thread(_room_agent_names, rooms, conv, failed)
+                    raise ZofNeutralError(
+                        f"Couldn't stop {names}. Try again.",
+                        code=ErrorCode.RUNNER_UNAVAILABLE,
+                    )
+                if stopped:
+                    return {"queued": False}
         if body.type in (_INTERRUPT_TYPE, _STOP_SESSION_TYPE):
             await _finish_native_zof_turn(conv)
             recoverer = getattr(request.app.state, "host_session_recoverer", None)
