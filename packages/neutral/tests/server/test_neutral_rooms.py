@@ -115,6 +115,35 @@ def test_split_turns_needs_a_leading_tag():
     assert split_turns("Thanks. @Codex, go.", [CODEX]) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@Claude Code @Codex each write an essay.",
+        "@Codex @Claude Code each write an essay.",
+        "@Claude Code, @Codex: each write an essay.",
+        "@Claude Code and @Codex each write an essay.",
+    ],
+)
+def test_one_message_tagging_two_agents_starts_both_together(text):
+    turns = plan_turns(text, CODEX, [CLAUDE])
+    assert turns is not None
+    assert {turn.target for turn in turns} == {"claude", "codex"}
+    # Each gets the whole ask, and they start together rather than one after the other.
+    assert all(turn.text == text for turn in turns)
+    assert len({turn.group for turn in turns}) == 1 and turns[0].group
+
+
+def test_tagging_one_agent_twice_runs_it_once():
+    turns = plan_turns("@Claude Code @claude-code go.", CODEX, [CLAUDE])
+    assert turns == [Turn("agent", "claude", "@Claude Code @claude-code go.")]
+
+
+def test_a_tag_group_then_a_later_sentence_keeps_the_order():
+    turns = plan_turns("@Claude Code @Codex draft it. @Zof, retest.", CODEX, [CLAUDE])
+    assert turns is not None
+    assert [(t.target, t.group) for t in turns] == [("claude", 1), ("codex", 1), ("zof", 0)]
+
+
 def test_members_round_trip_through_labels_in_added_order():
     later = RoomAgent("claude-2", "claude-native", "theo", "s2", added_at=20)
     earlier = RoomAgent("claude", "claude-native", "leila", None, added_at=10)
@@ -288,6 +317,47 @@ def test_turns_run_in_order_and_zof_waits_for_the_agent(store):
     asyncio.run(scenario())
     assert service.events[:3] == ["start claude", "end claude", "zof check claude,codex"]
     assert service.events[3] == "zof: " + absent_agent_notice("Cursor")
+
+
+def test_two_agents_tagged_together_both_start_before_either_finishes(store):
+    room = store.create_conversation(title="Payment retries").id
+    service = _Recorder(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Claude Code @Codex each write an essay. @Zof, retest.", CODEX, [claude])
+    assert turns is not None
+
+    async def scenario():
+        run = asyncio.create_task(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+        async with asyncio.timeout(2):
+            while len(service.events) < 2:
+                await asyncio.sleep(0.01)
+        assert sorted(service.events) == ["start claude", "start codex"]
+        service.release.set()
+        await run
+
+    asyncio.run(scenario())
+    assert sorted(service.events[2:4]) == ["end claude", "end codex"]
+    assert service.events[4] == "zof check claude,codex"
+
+
+def test_a_stopped_agent_in_a_tag_group_skips_only_the_later_steps(store):
+    room = store.create_conversation(title="Payment retries").id
+
+    class _Stops(_Recorder):
+        async def agent_turn(self, app, room, agent, text, actor, files=None):
+            self.events.append(f"ran {agent.key}")
+            return "it was stopped" if agent.key == "claude" else None
+
+    service = _Stops(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Claude Code @Codex draft it. @Zof, retest.", CODEX, [claude])
+    assert turns is not None
+    asyncio.run(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+    assert {"ran claude", "ran codex"} <= set(service.events)
+    assert not any(event.startswith("zof check") for event in service.events)
+    assert [e for e in service.events if e.startswith("zof: ")] == [
+        "zof: Zof's retest didn't run because it was stopped."
+    ]
 
 
 def test_turns_stop_when_the_sender_loses_access(store, monkeypatch):
