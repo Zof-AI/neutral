@@ -7,7 +7,7 @@ import subprocess
 import textwrap
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -2447,83 +2447,36 @@ def _make_wheel_info(**kwargs: object) -> _InstalledWheelInfo:
     return _InstalledWheelInfo(**defaults)  # type: ignore[arg-type]
 
 
-def test_cli_upgrade_refuses_pip_and_prints_manual_command(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("installer", "receipt", "args"),
+    [
+        ("pip", None, ["upgrade"]),
+        ("uv", None, ["upgrade"]),
+        ("uv", Path("/fake/uv-receipt.toml"), ["upgrade", "--dry-run"]),
+        ("pip", None, ["upgrade", "--check"]),
+    ],
+    ids=["pip", "uv-pip", "uv-tool-dry-run", "pip-check"],
+)
+def test_cli_upgrade_refuses_a_registry_install(
+    monkeypatch: pytest.MonkeyPatch, installer: str, receipt: Path | None, args: list[str]
 ) -> None:
-    """pip installs are refused because extras cannot be recovered."""
+    """Neutral is not published as a package, so a registry install has nothing to upgrade to."""
     monkeypatch.setattr(
         "zof_neutral.update_check._read_installed_wheel_info",
-        lambda: _make_wheel_info(installer="pip", detected_installer="pip"),
+        lambda: _make_wheel_info(
+            installer=installer, detected_installer=installer, extras=("all",)
+        ),
     )
     monkeypatch.setattr("zof_neutral.update_check._find_repo_root", lambda: None)
-    monkeypatch.setattr("zof_neutral.update_check._uv_tool_receipt_path", lambda: None)
+    monkeypatch.setattr("zof_neutral.update_check._uv_tool_receipt_path", lambda: receipt)
+    fetch = Mock(return_value="0.2.0")
+    monkeypatch.setattr("zof_neutral.update_check.fetch_latest_version", fetch)
 
-    runner = CliRunner()
-    result = runner.invoke(cli, ["upgrade"])
-    assert result.exit_code == 0
-    assert "pip does not record which extras" in result.output
-    assert "pip install -U zof-neutral" in result.output
+    result = CliRunner().invoke(cli, args)
 
-
-def test_cli_upgrade_refuses_uv_pip_and_prints_manual_command(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """uv pip installs without a tool receipt are refused."""
-    monkeypatch.setattr(
-        "zof_neutral.update_check._read_installed_wheel_info",
-        lambda: _make_wheel_info(installer="uv", detected_installer="uv"),
-    )
-    monkeypatch.setattr("zof_neutral.update_check._find_repo_root", lambda: None)
-    monkeypatch.setattr("zof_neutral.update_check._uv_tool_receipt_path", lambda: None)
-
-    runner = CliRunner()
-    result = runner.invoke(cli, ["upgrade"])
-    assert result.exit_code == 0
-    assert "uv pip" in result.output
-    assert "uv pip install -U zof-neutral" in result.output
-
-
-def test_cli_upgrade_dry_run_uv_tool_with_extras(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``--dry-run`` prints the command without touching sessions or index."""
-    monkeypatch.setattr(
-        "zof_neutral.update_check._read_installed_wheel_info",
-        lambda: _make_wheel_info(installer="uv", detected_installer="uv", extras=("all",)),
-    )
-    monkeypatch.setattr("zof_neutral.update_check._find_repo_root", lambda: None)
-    monkeypatch.setattr(
-        "zof_neutral.update_check._uv_tool_receipt_path",
-        lambda: Path("/fake/uv-receipt.toml"),
-    )
-    monkeypatch.setattr("zof_neutral.update_check.fetch_latest_version", lambda **_: "0.2.0")
-    monkeypatch.setattr("zof_neutral.update_check._is_newer", lambda latest, current: True)
-
-    runner = CliRunner()
-    result = runner.invoke(cli, ["upgrade", "--dry-run"])
-    assert result.exit_code == 0
-    assert (
-        f"uv tool install --reinstall --link-mode copy{_UV_PY} zof-neutral[all]" in result.output
-    )
-    assert "Would run:" in result.output
-
-
-def test_cli_upgrade_check_still_allows_pip(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``--check`` is not an auto-upgrade, so pip installs can use it."""
-    monkeypatch.setattr(
-        "zof_neutral.update_check._read_installed_wheel_info",
-        lambda: _make_wheel_info(installer="pip", detected_installer="pip"),
-    )
-    monkeypatch.setattr("zof_neutral.update_check._find_repo_root", lambda: None)
-    monkeypatch.setattr("zof_neutral.update_check.fetch_latest_version", lambda **_: "0.2.0")
-    monkeypatch.setattr("zof_neutral.update_check._is_newer", lambda latest, current: True)
-
-    runner = CliRunner()
-    result = runner.invoke(cli, ["upgrade", "--check"])
     assert result.exit_code == 1
-    assert "A new release is available" in result.output
+    assert "isn't Neutral from source" in result.output
+    fetch.assert_not_called()
 
 
 def test_read_installed_wheel_info_reads_pipx_metadata(
