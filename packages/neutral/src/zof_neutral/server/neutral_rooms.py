@@ -853,6 +853,11 @@ class _TurnPlace:
             del self._order[(self._room, key)]
 
 
+def _waits_for_ok(agent: RoomAgent | None, actor: str) -> bool:
+    """Whether *actor*'s step for *agent* would wait for its adder; an unknown agent waits."""
+    return agent is None or (not agent.idle and needs_ok(agent, actor))
+
+
 def plan_turns(
     text: str, default: RoomAgent | None, members: list[RoomAgent], *, main_lane: bool = False
 ) -> list[Turn] | None:
@@ -2186,7 +2191,17 @@ class RoomService:
         for index, turn in enumerate(turns):
             agent = agents.get(turn.target) if turn.kind == "agent" else None
             if agent is not None and not agent.idle and needs_ok(agent, actor):
-                return turns[:index], (agent, turn), turns[index + 1 :]
+                # Agents tagged with it work in their own copies, so only it waits.
+                mates = [
+                    t
+                    for t in turns[index + 1 :]
+                    if turn.group
+                    and t.group == turn.group
+                    and t.kind == "agent"
+                    and not _waits_for_ok(agents.get(t.target), actor)
+                ]
+                rest = [t for t in turns[index + 1 :] if t not in mates]
+                return turns[:index] + mates, (agent, turn), rest
         return turns, None, []
 
     async def start_agents(
@@ -2603,9 +2618,17 @@ class RoomService:
             if place is not None:
                 for at in together:
                     await place.wait(at)
-            went_on = await asyncio.gather(*(step(at, turns[at], rest) for at in together))
+            # Zof and absent agents in the group go after its agents, as their work is what
+            # a check reads.
+            agents_now = [at for at in together if turns[at].kind == "agent"]
+            after = [at for at in together if turns[at].kind != "agent"]
+            following = [turns[at] for at in after] + rest
+            went_on = await asyncio.gather(*(step(at, turns[at], following) for at in agents_now))
             if not all(went_on):
                 return
+            for number, at in enumerate(after):
+                if not await step(at, turns[at], following[number + 1 :]):
+                    return
             if place is not None:
                 for at in together:
                     place.done(at)

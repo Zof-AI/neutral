@@ -360,6 +360,49 @@ def test_a_stopped_agent_in_a_tag_group_skips_only_the_later_steps(store):
     ]
 
 
+def test_zof_tagged_with_an_agent_checks_only_after_the_agent_is_done(store):
+    room = store.create_conversation(title="Payment retries").id
+    service = _Recorder(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Zof @Claude Code retest the retries.", CODEX, [claude])
+    assert turns is not None and {t.kind for t in turns} == {"zof", "agent"}
+
+    async def scenario():
+        run = asyncio.create_task(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+        async with asyncio.timeout(2):
+            while not service.events:
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)  # custom-lint: disable=sleep-then-assert -- proves Zof waits
+        assert service.events == ["start claude"]
+        service.release.set()
+        await run
+
+    asyncio.run(scenario())
+    assert service.events == ["start claude", "end claude", "zof check claude,codex"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@Claude Code @Codex draft it. @Zof, retest.",
+        "@Codex @Claude Code draft it. @Zof, retest.",
+    ],
+)
+def test_only_the_agent_that_needs_an_ok_waits_in_its_tag_group(store, monkeypatch, text):
+    monkeypatch.setattr(RoomService, "collaboration", property(lambda self: True))
+    conv = store.create_conversation(title="Payment retries")
+    # Leila added Codex; Claude Code is Theo's, so Leila's ask for it waits for his OK.
+    codex = RoomAgent("codex", "codex-native", "leila", "c")
+    claude = RoomAgent("claude", "claude-native", "theo", "m")
+    service = RoomService(store, cast(PermissionStore, SimpleNamespace()))
+    turns = plan_turns(text, None, [codex, claude])
+    assert turns is not None
+    runnable, held, rest = service._hold(conv, "leila", [codex, claude], turns, "leila")
+    assert [t.target for t in runnable] == ["codex"]
+    assert held is not None and held[0].key == "claude"
+    assert [t.target for t in rest] == ["zof"]
+
+
 def test_turns_stop_when_the_sender_loses_access(store, monkeypatch):
     room = store.create_conversation(title="Payment retries").id
     service = _Recorder(store)
