@@ -693,6 +693,28 @@ describe("ApprovalCard — answers only the owner may give", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
   });
+
+  it("says why a room refused a wider grant", () => {
+    render(
+      <ApprovalCard
+        {...base}
+        allowAutoMode
+        onSubmit={vi.fn()}
+        sendFailure={{
+          reason: "owner",
+          detail: "In a room, an approval covers this one request.",
+          action: "accept",
+          content: { allow_auto_mode: true },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. In a room, an approval covers this one request.",
+    );
+    expect(screen.queryByRole("button", { name: /auto mode/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
 });
 
 describe("ApprovalCard — session directory access", () => {

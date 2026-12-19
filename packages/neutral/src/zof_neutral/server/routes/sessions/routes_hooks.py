@@ -56,6 +56,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     AuthProvider,
 )
+from zof_neutral.server.neutral_room_mode import in_room
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.room_direct_writes import (
     collaboration_on,
@@ -466,6 +467,8 @@ def register_hooks_routes(
         native_agent = native_coding_agent_for_harness(harness) or (
             native_coding_agent_for_wrapper_label(conv.labels.get("zof_neutral.wrapper"))
         )
+        # A room's mode is the room's: an approval here covers one request, never a wider mode.
+        room = await asyncio.to_thread(in_room, conversation_store, conv)
         # Check ownership after the metadata awaits, without yielding before registration.
         elicitation_id = _client_supplied_hook_elicitation_id(payload, session_id)
         hook_vendor = "claude"
@@ -481,6 +484,7 @@ def register_hooks_routes(
         hook_harness = f"{hook_vendor}-native"
         hook_label = hook_vendor.capitalize()
         is_claude = hook_vendor == "claude"
+        widens = is_claude and not room
         # Legacy sessions may lack native metadata; a known native session must match.
         if native_agent is not None and native_agent.harness != hook_harness:
             raise ZofNeutralError(
@@ -509,7 +513,7 @@ def register_hooks_routes(
         )
         permission_directories = (
             _claude_native_permission_directories(payload.get("permission_suggestions"))
-            if is_claude
+            if widens
             else None
         )
         if permission_directories:
@@ -519,7 +523,7 @@ def register_hooks_routes(
         if permission_mode is not None:
             extras["permission_mode"] = permission_mode
         if (
-            is_claude
+            widens
             and not permission_directories
             and _allow_auto_mode_eligible(tool_name, permission_mode)
         ):
@@ -529,7 +533,7 @@ def register_hooks_routes(
         # under a still-prompting mode — see _allow_all_edits_eligible.
         # The verdict site re-checks the same predicate before honoring it.
         if (
-            is_claude
+            widens
             and not permission_directories
             and _allow_all_edits_eligible(tool_name, permission_mode)
         ):
@@ -542,7 +546,7 @@ def register_hooks_routes(
         # vs "… for WebFetch"); the verdict site re-derives the same scope
         # before honoring the flag, never trusting a client-supplied rule.
         if (
-            is_claude
+            widens
             and not permission_directories
             and _allow_remember_eligible(tool_name, permission_mode)
         ):
@@ -700,7 +704,8 @@ def register_hooks_routes(
                     }
                 ]
         elif (
-            behavior == "allow"
+            widens
+            and behavior == "allow"
             and isinstance(result.content, dict)
             and result.content.get("allow_auto_mode") is True
             and _allow_auto_mode_eligible(tool_name, permission_mode)
@@ -724,7 +729,8 @@ def register_hooks_routes(
         # the flag on e.g. a Bash prompt and flip the session into
         # ``acceptEdits`` — a mode switch it was never offered.
         elif (
-            behavior == "allow"
+            widens
+            and behavior == "allow"
             and isinstance(result.content, dict)
             and result.content.get("allow_all_edits") is True
             and _allow_all_edits_eligible(tool_name, permission_mode)
@@ -769,7 +775,8 @@ def register_hooks_routes(
         # tool (e.g. an edit tool, which takes the setMode path) can't
         # smuggle in an allow rule.
         elif (
-            behavior == "allow"
+            widens
+            and behavior == "allow"
             and isinstance(result.content, dict)
             and result.content.get("remember") is True
             and _allow_remember_eligible(tool_name, permission_mode)

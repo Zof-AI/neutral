@@ -24,6 +24,14 @@ describe("approvalSendFailureReason", () => {
     expect(approvalSendFailureReason(refused, content, meta)).toBe("owner");
   });
 
+  it("keeps the server's sentence when only one approval is allowed", () => {
+    const refused = new ApiError("In a room, an approval covers this one request.", 403, null);
+    expect(describeApprovalFailure(refused, { allow_auto_mode: true })).toEqual({
+      reason: "owner",
+      detail: "In a room, an approval covers this one request.",
+    });
+  });
+
   it("reads other HTTP errors as a plain failure", () => {
     expect(approvalSendFailureReason(new ApiError("boom", 500, null))).toBe("failed");
   });

@@ -15,6 +15,7 @@ from zof_neutral.native.permission_modes import (
 )
 
 if TYPE_CHECKING:
+    from zof_neutral.stores.conversation_store import ConversationStore
     from zof_neutral.stores.entities import Conversation
 
 _CLAUDE = "claude-native"
@@ -158,3 +159,26 @@ def member_start(
         )
     label = _labels().get(harness)
     return list(PERMISSION_LAUNCH_ARGS[harness][mode]), ({label: mode} if label else {})
+
+
+# On a room, a room agent's own session, and a sub-agent of the room's own agent.
+ROOM_LABELS = ("neutral.room.folder", "neutral.room", "neutral.room.sub_agent")
+
+ROOM_APPROVES_ONCE = (
+    "In a room, an approval covers this one request: the room's mode decides what agents may "
+    "do unasked. Approve it once, or change the room's mode."
+)
+
+
+def in_room(conversation_store: ConversationStore, conv: Conversation) -> bool:
+    """Whether *conv* or its root is a room or works for one; an unreadable root counts as one."""
+    if any(conv.labels.get(key) for key in ROOM_LABELS):
+        return True
+    ids = {conv.id, conv.root_conversation_id, conv.parent_conversation_id} - {None}
+    try:
+        return any(
+            conversation_store.get_labels(session_id, ROOM_LABELS)
+            for session_id in sorted(str(i) for i in ids)
+        )
+    except Exception:  # noqa: BLE001 - not knowing must not widen what an agent may do
+        return True
