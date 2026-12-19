@@ -8,9 +8,9 @@ import json
 import pytest
 import yaml
 
+from tests._helpers.workflows import read_workflow
 from tests.scripts.test_dependabot_automerge import (
     PREFIX,
-    ROOT,
     run_cli,
     set_changed_files,
 )
@@ -632,7 +632,7 @@ def test_cargo_graph_updates_use_trusted_cli(tmp_path, api, cargo_update, target
         },
     )
     api["registry"] = state["registry"]
-    workflow = yaml.safe_load((ROOT / ".github/workflows/trivy.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("trivy.yml"))
     scan = workflow["jobs"]["scan"]
     scopes = scan["strategy"]["matrix"]["include"]
     scope = max(

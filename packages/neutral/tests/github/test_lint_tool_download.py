@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 WORKFLOW = REPO_ROOT / ".github/workflows/lint.yml"
 pytestmark = pytest.mark.posix_only
@@ -35,7 +36,7 @@ def test_ktlint_download_preserves_integrity_and_bounds_retries(
     expected_requests: int,
     installed: bool,
 ) -> None:
-    workflow = yaml.safe_load(WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(WORKFLOW.name))
     [step] = [
         step
         for job in workflow["jobs"].values()

@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 _SCRIPT = REPO_ROOT / ".github" / "scripts" / "pr-template" / "format_body.py"
 _WORKFLOW = REPO_ROOT / ".github" / "workflows" / "autoformat-pr.yml"
@@ -86,7 +87,7 @@ def test_scaffolds_changelog_section_with_delete_placeholder() -> None:
 @pytest.mark.posix_only
 @pytest.mark.skipif(shutil.which("jq") is None, reason="the workflow requires jq")
 def test_workflow_keeps_an_already_formatted_body_unchanged(tmp_path: Path) -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(
         step
         for step in workflow["jobs"]["autoformat"]["steps"]

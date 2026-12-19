@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_ci_file, read_workflow
 
 ROOT = REPO_ROOT
 SCRIPTS = ROOT / ".github/scripts"
@@ -112,7 +113,7 @@ def api():
                 }
             ],
         }
-    workflow_jobs = json.loads((ROOT / ".github/dependabot-automerge.json").read_text())[
+    workflow_jobs = json.loads(read_ci_file(".github/dependabot-automerge.json"))[
         "workflow_test_jobs"
     ]
     for run_id, workflow in enumerate(
@@ -326,7 +327,7 @@ urllib.request.urlopen = fixture_urlopen
         args += ["--expected-head", HEAD]
     if scan or readiness:
         workflow_name = "merge-ready" if readiness else "security-scan"
-        workflow = yaml.safe_load((ROOT / f".github/workflows/{workflow_name}.yml").read_text())
+        workflow = yaml.safe_load(read_workflow(f"{workflow_name}.yml"))
         steps = workflow["jobs"]["evaluate" if readiness else "scan"]["steps"]
         step = next(
             s for s in steps if s.get("id") == ("dependency" if readiness else "dependabot")
@@ -449,7 +450,7 @@ def test_merge_uses_exact_head_after_completed_reports(tmp_path, api):
 
 @pytest.mark.parametrize("dependabot", ["true", "false", ""])
 def test_security_audit_does_not_gate_dependabot_ci_on_baseline(tmp_path, dependabot):
-    workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("security-scan.yml"))
     audit = next(
         s for s in workflow["jobs"]["scan"]["steps"] if s["name"] == "OSV advisory scan (uv.lock)"
     )
@@ -1008,7 +1009,7 @@ def test_expanded_updates_use_production_entry_points(tmp_path, expanded_update,
                     timeout=10,
                 )
                 assert guard.returncode == expected, guard.stdout + guard.stderr
-            workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
+            workflow = yaml.safe_load(read_workflow("security-scan.yml"))
             sensitive = next(
                 s for s in workflow["jobs"]["scan"]["steps"] if s["name"] == "Sensitive-path guard"
             )
@@ -1112,7 +1113,7 @@ def test_pre_selection_heads_cannot_use_old_smoke_ci(tmp_path, expanded_update):
 
 
 def test_lockfile_guards_are_in_the_required_lint_job():
-    workflow = yaml.safe_load((ROOT / ".github/workflows/lint.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("lint.yml"))
     job = next(job for job in workflow["jobs"].values() if job.get("name") == "Pre-commit checks")
     guard = next(
         step
@@ -1134,7 +1135,7 @@ def evaluate_fixture(policy_module, expanded_update, monkeypatch):
         "paginated",
         lambda endpoint: api["routes"][endpoint + "?per_page=100&page=1"],
     )
-    policy = json.loads((ROOT / ".github/dependabot-automerge.json").read_text())
+    policy = json.loads(read_ci_file(".github/dependabot-automerge.json"))
 
     def evaluate():
         files = api["files"]
@@ -1526,7 +1527,7 @@ def test_local_action_updates_require_executed_consumer_jobs(tmp_path, expanded_
     process, calls = run_cli(tmp_path, api, mode="merge", sweep=True)
     assert process.returncode == 0, process.stderr
     assert calls[-1][:2] == ["pr", "merge"], process.stdout
-    policy = json.loads((ROOT / ".github/dependabot-automerge.json").read_text())
+    policy = json.loads(read_ci_file(".github/dependabot-automerge.json"))
     workflow = policy["action_test_paths"][f".github/actions/{action}/action.yml"]
     run = api["routes"][
         f"{PREFIX}/actions/workflows/{workflow}/runs?head_sha={HEAD}&event=pull_request&per_page=100"
@@ -1783,13 +1784,13 @@ def test_ordinary_pr_readiness_never_loads_dependency_policy_or_reviews(tmp_path
 
 
 def test_dependency_readiness_workflow_covers_evidence_and_authorization_events():
-    workflow = yaml.safe_load((ROOT / ".github/workflows/merge-ready.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("merge-ready.yml"))
     events = workflow[True]
     assert events["pull_request_target"]["types"] == ["labeled", "unlabeled"]
     subscribed = set(events["workflow_run"]["workflows"])
-    policy = json.loads((ROOT / ".github/dependabot-automerge.json").read_text())
+    policy = json.loads(read_ci_file(".github/dependabot-automerge.json"))
     for name in [*policy["workflow_test_jobs"], "security-scan.yml", "maintainer-approval.yml"]:
-        evidence = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+        evidence = yaml.safe_load(read_workflow(name))
         assert evidence["name"] in subscribed
     job = workflow["jobs"]["evaluate"]
     assert "github.event.workflow_run.event == 'pull_request_target'" in job["if"]
@@ -1814,9 +1815,7 @@ def test_dependency_readiness_workflow_covers_evidence_and_authorization_events(
     dependency = next(s for s in steps if s.get("id") == "dependency")
     assert "steps.labels.outputs.dependency_required == 'true'" in dependency["if"]
     assert "parser.outcome" not in dependency["if"]
-    approval_workflow = yaml.safe_load(
-        (ROOT / ".github/workflows/maintainer-approval.yml").read_text()
-    )
+    approval_workflow = yaml.safe_load(read_workflow("maintainer-approval.yml"))
     assert approval_workflow["jobs"]["approve"]["permissions"]["statuses"] == "write"
     approval_step = next(
         s
@@ -1924,12 +1923,12 @@ def test_worker_bounds_readiness_dispatch_for_each_head(tmp_path, api, condition
     }.get(condition, "Waiting for successful Merge Ready")
     assert reason in process.stdout
     assert not any(c[:2] == ["pr", "merge"] for c in calls)
-    workflow = yaml.safe_load((ROOT / ".github/workflows/dependabot-automerge.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("dependabot-automerge.yml"))
     mint_token = next(
         s for s in workflow["jobs"]["evaluate"]["steps"] if s.get("id") == "merge-token"
     )
     assert mint_token["with"]["permission-actions"] == "write"
-    readiness = yaml.safe_load((ROOT / ".github/workflows/merge-ready.yml").read_text())
+    readiness = yaml.safe_load(read_workflow("merge-ready.yml"))
     assert "format('Merge Ready #{0} ({1})', inputs.pr, inputs.sha)" in readiness["run-name"]
 
 
@@ -2005,8 +2004,8 @@ def test_worker_refreshes_only_green_stale_candidates(tmp_path, api, condition):
         "permissions": {"contents": "read"},
         "jobs": {"gate": {"uses": "./.github/workflows/security-gate.yml"}},
     }
-    gate = (ROOT / ".github/workflows/security-gate.yml").read_text()
-    optional = yaml.safe_load((ROOT / ".github/workflows/release-zof-neutral.yml").read_text())
+    gate = read_workflow("security-gate.yml")
+    optional = yaml.safe_load(read_workflow("release-zof-neutral.yml"))
     optional["on"] = optional.pop(True)
     optional["on"]["pull_request"]["paths"] = (
         ["uv.lock"] if condition == "optional_oidc" else ["release-only.txt"]
@@ -2184,7 +2183,7 @@ def test_shared_checkout_refresh_cannot_enable_release_oidc(tmp_path, expanded_u
         )
         for path, pair in api["files"].items()
     }
-    release = (ROOT / ".github/workflows/release-zof-neutral.yml").read_text()
+    release = read_workflow("release-zof-neutral.yml")
     files[".github/workflows/release-zof-neutral.yml"] = tuple(
         re.sub(r"actions/checkout@[a-f0-9]{40}", f"actions/checkout@{pin * 40}", release)
         for pin in ("1", "2")

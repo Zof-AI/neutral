@@ -16,6 +16,7 @@ import yaml
 
 import scripts.dev.lint.lint_young_dependency_floor as lint
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 ROOT = REPO_ROOT
 SCRIPTS = ROOT / ".github/scripts"
@@ -166,9 +167,7 @@ def test_evaluate_fails_when_the_head_moved_since_the_event(approval) -> None:
 
 def test_rule_name_matches_the_lint_and_runs_in_the_required_check(approval) -> None:
     assert approval.RULE_NAME == lint.RULE_NAME
-    job = yaml.safe_load((ROOT / ".github/workflows/maintainer-approval.yml").read_text())["jobs"][
-        "approve"
-    ]
+    job = yaml.safe_load(read_workflow("maintainer-approval.yml"))["jobs"]["approve"]
     checkout = job["steps"][0]
     assert checkout["with"]["ref"] == "main"
     assert checkout["with"]["persist-credentials"] is False

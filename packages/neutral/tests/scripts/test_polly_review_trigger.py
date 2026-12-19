@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 pytestmark = pytest.mark.posix_only
 
@@ -15,7 +16,7 @@ _WORKFLOW = REPO_ROOT / ".github/workflows/polly-review.yml"
 
 
 def test_review_identity_is_recorded_before_the_model_starts() -> None:
-    steps = yaml.safe_load(_WORKFLOW.read_text())["jobs"]["review"]["steps"]
+    steps = yaml.safe_load(read_workflow(_WORKFLOW.name))["jobs"]["review"]["steps"]
     record = next(step for step in steps if step.get("name") == "Record review target")
     context = next(step for step in steps if step.get("id") == "ctx")
     reviewer = next(step for step in steps if step.get("id") == "polly")
@@ -53,7 +54,7 @@ def test_review_identity_is_recorded_before_the_model_starts() -> None:
     ],
 )
 def test_comment_command_eligibility(tmp_path: Path, body: str, eligible: bool) -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["trigger"]["steps"] if s.get("id") == "command")
     output = tmp_path / "github_output"
     result = subprocess.run(
@@ -78,7 +79,7 @@ def test_comment_command_eligibility(tmp_path: Path, body: str, eligible: bool) 
 def test_force_review_bypasses_duplicate_check(
     tmp_path: Path, force: str, body: str, skipped: bool
 ) -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "dupe")
     gh = tmp_path / "gh"
     gh.write_text(
@@ -110,7 +111,7 @@ def test_force_review_bypasses_duplicate_check(
 
 
 def test_automatic_review_runs_base_workflow_and_excludes_fork_prs():
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     triggers = workflow.get("on", workflow.get(True))
     assert "pull_request" not in triggers
     assert triggers["pull_request_target"]["types"] == ["opened", "reopened", "ready_for_review"]
@@ -137,7 +138,7 @@ def test_automatic_review_runs_base_workflow_and_excludes_fork_prs():
     "expected_head,passes", [("old-head", False), ("new-head", True), ("", True)]
 )
 def test_requested_head_cannot_change_before_polly_reads_the_diff(tmp_path, expected_head, passes):
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "ctx")
     script = step["run"]
     marker = 'gh api "repos/${REPO}/compare/'

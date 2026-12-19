@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_ci_file, read_workflow
 from tests.scripts.test_merge_ready_compute_gate import (
     _parse_github_output,
 )
@@ -121,7 +122,7 @@ ECOSYSTEM_CHANGES = {
 
 
 def test_every_configured_ecosystem_has_a_dependency_profile():
-    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text())
+    config = yaml.safe_load(read_ci_file(".github/dependabot.yml"))
     assert {update["package-ecosystem"] for update in config["updates"]} == set(ECOSYSTEM_CHANGES)
 
 
@@ -478,13 +479,13 @@ def test_each_test_path_belongs_to_one_pytest_group(scope_module):
         "stores-core",
     } <= selected
 
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("ci.yml"))
     assert (
         workflow["jobs"]["pytest"]["strategy"]["matrix"]
         == "${{ fromJSON(needs.scope.outputs.python_matrix) }}"
     )
     assert "pytest" in workflow["jobs"]["result"]["needs"]
-    required = (ROOT / ".github/scripts/merge-ready/required.sh").read_text()
+    required = read_ci_file(".github/scripts/merge-ready/required.sh")
     for name in ("stores", "server-rest"):
         assert f'"Pytest ({name})"' in required
         assert name in by_name
@@ -555,9 +556,9 @@ def test_workspace_versions_are_distinct_from_configuration(scope_module, sectio
 
 
 def test_configured_container_manifests_have_consumer_coverage(scope_module):
-    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text())
+    config = yaml.safe_load(read_ci_file(".github/dependabot.yml"))
     update = next(row for row in config["updates"] if row["package-ecosystem"] == "docker")
-    workflow = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("docker-build.yml"))
     triggers = workflow[True]["pull_request"]["paths"]
     for directory in update["directories"]:
         for path in (ROOT / directory.lstrip("/")).glob("Dockerfile*"):
@@ -569,15 +570,12 @@ def test_configured_container_manifests_have_consumer_coverage(scope_module):
                 == "docker"
             )
             assert name in triggers or f"{path.parent.relative_to(ROOT)}/**" in triggers
-            assert (
-                name in (ROOT / ".github/workflows/docker-build.yml").read_text()
-                or "cloudflare" in name
-            )
+            assert name in read_workflow("docker-build.yml") or "cloudflare" in name
 
 
 def test_bug_burndown_fixture_runs_web_contract_on_pr_and_push(scope_module):
     path = "packages/neutral/tests/spaces/bug_burndown_guard_rules.json"
-    workflow = yaml.safe_load((ROOT / ".github/workflows/web-tests.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("web-tests.yml"))
     for event in ("pull_request", "push"):
         assert path in workflow[True][event]["paths"]
     selection = scope_module.select_scope([{"filename": path, "status": "modified"}])
@@ -789,7 +787,7 @@ def test_matrix_skip_output_matches_job_guard(tmp_path, script, event, draft, ru
     ],
 )
 def test_ui_snapshot_detect_renders_web_dependency_bumps(tmp_path, dependency, ui_scope, rendered):
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ui-snapshot.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("ui-snapshot.yml"))
     step = next(s for s in workflow["jobs"]["detect"]["steps"] if s.get("id") == "changes")
     fake_gh = tmp_path / "bin" / "gh"
     fake_gh.parent.mkdir()
@@ -863,7 +861,7 @@ def test_unknown_or_non_pr_input_keeps_full_coverage(tmp_path, merged_repo, faul
 
 def test_workflows_connect_selection_to_jobs():
     workflows = {
-        name: yaml.safe_load((ROOT / ".github/workflows" / f"{name}.yml").read_text())
+        name: yaml.safe_load(read_workflow(f"{name}.yml"))
         for name in ("ci", "e2e", "e2e-ui", "integration", "web-tests", "docker-build", "windows")
     }
     for name, workflow in workflows.items():
@@ -977,7 +975,7 @@ def test_workflows_connect_selection_to_jobs():
     )
     e2e_steps = workflows["e2e"]["jobs"]["e2e"]["steps"]
     e2e_run = next(step for step in e2e_steps if step.get("uses") == "./.github/actions/e2e-run")
-    action = yaml.safe_load((ROOT / ".github/actions/e2e-run/action.yml").read_text())
+    action = yaml.safe_load(read_ci_file(".github/actions/e2e-run/action.yml"))
     assert (
         e2e_run["with"].get("dependency_smoke", action["inputs"]["dependency_smoke"]["default"])
         == "false"
@@ -1076,7 +1074,7 @@ def test_workflows_connect_selection_to_jobs():
         assert jobs[name]["needs"] == "scope"
         output = "backend" if name == "pytest" else "database"
         assert f"needs.scope.outputs.{output} == 'true'" in jobs[name]["if"]
-    action = yaml.safe_load((ROOT / ".github/actions/dependency-ci-scope/action.yml").read_text())
+    action = yaml.safe_load(read_ci_file(".github/actions/dependency-ci-scope/action.yml"))
     assert (
         action["outputs"]["beta_database"]["value"] == "${{ steps.scope.outputs.beta_database }}"
     )
@@ -1141,7 +1139,7 @@ def test_workflows_connect_selection_to_jobs():
 
 @pytest.mark.parametrize("blob_count", [0, 3, 4, 5])
 def test_web_coverage_requires_all_blobs(tmp_path: Path, blob_count: int):
-    workflow = yaml.safe_load((ROOT / ".github/workflows/web-tests.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("web-tests.yml"))
     guard = next(
         step
         for step in workflow["jobs"]["web-coverage"]["steps"]

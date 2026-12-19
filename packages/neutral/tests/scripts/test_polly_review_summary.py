@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 pytestmark = pytest.mark.posix_only
 
@@ -3790,7 +3791,7 @@ def test_multipart_publication_is_retryable_and_completes_only_after_primary(
         PR_NUMBER="1",
         REPO="test/repo",
     )
-    workflow = yaml.safe_load((_ROOT / ".github/workflows/polly-review.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("polly-review.yml"))
     dedupe = next(step for step in workflow["jobs"]["review"]["steps"] if step.get("id") == "dupe")
 
     def already_reviewed() -> bool:
@@ -4131,7 +4132,7 @@ def test_case_only_rows_do_not_cover_multiple_changed_test_files() -> None:
 def test_workflow_inserts_computed_summary_before_secret_scan_and_publication(
     tmp_path: Path,
 ) -> None:
-    workflow = yaml.safe_load((_ROOT / ".github/workflows/polly-review.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("polly-review.yml"))
     steps = workflow["jobs"]["review"]["steps"]
     names = [step["name"] for step in steps]
     assert names.index("Build review summary") < names.index(

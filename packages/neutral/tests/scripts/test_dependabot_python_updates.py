@@ -8,9 +8,9 @@ import tomllib
 
 import pytest
 
+from tests._helpers.workflows import read_ci_file
 from tests.scripts.test_dependabot_automerge import (
     LOCK,
-    ROOT,
     run_cli,
     set_changed_files,
 )
@@ -24,7 +24,7 @@ from tests.scripts.test_dependabot_automerge import (
 
 @pytest.fixture
 def ordinary_policy():
-    return json.loads((ROOT / ".github/dependabot-automerge.json").read_text())
+    return json.loads(read_ci_file(".github/dependabot-automerge.json"))
 
 
 @pytest.fixture

@@ -20,9 +20,9 @@ import pytest
 import yaml
 
 from tests._helpers.polling import poll_until
-from tests._helpers.repo_paths import REPO_ROOT
 from tests._helpers.server_runner import ServerRunner
 from tests._helpers.stdio_jsonrpc import read_json_line
+from tests._helpers.workflows import read_ci_file
 from tests.e2e.resilience import conftest as resilience_fixtures
 from tests.e2e.resilience.lab import lab as lab_module
 from tests.e2e.resilience.lab import report as report_module
@@ -691,7 +691,7 @@ def test_lab_diagnostics_project_records_and_upload_only_safe_file(
 
     for name in ("config.yaml", "private.json", "runner.log", "lab-0.db"):
         (evidence / name).write_text(private)
-    action = yaml.safe_load((REPO_ROOT / ".github/actions/e2e-run/action.yml").read_text())
+    action = yaml.safe_load(read_ci_file(".github/actions/e2e-run/action.yml"))
     upload = next(
         step
         for step in action["runs"]["steps"]
