@@ -75,6 +75,7 @@ CHECKPOINT_MESSAGE = "handoff checkpoint"
 SWITCH_SAME_COMPUTER = "A chat's agent can be switched only on the chat's own computer."
 SWITCH_UNDER_WAY = "A switch is already under way in this chat."
 # Chats this process is switching, so a second press never adds and starts a second agent.
+# custom-lint: disable-next=workspace-scoped-cache -- conversation ids are globally unique
 _switching: set[str] = set()
 _ROOM_MESSAGES = 200
 _MODEL_CHECK_S = 10.0
