@@ -6293,5 +6293,6 @@ export function shouldShowPollyCodexGoalControl(
 /** The room's own agent when the viewer may switch it: its owner, with rooms on. */
 function switchableOwnAgent(members: RoomMembers): RoomAgent | undefined {
   if (members.addable.length === 0) return undefined;
-  return members.agents.find((agent) => agent.isDefault && agent.canHandOff);
+  // Follows earlier switches, so the room can be switched again.
+  return members.agents.find((agent) => agent.takesUntagged && agent.canHandOff);
 }

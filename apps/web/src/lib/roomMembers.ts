@@ -1,10 +1,7 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
-import {
-  parseRoomAgentActivity,
-  type RoomAgentActivity,
-} from "./conversationItems";
+import { parseRoomAgentActivity, type RoomAgentActivity } from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
 import { zofRoutesAt, type RoomTags } from "./roomTags";
 import type { ThirdEyeSituation } from "./zofThirdEye";
@@ -34,6 +31,8 @@ export interface RoomAgent extends Partial<RoomAgentActivity> {
   handedOff: boolean;
   /** The key of the agent that took its work, when known. */
   handedTo?: string;
+  /** Untagged messages reach it: the room's own agent, or whoever it was switched or handed to. */
+  takesUntagged?: boolean;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
   /** The viewer added it or owns the room, so may stop its turn. */
@@ -112,6 +111,24 @@ function parseRoomSettings(raw: unknown): RoomSettings {
   return { push: body.push === true, base: nonEmpty(body.base) ? body.base : null };
 }
 
+/** Who untagged messages reach: the room's own agent, or the agent it was switched to. */
+export function roomMainAgent(agents: readonly RoomAgent[]): RoomAgent | null {
+  let main = agents.find((agent) => agent.isDefault) ?? null;
+  const seen = new Set<string>();
+  while (main?.handedOff && main.handedTo && !seen.has(main.key)) {
+    seen.add(main.key);
+    const next: string = main.handedTo;
+    main = agents.find((agent) => agent.key === next) ?? main;
+  }
+  return main;
+}
+
+function withUntaggedTarget(agents: RoomAgent[]): RoomAgent[] {
+  const main = roomMainAgent(agents);
+  if (!main || main.handedOff) return agents;
+  return agents.map((agent) => (agent === main ? { ...agent, takesUntagged: true } : agent));
+}
+
 export function parseRoomMembers(raw: unknown): RoomMembers | null {
   if (raw === null || typeof raw !== "object") return null;
   const body = raw as Record<string, unknown>;
@@ -124,7 +141,7 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
         ? { id, name, role: nonEmpty(role) ? role : null }
         : null;
     }),
-    agents: listOf(body.agents, parseRoomAgent),
+    agents: withUntaggedTarget(listOf(body.agents, parseRoomAgent)),
     zof: body.zof === true,
     addable: listOf(body.addable, (choice) => {
       if (choice === null || typeof choice !== "object") return null;

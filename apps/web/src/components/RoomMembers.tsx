@@ -399,7 +399,7 @@ function AgentRow({
           ) : (
             <span className="min-w-0 break-words">{agent.name}</span>
           )}
-          {agent.isDefault && (
+          {agent.takesUntagged && (
             <span className="shrink-0 rounded border border-border px-1 text-micro text-muted-foreground">
               default
             </span>
@@ -417,11 +417,11 @@ function AgentRow({
           size="sm"
           disabled={disabled}
           onClick={onHandOff}
-          aria-label={agent.isDefault ? `Switch ${agent.name}` : `Hand off ${agent.name}`}
+          aria-label={agent.takesUntagged ? `Switch ${agent.name}` : `Hand off ${agent.name}`}
           className="shrink-0 gap-1 px-1.5 text-sm text-muted-foreground"
         >
           <ArrowRightLeftIcon className="size-3.5" aria-hidden />
-          {agent.isDefault ? "Switch" : "Hand off"}
+          {agent.takesUntagged ? "Switch" : "Hand off"}
         </Button>
       )}
       {agent.removable && (
