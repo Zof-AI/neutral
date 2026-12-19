@@ -139,8 +139,9 @@ it.each(["history", "live"] as const)(
             ),
           );
     const bubble = buildBubbles(blocks, null)[1]!;
+    const viewer = viewerWith(vi.fn());
     render(
-      <FileViewerContext.Provider value={viewerWith(vi.fn())}>
+      <FileViewerContext.Provider value={viewer}>
         <BubbleView bubble={bubble} />
       </FileViewerContext.Provider>,
     );
