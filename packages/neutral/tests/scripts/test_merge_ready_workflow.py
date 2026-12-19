@@ -14,9 +14,10 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 ROOT = REPO_ROOT
-WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/merge-ready.yml").read_text())
+WORKFLOW = yaml.safe_load(read_workflow("merge-ready.yml"))
 HEAD = "a" * 40
 
 
@@ -344,7 +345,7 @@ def test_incidental_mentions_do_not_record_merge_intent(tmp_path: Path, body: st
 
 
 def test_required_lint_lane_runs_sweep_tests_and_shell_validation() -> None:
-    lint = yaml.safe_load((ROOT / ".github/workflows/lint.yml").read_text())
+    lint = yaml.safe_load(read_workflow("lint.yml"))
     job = lint["jobs"]["pre-commit"]
     assert job["name"] == "Pre-commit checks"
     sweep = next(
@@ -362,7 +363,7 @@ def test_required_lint_lane_runs_sweep_tests_and_shell_validation() -> None:
 
 
 def test_sweep_schedule_and_manual_dry_run_policy() -> None:
-    workflow = yaml.safe_load((ROOT / ".github/workflows/merge-ready-sweep.yml").read_text())
+    workflow = yaml.safe_load(read_workflow("merge-ready-sweep.yml"))
     triggers = workflow.get("on", workflow.get(True))
     assert triggers["schedule"] == [{"cron": "7,22,37,52 * * * *"}]
     dry_run = triggers["workflow_dispatch"]["inputs"]["dry_run"]

@@ -11,11 +11,12 @@ import yaml
 
 from scripts.dev.ci_usage import chat_request, main, ocr_request_headers, probe
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_ci_file, read_workflow
 from tests.e2e.helpers import harness_model_base_url, model_base_url
 from zof_neutral.models.databricks_ai_gateway import CI_CONTEXT_ENV, REQUEST_TAGS_HEADER
 
 ROOT = REPO_ROOT
-INVENTORY = json.loads((ROOT / ".github/model-usage.json").read_text())
+INVENTORY = json.loads(read_ci_file(".github/model-usage.json"))
 
 
 @pytest.fixture(autouse=True)
@@ -195,7 +196,7 @@ def test_native_reconnect_setup_preserves_ci_context(monkeypatch, tmp_path, ci):
 
 
 def _workflow(name):
-    return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+    return yaml.safe_load(read_workflow(name))
 
 
 def test_every_workflow_has_an_explicit_model_usage_classification():
@@ -210,7 +211,7 @@ def test_every_workflow_has_an_explicit_model_usage_classification():
         "Review .github/model-usage.json when adding or removing a workflow"
     )
     for name in INVENTORY["non_model_workflows"]:
-        source = (ROOT / ".github/workflows" / name).read_text()
+        source = read_workflow(name)
         assert not re.search(
             r"secrets\.(?:LLM_API_KEY|GATEWAY_BASE_URL|OPENAI_API_KEY|ANTHROPIC_API_KEY)\b"
             r"|vars\.ZOF_NEUTRAL_CI_\w*MODEL\b|issue-priority-event|actions/run-zof-neutral-agent",
@@ -242,9 +243,7 @@ def test_workflow_and_shared_callers_retain_their_pipeline_identity(name):
 
 
 def test_shared_actions_and_reusable_workflows_require_caller_identity():
-    action = yaml.safe_load(
-        (ROOT / ".github/actions/run-zof-neutral-agent/action.yml").read_text()
-    )
+    action = yaml.safe_load(read_ci_file(".github/actions/run-zof-neutral-agent/action.yml"))
     assert action["inputs"]["pipeline"]["required"] is True
     for name in ("Write Zof Neutral provider config", "Run the agent"):
         step = next(step for step in action["runs"]["steps"] if step["name"] == name)
@@ -282,7 +281,7 @@ def test_flake_reproduction_can_run_historical_revisions(monkeypatch, capsys, ru
 
 @pytest.mark.parametrize("name", ["auto-assign-reviewer", "vscode-release-pr", "feature-blog"])
 def test_direct_model_workflows_use_the_tagged_request_builder(name):
-    source = (ROOT / f".github/workflows/{name}.yml").read_text()
+    source = read_workflow(f"{name}.yml")
     assert "from dev.ci_usage import chat_request" in source
     assert "req = chat_request(" in source
     assert "urllib.request.Request(" not in source
@@ -291,7 +290,7 @@ def test_direct_model_workflows_use_the_tagged_request_builder(name):
 
 @pytest.mark.parametrize("name", ["doc-sync", "security-triage", "issue-triage", "polly-review"])
 def test_native_model_workflows_use_gateway_routes_and_validate_context(name):
-    source = (ROOT / f".github/workflows/{name}.yml").read_text()
+    source = read_workflow(f"{name}.yml")
     assert "ci_gateway_base_url(gw, 'anthropic')" in source
     assert "ci_request_tags(strict=True)" in source
     assert "gw + '/anthropic'" not in source

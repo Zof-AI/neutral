@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_ci_file, read_workflow
 
 CONFIG = REPO_ROOT / ".github/dependabot.yml"
 
@@ -136,14 +137,12 @@ def test_active_ecosystems_carry_labels_and_commit_prefix(entries: list[dict[str
 def test_workspace_coverage_maps_to_real_jobs_and_steps():
     import json
 
-    policy = json.loads((REPO_ROOT / ".github/dependabot-automerge.json").read_text())
+    policy = json.loads(read_ci_file(".github/dependabot-automerge.json"))
     for importer, coverage in policy["npm"]["consumers"].items():
         assert (REPO_ROOT / importer / "package.json").is_file()
         for consumer in coverage:
             assert consumer["workflow"] in policy["workflow_test_jobs"], consumer
-            workflow = yaml.safe_load(
-                (REPO_ROOT / ".github/workflows" / consumer["workflow"]).read_text()
-            )
+            workflow = yaml.safe_load(read_workflow(consumer["workflow"]))
             jobs = [job for job in workflow["jobs"].values() if job.get("name") == consumer["job"]]
             assert len(jobs) == 1, consumer
             assert not jobs[0].get("continue-on-error"), consumer
@@ -185,7 +184,7 @@ def test_app_refresh_permissions_cover_optional_and_reusable_workflows(monkeypat
     "name", ["oss-regen-on-comment.yml", "oss-regenerate-and-smoke.yml", "dependabot-regen.yml"]
 )
 def test_regeneration_preserves_pins_and_skips_install_scripts(name):
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows" / name).read_text())
+    workflow = yaml.safe_load(read_workflow(name))
     steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
     regeneration = [
         step["run"] for step in steps if "pnpm install --lockfile-only" in step.get("run", "")
@@ -199,7 +198,7 @@ def test_regeneration_preserves_pins_and_skips_install_scripts(name):
 
 
 def _workflow(name: str) -> tuple[str, dict[str, Any]]:
-    text = (REPO_ROOT / ".github/workflows" / name).read_text()
+    text = read_workflow(name)
     workflow = yaml.safe_load(text)
     # PyYAML reads the bare `on:` key as the boolean True.
     workflow["on"] = workflow.pop(True, workflow.get("on"))

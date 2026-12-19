@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 WORKFLOW = REPO_ROOT / ".github/workflows/draft-release-notes.yml"
 pytestmark = pytest.mark.posix_only
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.posix_only
 
 @pytest.mark.parametrize("failure", ["composition", "move", None])
 def test_composition_step_preserves_fallback_until_success(tmp_path, failure) -> None:
-    workflow = yaml.safe_load(WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(WORKFLOW.name))
     step = next(
         step
         for step in workflow["jobs"]["draft"]["steps"]
@@ -54,7 +55,7 @@ def test_composition_step_preserves_fallback_until_success(tmp_path, failure) ->
     ],
 )
 def test_composition_step_omits_other_contributions(tmp_path, raw) -> None:
-    workflow = yaml.safe_load(WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(WORKFLOW.name))
     step = next(
         step
         for step in workflow["jobs"]["draft"]["steps"]

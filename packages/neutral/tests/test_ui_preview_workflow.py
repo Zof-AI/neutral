@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-WORKFLOW = Path(".github/workflows/ui-preview.yml").read_text()
+from tests._helpers.workflows import read_workflow
+
+WORKFLOW = read_workflow("ui-preview.yml")
 DEPLOY_JOB = yaml.safe_load(WORKFLOW)["jobs"]["deploy"]
 PROVISION_STEP = next(step for step in DEPLOY_JOB["steps"] if step.get("id") == "app")
 APP_NAME = "zof-neutral-ui-preview-pr-123"

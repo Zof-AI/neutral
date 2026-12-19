@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 pytestmark = pytest.mark.posix_only
 
@@ -49,7 +50,7 @@ _QUOTED_REVIEW = f"## Blocking issues\nDo not strip inline `{_MARKER}` text.\n"
     ],
 )
 def test_review_output_preserves_final_review(tmp_path: Path, raw: str, expected: str) -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "polly")
     # Replay the workflow from captured CLI stdout through GITHUB_OUTPUT.
     script = step["run"][step["run"].index('python3 -c "') :]
@@ -99,7 +100,7 @@ def test_empty_review_flags_model_capacity(
     tmp_path: Path, stderr_log: str, at_capacity: bool
 ) -> None:
     """An empty review from a model-capacity failure is flagged; other empties aren't."""
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "polly")
     script = step["run"][step["run"].index('python3 -c "') :]
     output = tmp_path / "polly_output.txt"
@@ -133,7 +134,7 @@ def test_empty_review_flags_model_capacity(
 def test_failure_diagnostics_preserves_logs_without_gateway_secrets(
     tmp_path: Path, gateway_path: str
 ) -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(
         s
         for s in workflow["jobs"]["review"]["steps"]
@@ -207,7 +208,7 @@ def test_review_diagnostics_retain_raw_stdout(
     if timeout_command is None:
         pytest.skip("The Ubuntu workflow requires GNU timeout.")
     (tmp_path / "timeout").symlink_to(timeout_command)
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     steps = {step["name"]: step for step in workflow["jobs"]["review"]["steps"]}
     review = _REVIEW + scope_suffix
     if failure_step == "secret-scan":

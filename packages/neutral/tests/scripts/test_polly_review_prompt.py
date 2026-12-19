@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 pytestmark = pytest.mark.posix_only
 
@@ -74,7 +75,7 @@ def prompt_workspace(tmp_path: Path) -> Path:
 
 
 def _generate_prompt(checkout: Path, author_association: str) -> subprocess.CompletedProcess[str]:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "ctx")
     script = step["run"].split("python3 -u <<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
     artifacts = checkout / "artifacts"
@@ -310,7 +311,7 @@ def test_prompt_bounds_scope_by_linked_issues(
 
 
 def test_review_job_can_read_linked_issues() -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     assert workflow["jobs"]["review"]["permissions"] == {
         "contents": "read",
         "issues": "read",
@@ -320,7 +321,7 @@ def test_review_job_can_read_linked_issues() -> None:
 
 
 def test_linked_issue_lookup_writes_the_artifact_the_prompt_reads() -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     step = next(s for s in workflow["jobs"]["review"]["steps"] if s.get("id") == "ctx")
     lookup = (
         "python3 .github/scripts/polly-review-summary.py linked-issues "

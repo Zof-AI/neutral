@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 _ROOT = REPO_ROOT
 _WORKFLOW = _ROOT / ".github/workflows/oss-publish-images.yml"
@@ -72,7 +73,7 @@ def _step_platforms(inputs: dict, label: str) -> str:
 
 
 def test_release_image_builds_do_not_run_web_build_under_emulation() -> None:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     stages_by_file: dict[str, list[dict]] = {}
 
     inspected, emulated = [], []

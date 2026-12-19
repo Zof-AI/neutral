@@ -7,12 +7,11 @@ from pathlib import Path
 
 import yaml
 
-from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 
 def test_snapshot_update_verifies_only_failed_cases() -> None:
-    workflow = REPO_ROOT / ".github/workflows/ui-snapshot-update.yml"
-    steps = yaml.safe_load(workflow.read_text())["jobs"]["render"]["steps"]
+    steps = yaml.safe_load(read_workflow("ui-snapshot-update.yml"))["jobs"]["render"]["steps"]
     script = next(
         step["run"]
         for step in steps
