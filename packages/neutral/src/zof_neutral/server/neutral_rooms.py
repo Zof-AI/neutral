@@ -1928,12 +1928,18 @@ class RoomService:
         self.store.set_labels(room, {member_label(agent.key): encode_member(agent)})
         publish_members_changed(room)
 
-    async def remove(self, app: Any, conv: Conversation, actor: str, key: str) -> None:
+    async def remove(
+        self, app: Any, conv: Conversation, actor: str, key: str, *, announce: bool = False
+    ) -> None:
+        """*announce* says in the room who removed it; a rolled-back switch stays silent."""
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
             fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
-            await self._remove(app, fresh or conv, actor, key)
+            agent = await self._remove(app, fresh or conv, actor, key)
+        if announce:
+            names = await asyncio.to_thread(_display_names, self.permissions, [actor])
+            await self.post_zof(conv.id, f"{names.get(actor, actor)} removed {agent.name}.")
 
-    async def _remove(self, app: Any, conv: Conversation, actor: str, key: str) -> None:
+    async def _remove(self, app: Any, conv: Conversation, actor: str, key: str) -> RoomAgent:
         agent = next((a for a in room_members(conv.labels) if a.key == key), None)
         if agent is None:
             raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
@@ -1960,6 +1966,7 @@ class RoomService:
                 await self._reopen_room_typing(conv.id)
                 await self._reopen_sub_agents(conv.id)
         publish_members_changed(conv.id)
+        return agent
 
     # -- hidden room context -------------------------------------------------
 

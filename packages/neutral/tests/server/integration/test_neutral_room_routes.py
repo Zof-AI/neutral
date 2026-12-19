@@ -164,6 +164,11 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             assert removed.status_code == 204
             after = (await client.get(f"{base}/members", headers=cookies[theo])).json()
             assert [a["key"] for a in after["agents"]] == ["codex"]
+            # The room says who removed it, in the server's words.
+            items = (await client.get(f"{base}/items", headers=cookies[reader])).json()["data"]
+            said = [i for i in items if i.get("role") == "assistant" and i.get("model") == "zof"]
+            texts = [block.get("text", "") for i in said for block in i.get("content", [])]
+            assert any(text.endswith(" removed Claude Code.") for text in texts), texts
             gone = await client.delete(f"{base}/agents/claude", headers=cookies[theo])
             assert gone.status_code == 404
 

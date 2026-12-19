@@ -525,6 +525,26 @@ describe("parseEvent — response.elicitation_resolved", () => {
     } satisfies ElicitationResolved);
   });
 
+  it("keeps who answered alongside the verdict", () => {
+    const ev = parseEvent("response.elicitation_resolved", {
+      elicitation_id: "elic_5",
+      action: "accept",
+      resolved_by: "editor@example.test",
+    });
+    expect(ev).toEqual({
+      type: "elicitation_resolved",
+      elicitationId: "elic_5",
+      action: "accept",
+      resolvedBy: "editor@example.test",
+    } satisfies ElicitationResolved);
+    // Without a verdict nobody decided, so nobody is named.
+    const cleared = parseEvent("response.elicitation_resolved", {
+      elicitation_id: "elic_6",
+      resolved_by: "editor@example.test",
+    });
+    expect(cleared).toEqual({ type: "elicitation_resolved", elicitationId: "elic_6" });
+  });
+
   it("omits a missing or unknown action rather than inventing one", () => {
     // Tool-result auto-resolves publish no action; a malformed value must
     // not leak through as a fake verdict.

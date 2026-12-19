@@ -286,7 +286,7 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "remove an agent from this room")
         require_rooms()
-        await rooms.remove(request.app, conv, user_id, key)
+        await rooms.remove(request.app, conv, user_id, key, announce=True)
         return Response(status_code=204)
 
     @router.get("/sessions/{session_id}/room-settings")

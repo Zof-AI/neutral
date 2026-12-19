@@ -4313,10 +4313,12 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     // ``content`` rides through the response field so multi-choice
     // cards (AskUserQuestion) can render the selected label rather
     // than a generic "Approved" pill.
+    const answerer = getCurrentAuthorId();
     const responseValue: ElicitationBlock["response"] = {
       action,
       ...(content === undefined ? {} : { content }),
       ...(meta === undefined ? {} : { _meta: meta }),
+      ...(answerer === null ? {} : { by: answerer }),
     };
     write((s) => ({
       blocks: s.blocks.map((b) =>
@@ -11035,6 +11037,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
           response: {
             action: event.action ?? "auto_resolved",
             ...(event.reason ? { reason: event.reason } : {}),
+            ...(event.resolvedBy ? { by: event.resolvedBy } : {}),
           },
         };
         return {

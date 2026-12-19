@@ -175,7 +175,9 @@ def register_elicitations_routes(
         )
         note_browser_answer(request, auth_provider, session_id, _resolve_data)
         _record_approval_answer(session_id, _resolve_data, user_id)
-        await _resolve_elicitation(session_id, _resolve_data, runner_router, conversation_store)
+        await _resolve_elicitation(
+            session_id, _resolve_data, runner_router, conversation_store, answered_by=user_id
+        )
         # Apply any policy writes deferred by the relay tool-call ASK gate
         # (e.g. a cost-budget checkpoint) now that the verdict is in.
         await _apply_pending_policy_ask_writes(
