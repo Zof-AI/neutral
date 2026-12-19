@@ -22,6 +22,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner._proc import kill_tree, process_alive, spawn_kwargs
 from zof_neutral.inner.datamodel import CredentialProxySpec, OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import (
@@ -665,8 +666,8 @@ _HELPER_BACKENDS = [
     pytest.param(
         "linux_bwrap",
         marks=pytest.mark.skipif(
-            sys.platform != "linux" or shutil.which("bwrap") is None,
-            reason="requires Linux and bwrap",
+            not bwrap_usable(),
+            reason="requires Linux and a working bwrap",
         ),
     ),
 ]

@@ -6,7 +6,6 @@ import errno
 import json
 import os
 import shlex
-import shutil
 import stat
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner import sandbox as sb
 
 
@@ -449,7 +449,7 @@ def test_seatbelt_denies_new_hardlink_from_readonly_source(tmp_path: Path) -> No
 def test_bwrap_denies_new_hardlink_from_readonly_source(tmp_path: Path) -> None:
     from zof_neutral.inner.bwrap_sandbox import BwrapSandboxBackend
 
-    if shutil.which("bwrap") is None:
+    if not bwrap_usable():
         pytest.skip("bubblewrap is unavailable")
     trusted = tmp_path / "trusted"
     trusted.mkdir()

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -325,6 +326,15 @@ def test_identical_base_path_invocation_reuses_recorded_pair(tmp_path, monkeypat
     )
 
 
+def _ipv6_loopback_bindable() -> bool:
+    try:
+        with socket.socket(socket.AF_INET6) as sock:
+            sock.bind(("::1", 0))
+    except OSError:
+        return False
+    return True
+
+
 @pytest.mark.parametrize(
     "case",
     ["environment-config", "foreground-config-parity", "ipv6-cli-bare", "ipv6-cli-bracketed"],
@@ -346,6 +356,8 @@ def test_pair_configuration_resolution(tmp_path, monkeypatch, db_uri, case):
         else "127.0.0.1"
     )
     if case.startswith("ipv6-cli-"):
+        if not _ipv6_loopback_bindable():
+            pytest.skip("this host has no IPv6 loopback")
         monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", "accounts")
         monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
         monkeypatch.setenv("ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET", "ab" * 32)

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.polling import poll_until_async
 from tests.budgets import budget
 from zof_neutral.terminals import file_staging
@@ -26,7 +27,7 @@ from zof_neutral.terminals.file_staging import (
 )
 
 KEY = "zof-neutral-terminal-ab12cd"
-_BWRAP = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bwrap not installed")
+_BWRAP = pytest.mark.skipif(not bwrap_usable(), reason="needs a working bubblewrap")
 _NOT_ROOT = pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores directory permissions"
 )

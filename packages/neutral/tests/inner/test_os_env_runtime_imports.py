@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.os_env import (
     CallerProcessOSEnvironment,
@@ -20,8 +20,8 @@ from zof_neutral.inner.os_env import (
 
 pytestmark = pytest.mark.posix_only
 requires_bwrap = pytest.mark.skipif(
-    sys.platform != "linux" or shutil.which("bwrap") is None,
-    reason="requires Linux and bwrap",
+    not bwrap_usable(),
+    reason="requires Linux and a working bwrap",
 )
 
 

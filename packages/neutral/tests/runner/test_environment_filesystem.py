@@ -23,6 +23,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.budgets import budget
@@ -1138,7 +1139,7 @@ _SANDBOX_BACKENDS = [
     pytest.param(
         "linux_bwrap",
         marks=pytest.mark.skipif(
-            not (sys.platform.startswith("linux") and shutil.which("bwrap")),
+            not bwrap_usable(),
             reason="linux_bwrap requires Linux + bwrap on PATH",
         ),
     ),

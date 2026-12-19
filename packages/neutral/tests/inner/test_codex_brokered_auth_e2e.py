@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner.codex_executor import CodexExecutor, _require_brokered_codex_version
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.executor import TextChunk, TurnComplete
@@ -108,7 +109,7 @@ async def test_real_codex_seatbelt_signer_turn_and_cleanup(
 
 
 @pytest.mark.skipif(
-    not sys.platform.startswith("linux") or shutil.which("bwrap") is None,
+    not bwrap_usable(),
     reason="requires Linux with bubblewrap",
 )
 async def test_linux_bwrap_real_signer_relay_with_deterministic_worker(tmp_path: Path) -> None:

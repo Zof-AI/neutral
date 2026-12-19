@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import shlex
-import shutil
 import socket
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.egress_ca import prepare_isolated_egress_ca
 from zof_neutral.inner import credential_proxy as credential_module
 from zof_neutral.inner import os_env as os_module
@@ -552,7 +552,7 @@ async def test_callback_rejects_bundle_credentials_before_execution(
 def real_callback_sandbox(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     if sys.platform not in ("darwin", "linux"):
         pytest.skip("requires Seatbelt or bubblewrap")
-    if sys.platform == "linux" and shutil.which("bwrap") is None:
+    if sys.platform == "linux" and not bwrap_usable():
         pytest.skip("requires bubblewrap")
     prepare_isolated_egress_ca(tmp_path / "ca", monkeypatch)
 
