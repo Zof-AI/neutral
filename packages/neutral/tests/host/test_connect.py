@@ -10,6 +10,7 @@ import logging
 import os
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -115,6 +116,7 @@ from zof_neutral.host.identity import HostIdentity
 from zof_neutral.host.maintenance import HostMaintenanceJanitor
 from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc, ZygoteUnavailable
 from zof_neutral.host.session_env import session_env_handoff
+from zof_neutral.inner import _proc
 from zof_neutral.onboarding import harness_install
 from zof_neutral.onboarding.harness_install import READINESS_CLI_PROBE_TIMEOUT_S
 from zof_neutral.onboarding.harness_login import CodexDeviceLogin
@@ -5436,6 +5438,90 @@ def test_cleanup_runners_shares_one_grace_and_sweeps_killed_runners_terminals(
         if proc.stdout is not None:
             proc.stdout.close()
     assert swept == [True]
+
+
+_RUNNER_WITH_STUBBORN_CHILD = (
+    "import subprocess,sys,time\n"
+    "child = subprocess.Popen([sys.executable, '-c', "
+    "'import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)'], "
+    "start_new_session=True)\n"
+    "print(child.pid, flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
+def _runner_with_stubborn_child() -> tuple[subprocess.Popen[bytes], int]:
+    """A runner that exits on SIGTERM, with a child in its own session that ignores it."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _RUNNER_WITH_STUBBORN_CHILD],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert proc.stdout is not None
+    child_pid = int(proc.stdout.readline())
+    # The child's ignore must be in place before the host signals it.
+    time.sleep(0.3)
+    return proc, child_pid
+
+
+def _kill_if_alive(pid: int) -> None:
+    with contextlib.suppress(OSError):
+        os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")
+def test_cleanup_runners_stops_what_its_runners_started(tmp_path: Path) -> None:
+    """A runner's own child that ignores SIGTERM must not outlive the host's Ctrl-C."""
+    host = _make_host_process()
+    proc, child_pid = _runner_with_stubborn_child()
+    host._runners["runner_a"] = _RunnerHandle(proc=proc, log_path=tmp_path / "runner_a.log")
+    try:
+        host._cleanup_runners(grace_s=1.0)
+
+        assert proc.poll() is not None
+        assert not _proc.process_alive(child_pid)
+    finally:
+        _kill_if_alive(child_pid)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+
+def test_a_second_ctrl_c_during_cleanup_still_kills_the_runners(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pressing Ctrl-C again skips the rest of the grace; it never leaves runners running."""
+    host = _make_host_process()
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+            "print('ready',flush=True);time.sleep(60)",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert proc.stdout is not None
+    proc.stdout.readline()
+    real_wait = proc.wait
+    interrupted: list[bool] = []
+
+    def wait(timeout: float | None = None) -> int:
+        if not interrupted:
+            interrupted.append(True)
+            raise KeyboardInterrupt
+        return real_wait(timeout)
+
+    monkeypatch.setattr(proc, "wait", wait)
+    host._runners["stubborn"] = _RunnerHandle(proc=proc, log_path=tmp_path / "stubborn.log")
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            host._cleanup_runners(grace_s=30.0)
+        assert proc.poll() is not None
+        assert host._runners == {}
+    finally:
+        _kill_if_alive(proc.pid)
+        proc.stdout.close()
 
 
 def test_reap_orphans_reaps_orphaned_children(tmp_path: Path) -> None:

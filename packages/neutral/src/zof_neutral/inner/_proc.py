@@ -565,6 +565,40 @@ def run_isolated(
     return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
 
+def snapshot_process_tree(pid: int) -> dict[int, float]:
+    """Identify *pid* and its live descendants now, while the tree still links them."""
+    return _snapshot_identities(pid)
+
+
+def stop_process_identities(identities: dict[int, float], *, grace: float) -> int:
+    """SIGTERM each snapshotted process still running, then SIGKILL those left after *grace*.
+
+    Only a PID whose start time still matches is signalled, so a reused PID is never touched.
+
+    :returns: How many processes needed the SIGKILL.
+    """
+    _signal_identities(identities, force=False)
+    deadline = time.monotonic() + grace
+    while True:
+        left = {pid: stamp for pid, stamp in identities.items() if _identity_alive(pid, stamp)}
+        if not left or time.monotonic() >= deadline:
+            break
+        time.sleep(0.05)
+    _signal_identities(left, force=True)
+    return len(left)
+
+
+def _identity_alive(pid: int, create_time: float) -> bool:
+    try:
+        proc = psutil.Process(pid)
+        return _process_start_stamp(proc) == create_time and proc.status() not in (
+            psutil.STATUS_ZOMBIE,
+            psutil.STATUS_DEAD,
+        )
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
 def _wait_gone(pid: int, timeout: float) -> None:
     with suppress(psutil.NoSuchProcess, psutil.AccessDenied):
         psutil.Process(pid).wait(timeout=timeout)

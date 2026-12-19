@@ -447,6 +447,8 @@ _ORPHAN_REAP_INTERVAL_S = 2.0
 # Runners close their terminals and transcripts on SIGTERM; one shared budget
 # keeps Ctrl-C bounded however many runners are live.
 _RUNNER_SHUTDOWN_GRACE_S = 10.0
+# What a runner started gets this long after its runner exits, before SIGKILL.
+_RUNNER_CHILD_SHUTDOWN_GRACE_S = 2.0
 
 
 def _install_child_subreaper() -> bool:
@@ -5982,23 +5984,36 @@ class HostProcess:
     def _cleanup_runners(self, grace_s: float = _RUNNER_SHUTDOWN_GRACE_S) -> None:
         """Terminate all live runners on shutdown, sharing one grace period.
 
+        What the runners (and the zygote) started is snapshotted first, so a child in its
+        own session that outlives its runner is still stopped, by SIGKILL if it must be.
+
         :param grace_s: Seconds all runners together get to close before a kill.
         :returns: None.
         """
+        tree = self._snapshot_runner_trees()
         for runner_id, handle in self._runners.items():
             if handle.proc.poll() is None:
                 _logger.info("Terminating runner %s on shutdown", runner_id)
                 handle.proc.terminate()
         deadline = time.monotonic() + grace_s
         killed = False
+        stop_now: KeyboardInterrupt | None = None
         for runner_id, handle in self._runners.items():
             try:
-                handle.proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+                if stop_now is None:
+                    handle.proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+                late = handle.proc.poll() is None
             except subprocess.TimeoutExpired:
+                late = True
+            except KeyboardInterrupt as interrupt:
+                # Another Ctrl-C ends the grace early; it must never leave runners running.
+                stop_now = interrupt
+                late = handle.proc.poll() is None
+            if late:
                 handle.proc.kill()
                 killed = True
                 # Reaped, so the terminal sweep below sees its owner as gone.
-                with contextlib.suppress(subprocess.TimeoutExpired):
+                with contextlib.suppress(subprocess.TimeoutExpired, KeyboardInterrupt):
                     handle.proc.wait(timeout=2.0)
             # Pair each start line, or the foreground terminal reads as runners left running.
             _print_host_status(
@@ -6007,12 +6022,36 @@ class HostProcess:
                 session_id=handle.session_id,
             )
         self._runners.clear()
-        if killed:
+        left = _proc.stop_process_identities(
+            tree, grace=0.0 if stop_now is not None else _RUNNER_CHILD_SHUTDOWN_GRACE_S
+        )
+        if left:
+            _logger.warning("Killed %d process(es) the runners left running", left)
+        if killed or left:
             # A killed runner never closed its detached tmux servers.
             from zof_neutral.inner.terminal import reap_orphaned_terminals
 
             with contextlib.suppress(Exception):
                 reap_orphaned_terminals()
+        if stop_now is not None:
+            raise stop_now
+
+    def _snapshot_runner_trees(self) -> dict[int, float]:
+        """Every live process under this host's runners and zygote, never the zygote itself."""
+        roots = [
+            handle.proc.pid for handle in self._runners.values() if handle.proc.poll() is None
+        ]
+        zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
+        if zygote_pid is not None:
+            roots.append(zygote_pid)
+        tree: dict[int, float] = {}
+        for pid in roots:
+            with contextlib.suppress(Exception):
+                tree.update(_proc.snapshot_process_tree(pid))
+        if zygote_pid is not None:
+            # Stopped last, by its own control socket.
+            tree.pop(zygote_pid, None)
+        return tree
 
     async def _connect_and_serve(self) -> None:
         """Single connection attempt: connect, hello, serve.
