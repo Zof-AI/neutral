@@ -211,6 +211,33 @@ def test_room_context_joins_a_member_message_only_on_delivery(store):
     assert again is body
 
 
+def test_room_context_leaves_out_a_message_still_waiting_for_its_own_turn(store):
+    room = store.create_conversation(title="Payment retries").id
+    _say(store, room, "assistant", "Receipt change is ready.", agent="codex-native-ui")
+    member = store.create_conversation(title="Claude Code in Payment retries")
+    store.set_labels(member.id, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    listed = RoomAgent("claude", "claude-native", "theo", member.id)
+    store.set_labels(room, {member_label("claude"): encode_member(listed)})
+    member = store.get_conversation(member.id)
+    later = _say(store, room, "user", "Which agent are you?", by="theo")
+    service = RoomService(store, None)
+    service._queue_turn_sources(room, [Turn("agent", "claude", "Which agent are you?")], later.id)
+
+    def delivered() -> str:
+        text = [{"type": "input_text", "text": "Pick up the work."}]
+        body = SessionEventInput(type="message", data={"role": "user", "content": text})
+        sent = asyncio.run(service.with_room_context(member, body))
+        block = take_room_context(member.id, sent.data.get("stable_id"))
+        return block["source_metadata"]["room_context"] if block else ""
+
+    # An earlier turn answering it too would post the same reply twice.
+    first = delivered()
+    assert "Receipt change is ready." in first
+    assert "Which agent are you?" not in first
+    service._release_turn_source(room, "claude", later.id)
+    assert "Which agent are you?" in delivered()
+
+
 def test_a_room_without_members_gets_no_context(store):
     room = store.create_conversation(title="Solo").id
     _say(store, room, "user", "hi", by="leila")

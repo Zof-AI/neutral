@@ -21,7 +21,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -918,6 +918,7 @@ def unseen_context(
     key: str,
     *,
     exclude: set[str] | None = None,
+    waiting: Collection[str] = (),
 ) -> tuple[str | None, str | None]:
     """The room messages agent *key* hasn't seen, oldest first, and the newest item id.
 
@@ -927,7 +928,16 @@ def unseen_context(
     labels = store.get_labels(room, (SEEN_LABEL_PREFIX + key,))
     seen = labels.get(SEEN_LABEL_PREFIX + key)
     rows = store.list_items(room, order="desc", type="message", limit=_CONTEXT_MESSAGES).data
-    newest = rows[0].id if rows else None
+    if waiting:
+        # Its own turn delivers it later; seen here too, the agent would answer it twice.
+        oldest = max(
+            (index for index, item in enumerate(rows) if item.id in waiting), default=None
+        )
+        if oldest is not None:
+            unseen = next((index for index, item in enumerate(rows) if item.id == seen), None)
+            if unseen is None or unseen > oldest:
+                rows = rows[oldest + 1 :]
+    newest = rows[0].id if rows else seen
     picked: list[ConversationItem] = []
     for item in rows:
         if item.id == seen:
@@ -1162,6 +1172,8 @@ class RoomService:
         self._woke_at: dict[str, float] = {}
         # The last message to reach each agent in each room; the next one for it waits on it.
         self._turn_order: dict[tuple[str, str], asyncio.Future[None]] = {}
+        # Room messages each agent has a turn for that hasn't started; kept out of its context.
+        self._waiting_sources: dict[tuple[str, str], set[str]] = {}
         # Sharing and trial merges after turns, one at a time per room.
         self._share_locks: dict[str, asyncio.Lock] = {}
         # What each agent has changed, rebuilt by the next turn. Conflicts are cached
@@ -1971,14 +1983,16 @@ class RoomService:
             room, key = conv.id, default.key
         elif not await self._member_of(room, key, conv.id):
             return body
-        elif conv.id == (await asyncio.to_thread(self.store.get_labels, room, (MAIN_LABEL,))).get(
+        agent_key = key
+        if conv.id == (await asyncio.to_thread(self.store.get_labels, room, (MAIN_LABEL,))).get(
             MAIN_LABEL
         ):
             key = MAIN_SEEN_KEY
         if not isinstance(body.data.get("content"), list):
             return body
+        waiting = set(self._waiting_sources.get((room, agent_key), ()))
         context, newest = await asyncio.to_thread(
-            unseen_context, self.store, self.permissions, room, key
+            lambda: unseen_context(self.store, self.permissions, room, key, waiting=waiting)
         )
         await asyncio.to_thread(mark_seen, self.store, room, key, newest)
         if context is None:
@@ -2199,6 +2213,7 @@ class RoomService:
         files: list[dict[str, Any]],
     ) -> None:
         """Run *turns* in the background, after the turns this room already has."""
+        self._queue_turn_sources(room, turns, source)
         task = asyncio.create_task(
             self._run(app, room, turns, actor, source, default, members, files),
             name=f"neutral-room-{room}",
@@ -2441,8 +2456,22 @@ class RoomService:
             )
         finally:
             place.close()
+            for turn in turns:
+                self._release_turn_source(room, turn.target, source)
             self.lanes.done(room, turns)
             await self._settle_room(room)
+
+    def _queue_turn_sources(self, room: str, turns: list[Turn], source: str) -> None:
+        for target in {turn.target for turn in turns if turn.kind == "agent"}:
+            self._waiting_sources.setdefault((room, target), set()).add(source)
+
+    def _release_turn_source(self, room: str, key: str, source: str) -> None:
+        waiting = self._waiting_sources.get((room, key))
+        if waiting is None:
+            return
+        waiting.discard(source)
+        if not waiting:
+            del self._waiting_sources[(room, key)]
 
     async def _settle_room(self, room: str) -> None:
         """Tell browsers the routed message is done, unless the room's own agent is busy."""
@@ -2495,6 +2524,7 @@ class RoomService:
                         await self.post_zof(room, skipped_notice(rest, agents, reason))
                     return
                 if turn.kind == "agent" and turn.target in agents:
+                    self._release_turn_source(room, turn.target, source)
                     stopped = await self.agent_turn(
                         app, room, agents[turn.target], turn.text, actor, files
                     )
