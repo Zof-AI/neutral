@@ -475,12 +475,6 @@ ROOM_INTERRUPT_OWNER_ONLY = (
 )
 
 
-def _room_agent_names(rooms: Any, conv: Conversation, keys: list[str]) -> str:
-    """The display names of the room agents with *keys*, joined for a message."""
-    names = {agent.key: agent.name for agent in rooms.room_agents(conv)}
-    return " and ".join(names.get(key, key) for key in keys)
-
-
 def _relaunch_connect_timeout_s(*, acknowledged: bool) -> float:
     """Seconds a relaunch waits for its runner to connect.
 
@@ -2775,10 +2769,8 @@ def register_events_routes(
                 )
                 stopped, failed = await stop_all_agents(rooms, request.app, conv, owner)
                 if failed:
-                    names = await asyncio.to_thread(_room_agent_names, rooms, conv, failed)
                     raise ZofNeutralError(
-                        f"Couldn't stop {names}. Try again.",
-                        code=ErrorCode.RUNNER_UNAVAILABLE,
+                        " ".join(failed.values()), code=ErrorCode.RUNNER_UNAVAILABLE
                     )
                 if stopped:
                     return {"queued": False}

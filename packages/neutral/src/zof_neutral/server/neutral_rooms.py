@@ -3107,13 +3107,18 @@ class RoomService:
                 item.response_id == PENDING_INPUT_RESPONSE_ID or item.status == "in_progress"
                 for item in items
             )
+            lane = self.lanes.running(session)
+            stopped = lane is not None and lane.stopped_by is not None
             if sent is not None and not pending:
                 # Saved inputs aren't listed until the agent takes them.
                 held = await asyncio.to_thread(self.store.get_item, session, sent)
+                # A Stop can end the turn before the agent echoes the input; once the agent
+                # is idle that input waits only for a receipt timeout, not for the agent.
                 pending = (
                     held is not None
                     and held.response_id == PENDING_INPUT_RESPONSE_ID
                     and held.status != "failed"
+                    and not (stopped and held.status == "incomplete")
                 )
             replied = any(
                 isinstance(item.data, MessageData) and item.data.role == "assistant"
@@ -3129,8 +3134,8 @@ class RoomService:
                 failed = True
                 continue
             settled += 1
-            # Two quiet polls after a reply; a turn that ends without text waits longer.
-            if (replied and settled >= 2) or settled >= 10:
+            # Two quiet polls after a reply or a Stop; a turn that ends without text waits longer.
+            if ((replied or stopped) and settled >= 2) or settled >= 10:
                 return items
         return None
 

@@ -56,6 +56,8 @@ class AgentsStopped(BaseModel):
 
     stopped: list[str]
     failed: list[str] = []
+    # Why each failed agent wasn't stopped, by key, so the person sees the real reason.
+    reasons: dict[str, str] = {}
 
 
 class UndoAgentWork(BaseModel):
@@ -375,7 +377,7 @@ def register_room_routes(
         """Stop every working agent; the room's owner only."""
         conv, user_id = await person_acting(request, session_id, "stop agents")
         stopped, failed = await stop_all_agents(rooms, request.app, conv, user_id)
-        return AgentsStopped(stopped=stopped, failed=failed)
+        return AgentsStopped(stopped=stopped, failed=list(failed), reasons=failed)
 
     @router.post("/sessions/{session_id}/agents/{key}/stop")
     async def stop_room_agent(request: Request, session_id: str, key: str) -> AgentsStopped:

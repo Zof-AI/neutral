@@ -218,9 +218,16 @@ export async function stopAllRoomAgents(
     method: "POST",
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
-  const body = (await response.json()) as { failed?: unknown };
+  const body = (await response.json()) as { failed?: unknown; reasons?: unknown };
   const failed = Array.isArray(body.failed) ? body.failed : [];
   if (failed.length === 0) return;
+  // Older servers send no reasons; then only the names are known.
+  const reasons =
+    body.reasons !== null && typeof body.reasons === "object"
+      ? (body.reasons as Record<string, unknown>)
+      : {};
+  const said = failed.map((key) => reasons[String(key)]).filter(nonEmpty);
+  if (said.length === failed.length) throw new Error(said.join(" "));
   const names = failed.map((key) => agents.find((agent) => agent.key === key)?.name ?? String(key));
   throw new Error(`Couldn't stop ${names.join(" and ")}. Try again.`);
 }
