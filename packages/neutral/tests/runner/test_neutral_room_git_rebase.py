@@ -599,7 +599,15 @@ def test_a_recorded_resolution_never_hides_the_conflict(room):
 
 
 def _skip_unless_case_insensitive(agent: Path) -> None:
-    if _git(agent, "config", "--bool", "core.ignorecase") != "true":
+    # Unset (exit 1) on a case-sensitive filesystem, which also means skip.
+    found = subprocess.run(
+        ["git", "config", "--bool", "core.ignorecase"],
+        cwd=agent,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if found.stdout.strip() != "true":
         pytest.skip("needs a case-insensitive filesystem")
 
 

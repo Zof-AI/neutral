@@ -134,7 +134,7 @@ def test_bearer_is_only_sent_to_the_server_it_was_issued_for(
     from zof_neutral.runner import _entry
     from zof_neutral.runner.identity import RUNNER_INITIAL_AUTH_TOKEN_ENV_VAR
 
-    assert read_proxy_bearer("https://ZOF_NEUTRAL.example.com/") == "front-door-token"
+    assert read_proxy_bearer("https://ZOF-NEUTRAL.example.com/") == "front-door-token"
     assert read_proxy_bearer("https://elsewhere.example.com") is None
     monkeypatch.delenv(_REMOTE_AUTH_TOKEN_ENV, raising=False)
     headers = _remote_headers("https://elsewhere.example.com", host_id=None)

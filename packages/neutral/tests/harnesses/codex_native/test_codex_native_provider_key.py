@@ -206,14 +206,22 @@ async def test_key_session_bridge_leaves_the_data_dir_only_when_the_workspace_ho
     """With the data dir outside the workspace, a key session keeps the persistent root."""
     hosted, _ = await _launch(home)
     repo = _workspace_repo(home)
-    # pytest's tmp_path is under $TMPDIR, itself a writable root, so drop it for the local host.
+    # pytest's tmp_path is under $TMPDIR or /tmp, both sandbox-writable roots, so
+    # drop TMPDIR and move the data dir's bridge root somewhere neither covers.
     monkeypatch.delenv("TMPDIR", raising=False)
-    local = codex_native_bridge.prepare_bridge_dir("session-2", provider_key=True, workspace=repo)
+    outside = Path(tempfile.mkdtemp(prefix="zof-neutral-bridge-test-", dir="/var/tmp"))
+    try:
+        monkeypatch.setattr(codex_native_bridge, "_BRIDGE_ROOT", outside / "codex-native")
+        local = codex_native_bridge.prepare_bridge_dir(
+            "session-2", provider_key=True, workspace=repo
+        )
 
-    assert hosted.codex_home.is_relative_to(codex_native_bridge.key_bridge_root())
-    assert local.parent == codex_native_bridge.bridge_root()
-    assert codex_native_bridge.bridge_dir_for_bridge_id("session-1") == hosted.bridge_dir
-    assert codex_native_bridge.bridge_dir_for_bridge_id("session-2") == local
+        assert hosted.codex_home.is_relative_to(codex_native_bridge.key_bridge_root())
+        assert local.parent == codex_native_bridge.bridge_root()
+        assert codex_native_bridge.bridge_dir_for_bridge_id("session-1") == hosted.bridge_dir
+        assert codex_native_bridge.bridge_dir_for_bridge_id("session-2") == local
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
 
 
 async def test_key_session_refuses_to_start_with_a_writable_codex_home(home: Path) -> None:

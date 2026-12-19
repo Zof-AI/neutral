@@ -7,7 +7,7 @@ runs the agent there with the ticket as its only input. The agent always builds
 on Zof-AI/zof-neutral.
 
 Usage (from the repo root):
-  python scripts/dev/feature.py https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug
+  python scripts/dev/feature.py https://linear.app/zof_neutral/issue/ZN-1234/slug
   python scripts/dev/feature.py <linear-url> --skip-push   # commit locally, no push/PR
   python scripts/dev/feature.py <linear-url> --yes         # skip the confirmation
 """
@@ -32,7 +32,7 @@ _AGENT_REL = "scripts/dev/feature-agent"
 
 
 def ticket_key(url: str) -> str:
-    """Return the lowercase ticket key (``zof-neutral-1234``) of a Linear issue URL.
+    """Return the lowercase ticket key (``zn-1234``) of a Linear issue URL.
 
     Raises ``ValueError`` when ``url`` is not a ``linear.app`` issue URL.
     """

@@ -275,6 +275,7 @@ map an area, remove it here in the same change.
 - Installing reusable agents: `zof-neutral agent`
 - Integrations, extensions, and remote sandboxes: `zof-neutral integration`,
   `zof-neutral extensions`, `zof-neutral sandbox`
+- Rooms and the model relay: `zof-neutral room`, `zof-neutral model-relay`
 
 **Partly mapped:** embedded authentication covers project writes and supporting
 account-context tests; other resource APIs and real identity-provider journeys

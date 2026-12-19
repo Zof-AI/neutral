@@ -257,7 +257,7 @@ def test_anything_but_a_valid_entry_is_skipped() -> None:
         "git@github.com:Zof-AI/zof-neutral.git",
         "https://github.com/Zof-AI/zof-neutral",
         "https://github.com/Zof-AI/zof-neutral.git/",
-        "ssh://git@example.com/team/zof_neutral.git",
+        "ssh://git@example.com/team/zof-neutral.git",
     ],
 )
 async def test_a_project_is_named_after_its_remote_repository(tmp_path: Path, remote: str) -> None:
