@@ -26,7 +26,7 @@ function watching(room: string) {
 }
 
 function slowServer() {
-  const answers: Array<(response: Response) => void> = [];
+  const answers: ((response: Response) => void)[] = [];
   const aborted: string[] = [];
   const spy = vi.spyOn(identity, "authenticatedFetch").mockImplementation(
     (path, init) =>
@@ -51,9 +51,9 @@ describe("invalidateRoomChanges", () => {
     await vi.waitFor(() => expect(server.answers).toHaveLength(2));
     server.answers[1]!(Response.json(empty));
     await vi.waitFor(() => expect(observer.getCurrentResult().isFetching).toBe(false));
-    expect(server.spy.mock.calls.filter(([path]) => String(path).endsWith("/changes"))).toHaveLength(
-      2,
-    );
+    expect(
+      server.spy.mock.calls.filter(([path]) => String(path).endsWith("/changes")),
+    ).toHaveLength(2);
     unsubscribe();
   });
 
@@ -67,7 +67,9 @@ describe("invalidateRoomChanges", () => {
     const before = reads();
     invalidateRoomChanges(client, "room-1");
     invalidateRoomChanges(client, "room-1");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(reads()).toBe(before);
     unsubscribe();
   });

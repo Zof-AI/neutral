@@ -662,7 +662,7 @@ async def _offered_models(
     """
     registry = getattr(getattr(app, "state", None), "host_registry", None)
     connection = registry.get(host_id) if registry is not None and host_id else None
-    if connection is None:
+    if registry is None or connection is None:
         raise ZofNeutralError(
             "This room's computer is offline, so Neutral can't check its models.",
             code=ErrorCode.CONFLICT,
