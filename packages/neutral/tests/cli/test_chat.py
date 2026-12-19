@@ -4627,6 +4627,33 @@ def test_run_attach_connects_post_only_without_binding_runner(
     assert captured["attach_harness"] == "codex"
 
 
+def test_room_view_opens_a_native_harness_room_without_its_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The room view sends through the room's route, so a native room never redirects."""
+    monkeypatch.setattr(
+        chat_module,
+        "_attach_session_info",
+        lambda **_kw: chat_module._AttachSessionInfo(
+            runner_online=True, agent_name="claude", harness="claude-native"
+        ),
+    )
+
+    def _must_not_redirect(**_kw: object) -> bool:
+        raise AssertionError("the room view redirected to the native terminal")
+
+    monkeypatch.setattr(chat_module, "_redirect_native_resume_if_needed", _must_not_redirect)
+    opened: dict[str, object] = {}
+    monkeypatch.setattr(chat_module, "_run_repl", lambda *_a, **kwargs: opened.update(kwargs))
+
+    chat_module.run_attach(
+        base_url="http://localhost:8000", conversation_id="conv_room", room_view=True
+    )
+
+    assert opened["resume_conversation_id"] == "conv_room"
+    assert opened["attach_only"] is True
+
+
 def test_run_attach_uses_session_snapshot_runner_online(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

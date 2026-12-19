@@ -175,6 +175,7 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
         conversation_id=room_id,
         auto_open_conversation=False,
         resume_parts=["cli", "room", room_id, "--server", base_url],
+        room_view=True,
     )
 
 

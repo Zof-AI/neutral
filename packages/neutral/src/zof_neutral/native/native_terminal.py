@@ -39,7 +39,7 @@ def end_if_typing_closed(metadata: Mapping[str, object]) -> None:
     if not isinstance(reason, str) or not reason:
         return
     room = metadata.get("room_session_id")
-    how = f"\nOpen the room: zof-neutral attach {printable(room)}" if isinstance(room, str) else ""
+    how = f"\nOpen the room: zof-neutral room {printable(room)}" if isinstance(room, str) else ""
     raise RoomTypingClosed(printable(reason) + how)
 
 
