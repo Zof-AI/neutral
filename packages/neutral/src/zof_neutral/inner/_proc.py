@@ -585,6 +585,12 @@ def stop_process_identities(identities: dict[int, float], *, grace: float) -> in
             break
         time.sleep(0.05)
     _signal_identities(left, force=True)
+    # SIGKILL lands asynchronously; give it a moment so callers see the processes gone.
+    kill_deadline = time.monotonic() + 1.0
+    while time.monotonic() < kill_deadline and any(
+        _identity_alive(pid, stamp) for pid, stamp in left.items()
+    ):
+        time.sleep(0.02)
     return len(left)
 
 
