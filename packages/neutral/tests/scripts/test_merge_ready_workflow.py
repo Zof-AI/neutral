@@ -414,6 +414,8 @@ def _run_helper(
     state: str = "success",
     expires: str = "2026-10-19T12:00:01Z",
 ) -> tuple[dict[str, str], list[list[str]], str]:
+    if not shutil.which("bash") or not shutil.which("jq"):
+        pytest.skip("The merge-ready scripts require bash and jq")
     (tmp_path / "replies.json").write_text(json.dumps(replies))
     (tmp_path / "clock").write_text("2026-10-19T12:00:00Z")
     gh = tmp_path / "gh"
