@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import os
 import shutil
 import sys
@@ -97,6 +98,13 @@ from zof_neutral.runtime.filesystem_registry import GitFilesystemRegistry  # noq
 pytest_plugins = ["tests._token_usage"]
 
 
+def _installed(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ModuleNotFoundError:  # a missing parent package, e.g. ``databricks``
+        return False
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Translate ``@pytest.mark.llm_flaky`` into a rerunfailures ``flaky``
     marker; each rerun resolves to a different model via
@@ -105,6 +113,9 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     is_windows = os.name == "nt"
     skip_posix = pytest.mark.skip(reason="POSIX-only test; skipped on Windows")
     skip_windows = pytest.mark.skip(reason="Windows-only test; skipped on POSIX")
+    # The Pytest (databricks) lane installs the extra; other lanes deselect these by -m.
+    skip_databricks = pytest.mark.skip(reason="needs the databricks extra")
+    databricks_extra = all(_installed(name) for name in ("psycopg", "databricks.sdk"))
     for item in items:
         llm_flaky = item.get_closest_marker("llm_flaky")
         if llm_flaky is not None:
@@ -120,6 +131,8 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(skip_posix)
         if item.get_closest_marker("windows_only") is not None and not is_windows:
             item.add_marker(skip_windows)
+        if item.get_closest_marker("databricks") is not None and not databricks_extra:
+            item.add_marker(skip_databricks)
 
 
 # Per-worker progress log path; resolved from
