@@ -673,7 +673,7 @@ def run_selection(tmp_path, repo, head, merge, *, event_name="pull_request"):
 
 
 @pytest.mark.parametrize(
-    ("paths", "backend", "e2e", "zof-neutral-dev", "sidecar", "ui"),
+    ("paths", "backend", "e2e", "zof_neutral_dev", "sidecar", "ui"),
     [
         ([ZOF_NEUTRAL_DEV], False, False, True, False, "none"),
         ([SIDECAR], False, False, False, True, "sidecar"),
