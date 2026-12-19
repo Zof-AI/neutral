@@ -781,6 +781,16 @@ describe("Composer Escape interrupt", () => {
     clearSessionDrafts();
   });
 
+  it("stops a room's working agents while the room itself is idle", () => {
+    const props = composerProps({ isWorking: false, roomAgentsWorking: true });
+    render(<Composer {...props} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(textarea(), { key: "Escape" });
+    expect(props.onStop).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["idle", "streaming"] as const)(
     "interrupts a working session with local status %s without losing the draft",
     (status) => {

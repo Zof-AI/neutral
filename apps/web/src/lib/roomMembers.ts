@@ -544,6 +544,11 @@ export function applyRoomAgentActivity(
   );
 }
 
+/** An agent in the room is working; its turn runs in its own session, not the room's. */
+export function anyRoomAgentWorking(members: RoomMembers | null | undefined): boolean {
+  return members?.agents.some((agent) => agent.status === "working") ?? false;
+}
+
 /** "Codex is typing…" for the room's working agents, or ``null`` when none is. */
 export function roomTypingText(members: RoomMembers | null): string | null {
   const names = members?.agents.filter((agent) => agent.status === "working").map((a) => a.name);

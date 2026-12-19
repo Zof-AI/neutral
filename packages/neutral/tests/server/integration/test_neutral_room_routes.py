@@ -2399,3 +2399,68 @@ async def test_the_rooms_owner_can_interrupt_its_agent(
 async def test_flag_off_an_editor_still_interrupts_as_before(accounts_app, db_uri, monkeypatch):
     sent, _, _ = await _send_to_room(accounts_app.app, db_uri, monkeypatch, INTERRUPT)
     assert sent.status_code != 403, sent.text
+
+
+async def _owner_interrupts_working_codex(app, db_uri, monkeypatch, dispatch, *, sender="admin"):
+    """The room's owner presses Interrupt while Codex works in a session of its own."""
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        monkeypatch.setattr(app.state, "post_session_event", dispatch)
+        listed = RoomService.room_agents
+        monkeypatch.setattr(
+            RoomService,
+            "room_agents",
+            lambda self, conv: [
+                replace(agent, session_id="codex-session") if agent.key == "codex" else agent
+                for agent in listed(self, conv)
+            ],
+        )
+        monkeypatch.setattr(RoomService, "_genuine", AsyncMock(return_value=True))
+        monkeypatch.setattr(
+            RoomService,
+            "agent_status",
+            lambda _self, _room, agent: "working" if agent.key == "codex" else "idle",
+        )
+        monkeypatch.setattr(RoomService, "_runner", AsyncMock(return_value=object()))
+        return await client.post(f"{base}/events", headers=cookies[sender], json=INTERRUPT)
+
+
+async def test_the_owners_interrupt_stops_the_rooms_working_agents(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append((context.user_id, session, event.type))
+
+    answer = await _owner_interrupts_working_codex(accounts_app.app, db_uri, monkeypatch, dispatch)
+    assert answer.status_code < 300, answer.text
+    assert sent == [("leila@example.test", "codex-session", "interrupt")]
+
+
+async def test_an_interrupt_that_reaches_no_agent_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    async def dispatch(context, session, event):
+        raise ZofNeutralError("runner gone", code=ErrorCode.RUNNER_UNAVAILABLE)
+
+    answer = await _owner_interrupts_working_codex(accounts_app.app, db_uri, monkeypatch, dispatch)
+    assert answer.status_code == 503, answer.text
+    assert "Couldn't stop Codex" in answer.text
+
+
+async def test_an_editors_interrupt_stops_no_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append(session)
+
+    answer = await _owner_interrupts_working_codex(
+        accounts_app.app, db_uri, monkeypatch, dispatch, sender="leila@example.test"
+    )
+    assert answer.status_code == 403, answer.text
+    assert sent == []

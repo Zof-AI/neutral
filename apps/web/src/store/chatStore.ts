@@ -1571,7 +1571,8 @@ export interface ChatActions {
     agentId: string,
     opts?: SendOptions,
   ) => Promise<void>;
-  stop: () => void;
+  /** *roomAgentsWorking*: the room is idle but its agents work, so a refusal still shows. */
+  stop: (options?: { roomAgentsWorking?: boolean }) => void;
   switchTo: (conversationId: string | null) => Promise<void>;
   submitApproval: (
     elicitationId: string,
@@ -4062,7 +4063,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  stop: () => {
+  stop: (options) => {
     const state = get();
     const sessionId = state.conversationId;
     if (!sessionId) return;
@@ -4106,7 +4107,15 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     const wasWorking = stopped.sessionStatus === "running" || stopped.sessionStatus === "waiting";
     const statusesBefore = streamStatusRevisions.get(sessionId) ?? 0;
     void interruptSession(sessionId).catch((err: unknown) => {
-      if (!wasWorking) return;
+      if (!wasWorking) {
+        // Only the room's agents were working: nothing local to put back, but say why.
+        if (options?.roomAgentsWorking) {
+          setterFor(sessionId)((s) => ({
+            blocks: [...s.blocks, makeClientErrorBlock(stopFailure(err), STOP_FAILED_CODE)],
+          }));
+        }
+        return;
+      }
       const heardSince = (streamStatusRevisions.get(sessionId) ?? 0) !== statusesBefore;
       const now = setterForState(sessionId);
       // The turn ended by itself while the stop was tried, so nothing is left to stop.
@@ -4116,15 +4125,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       const restore = !heardSince && now?.sendLatchedAt === state.sendLatchedAt;
       setterFor(sessionId)((s) => ({
         ...(restore ? stopped : {}),
-        blocks: [
-          ...s.blocks,
-          makeClientErrorBlock(
-            err instanceof ApiError
-              ? err.message
-              : "Couldn't reach the server, so the agent may still be working. Please try again.",
-            STOP_FAILED_CODE,
-          ),
-        ],
+        blocks: [...s.blocks, makeClientErrorBlock(stopFailure(err), STOP_FAILED_CODE)],
       }));
       if (restore) patchConversationStatusInCache(sessionId, "running");
     });
@@ -11413,6 +11414,12 @@ function failUnavailableStream(
       ],
     };
   });
+}
+
+function stopFailure(err: unknown): string {
+  return err instanceof ApiError
+    ? err.message
+    : "Couldn't reach the server, so the agent may still be working. Please try again.";
 }
 
 /**

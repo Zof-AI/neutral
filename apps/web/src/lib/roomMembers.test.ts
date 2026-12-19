@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as identity from "./identity";
 import {
+  anyRoomAgentWorking,
   applyRoomAgentStatus,
   briefSize,
   fetchHandoffBrief,
@@ -244,6 +245,17 @@ describe("room agent status", () => {
     applyRoomAgentStatus(client, "room", "codex", "idle");
     expect(roomTypingText(client.getQueryData(roomMembersKey("room")) ?? null)).toBeNull();
     client.clear();
+  });
+
+  it("says whether any agent is working, so Interrupt and Esc can stop them", () => {
+    expect(anyRoomAgentWorking(null)).toBe(false);
+    expect(anyRoomAgentWorking(members())).toBe(true);
+    const idle = parse({
+      people: [],
+      agents: [agent("codex", "Codex", "codex-native")],
+      zof: true,
+    });
+    expect(anyRoomAgentWorking(idle)).toBe(false);
   });
 
   it("re-reads the members for an agent it does not know yet", async () => {
