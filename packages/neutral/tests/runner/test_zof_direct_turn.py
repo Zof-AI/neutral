@@ -49,7 +49,12 @@ async def test_registered_runner_relays_only_the_saved_zof_input(
     async def answer(request: Request) -> Response:
         if request.headers.get(RUNNER_TUNNEL_TOKEN_HEADER) != "fixture-runner-binding":
             return Response(status_code=403)
-        assert not any(key.startswith("x-zof-") for key in request.headers)
+        # Zof service headers (x-zof-*) never reach the runner; the rename moved the
+        # product's own headers (X-Omnigent-*) to x-zof-neutral-*, which are expected here.
+        assert not any(
+            key.startswith("x-zof-") and not key.startswith("x-zof-neutral-")
+            for key in request.headers
+        )
         input_id = request.headers.get("X-Zof-Neutral-Input-Item-Id")
         if input_id == "item_rejected":
             return Response(status_code=503)
