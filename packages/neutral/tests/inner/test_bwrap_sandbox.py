@@ -38,6 +38,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.repo_paths import REPO_ROOT
 from zof_neutral.inner import bwrap_sandbox
 from zof_neutral.inner.bwrap_sandbox import (
@@ -68,6 +69,10 @@ BWRAP_AVAILABLE = shutil.which("bwrap") is not None
 # previously defined *after* those tests, so it never gated them).
 pytestmark_bwrap = pytest.mark.skipif(
     not BWRAP_AVAILABLE, reason="bwrap not installed on this host"
+)
+# Tests that start a real sandbox also need the kernel to allow its namespaces.
+requires_working_bwrap = pytest.mark.skipif(
+    not bwrap_usable(), reason="bwrap cannot start a sandbox on this host"
 )
 
 
@@ -1993,7 +1998,7 @@ def test_s5_read_paths_dedup_skips_paths_under_cwd(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_overlapping_read_write_root_remains_writable(tmp_path: Path) -> None:
     """End-to-end: an exact read/write overlap keeps the shared root writable."""
     root = (tmp_path / "shared").resolve(strict=False)
@@ -2009,7 +2014,7 @@ def test_overlapping_read_write_root_remains_writable(tmp_path: Path) -> None:
     assert output.read_text() == "ok"
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_read_only_root_rejects_writes(tmp_path: Path) -> None:
     """End-to-end: a root without a write grant remains read-only."""
     root = (tmp_path / "readonly").resolve(strict=False)
@@ -2031,7 +2036,7 @@ def test_read_only_root_rejects_writes(tmp_path: Path) -> None:
     assert not output.exists()
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_nested_write_root_overlays_read_only_parent(tmp_path: Path) -> None:
     """End-to-end: a child write grant stays scoped within a read-only parent."""
     parent = (tmp_path / "parent").resolve(strict=False)
@@ -2057,7 +2062,7 @@ def test_nested_write_root_overlays_read_only_parent(tmp_path: Path) -> None:
     assert not parent_output.exists()
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_seccomp_blocks_dangerous_socket_families_inside_helper(tmp_path: Path) -> None:
     """
     The full hardened seccomp profile installed by
@@ -2114,7 +2119,7 @@ print(json.dumps(results))
         )
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_seccomp_blocks_unshare_and_setns_inside_helper(tmp_path: Path) -> None:
     """
     ``unshare(CLONE_NEWUSER)`` and ``setns()`` return ``EPERM``
@@ -2162,7 +2167,7 @@ print(json.dumps(results))
     assert parsed["setns"]["errno"] == errno.EPERM
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_seccomp_blocks_clone_with_namespace_flags_inside_helper(
     tmp_path: Path,
 ) -> None:
@@ -2203,7 +2208,7 @@ print(json.dumps(results))
     )
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_interpreter_under_masked_dotdir_still_spawns(tmp_path: Path) -> None:
     """
     End-to-end: an interpreter reachable only via a hidden dir INSIDE
@@ -2411,7 +2416,7 @@ def _argv_mentions(argv: list[str], path: str, *, after_token: str) -> bool:
     return False
 
 
-@pytestmark_bwrap
+@requires_working_bwrap
 def test_run_launcher_spawn_wrap_private_tmpdir_boots_under_bwrap(tmp_path: Path) -> None:
     """
     End-to-end: the ``create_exec_launcher`` -> ``run_launcher``
