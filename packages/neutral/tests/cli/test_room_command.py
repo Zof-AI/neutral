@@ -135,6 +135,8 @@ def test_room_opens_by_name_through_the_room_view(server: dict[str, Any]) -> Non
     assert result.exit_code == 0, result.output
     assert server["opened"][0]["conversation_id"] == "conv_room"
     assert server["opened"][0]["resume_parts"][:3] == ["cli", "room", "conv_room"]
+    # A native harness's room opens here too, never its terminal: the server routes the turns.
+    assert server["opened"][0]["room_view"] is True
 
 
 def test_room_refuses_to_open_an_agents_own_session(server: dict[str, Any]) -> None:

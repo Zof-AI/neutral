@@ -37,7 +37,7 @@ def test_the_launcher_ends_with_the_rooms_reason(agent: str) -> None:
     read: Any = getattr(launcher, f"_launched_{agent}_terminal_from_payload")
     with pytest.raises(RoomTypingClosed) as ended:
         read(_terminal(CLOSED))
-    assert ended.value.message == f"{REASON}\nOpen the room: zof-neutral attach conv_room"
+    assert ended.value.message == f"{REASON}\nOpen the room: zof-neutral room conv_room"
     open_one = read(_terminal({"tmux_socket": "/tmp/t/tmux.sock", "tmux_target": "main"}))
     assert (str(open_one.tmux_socket), open_one.tmux_target) == ("/tmp/t/tmux.sock", "main")
 

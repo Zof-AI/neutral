@@ -613,6 +613,7 @@ def run_attach(
     debug_events: bool = False,
     auto_open_conversation: bool = False,
     resume_parts: list[str] | None = None,
+    room_view: bool = False,
 ) -> None:
     """
     Attach the REPL to a LIVE conversation, dispatching to its existing runner.
@@ -636,6 +637,8 @@ def run_attach(
         URL once attached.
     :param resume_parts: Argument-list prefix for the on-exit resume hint, e.g.
         ``["cli", "attach", "conv_abc123", "--server", "http://..."]``.
+    :param room_view: Open a room here even when its agent is a native harness: the room's
+        route gives the turns to its agents, so its terminal is never attached.
     :raises click.ClickException: If the session has no online runner (its host
         is offline) — ``attach`` never starts one.
     """
@@ -669,6 +672,7 @@ def run_attach(
         debug_events=debug_events,
         resume_parts=resume_parts,
         auto_open_conversation=auto_open_conversation,
+        native_redirect=not room_view,
     )
 
 
@@ -1080,6 +1084,7 @@ def _chat_with_server(
     progress: RunnerStartupProgress | None = None,
     attach_only: bool = False,
     attach_harness: str | None = None,
+    native_redirect: bool = True,
 ) -> None:
     """
     Connect to a server URL and run a one-shot query or REPL.
@@ -1144,6 +1149,8 @@ def _chat_with_server(
         (``progress.finish()``) the instant before this function produces
         terminal output — a native-wrapper redirect notice, the one-shot
         reply, or the REPL's first paint.
+    :param native_redirect: ``False`` for the room view, which opens a native harness's
+        room here because the room's route, not its terminal, takes the turns.
     """
     base_url = server_url.rstrip("/")
 
@@ -1160,11 +1167,15 @@ def _chat_with_server(
     # into the native wrapper carrying ``--server`` through. Without
     # this, the REPL renders an empty chat on top of a
     # session whose state lives in a tmux terminal it can't see.
-    if resume_conversation_id is not None and _redirect_native_resume_if_needed(
-        base_url=base_url,
-        conversation_id=resume_conversation_id,
-        auto_open_conversation=auto_open_conversation,
-        progress=progress,
+    if (
+        native_redirect
+        and resume_conversation_id is not None
+        and _redirect_native_resume_if_needed(
+            base_url=base_url,
+            conversation_id=resume_conversation_id,
+            auto_open_conversation=auto_open_conversation,
+            progress=progress,
+        )
     ):
         return
 

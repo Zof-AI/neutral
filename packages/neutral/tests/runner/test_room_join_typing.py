@@ -321,7 +321,7 @@ async def test_everyone_already_typing_is_disconnected_when_an_agent_joins(room:
     assert room.typed() == before
     await _all_left([launcher, in_shell])
     # Each is told plainly why typing stopped, and where to write instead.
-    told = f"Write in the room instead: zof-neutral attach {room.conv.id}"
+    told = f"Write in the room instead: zof-neutral room {room.conv.id}"
     assert "Typing here has stopped: other agents joined" in launcher.screen()
     assert told in launcher.screen()
     assert told in tab_shown.decode(errors="replace")
