@@ -112,15 +112,17 @@ def server(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "/v1/sessions/conv_member": _Result(200, SESSIONS[4]),
     }
     opened: list[dict[str, Any]] = []
+    requests: list[tuple[str, Any]] = []
+
+    def answer(base_url: str, method: str, path: str, params: Any = None) -> _Result:
+        requests.append((path, params))
+        return answers.get(path, _Result(404, {}))
+
     monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: "http://s")
     monkeypatch.setattr(cli, "_load_effective_config", dict)
-    monkeypatch.setattr(
-        cli,
-        "_host_http_json",
-        lambda base_url, method, path, params=None: answers.get(path, _Result(404, {})),
-    )
+    monkeypatch.setattr(cli, "_host_http_json", answer)
     monkeypatch.setattr(chat, "run_attach", lambda **kw: opened.append(kw))
-    return {"answers": answers, "opened": opened}
+    return {"answers": answers, "opened": opened, "requests": requests}
 
 
 def test_room_lists_rooms_and_json_has_a_schema(server: dict[str, Any]) -> None:
@@ -128,6 +130,15 @@ def test_room_lists_rooms_and_json_has_a_schema(server: dict[str, Any]) -> None:
     assert "Checkout retry" in out and "conv_member" not in out
     out = CliRunner().invoke(room_cli.room, ["--json"]).output
     assert '"schema": 1' in out and '"conv_room"' in out
+
+
+def test_room_list_asks_for_every_chat_the_caller_can_access(server: dict[str, Any]) -> None:
+    """Explicit ``all`` keeps shared rooms listed if the server default changes; the server
+    still limits ``all`` to chats the caller may read."""
+    CliRunner().invoke(room_cli.room, [])
+    listed = [params for path, params in server["requests"] if path == "/v1/sessions"]
+    expected = {"limit": room_cli._LIST_LIMIT, "sort_by": "updated_at", "visibility": "all"}
+    assert listed == [expected]
 
 
 def test_room_opens_by_name_through_the_room_view(server: dict[str, Any]) -> None:
