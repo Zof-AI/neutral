@@ -1443,7 +1443,8 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
         assert started.status_code == 202, started.text
         too_long = {**ok, "message": "x" * 5001}
         refused = await client.post(f"{base}/land", headers=cookies["admin"], json=too_long)
-        assert refused.status_code == 422, refused.text
+        assert refused.status_code == 400, refused.text
+        assert "commit message is too long" in refused.text
     assert oks == [("ok-1", "Add refunds")]
 
 

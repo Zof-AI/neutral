@@ -1354,6 +1354,8 @@ _LAND_EMAIL = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,190}")
 _DEFAULT_LANDER = ("Neutral user", "neutral-user@neutral.invalid")
 # Which combined commit each one-commit Land squashed, so agents see their work landed.
 _LANDED_FROM = "refs/neutral/landed-from/"
+# Only recent Lands matter to an agent catching up; older records are pruned.
+_KEEP_LANDED_FROM = 20
 
 
 def _land_message(message: object) -> str:
@@ -1410,7 +1412,21 @@ def _squash(top: Path, commit: str, expected_head: str, message: str, author: ob
         raise RoomGitError("Git couldn't land the work in the room folder.")
     # Kept only so catch-up knows the agents' snapshots landed; failure loses nothing else.
     _git_sync(["update-ref", f"{_LANDED_FROM}{squashed}", commit], top)
+    _prune_landed_from(top, squashed)
     return squashed
+
+
+def _prune_landed_from(top: Path, newest: str) -> None:
+    """Keep the records of the newest Lands on *newest*'s history; drop the rest."""
+    listed = _git_sync(["for-each-ref", "--format=%(refname:lstrip=3)", _LANDED_FROM], top)
+    history = _git_sync(["rev-list", "--first-parent", "-n", "5000", newest], top)
+    if listed.code != 0 or history.code != 0:
+        return
+    recorded = set(listed.stdout.split())
+    kept = [sha for sha in history.stdout.split() if sha in recorded][:_KEEP_LANDED_FROM]
+    for sha in recorded.difference(kept):
+        if _SHA.fullmatch(sha):
+            _git_sync(["update-ref", "-d", f"{_LANDED_FROM}{sha}"], top)
 
 
 def _land_sync(

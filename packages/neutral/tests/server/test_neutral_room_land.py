@@ -19,6 +19,7 @@ from zof_neutral.server.neutral_room_land import (
     LAND_ZOF_BROKEN,
     LAND_ZOF_JOINED,
     LANDED_EVENT,
+    MAX_LAND_MESSAGE,
     MESSAGE_FILES,
     LandRequest,
     LocalWork,
@@ -1168,3 +1169,13 @@ def test_the_preview_message_covers_the_agents_with_work(store):
     service.changed_paths = lambda _room: {"claude": ["b.py", "a.py"], "codex": ["main.py"]}
     message = asyncio.run(RoomLand(service).default_message(store.get_conversation(room)))
     assert message == "Land work from Claude Code\n\nFiles:\n- a.py\n- b.py"
+
+
+def test_the_default_message_stays_within_what_land_accepts():
+    names = tuple(f"Agent {index} " + "x" * 50 for index in range(12))
+    paths = [f"{index}/" + "deep/" * 800 + "file.py" for index in range(40)]
+    message = land_message(names, paths)
+    assert len(message) <= MAX_LAND_MESSAGE
+    lines = message.splitlines()
+    assert lines[-1] == f"- and {40 - MESSAGE_FILES} more"
+    assert all(len(line) <= 200 for line in lines[3:])

@@ -67,7 +67,11 @@ LAND_OFFLINE = "The room's computer isn't connected. Start it, then press Land a
 LAND_SERVICE_DOWN = "Couldn't reach Zof's check service. Try Land again in a moment."
 LAND_NOTHING = "There's no agents' work to land yet."
 # Files a default Land message lists before saying how many more there are.
-MESSAGE_FILES = 20
+MESSAGE_FILES = 10
+# The longest Land commit message the room's computer accepts.
+MAX_LAND_MESSAGE = 5000
+LAND_MESSAGE_TOO_LONG = "The commit message is too long. Keep it under 5,000 characters."
+_LISTED_CHARS = 200
 _EMAIL = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,190}")
 LANDED_NOT_RECORDED = (
     "Agents won't move onto the landed work automatically. Press Land again or restart the room."
@@ -670,12 +674,16 @@ def land_message(names: tuple[str, ...], paths: list[str]) -> str:
     """A Land commit message: whose work it is, then the files it changes."""
     listed = list(dict.fromkeys(names))
     agents = ", ".join(listed[:-1]) + " and " + listed[-1] if len(listed) > 1 else "".join(listed)
-    lines = [f"Land work from {agents}" if agents else "Land the room's work"]
+    lines = [_shorter(f"Land work from {agents}" if agents else "Land the room's work")]
     if paths:
-        lines += ["", "Files:", *(f"- {path}" for path in paths[:MESSAGE_FILES])]
+        lines += ["", "Files:", *(_shorter(f"- {path}") for path in paths[:MESSAGE_FILES])]
         if len(paths) > MESSAGE_FILES:
             lines.append(f"- and {len(paths) - MESSAGE_FILES} more")
-    return "\n".join(lines)
+    return "\n".join(lines)[:MAX_LAND_MESSAGE]
+
+
+def _shorter(line: str) -> str:
+    return line if len(line) <= _LISTED_CHARS else line[: _LISTED_CHARS - 1] + "…"
 
 
 def _now_iso() -> str:

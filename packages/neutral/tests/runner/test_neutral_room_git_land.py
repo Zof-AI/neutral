@@ -537,3 +537,18 @@ def test_the_runner_lands_one_commit_when_asked(repo):
 
     assert answer["combined"] == commit and answer["landed"] == _git(repo, "rev-parse", "HEAD")
     assert _git(repo, "rev-list", "--count", f"{head}..HEAD") == "1"
+
+
+def test_land_keeps_only_the_newest_squash_records(repo, monkeypatch):
+    monkeypatch.setattr(neutral_room_git, "_KEEP_LANDED_FROM", 3)
+    landed = []
+    for index in range(5):
+        head = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "checkout", "-q", "-b", f"combined-{index}")
+        commit = _commit(repo, f"f{index}.py", f"{index}\n")
+        _git(repo, "checkout", "-q", "main")
+        answer = asyncio.run(land(repo, repo, commit, head, message=f"Land {index}"))
+        landed.append(answer["landed"])
+
+    kept = _git(repo, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/neutral/landed-from/")
+    assert sorted(kept.split()) == sorted(landed[-3:])

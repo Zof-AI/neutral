@@ -5513,7 +5513,7 @@
           "message": {
             "anyOf": [
               {
-                "maxLength": 5000,
+                "maxLength": 100000,
                 "minLength": 1,
                 "type": "string"
               },
