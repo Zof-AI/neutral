@@ -2150,7 +2150,12 @@ def _publish_elicitation_resolved_to_ancestors(
             if not _shows_child_prompt(ancestor_id, elicitation_id, session_id):
                 continue
             _publish_elicitation_resolved(
-                ancestor_id, elicitation_id, action=action, reason=reason, resolved_by=resolved_by
+                ancestor_id,
+                elicitation_id,
+                action=action,
+                reason=reason,
+                resolved_by=resolved_by,
+                card_session_id=session_id,
             )
 
 
@@ -4099,6 +4104,7 @@ def _publish_elicitation_resolved(
     action: str | None = None,
     reason: str | None = None,
     resolved_by: str | None = None,
+    card_session_id: str | None = None,
 ) -> None:
     """
     Universal "approval done" signal — single publish drives both
@@ -4122,6 +4128,8 @@ def _publish_elicitation_resolved(
         mutually exclusive on the wire.
     :param resolved_by: User id of the person who gave the verdict, so every viewer's
         card names them. Sent only with a verdict.
+    :param card_session_id: Session whose card this mirrors; the stream names the person
+        who answered only to viewers who may see that card.
     """
     payload: dict[str, Any] = {
         "type": "response.elicitation_resolved",
@@ -4132,6 +4140,8 @@ def _publish_elicitation_resolved(
         # The single-user and public placeholders name nobody.
         if resolved_by and resolved_by not in (RESERVED_USER_LOCAL, RESERVED_USER_PUBLIC):
             payload["resolved_by"] = resolved_by
+            if card_session_id is not None and card_session_id != session_id:
+                payload["card_session_id"] = card_session_id
     elif reason in _VALID_ELICITATION_RESOLVED_REASONS:
         payload["reason"] = reason
     session_stream.publish(session_id, payload)
@@ -11761,6 +11771,21 @@ async def _stream_live_events(
                             continue
                         raise
                 data = validated.model_dump()
+                if (
+                    event_type == "response.elicitation_resolved"
+                    and data.get("resolved_by")
+                    and permission_store is not None
+                    and not await asyncio.to_thread(
+                        _card_reaches_viewer,
+                        viewer_id,
+                        session_id,
+                        {"params": {"target_session_id": event.get("card_session_id")}},
+                        permission_store,
+                        conversation_store,
+                    )
+                ):
+                    # The card's outcome is everyone's; who answered goes only where it shows.
+                    data = {**data, "resolved_by": None}
                 if (
                     event_type == "response.elicitation_request"
                     and permission_store is not None
