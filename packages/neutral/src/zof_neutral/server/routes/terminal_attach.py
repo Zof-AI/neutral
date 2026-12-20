@@ -518,8 +518,10 @@ def _room_typing_gate(
     are re-read at most every :data:`_ROOM_RECHECK_SECONDS`, for a change made since or elsewhere.
     """
     from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.neutral_room_mode import follows_room_mode
     from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
     from zof_neutral.server.room_direct_writes import (
+        ROOM_AGENT_TERMINAL_CLOSED,
         handed_off_here,
         handed_off_sentence,
     )
@@ -540,7 +542,12 @@ def _room_typing_gate(
         if successor is not None:
             return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
         conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
-        return _room_typing_refusal(websocket.app.state, conv)
+        closed = _room_typing_refusal(websocket.app.state, conv)
+        if closed is None and conv is not None and conversation_store is not None:
+            # It joined a room since it opened: its room labels are saved after it starts.
+            if await asyncio.to_thread(follows_room_mode, conversation_store, conv):
+                return ROOM_AGENT_TERMINAL_CLOSED
+        return closed
 
     return refusal
 

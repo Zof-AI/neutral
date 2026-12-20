@@ -63,6 +63,8 @@ export const DIRECT_UPGRADE_TIMEOUT_MS = 120_000;
 
 /** Probe URLs that completed a handshake this page lifetime. */
 const directKnownGood = new Set<string>();
+// Direct-attach URLs whose listener refused the attach; those terminals use the relay.
+const directRefused = new Set<string>();
 
 /** Derive the listener's side-effect-free ``/probe`` URL from an attach URL. */
 export function directProbeUrl(directAttachUrl: string): string | null {
@@ -172,7 +174,7 @@ export async function resolveInitialAttachUrl(
   directUrl: string | undefined,
   relayUrl: string,
 ): Promise<string> {
-  if (!directUrl) return relayUrl;
+  if (!directUrl || directRefused.has(directUrl)) return relayUrl;
   const probeUrl = directProbeUrl(directUrl);
   if (probeUrl === null) return relayUrl;
   if (directKnownGood.has(probeUrl)) {
@@ -204,7 +206,7 @@ export async function watchDirectUpgrade(
   timeoutMs: number = DIRECT_UPGRADE_TIMEOUT_MS,
 ): Promise<boolean> {
   const probeUrl = directProbeUrl(directUrl);
-  if (probeUrl === null) return false;
+  if (probeUrl === null || directRefused.has(directUrl)) return false;
   if ((await queryLocalNetworkPermission()) === "denied") return false;
   if (await probeDirectAttach(probeUrl, timeoutMs, signal)) {
     directKnownGood.add(probeUrl);
@@ -216,6 +218,18 @@ export async function watchDirectUpgrade(
 /** Test hook: forget known-good listeners. */
 export function clearDirectAttachCaches(): void {
   directKnownGood.clear();
+  directRefused.clear();
+}
+
+/** The close a loopback listener sends when the terminal takes typing only through the relay. */
+export const DIRECT_ATTACH_REFUSED_CODE = 4405;
+
+/**
+ * Send *directUrl*'s terminal through the relay from now on: its loopback listener refused it,
+ * as it does for a session in a room, whose typing only the relay checks.
+ */
+export function refuseDirectAttach(directUrl: string): void {
+  directRefused.add(directUrl);
 }
 
 /** TanStack Query key for a conversation's terminal resources. */

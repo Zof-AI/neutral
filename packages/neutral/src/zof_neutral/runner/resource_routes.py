@@ -11,7 +11,6 @@ import os
 import re
 import urllib.parse
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
@@ -1216,9 +1215,27 @@ def register_resource_routes(
         read_only: bool = Query(default=False),
         await_launch: bool = Query(default=False),
     ) -> None:
+        await _attach_terminal(
+            websocket, session_id, terminal_id, read_only=read_only, await_launch=await_launch
+        )
+
+    async def _attach_terminal(
+        websocket: WebSocket,
+        session_id: str,
+        terminal_id: str,
+        *,
+        read_only: bool,
+        await_launch: bool,
+        typing_ended: Callable[[], str | None] | None = None,
+    ) -> None:
+        """Bridge a terminal; *typing_ended* also ends typing, for a caller with its own check."""
+
+        def why_ended() -> str | None:
+            return _why_typing_ended(session_id) or (typing_ended() if typing_ended else None)
+
         await websocket.accept()
         # Asked on every attach, however the client got here.
-        why = None if read_only else _why_typing_ended(session_id)
+        why = None if read_only else why_ended()
         if why is not None:
             await websocket.send_bytes(f"\r\n{why}\r\n".encode())
             await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=TYPING_CLOSED)
@@ -1267,14 +1284,14 @@ def register_resource_routes(
             tmux_target=entry.instance.tmux_target,
             read_only=read_only,
             on_client_interaction=entry.instance.note_client_interaction,
-            why_typing_ended=None if read_only else partial(_why_typing_ended, session_id),
+            why_typing_ended=None if read_only else why_ended,
         )
 
     # Reused by the loopback direct-attach listener (see
     # ``zof_neutral.runner.direct_attach``): same attach handler served on a
     # token-gated 127.0.0.1 port so a same-machine browser can skip the
     # server relay.
-    app.state.terminal_attach_handler = terminal_resource_attach_ws
+    app.state.terminal_attach_handler = _attach_terminal
 
     async def _require_os_env(session_id: str) -> AgentSpec | None:
         spec = await _resolve_session_agent_spec(session_id)

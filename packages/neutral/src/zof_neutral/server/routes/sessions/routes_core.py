@@ -117,6 +117,7 @@ from zof_neutral.server.creation_logging import creation_metadata, creation_stag
 from zof_neutral.server.failed_status_diagnostics import bound_runner_connection
 from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.host_registry import HostLaunchResult, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_room_mode import typing_via_relay
 from zof_neutral.server.openapi_request_bodies import SESSION_CREATE_OPENAPI_EXTRA
 from zof_neutral.server.permissions import check_session_access, project_session_levels
 from zof_neutral.server.proactive_agent import (
@@ -3442,6 +3443,9 @@ def register_core_routes(
                 room_may_start_turns, request.app.state, conversation_store, conv.id
             ),
             typing_closed=room_typing_refusal(request.app.state, conv) is not None,
+            typing_via_relay=await asyncio.to_thread(
+                typing_via_relay, request.app.state, conversation_store, conv
+            ),
         )
 
     # ── GET /sessions ───────────────────────────────────────────

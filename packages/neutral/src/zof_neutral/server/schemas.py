@@ -2237,12 +2237,16 @@ class SessionLabelsResponse(BaseModel):
         turns only from its room; ``None`` when that can't be told yet.
     :param typing_closed: Whether the session takes input only from its
         room, so its runner keeps its terminals closed to typing.
+    :param typing_via_relay: Whether typing into the session's terminals must pass the
+        server's room checks, so the runner's loopback listener takes none. Added in 0.25;
+        a runner treats its absence as ``True``.
     """
 
     id: str
     labels: dict[str, str] = Field(default_factory=dict)
     starts_turns: bool | None = True
     typing_closed: bool = False
+    typing_via_relay: bool = True
 
 
 # Stages of a managed-sandbox launch, in pipeline order: the sandbox

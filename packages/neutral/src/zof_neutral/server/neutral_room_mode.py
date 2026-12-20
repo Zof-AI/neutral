@@ -208,6 +208,20 @@ def in_room(conversation_store: ConversationStore, conv: Conversation) -> bool:
     )
 
 
+def typing_via_relay(
+    app_state: object, conversation_store: ConversationStore, conv: Conversation
+) -> bool:
+    """Whether typing into *conv* must pass the relay's room checks; unsure counts as yes."""
+    from zof_neutral.server.room_direct_writes import room_closed_to_direct_writes
+
+    try:
+        return room_closed_to_direct_writes(app_state, conv.labels) or in_room(
+            conversation_store, conv
+        )
+    except Exception:  # noqa: BLE001 - not knowing must not skip the room's checks
+        return True
+
+
 def follows_room_mode(conversation_store: ConversationStore, conv: Conversation) -> bool:
     """Whether *conv* is a room agent's session or its child, whose mode is the room's.
 

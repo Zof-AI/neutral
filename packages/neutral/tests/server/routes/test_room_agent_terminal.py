@@ -75,6 +75,9 @@ def _rooms(app: FastAPI, on: bool) -> None:
     )
 
 
+_STORES: dict[FastAPI, _StubConversationStore] = {}
+
+
 def _attach_app(agent: str | None, *, rooms: bool = True) -> FastAPI:
     conv_store = _StubConversationStore()
     if agent == "member":
@@ -97,6 +100,7 @@ def _attach_app(agent: str | None, *, rooms: bool = True) -> FastAPI:
         ),
         prefix="/v1",
     )
+    _STORES[app] = conv_store
     return app
 
 
@@ -336,3 +340,28 @@ async def test_launchers_open_a_room_agents_terminal_without_its_address(
     assert resp.status_code == 200, resp.text
     assert "tmux_socket" not in resp.text
     assert ROOM_AGENT_TERMINAL_CLOSED in resp.text
+
+
+async def test_a_relay_attach_opened_before_the_room_labels_stops_typing_once_they_land(
+    runner_client_reset: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A member's room labels are saved after its session is created."""
+    import time
+
+    from zof_neutral.server.routes import terminal_attach
+
+    monkeypatch.setattr(terminal_attach, "_ROOM_RECHECK_SECONDS", 0.0)
+    app = _attach_app("")
+    conn = _FakeRunnerWSConn(wait_close_after=2)
+    set_runner_ws_factory(_FakeRunnerWSFactory(conn))
+    with TestClient(app).websocket_connect(_URL, headers={"X-Forwarded-Email": _ADDER}) as ws:
+        ws.send_bytes(b"ls\r")
+        deadline = time.monotonic() + 5
+        while not conn.received and time.monotonic() < deadline:
+            time.sleep(0.01)
+        _STORES[app].add("conv_agent", labels=_MEMBER)
+        ws.send_bytes(b"\x1b[Z")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_bytes()
+    assert (closed.value.code, closed.value.reason) == (4405, ROOM_AGENT_TERMINAL_CLOSED)
+    assert conn.received == [b"ls\r"]
