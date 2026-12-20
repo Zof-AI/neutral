@@ -39,6 +39,9 @@ _CHECK_AFTER_S = 60.0
 _MAX_RETRY_S = 60.0
 _ASKED_AT_ONCE = 8
 _BETWEEN_KEYS_S = 0.5
+# A room's own labels and its agents' ("neutral.room", "neutral.room.*", "neutral.agent.*").
+_ROOM_LABELS = ("neutral.room", "neutral.agent.")
+DIRECT_TYPING_REFUSED = "This session is in a room. Reload to type through the room's checks."
 # Detaching every writer at once is lossy on older tmux (3.4), so sweep again soon.
 _SWEEP_EVERY_S = 1.0
 
@@ -57,6 +60,8 @@ class RoomTyping:
         self._checks: dict[str, asyncio.Task[None]] = {}
         self._sweeps: dict[str, asyncio.Task[None]] = {}
         self._closed_at: dict[str, float] = {}
+        # Sessions here with a room's labels: typing into them must pass the server's checks.
+        self._room_sessions: set[str] = set()
         # The folder of a session's prompt hook, by its agent's terminal name.
         self.hook_dir: Callable[[str, str], Awaitable[Path | None]] | None = None
 
@@ -126,6 +131,8 @@ class RoomTyping:
         # Here, as it loads much of the server and most runners never close typing.
         from zof_neutral.server.neutral_rooms import AGENT_LABEL_PREFIX, ROOM_SUB_AGENT_LABEL
 
+        if any(label.startswith(_ROOM_LABELS) for label in labels):
+            self._room_sessions.add(session_id)
         terminals = self._resources.terminal_registry
         if (
             terminals is None
@@ -138,6 +145,15 @@ class RoomTyping:
         closed, _ = await self._asked(session_id, unsaid=False)
         if closed is not False:
             await self.close(session_id, labels.get(ROOM_SUB_AGENT_LABEL))
+
+    def direct_typing_refusal(self, session_id: str) -> str | None:
+        """Why the loopback listener takes no typing into *session_id*, or ``None``.
+
+        Only the server's relay knows a room's rules, so a runner that hosts a room's session
+        sends all typing through it; its other sessions are that session's sub-agents.
+        """
+        del session_id
+        return DIRECT_TYPING_REFUSED if self._room_sessions else None
 
     async def reopen(self, session_id: str) -> None:
         """Let people type into *session_id* again; the shells closed meanwhile stay closed."""

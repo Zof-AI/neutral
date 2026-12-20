@@ -1528,7 +1528,7 @@ def register_hooks_routes(
         result = await _publish_and_wait_for_harness_elicitation(
             request,
             session_id=session_id,
-            params=codex_request.params,
+            params=await _room_card_params(session_id, codex_request.params),
             timeout_s=_sf._CODEX_NATIVE_ELICITATION_HOOK_TIMEOUT_S,
             conversation_store=conversation_store,
             elicitation_id=codex_elicitation_id(
@@ -1557,6 +1557,23 @@ def register_hooks_routes(
         return Response(
             content=json.dumps(body),
             media_type="application/json",
+        )
+
+    async def _room_card_params(
+        session_id: str, params: ElicitationRequestParams
+    ) -> ElicitationRequestParams:
+        """*params*, without the choices a room refuses when the agent works for one."""
+        from zof_neutral.server.neutral_room_mode import in_room, without_standing_offers
+
+        conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        try:
+            room = conv is None or await asyncio.to_thread(in_room, conversation_store, conv)
+        except Exception:  # unsure shows only what a room allows
+            room = True
+        if not room:
+            return params
+        return ElicitationRequestParams.model_validate(
+            without_standing_offers(params.model_dump(by_alias=True, exclude_unset=True))
         )
 
     # ── POST /sessions/{session_id}/hooks/antigravity-elicitation-request ──

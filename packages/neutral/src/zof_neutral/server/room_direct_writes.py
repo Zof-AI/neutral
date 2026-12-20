@@ -34,6 +34,7 @@ _logger = logging.getLogger(__name__)
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
+ROOM_AGENT_TERMINAL_CLOSED = "This agent follows its room's mode. Write to it in the room."
 ROOM_SETTINGS_CLOSED = "Change an agent's settings in its own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_AUTOMATION_COPY_CLOSED = (

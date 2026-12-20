@@ -1735,10 +1735,22 @@ def register_resources_routes(
             params=forwarded or None,
             for_control=True,
         )
-        # The loopback listener writes with no server check, so a closed session gets no URL.
-        if not room_closed_to_direct_writes(request.app.state, conv.labels):
+        # The loopback listener writes with no server check, so a room's sessions get no URL.
+        if not await _typing_checked_by_relay(request, conv):
             await _annotate_direct_attach(page, conv, request)
         return await _hide_closed_address(request, session_id, page)
+
+    async def _typing_checked_by_relay(request: Request, conv: Conversation) -> bool:
+        """Whether typing into *conv* must pass the relay's room checks; unsure counts as yes."""
+        from zof_neutral.server.neutral_room_mode import in_room
+
+        if room_closed_to_direct_writes(request.app.state, conv.labels):
+            return True
+        try:
+            return await asyncio.to_thread(in_room, conversation_store, conv)
+        except Exception:
+            _logger.warning("Could not read room state for a direct attach", exc_info=True)
+            return True
 
     async def _hide_closed_address(request: Request, session_id: str, payload: Any) -> Any:
         """Where a terminal is stays with the room's own runner once typing into it is closed."""

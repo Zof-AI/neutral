@@ -46,6 +46,7 @@ from fastapi import FastAPI, Query, WebSocket
 from starlette import status
 
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
+from zof_neutral.terminals.ws_common import WS_CLOSE_TERMINAL_DETACHED
 
 _logger = logging.getLogger(__name__)
 
@@ -144,6 +145,7 @@ def create_direct_attach_app(
     *,
     token: str,
     allowed_origins: frozenset[str],
+    typing_refused: Callable[[str], str | None] | None = None,
 ) -> FastAPI:
     """Build the minimal ASGI app served on the loopback listener.
 
@@ -162,6 +164,8 @@ def create_direct_attach_app(
         (``app.state.terminal_attach_handler``).
     :param token: Bearer token required on every handshake.
     :param allowed_origins: Browser origins allowed to connect.
+    :param typing_refused: Why typing into a session must go through the server's room
+        checks instead, or ``None``; this listener has none of its own.
     :returns: The FastAPI app for :func:`start_direct_attach_listener`.
     """
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
@@ -194,6 +198,12 @@ def create_direct_attach_app(
         """Token-gated wrapper around the runner's attach handler."""
         if not _authorized(websocket):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+        refused = None if read_only or typing_refused is None else typing_refused(session_id)
+        if refused is not None:
+            await websocket.accept()
+            await websocket.send_bytes(f"\r\n{refused}\r\n".encode())
+            await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=refused[:120])
             return
         await attach_handler(
             websocket,

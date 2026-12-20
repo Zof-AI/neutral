@@ -189,8 +189,12 @@ def create_terminal_attach_router(
             if refused is not None:
                 await _end_closed_attach(websocket, refused)
                 return
-            typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
-            keystrokes = await _room_keystrokes(websocket, session_id, conversation_store)
+            view_only, keystrokes = await _room_input(websocket, session_id, conversation_store)
+            if view_only:
+                # The runner drops typing on a read-only attach too; this keeps it off the tunnel.
+                read_only, keystrokes = True, _no_keys
+            else:
+                typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -341,6 +345,7 @@ def create_terminal_attach_router(
                 socket_path=str(entry.instance.socket_path),
                 tmux_target=entry.instance.tmux_target,
                 read_only=read_only,
+                keystrokes=keystrokes,
             )
 
     return router
@@ -540,29 +545,77 @@ def _room_typing_gate(
     return refusal
 
 
-# Shift+Tab, as xterm and the kitty keyboard protocol send it: it cycles the agent's mode.
-_MODE_CYCLE = re.compile(rb"\x1b\[Z|\x1b\[9;2(?::\d+)?u")
+# The keys that cycle an agent's mode: Shift+Tab as xterm, kitty and modifyOtherKeys send it,
+# and Alt+M, Claude Code's other binding for it.
+_MODE_CYCLE = re.compile(
+    rb"\x1b\[Z|\x1b\[9;2(?::\d+)?u|\x1b\[27;2;9~|\x1b[mM]|\x1b\[(?:109|77);3(?::\d+)?u"
+)
+# Longer than any sequence above, so one split across frames is still seen whole.
+_MODE_CYCLE_TAIL = 16
 
 
 def without_mode_cycle(data: bytes) -> bytes:
-    """*data* without Shift+Tab, so typing can't move a room agent out of the room's mode."""
+    """*data* without the mode-cycle keys, so typing can't move an agent out of the room's mode."""
     return _MODE_CYCLE.sub(b"", data)
 
 
-async def _room_keystrokes(
-    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
-) -> Callable[[bytes], bytes] | None:
-    """The filter for typing into a room agent's terminal; an unread session is filtered too."""
-    from zof_neutral.server.neutral_room_mode import in_room
+def _no_keys(data: bytes) -> bytes:
+    del data
+    return b""
 
+
+class ModeCycleFilter:
+    """:func:`without_mode_cycle` across frames: a key split over two frames is dropped too.
+
+    It remembers the last bytes it let through, so the end of a split key is dropped
+    without holding back a lone Esc.
+    """
+
+    def __init__(self) -> None:
+        self._sent = b""
+
+    def __call__(self, data: bytes) -> bytes:
+        seen = self._sent + data
+        start = len(self._sent)
+        kept = bytearray()
+        at = start
+        for match in _MODE_CYCLE.finditer(seen):
+            if match.end() <= start:
+                continue
+            kept += seen[at : max(at, match.start())]
+            at = max(at, match.end())
+        kept += seen[at:]
+        self._sent = (self._sent + bytes(kept))[-_MODE_CYCLE_TAIL:]
+        return bytes(kept)
+
+
+async def _room_input(
+    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
+) -> tuple[bool, Callable[[bytes], bytes] | None]:
+    """Whether typing into *session_id* only views it, and the filter for what is typed.
+
+    A room agent follows its room, so its terminal takes no keys: a prompt, ``!`` command or
+    ``/permissions`` typed there would skip the room's approvals. Unsure counts as a room agent.
+    """
+    from zof_neutral.server.neutral_room_mode import follows_room_mode, in_room
+
+    if conversation_store is None:
+        return False, ModeCycleFilter()
     conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
-    if conv is None or conversation_store is None:
-        return without_mode_cycle
+    if conv is None:
+        return True, None
     try:
-        room = await asyncio.to_thread(in_room, conversation_store, conv)
+        agent, room = await asyncio.to_thread(
+            lambda: (
+                follows_room_mode(conversation_store, conv),
+                in_room(conversation_store, conv),
+            )
+        )
     except Exception:  # noqa: BLE001 - unsure keeps the room's mode
-        room = True
-    return without_mode_cycle if room else None
+        return True, None
+    if agent:
+        return True, None
+    return False, ModeCycleFilter() if room else None
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:

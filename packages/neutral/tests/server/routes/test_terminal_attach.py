@@ -1129,8 +1129,9 @@ async def test_attach_terminal_local_fallback_uses_control_mode(
         socket_path: str,
         tmux_target: str,
         read_only: bool,
+        keystrokes: object = None,
     ) -> None:
-        del websocket
+        del websocket, keystrokes
         calls.append((socket_path, tmux_target, read_only))
 
     monkeypatch.setattr(

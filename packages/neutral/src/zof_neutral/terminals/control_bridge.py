@@ -631,6 +631,7 @@ async def bridge_tmux_control_to_websocket(
     reader_done: asyncio.Event | None = None,
     forward_done: asyncio.Event | None = None,
     why_typing_ended: Callable[[], str | None] | None = None,
+    keystrokes: Callable[[bytes], bytes] | None = None,
 ) -> None:
     """Bridge a tmux control-mode client to an already-accepted *websocket*.
 
@@ -656,6 +657,7 @@ async def bridge_tmux_control_to_websocket(
     :param why_typing_ended: Asked before each input and when the bridge ends: why
         this person may not type any more, shown to them as it closes. ``None``, or
         no answer, while they may.
+    :param keystrokes: Rewrites each typed frame before it reaches the pane.
     """
     # Attaching reflows the pane to this client's size — stamp it as a client
     # interaction so the idle watcher discounts the resulting repaint.
@@ -907,6 +909,10 @@ async def bridge_tmux_control_to_websocket(
                 elif data is not None and not read_only:
                     if why_typing_ended is not None and why_typing_ended() is not None:
                         return
+                    if keystrokes is not None:
+                        data = keystrokes(data)
+                        if not data:
+                            continue
                     # Stamp before sending so the next %output (the echo) takes
                     # the small interactive frame cap.
                     last_client_input_at = _monotonic()

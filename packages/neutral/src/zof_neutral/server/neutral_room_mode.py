@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from zof_neutral.native.permission_modes import (
     APPROVAL_SKIPPING_PERMISSION_MODES,
@@ -183,7 +183,11 @@ def _related_labels(
     conversation_store: ConversationStore, conv: Conversation
 ) -> list[dict[str, str]] | None:
     """The labels of *conv*, its parent and its root, read again; ``None`` if one can't be."""
-    ids = {conv.id, conv.root_conversation_id, conv.parent_conversation_id} - {None}
+    ids = {
+        conv.id,
+        getattr(conv, "root_conversation_id", None),
+        getattr(conv, "parent_conversation_id", None),
+    } - {None}
     found = [dict(conv.labels)]
     try:
         for session_id in sorted(str(i) for i in ids):
@@ -211,3 +215,23 @@ def follows_room_mode(conversation_store: ConversationStore, conv: Conversation)
     """
     found = _related_labels(conversation_store, conv)
     return found is None or any(labels.get(key) for labels in found for key in _ROOM_AGENT_LABELS)
+
+
+# Card hints that offer more than this one request: a remembered command prefix, a remembered
+# tool, or a looser mode. In a room the server refuses each (ROOM_APPROVES_ONCE).
+_STANDING_OFFERS = (
+    "execpolicy_amendment",
+    "allow_auto_mode",
+    "allow_all_edits",
+    "remember_scope",
+    "always_allow_pattern",
+)
+
+
+def without_standing_offers(params: dict[str, Any]) -> dict[str, Any]:
+    """*params* of a room agent's approval card without the choices the room refuses."""
+    kept = {key: value for key, value in params.items() if key not in _STANDING_OFFERS}
+    meta = kept.get("_meta")
+    if isinstance(meta, dict) and "persist" in meta:
+        kept["_meta"] = {key: value for key, value in meta.items() if key != "persist"}
+    return kept
