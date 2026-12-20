@@ -5910,12 +5910,14 @@ class ElicitationResolvedEvent(_SSEEventBase):
         answered, so the prompt is gone rather than decided and the
         UI can say so instead of implying it was resolved elsewhere.
         ``None`` when a verdict is present or the reason is unknown.
+    :param resolved_by: User id of the person who gave the verdict, when known.
     """
 
     type: Literal["response.elicitation_resolved"]
     elicitation_id: str
     action: Literal["accept", "decline", "cancel"] | None = None
     reason: Literal["unanswered"] | None = None
+    resolved_by: str | None = None
 
 
 class PolicyDeniedEvent(_SSEEventBase):

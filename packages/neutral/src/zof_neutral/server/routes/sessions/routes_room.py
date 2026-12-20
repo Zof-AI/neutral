@@ -29,10 +29,14 @@ from zof_neutral.server.neutral_room_handoff import (
     handoff_draft,
     handoff_models,
 )
-from zof_neutral.server.neutral_room_land import RoomLand
+from zof_neutral.server.neutral_room_land import (
+    LAND_MESSAGE_TOO_LONG,
+    MAX_LAND_MESSAGE,
+    RoomLand,
+)
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
-from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
-from zof_neutral.server.neutral_room_switch import as_ordinary_chat
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests, waiting_for
+from zof_neutral.server.neutral_room_switch import as_ordinary_chat, requests_expired_before
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -52,6 +56,8 @@ class AgentsStopped(BaseModel):
 
     stopped: list[str]
     failed: list[str] = []
+    # Why each failed agent wasn't stopped, by key, so the person sees the real reason.
+    reasons: dict[str, str] = {}
 
 
 class UndoAgentWork(BaseModel):
@@ -86,6 +92,8 @@ class LandPress(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     confirm: str | None = Field(default=None, min_length=1, max_length=64)
+    # The Land commit's message as the person edited it; the default when left out.
+    message: str | None = Field(default=None, min_length=1, max_length=100_000)
 
 
 class LandingAgent(BaseModel):
@@ -109,6 +117,8 @@ class LandPreview(BaseModel):
     files: int = 0
     added: int = 0
     removed: int = 0
+    # The Land commit message the dialog starts from; empty while a Land runs.
+    message: str = ""
 
 
 class HandoffDraft(BaseModel):
@@ -142,6 +152,22 @@ class DecideRequest(BaseModel):
 class RequestDecided(BaseModel):
     id: str
     status: Literal["approved", "declined"]
+
+
+class WaitingRequest(BaseModel):
+    id: str
+    agent: str
+    agent_name: str
+    from_name: str
+    created_at: str
+    expires_at: str
+
+
+class WaitingRequests(BaseModel):
+    """Requests waiting for the caller's OK; only a signed-in browser shows their text or decides."""
+
+    requests: list[WaitingRequest]
+    decide_in_browser: bool = True
 
 
 class StartHandoff(BaseModel):
@@ -286,7 +312,7 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "remove an agent from this room")
         require_rooms()
-        await rooms.remove(request.app, conv, user_id, key)
+        await rooms.remove(request.app, conv, user_id, key, announce=True)
         return Response(status_code=204)
 
     @router.get("/sessions/{session_id}/room-settings")
@@ -367,7 +393,7 @@ def register_room_routes(
         """Stop every working agent; the room's owner only."""
         conv, user_id = await person_acting(request, session_id, "stop agents")
         stopped, failed = await stop_all_agents(rooms, request.app, conv, user_id)
-        return AgentsStopped(stopped=stopped, failed=failed)
+        return AgentsStopped(stopped=stopped, failed=list(failed), reasons=failed)
 
     @router.post("/sessions/{session_id}/agents/{key}/stop")
     async def stop_room_agent(request: Request, session_id: str, key: str) -> AgentsStopped:
@@ -394,11 +420,14 @@ def register_room_routes(
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         work = await land.preview(request.app, conv)
-        if isinstance(work, str):
-            return LandPreview(running=work == "running")
+        if work == "running":
+            return LandPreview(running=True)
+        if work == "checked":
+            return LandPreview(message=await land.default_message(conv))
         return LandPreview(
             confirm=work.confirm,
             agents=[LandingAgent(**agent) for agent in work.agents],
+            message=await land.default_message(conv, work.names),
             **work.total,
         )
 
@@ -415,8 +444,25 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "land this room's work")
         confirm = body.confirm if body is not None else None
-        run = await land.start(request.app, conv, user_id, confirm)
+        message = body.message.strip() or None if body is not None and body.message else None
+        if message is not None and len(message) > MAX_LAND_MESSAGE:
+            raise ZofNeutralError(LAND_MESSAGE_TOO_LONG, code=ErrorCode.INVALID_INPUT)
+        run = await land.start(request.app, conv, user_id, confirm, message)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.get("/sessions/{session_id}/requests")
+    async def room_waiting_requests(request: Request, session_id: str) -> WaitingRequests:
+        """Requests waiting for the caller, who added the agent asked; never an agent's read."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        if is_agent_connection(request):
+            raise ZofNeutralError(
+                "An agent can't read a room's waiting requests.", code=ErrorCode.FORBIDDEN
+            )
+        if user_id is None or not rooms.collaboration:
+            return WaitingRequests(requests=[])
+        expired_before = await asyncio.to_thread(requests_expired_before, store)
+        waiting = await asyncio.to_thread(waiting_for, store, conv.id, user_id, expired_before)
+        return WaitingRequests(requests=[WaitingRequest(**asked) for asked in waiting])
 
     @router.post("/sessions/{session_id}/requests/{request_id}")
     async def decide_room_request(

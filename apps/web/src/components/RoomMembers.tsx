@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
 import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
+import { RoomRemoveAgentDialog } from "@/components/RoomRemoveAgentDialog";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { useAddRoomAgentRequests, useHandOffRoomAgentRequests } from "@/lib/roomAddAgent";
@@ -20,7 +21,6 @@ import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
   patchRoomSettings,
-  removeRoomAgent,
   roomAgentState,
   roomMembersKey,
   roomMemberSummary,
@@ -107,6 +107,7 @@ export function RoomMembersButton({
   const [name, setName] = useState("");
   const [handingOff, setHandingOff] = useState<RoomAgent | null>(null);
   useHandOffRoomAgentRequests(sessionId, setHandingOff);
+  const [removing, setRemoving] = useState<RoomAgent | null>(null);
   const collaboration = isFeatureEnabled(useServerInfo(), "room_collaboration");
   const [showingWork, setShowingWork] = useState(false);
   const hasCopies = useRoomHasAgentCopies(compact ? sessionId : null);
@@ -249,7 +250,7 @@ export function RoomMembersButton({
             agent={agent}
             disabled={busy}
             onHandOff={collaboration && agent.canHandOff ? () => setHandingOff(agent) : undefined}
-            onRemove={() => void change(() => removeRoomAgent(sessionId, agent.key))}
+            onRemove={() => setRemoving(agent)}
           />
         ))}
         {members.addable.length > 0 &&
@@ -357,6 +358,13 @@ export function RoomMembersButton({
           onStarted={() =>
             void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
           }
+        />
+      )}
+      {removing && (
+        <RoomRemoveAgentDialog
+          room={sessionId}
+          agent={removing}
+          onClose={() => setRemoving(null)}
         />
       )}
       {compact && (

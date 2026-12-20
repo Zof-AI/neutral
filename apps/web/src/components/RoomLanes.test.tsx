@@ -193,6 +193,16 @@ describe("RoomLanes", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't stop Pi. Try again.");
   });
 
+  it("says why Stop all couldn't stop an agent when the server knows", async () => {
+    const working = [agent("codex", "Codex", busy(null)), agent("pi", "Pi", busy(null))];
+    const why = "Pi is still starting, so it couldn't be stopped yet. Try again in a moment.";
+    show(room(working), {
+      stop: () => Response.json({ stopped: ["codex"], failed: ["pi"], reasons: { pi: why } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Stop every agent" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(why);
+  });
+
   it("keeps the typing line where agents don't have their own copies", async () => {
     show(room([agent("claude", "Claude Code", busy(null)), agent("codex", "Codex")]), {
       on: false,

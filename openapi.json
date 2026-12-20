@@ -751,6 +751,14 @@
             "title": "Failed",
             "type": "array"
           },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Reasons",
+            "type": "object"
+          },
           "stopped": {
             "items": {
               "type": "string"
@@ -3532,6 +3540,19 @@
             "description": "Why a verdict-less resolution happened, when known. `\"unanswered\"`: the hook stopped waiting (a severed poll never re-parked, the ask timed out) before anyone answered, so the prompt is gone rather than decided and the UI can say so instead of implying it was resolved elsewhere. `None` when a verdict is present or the reason is unknown.",
             "title": "Reason"
           },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "User id of the person who gave the verdict, when known.",
+            "title": "Resolved By"
+          },
           "sequence_number": {
             "anyOf": [
               {
@@ -5509,6 +5530,19 @@
               }
             ],
             "title": "Confirm"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
           }
         },
         "title": "LandPress",
@@ -5546,6 +5580,11 @@
             "format": "int64",
             "title": "Files",
             "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
           },
           "removed": {
             "default": 0,
@@ -19509,6 +19548,66 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WaitingRequest": {
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "from_name": {
+            "title": "From Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "agent_name",
+          "from_name",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "WaitingRequest",
+        "type": "object"
+      },
+      "WaitingRequests": {
+        "description": "Requests waiting for the caller's OK; only a signed-in browser shows their text or decides.",
+        "properties": {
+          "decide_in_browser": {
+            "default": true,
+            "title": "Decide In Browser",
+            "type": "boolean"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "title": "WaitingRequests",
+        "type": "object"
+      },
       "WorkflowDeleted": {
         "description": "Response for `DELETE /v1/workflows/{workflow_id}`.",
         "properties": {
@@ -29739,6 +29838,49 @@
           }
         },
         "summary": "Put Read State",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/requests": {
+      "get": {
+        "description": "Requests waiting for the caller, who added the agent asked; never an agent's read.",
+        "operationId": "room_waiting_requests_v1_sessions__session_id__requests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingRequests"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Room Waiting Requests",
         "tags": [
           "sessions"
         ]

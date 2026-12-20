@@ -2189,6 +2189,40 @@ async def test_publish_elicitation_resolved_keeps_verdict_and_reason_exclusive(
     assert "reason" not in captured[2]
 
 
+async def test_publish_elicitation_resolved_names_who_gave_the_verdict(
+    client: httpx.AsyncClient,
+) -> None:
+    """Every viewer's card can say who answered; a clear without a verdict names nobody."""
+    agent = await create_test_agent(client, "test-publish-resolved-by")
+    session_id = await _create_session(client, agent["id"])
+    captured: list[dict[str, object]] = []
+
+    async def _drain_two() -> None:
+        async with asyncio.timeout(3.0):
+            async for event in session_stream.subscribe(session_id):
+                if event.get("type") == "response.elicitation_resolved":
+                    captured.append(event)
+                    if len(captured) == 2:
+                        return
+
+    drain_task = asyncio.create_task(_drain_two())
+    await asyncio.sleep(0.05)
+    await sessions_route._resolve_elicitation(
+        session_id,
+        {"elicitation_id": "elicit_by", "action": "accept"},
+        None,
+        answered_by="editor@example.test",
+    )
+    sessions_route._publish_elicitation_resolved(
+        session_id, "elicit_none", reason="unanswered", resolved_by="editor@example.test"
+    )
+    await drain_task
+
+    assert captured[0]["action"] == "accept"
+    assert captured[0]["resolved_by"] == "editor@example.test"
+    assert "resolved_by" not in captured[1]
+
+
 async def test_pre_resolved_elicitation_tombstone_expires_before_hook_registration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

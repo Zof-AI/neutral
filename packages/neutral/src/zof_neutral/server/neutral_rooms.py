@@ -858,6 +858,37 @@ def _waits_for_ok(agent: RoomAgent | None, actor: str) -> bool:
     return agent is None or (not agent.idle and needs_ok(agent, actor))
 
 
+def _reported_looser(member: Conversation, harness: str, labels: dict[str, str]) -> str | None:
+    """The report label saying *member* runs looser than the room's mode in *labels*, if any.
+
+    A Shift+Tab or ``/permissions`` in its terminal changes the running agent only, so the
+    launch flags still match the room's: only this report shows it.
+    """
+    from zof_neutral.native.permission_modes import loosens_permission_mode
+    from zof_neutral.server.routes._sessions.common import (
+        _CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY,
+        _CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY,
+    )
+    from zof_neutral.stores.conversation_store import (
+        CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
+        CODEX_NATIVE_REPORTED_MODE_LABEL_KEY,
+    )
+
+    for mode_key, reported_key in (
+        (_CLAUDE_NATIVE_PERMISSION_MODE_LABEL_KEY, CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY),
+        (_CODEX_NATIVE_APPROVAL_MODE_LABEL_KEY, CODEX_NATIVE_REPORTED_MODE_LABEL_KEY),
+    ):
+        room, said = labels.get(mode_key), member.labels.get(reported_key)
+        if room is not None and said is not None and said != room:
+            try:
+                looser = loosens_permission_mode(harness, room, said)
+            except Exception:  # noqa: BLE001 - a report that can't be read counts as looser
+                looser = True
+            if looser:
+                return reported_key
+    return None
+
+
 def plan_turns(
     text: str, default: RoomAgent | None, members: list[RoomAgent], *, main_lane: bool = False
 ) -> list[Turn] | None:
@@ -1961,12 +1992,18 @@ class RoomService:
         self.store.set_labels(room, {member_label(agent.key): encode_member(agent)})
         publish_members_changed(room)
 
-    async def remove(self, app: Any, conv: Conversation, actor: str, key: str) -> None:
+    async def remove(
+        self, app: Any, conv: Conversation, actor: str, key: str, *, announce: bool = False
+    ) -> None:
+        """*announce* says in the room who removed it; a rolled-back switch stays silent."""
         async with self._member_locks.setdefault(conv.id, asyncio.Lock()):
             fresh = await asyncio.to_thread(self.store.get_conversation, conv.id)
-            await self._remove(app, fresh or conv, actor, key)
+            agent = await self._remove(app, fresh or conv, actor, key)
+        if announce:
+            names = await asyncio.to_thread(_display_names, self.permissions, [actor])
+            await self.post_zof(conv.id, f"{names.get(actor, actor)} removed {agent.name}.")
 
-    async def _remove(self, app: Any, conv: Conversation, actor: str, key: str) -> None:
+    async def _remove(self, app: Any, conv: Conversation, actor: str, key: str) -> RoomAgent:
         agent = next((a for a in room_members(conv.labels) if a.key == key), None)
         if agent is None:
             raise ZofNeutralError("That agent isn't in this room.", code=ErrorCode.NOT_FOUND)
@@ -1993,6 +2030,7 @@ class RoomService:
                 await self._reopen_room_typing(conv.id)
                 await self._reopen_sub_agents(conv.id)
         publish_members_changed(conv.id)
+        return agent
 
     # -- hidden room context -------------------------------------------------
 
@@ -3123,13 +3161,18 @@ class RoomService:
                 item.response_id == PENDING_INPUT_RESPONSE_ID or item.status == "in_progress"
                 for item in items
             )
+            lane = self.lanes.running(session)
+            stopped = lane is not None and lane.stopped_by is not None
             if sent is not None and not pending:
                 # Saved inputs aren't listed until the agent takes them.
                 held = await asyncio.to_thread(self.store.get_item, session, sent)
+                # A Stop can end the turn before the agent echoes the input; once the agent
+                # is idle that input waits only for a receipt timeout, not for the agent.
                 pending = (
                     held is not None
                     and held.response_id == PENDING_INPUT_RESPONSE_ID
                     and held.status != "failed"
+                    and not (stopped and held.status == "incomplete")
                 )
             replied = any(
                 isinstance(item.data, MessageData) and item.data.role == "assistant"
@@ -3145,8 +3188,8 @@ class RoomService:
                 failed = True
                 continue
             settled += 1
-            # Two quiet polls after a reply; a turn that ends without text waits longer.
-            if (replied and settled >= 2) or settled >= 10:
+            # Two quiet polls after a reply or a Stop; a turn that ends without text waits longer.
+            if ((replied or stopped) and settled >= 2) or settled >= 10:
                 return items
         return None
 
@@ -3991,7 +4034,12 @@ class RoomService:
         except ZofNeutralError as exc:
             return exc.message
         current = {key: member.labels.get(key) for key in labels}
-        if list(member.terminal_launch_args or []) == list(args or []) and current == labels:
+        reported = _reported_looser(member, agent.harness, labels)
+        if (
+            list(member.terminal_launch_args or []) == list(args or [])
+            and current == labels
+            and reported is None
+        ):
             return None
         if await self._runner(agent.session_id) is not None:
             busy = await asyncio.to_thread(self._agent_busy, agent.session_id)
@@ -4009,6 +4057,9 @@ class RoomService:
         )
         if labels:
             await asyncio.to_thread(self.store.set_labels, agent.session_id, labels)
+        if reported is not None:
+            # Restarted in the room's mode, so the looser one its terminal reported is gone.
+            await asyncio.to_thread(self.store.delete_label, agent.session_id, reported)
         return None
 
     async def _stop(self, app: Any, agent: RoomAgent) -> bool:

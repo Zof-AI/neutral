@@ -251,3 +251,57 @@ async def test_the_live_room_stream_sends_the_request_only_to_those_who_can_open
             text = await watching
             assert (COMMAND in text) is shown, viewer
             assert ("elicit_room_1" in text) is shown, viewer
+
+
+async def test_who_answered_reaches_only_those_who_may_see_the_request(accounts_app, db_uri):
+    import asyncio
+
+    from zof_neutral.server.routes.sessions import _stream_live_events
+
+    approver = "approver.person@example.test"
+
+    class Connected:
+        async def is_disconnected(self):
+            return False
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        room, session, _, store = await _room(client, db_uri)
+        state = accounts_app.app.state
+
+        async def watch(viewer):
+            stream = _stream_live_events(
+                Connected(),  # type: ignore[arg-type]
+                room,
+                conversation_store=store,
+                viewer_id=viewer,
+                permission_store=state.permission_store,
+            )
+            try:
+                await asyncio.wait_for(stream.__anext__(), timeout=5)
+                ready.set()
+                seen = []
+                while not seen or "room.members_changed" not in seen[-1]:
+                    seen.append(await asyncio.wait_for(stream.__anext__(), timeout=5))
+                return "".join(seen)
+            finally:
+                await stream.aclose()
+
+        for viewer, shown in ((LEILA, True), (THEO, False), (RHEA, False)):
+            pending_elicitations.reset_for_tests()
+            _ask(store, session)
+            ready = asyncio.Event()
+            watching = asyncio.create_task(watch(viewer))
+            await asyncio.wait_for(ready.wait(), timeout=5)
+            await sessions_module._resolve_elicitation(
+                session,
+                {"elicitation_id": "elicit_room_1", "action": "accept"},
+                None,
+                store,
+                answered_by=approver,
+            )
+            session_stream.publish(room, {"type": "room.members_changed", "conversation_id": room})
+            text = await watching
+            assert "response.elicitation_resolved" in text, viewer
+            assert (approver in text) is shown, viewer
+            assert "card_session_id" not in text

@@ -175,6 +175,7 @@ export type RenderItem =
         action: "accept" | "decline" | "cancel" | "auto_resolved";
         content?: Record<string, unknown>;
         _meta?: Record<string, unknown>;
+        by?: string;
       } | null;
       sendFailure?: ApprovalSendFailure | null;
       askUserQuestion?: Record<string, unknown> | null;

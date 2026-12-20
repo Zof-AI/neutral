@@ -475,12 +475,6 @@ ROOM_INTERRUPT_OWNER_ONLY = (
 )
 
 
-def _room_agent_names(rooms: Any, conv: Conversation, keys: list[str]) -> str:
-    """The display names of the room agents with *keys*, joined for a message."""
-    names = {agent.key: agent.name for agent in rooms.room_agents(conv)}
-    return " and ".join(names.get(key, key) for key in keys)
-
-
 def _relaunch_connect_timeout_s(*, acknowledged: bool) -> float:
     """Seconds a relaunch waits for its runner to connect.
 
@@ -1282,6 +1276,15 @@ def register_events_routes(
             return turns
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
+
+    async def _follows_room_mode(conv: Conversation) -> bool:
+        """Whether *conv*'s mode is its room's: a mode its terminal reports is then only a report.
+
+        The room puts the agent back in its mode before its next turn.
+        """
+        from zof_neutral.server.neutral_room_mode import follows_room_mode
+
+        return await asyncio.to_thread(follows_room_mode, conversation_store, conv)
 
     def _room_runner_closed(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
@@ -2775,10 +2778,8 @@ def register_events_routes(
                 )
                 stopped, failed = await stop_all_agents(rooms, request.app, conv, owner)
                 if failed:
-                    names = await asyncio.to_thread(_room_agent_names, rooms, conv, failed)
                     raise ZofNeutralError(
-                        f"Couldn't stop {names}. Try again.",
-                        code=ErrorCode.RUNNER_UNAVAILABLE,
+                        " ".join(failed.values()), code=ErrorCode.RUNNER_UNAVAILABLE
                     )
                 if stopped:
                     return {"queued": False}
@@ -3097,7 +3098,9 @@ def register_events_routes(
             )
             note_browser_answer(request, auth_provider, session_id, verdict)
             _record_approval_answer(session_id, verdict, user_id)
-            await _resolve_elicitation(session_id, verdict, runner_router, conversation_store)
+            await _resolve_elicitation(
+                session_id, verdict, runner_router, conversation_store, answered_by=user_id
+            )
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.
             await _apply_pending_policy_ask_writes(
@@ -3935,7 +3938,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3972,7 +3976,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:

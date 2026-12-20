@@ -634,3 +634,26 @@ def test_rebase_still_refuses_an_ignored_file_in_another_case(room):
         asyncio.run(rebase_onto(agent, "main", _REF))
 
     assert (agent / "readme").read_text() == "local\n"
+
+
+def test_rebase_moves_an_agent_whose_work_landed_squashed_with_others(room):
+    folder, agent = room
+    (agent / "app.py").write_text("def run():\n    return 9\n")
+    saved = asyncio.run(snapshot(agent, "refs/neutral/room-a/land-input"))["commit"]
+    head = _git(folder, "rev-parse", "HEAD")
+    _git(folder, "checkout", "-q", "-b", "other")
+    _commit(folder, "other.py", "OTHER = 1\n", "other agent")
+    _git(folder, "merge", "--no-ff", "-m", "combined", saved)
+    combined = _git(folder, "rev-parse", "HEAD")
+    _git(folder, "checkout", "-q", "main")
+    asyncio.run(
+        neutral_room_git.land(folder, folder, combined, head, message="Land the room's work")
+    )
+    # The room edits the agent's line again after the one-commit Land.
+    landed = _commit(folder, "app.py", "def run():\n    return 10\n", "room edits it again")
+
+    result = asyncio.run(rebase_onto(agent, "main", _REF))
+
+    assert result["rebased"] is True and result["head"] == landed
+    assert (agent / "app.py").read_text() == "def run():\n    return 10\n"
+    assert _git(agent, "status", "--porcelain=v1") == ""

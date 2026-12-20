@@ -1281,6 +1281,9 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       // Keep the verdict when present so the card can show it instead
       // of the ambiguous "Resolved elsewhere" pill.
       ...(hasVerdict ? { action } : {}),
+      ...(hasVerdict && typeof data.resolved_by === "string" && data.resolved_by
+        ? { resolvedBy: data.resolved_by }
+        : {}),
       // Only a verdict-less clear may say why: "unanswered" means the
       // prompt expired, so the card can tell the user what to do next.
       ...(!hasVerdict && data.reason === "unanswered" ? { reason: data.reason } : {}),

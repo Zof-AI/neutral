@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import time
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
@@ -65,6 +66,13 @@ LAND_UNCHECKABLE = (
 LAND_OFFLINE = "The room's computer isn't connected. Start it, then press Land again."
 LAND_SERVICE_DOWN = "Couldn't reach Zof's check service. Try Land again in a moment."
 LAND_NOTHING = "There's no agents' work to land yet."
+# Files a default Land message lists before saying how many more there are.
+MESSAGE_FILES = 10
+# The longest Land commit message the room's computer accepts.
+MAX_LAND_MESSAGE = 5000
+LAND_MESSAGE_TOO_LONG = "The commit message is too long. Keep it under 5,000 characters."
+_LISTED_CHARS = 200
+_EMAIL = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,190}")
 LANDED_NOT_RECORDED = (
     "Agents won't move onto the landed work automatically. Press Land again or restart the room."
 )
@@ -95,6 +103,8 @@ class LandRequest:
     head: str
     started_at: str = field(default_factory=lambda: _now_iso())
     land_id: str = field(default_factory=lambda: uuid4().hex)
+    # The Land commit's message a person wrote; ``None`` lands with the default one.
+    message: str | None = None
     # Set once this run's end event is written, so no path can end it twice.
     ended: bool = field(default=False, compare=False)
     # Set once the folder moved, so a stop right after never says the work didn't land.
@@ -153,8 +163,25 @@ class RoomLand:
             return "checked"
         return await self._local_work(app, conv)
 
+    async def default_message(self, conv: Conversation, names: tuple[str, ...] = ()) -> str:
+        """The Land commit message a person starts from: who did the work and which files."""
+        fresh = await asyncio.to_thread(self.rooms.store.get_conversation, conv.id) or conv
+        agents = [
+            agent
+            for agent in self.rooms.room_agents(fresh)
+            if (agent.name in names if names else agent.session_id and not agent.default)
+        ]
+        changed = self.rooms.changed_paths(conv.id)
+        paths = sorted({path for agent in agents for path in changed.get(agent.key, [])})
+        return land_message(names or tuple(agent.name for agent in agents), paths)
+
     async def start(
-        self, app: Any, conv: Conversation, actor: str, confirmed: str | None = None
+        self,
+        app: Any,
+        conv: Conversation,
+        actor: str,
+        confirmed: str | None = None,
+        message: str | None = None,
     ) -> LandRun:
         """Refuse with a sentence, or run the check and Land in the background.
 
@@ -198,7 +225,7 @@ class RoomLand:
             raise
         finally:
             self.rooms._land_joined.discard(room)
-        request = LandRequest(folder, head, ident.started_at, ident.land_id)
+        request = LandRequest(folder, head, ident.started_at, ident.land_id, message)
         work = (
             self._land_confirmed(app, room, confirmed, request, actor)
             if confirmed is not None
@@ -461,15 +488,32 @@ class RoomLand:
         *,
         checked: bool,
     ) -> bool:
-        """Fast-forward the room folder to *commit* and say so; the only write to that folder."""
+        """Land *commit*'s files in the room folder as one commit and say so; its only writer.
+
+        A runner without one-commit Land fast-forwards instead; both land exactly *commit*'s files.
+        """
+        conv = await asyncio.to_thread(self.rooms.store.get_conversation, room)
+        message = land.message
+        if message is None:
+            message = await self.default_message(conv, names) if conv else land_message(names, [])
         answer = await self.rooms._runner_call(
-            room, "land", {"folder": land.folder, "commit": commit, "expected_head": land.head}
+            room,
+            "land",
+            {
+                "folder": land.folder,
+                "commit": commit,
+                "expected_head": land.head,
+                "message": message,
+                "author": await self._author(actor),
+            },
         )
         refusal = _refusal(answer, commit)
         if refusal is not None:
             await self._refuse(room, refusal, land)
             return False
         assert answer is not None
+        # What the folder is on now: the one Land commit, or *commit* from an older runner.
+        commit = str(answer["landed"])
         # The folder moved: from here the end is "landed", whatever the bookkeeping does.
         land.landed = (_said(names, "Someone", checked=checked), commit, checked)
         sentence = await self._landed_sentence(names, actor, checked=checked)
@@ -533,6 +577,24 @@ class RoomLand:
         except Exception:
             # Stored already; reconnecting clients read it from the room's items.
             _logger.warning("land end publish failed room=%s", room, exc_info=True)
+
+    async def _author(self, actor: str | None) -> dict[str, str] | None:
+        """The person the Land commit names; ``None`` lets the folder's own git identity sign."""
+        if not actor or actor == RESERVED_USER_LOCAL:
+            return None
+        try:
+            people = await asyncio.to_thread(_display_names, self.rooms.permissions, [actor])
+            name = _readable(people.get(actor) or actor)
+        except Exception:
+            _logger.warning("land author lookup failed", exc_info=True)
+            name = _readable(actor)
+        name = "".join(char for char in name if char.isprintable() and char not in "<>").strip()
+        if _EMAIL.fullmatch(actor):
+            email = actor
+        else:
+            # A username sign-in has no email; a reserved address still names who it was.
+            email = re.sub(r"[^A-Za-z0-9._-]", "-", actor)[:64] + "@neutral.invalid"
+        return {"name": (name or "Neutral user")[:120], "email": email}
 
     @staticmethod
     def _not_passed(status: CheckOutcome | None) -> str:
@@ -608,6 +670,22 @@ def _said(names: tuple[str, ...], name: str, *, checked: bool) -> str:
     return f"Landed, not checked by Zof. {name} landed {owned} work. Only conflicts were checked."
 
 
+def land_message(names: tuple[str, ...], paths: list[str]) -> str:
+    """A Land commit message: whose work it is, then the files it changes."""
+    listed = list(dict.fromkeys(names))
+    agents = ", ".join(listed[:-1]) + " and " + listed[-1] if len(listed) > 1 else "".join(listed)
+    lines = [_shorter(f"Land work from {agents}" if agents else "Land the room's work")]
+    if paths:
+        lines += ["", "Files:", *(_shorter(f"- {path}") for path in paths[:MESSAGE_FILES])]
+        if len(paths) > MESSAGE_FILES:
+            lines.append(f"- and {len(paths) - MESSAGE_FILES} more")
+    return "\n".join(lines)[:MAX_LAND_MESSAGE]
+
+
+def _shorter(line: str) -> str:
+    return line if len(line) <= _LISTED_CHARS else line[: _LISTED_CHARS - 1] + "…"
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -672,7 +750,10 @@ def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:
         return "Land didn't run because the room's computer needs an update to Land."
     if answer.get("error"):
         return f"Land didn't run: {answer['error']}"
-    if answer.get("landed") != commit:
+    landed = answer.get("landed")
+    # One-commit Land answers with its own commit and the combined one it took the files from.
+    squashed = answer.get("combined") == commit and isinstance(landed, str) and len(landed) == 40
+    if landed != commit and not squashed:
         return "Land didn't finish: the room folder isn't on the combined work. Check it."
     return None
 

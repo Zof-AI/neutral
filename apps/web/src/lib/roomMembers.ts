@@ -218,9 +218,16 @@ export async function stopAllRoomAgents(
     method: "POST",
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
-  const body = (await response.json()) as { failed?: unknown };
+  const body = (await response.json()) as { failed?: unknown; reasons?: unknown };
   const failed = Array.isArray(body.failed) ? body.failed : [];
   if (failed.length === 0) return;
+  // Older servers send no reasons; then only the names are known.
+  const reasons =
+    body.reasons !== null && typeof body.reasons === "object"
+      ? (body.reasons as Record<string, unknown>)
+      : {};
+  const said = failed.map((key) => reasons[String(key)]).filter(nonEmpty);
+  if (said.length === failed.length) throw new Error(said.join(" "));
   const names = failed.map((key) => agents.find((agent) => agent.key === key)?.name ?? String(key));
   throw new Error(`Couldn't stop ${names.join(" and ")}. Try again.`);
 }
@@ -257,12 +264,14 @@ export interface RoomLandingAgent {
 
 /** Work a person must OK before it lands without Zof's check. */
 export interface RoomLandPreview {
-  /** Sent back with Land, so only the work shown here can land. */
-  confirm: string;
+  /** Sent back with Land, so only the work shown here can land; null when Zof checks it. */
+  confirm: string | null;
   agents: RoomLandingAgent[];
   files: number;
   added: number;
   removed: number;
+  /** The Land commit's message the person starts from. */
+  message: string;
 }
 
 const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
@@ -281,7 +290,7 @@ function parseLandingAgent(raw: unknown): RoomLandingAgent | null {
   };
 }
 
-/** What a press of Land meets: work to OK, a Land already running, or Zof's check. */
+/** What a press of Land meets: a message (and unchecked work) to OK, a running Land, or Zof's check. */
 export type RoomLandStart = RoomLandPreview | "running" | "checked";
 
 /** Ask what Land would do; nothing is written. Work comes back only where Zof isn't connected. */
@@ -293,9 +302,13 @@ export async function previewRoomLand(sessionId: string): Promise<RoomLandStart>
   if (response.status === 404) return "checked";
   if (!response.ok) throw await apiErrorFromResponse(response);
   const body = (await response.json()) as Record<string, unknown>;
-  if (!nonEmpty(body.confirm)) return body.running === true ? "running" : "checked";
+  if (body.running === true) return "running";
+  const message = typeof body.message === "string" ? body.message : "";
+  // A server without one-commit Land sends no message, so Zof's check starts at once.
+  if (!nonEmpty(body.confirm) && !message.trim()) return "checked";
   return {
-    confirm: body.confirm,
+    confirm: nonEmpty(body.confirm) ? body.confirm : null,
+    message,
     agents: listOf(body.agents, parseLandingAgent),
     files: countOf(body.files),
     added: countOf(body.added),
@@ -306,14 +319,23 @@ export async function previewRoomLand(sessionId: string): Promise<RoomLandStart>
 /**
  * Start Land: Zof checks the agents' combined work, then it lands in the room's folder.
  * With *confirm*, the person OKed that preview and it lands without Zof's check.
+ * *message* is the one Land commit's message; the server writes its default without one.
  * Null when the server didn't name the run, so its end can't be followed.
  */
-export async function landRoom(sessionId: string, confirm?: string): Promise<RoomLandRun | null> {
+export async function landRoom(
+  sessionId: string,
+  confirm?: string,
+  message?: string,
+): Promise<RoomLandRun | null> {
+  const press = {
+    ...(confirm && { confirm }),
+    ...(message?.trim() && { message: message.trim() }),
+  };
   const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, {
     method: "POST",
-    ...(confirm && {
+    ...(Object.keys(press).length > 0 && {
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm }),
+      body: JSON.stringify(press),
     }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from zof_neutral.stores.entities.conversation import FunctionCallData, MessageData
 from zof_neutral.errors import ZofNeutralError
 from zof_neutral.server import neutral_room_lanes
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
@@ -22,7 +21,13 @@ from zof_neutral.server.neutral_rooms import (
 )
 from zof_neutral.server.routes._sessions.helpers import _build_new_item
 from zof_neutral.server.schemas import SessionEventInput
+from zof_neutral.stores.conversation_store import PENDING_INPUT_RESPONSE_ID
 from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.stores.entities.conversation import (
+    FunctionCallData,
+    MessageData,
+    NewConversationItem,
+)
 
 ROOM_ON = FeatureFlags(frozenset({Feature.ROOM_COLLABORATION}))
 
@@ -189,7 +194,25 @@ def test_stop_all_owner_only(rooms, app):
     ]
     assert shown == [True, False, False]
     result = asyncio.run(stop_all_agents(rooms, app, rooms.conversation(), "leila"))
-    assert result == (["claude"], [])
+    assert result == (["claude"], {})
+
+
+def test_stop_all_says_why_an_agent_still_starting_was_not_stopped(rooms, app, monkeypatch):
+    # Its turn is set up but its runner is restarting, so nothing runs that a Stop could reach.
+    claude, codex = rooms.agents
+    rooms.working(codex)
+    rooms._working[(rooms.room, claude.key)] = 1
+
+    async def runner(session):
+        return None if session == claude.session_id else object()
+
+    monkeypatch.setattr(rooms, "_runner", runner)
+    stopped, failed = asyncio.run(stop_all_agents(rooms, app, rooms.conversation(), "leila"))
+    assert stopped == ["codex"]
+    assert failed == {
+        "claude": "Claude Code is still starting, so it couldn't be stopped yet. "
+        "Try again in a moment."
+    }
 
 
 def test_stop_that_could_not_be_sent_is_never_a_success(rooms):
@@ -203,7 +226,8 @@ def test_stop_that_could_not_be_sent_is_never_a_success(rooms):
 
 def test_stop_says_why_it_failed(rooms, app, monkeypatch):
     claude, _ = rooms.agents
-    rooms._working[(rooms.room, claude.key)] = 1
+    # Seen running, with no room turn of its own, and no runner to tell.
+    rooms.store.set_session_live_status(claude.session_id, "running")
 
     async def no_runner(_session):
         return None
@@ -221,6 +245,30 @@ def test_stop_says_why_it_failed(rooms, app, monkeypatch):
     with pytest.raises(ZofNeutralError, match="Couldn't stop Claude Code: The runner is"):
         asyncio.run(stop_agent(rooms, app, rooms.conversation(), "claude", "leila"))
     assert rooms.lanes.running(claude.session_id).stopped_by is None
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_stopped_turn_whose_message_the_agent_never_echoed_ends(rooms, monkeypatch, stopped):
+    # Codex stopped before echoing the message: its input stays held until a receipt timeout.
+    _, codex = rooms.agents
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._TURN_POLL_S", 0)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._TURN_TIMEOUT_S", 1.0)
+    held = NewConversationItem(
+        type="message",
+        response_id=PENDING_INPUT_RESPONSE_ID,
+        status="incomplete",
+        data=MessageData(role="user", content=[{"type": "input_text", "text": "Go"}]),
+    )
+    [sent] = rooms.store.append(codex.session_id, [held])
+    rooms.store.set_session_live_status(codex.session_id, "idle")
+    rooms.lanes.start(rooms.room, codex, "/work/copy")
+    if stopped:
+        rooms.lanes.running(codex.session_id).stopped_by = "leila"
+
+    items = asyncio.run(rooms._wait_turn(codex.session_id, None, sent.id))
+
+    # Without a Stop the input may still run, so the room keeps waiting for it.
+    assert (items is not None) is stopped
 
 
 @pytest.mark.parametrize("reply", [None, "Half done."])

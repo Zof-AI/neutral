@@ -709,6 +709,8 @@ export interface ElicitationBlock {
     reason?: "unanswered";
     content?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
+    /** The user id of whoever gave the verdict, when known. */
+    by?: string;
   } | null;
   /** The last verdict the server didn't take, kept for Retry; null once a send starts. */
   sendFailure?: ApprovalSendFailure | null;

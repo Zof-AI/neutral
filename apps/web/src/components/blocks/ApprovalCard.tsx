@@ -33,7 +33,7 @@
 //   3. rolls back to "pending" on network error.
 
 import { getCurrentAuthorId } from "@/lib/identity";
-import { personName } from "@/projectHome/factoryTicketLabels";
+import { personLabel, personName } from "@/projectHome/factoryTicketLabels";
 import type { ApprovalSendFailure } from "@/lib/approvalSendFailure";
 import type { NativePermissionDelivery } from "@/lib/nativePermissionDelivery";
 import {
@@ -496,6 +496,8 @@ interface ApprovalCardProps {
     reason?: "unanswered";
     content?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
+    /** The user id of whoever gave the verdict, when known. */
+    by?: string;
   } | null;
   /**
    * Structured AskUserQuestion payload — set when the server-side
@@ -776,9 +778,10 @@ export function ApprovalCard({
   // that asked — and show nothing when the stamp names no vendor. A real policy
   // name renders verbatim so users can tell which of their policies asked.
   const isNativePolicy = isNativePolicyName(policyName);
-  const policyLabel = isNativePolicy
-    ? (nativeCodingAgentForPolicyName(policyName)?.displayName ?? "")
-    : policyName;
+  // In a room the header names the agent that asked, as "Requested by" does.
+  const policyLabel =
+    requester?.roomAgentName ??
+    (isNativePolicy ? (nativeCodingAgentForPolicyName(policyName)?.displayName ?? "") : policyName);
   // Native prompts also stamp a constant, internal-sounding phase
   // ("pre_tool_use", "codex_command_approval", ...). It carries no
   // information the card doesn't already show, so hide it for them.
@@ -1187,6 +1190,10 @@ export function ApprovalCard({
     } else if (accepted) {
       icon = <CheckIcon className="size-4 text-success" />;
       label = isExitPlanMode ? "Plan approved" : "Approved";
+    }
+    // Only a real decision names who made it.
+    if (response.by && !autoResolved && response.action !== "cancel") {
+      label = `${label} by ${personLabel(response.by, viewerId)}`;
     }
 
     // The gating message ("Claude wants to call **AskUserQuestion**") is
