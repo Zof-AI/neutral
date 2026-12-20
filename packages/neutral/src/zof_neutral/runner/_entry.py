@@ -2356,6 +2356,7 @@ async def _run_tunnel_from_env() -> None:
             )
 
             attach_handler = getattr(app.state, "terminal_attach_handler", None)
+            room_typing = getattr(app.state, "room_typing", None)
             allowed_origin = allowed_origin_for_server(server_url)
             if attach_handler is not None and allowed_origin is not None:
                 direct_attach_token = new_direct_attach_token()
@@ -2364,6 +2365,9 @@ async def _run_tunnel_from_env() -> None:
                         attach_handler,
                         token=direct_attach_token,
                         allowed_origins=frozenset({allowed_origin}),
+                        typing_refused=(
+                            room_typing.direct_typing_refusal if room_typing is not None else None
+                        ),
                     )
                 )
         except Exception:  # optimization only; never block the tunnel

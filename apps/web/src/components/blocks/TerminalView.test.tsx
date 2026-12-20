@@ -1729,6 +1729,59 @@ describe("hidden pre-warmed surface", () => {
   });
 });
 
+describe("refused direct attach", () => {
+  const DIRECT =
+    "ws://127.0.0.1:54321/v1/sessions/conv_abc/resources/terminals/terminal_bash_s1/attach?token=t";
+
+  it("moves a terminal its loopback listener refuses to the relay, for good", async () => {
+    const real = await vi.importActual<typeof TerminalsModule>("@/lib/terminals");
+    vi.mocked(resolveInitialAttachUrl).mockImplementation(real.resolveInitialAttachUrl);
+    vi.mocked(resolveInitialAttachUrl).mockImplementationOnce(async (direct) => direct!);
+    vi.mocked(watchDirectUpgrade).mockResolvedValue(false);
+    const onStateChange = vi.fn();
+    render(
+      <TerminalView
+        sessionId="conv_abc"
+        terminalId="terminal_bash_s1"
+        directAttachUrl={DIRECT}
+        onStateChange={onStateChange}
+      />,
+    );
+    await waitFor(() => expect(terminalSessionMock.instances).toHaveLength(1));
+    const direct = terminalSessionMock.instances[0];
+    expect(direct.url.startsWith(DIRECT)).toBe(true);
+
+    act(() => direct.onState({ kind: "closed", reason: "relay only", code: 4405 }));
+
+    await waitFor(() => expect(terminalSessionMock.instances).toHaveLength(2));
+    expect(terminalSessionMock.instances[1].url.startsWith("ws://127.0.0.1:54321")).toBe(false);
+    expect(direct.dispose).toHaveBeenCalled();
+    expect(onStateChange).not.toHaveBeenCalledWith(expect.objectContaining({ code: 4405 }));
+  });
+
+  it("still shows a relay's 4405 close", async () => {
+    vi.mocked(resolveInitialAttachUrl).mockImplementation(async (_direct, relay) => relay);
+    vi.mocked(watchDirectUpgrade).mockResolvedValue(false);
+    const onStateChange = vi.fn();
+    render(
+      <TerminalView
+        sessionId="conv_abc"
+        terminalId="terminal_bash_s1"
+        directAttachUrl={DIRECT}
+        onStateChange={onStateChange}
+      />,
+    );
+    await waitFor(() => expect(terminalSessionMock.instances).toHaveLength(1));
+
+    act(() =>
+      terminalSessionMock.instances[0].onState({ kind: "closed", reason: "room", code: 4405 }),
+    );
+
+    expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ code: 4405 }));
+    expect(terminalSessionMock.instances).toHaveLength(1);
+  });
+});
+
 describe("unmount", () => {
   const DIRECT_URL =
     "ws://127.0.0.1:54321/v1/sessions/conv_abc/resources/terminals/terminal_bash_s1/attach?token=t";
@@ -2346,7 +2399,11 @@ describe("items dropped on a terminal on this machine", () => {
 
   function installShell(shell: Shell | null) {
     if (shell === null) delete (window as { zofNeutralDesktop?: unknown }).zofNeutralDesktop;
-    else (window as { zofNeutralDesktop?: unknown }).zofNeutralDesktop = { kind: "electron", ...shell };
+    else
+      (window as { zofNeutralDesktop?: unknown }).zofNeutralDesktop = {
+        kind: "electron",
+        ...shell,
+      };
   }
 
   /** A shell on host_local that answers `answer` (or a promise of one) for every drop. */

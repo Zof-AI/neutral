@@ -374,7 +374,7 @@ import {
   retrySpaceComposerQuotes,
   useSpaceComposerQuotes,
 } from "@/lib/spaceComposerQuotes";
-import { readOnlyReasonForSessionLabels } from "@/lib/sessionCapabilities";
+import { isRoomAgentSession, readOnlyReasonForSessionLabels } from "@/lib/sessionCapabilities";
 import { modelPickerKindForConv, type NativeModelPickerKind } from "@/lib/composerCapabilities";
 
 import { isClaudeNativeSession } from "@/lib/claudePermissionMode";
@@ -1329,6 +1329,7 @@ export function ChatPage() {
       permissionLevel={permissionLevel}
       permissionPending={permissionPending}
       readOnlyReason={readOnlyReason}
+      terminalViewOnly={isRoomAgentSession(activeSession)}
       sendDisabledReason={sendDisabledReason}
       effortLevels={effortLevels}
       showEffort={showEffort}
@@ -1513,6 +1514,8 @@ interface MainAgentSurfaceProps {
   permissionPending?: boolean;
   /** Forces composer read-only with the given placeholder when non-null. See ``ComposerProps.readOnlyReason``. */
   readOnlyReason: string | null;
+  /** A room agent's terminal only shows its work; people write to it in the room. */
+  terminalViewOnly: boolean;
   /** Keeps drafting enabled while temporarily blocking submission. */
   sendDisabledReason: string | null;
   effortLevels: readonly string[];
@@ -1689,6 +1692,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   permissionLevel,
   permissionPending,
   readOnlyReason,
+  terminalViewOnly,
   sendDisabledReason,
   effortLevels,
   showEffort,
@@ -1917,7 +1921,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   // Non-owners attach read-only: a shared PTY can't attribute input
   // per-user, so only the owner may type. They drive the agent via the
   // composer instead. Server enforces this too.
-  const terminalReadOnly = !isOwnerLevel(permissionLevel);
+  const terminalReadOnly = !isOwnerLevel(permissionLevel) || terminalViewOnly;
   const [warmTerminals, setWarmTerminals] = useState<WarmTerminalEntry[]>([]);
   useEffect(() => {
     if (!mountTerminal || !conversationId) return;

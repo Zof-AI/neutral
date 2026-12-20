@@ -39,6 +39,7 @@ _CHECK_AFTER_S = 60.0
 _MAX_RETRY_S = 60.0
 _ASKED_AT_ONCE = 8
 _BETWEEN_KEYS_S = 0.5
+DIRECT_TYPING_REFUSED = "This terminal takes typing through the server. Reconnecting there."
 # Detaching every writer at once is lossy on older tmux (3.4), so sweep again soon.
 _SWEEP_EVERY_S = 1.0
 
@@ -138,6 +139,22 @@ class RoomTyping:
         closed, _ = await self._asked(session_id, unsaid=False)
         if closed is not False:
             await self.close(session_id, labels.get(ROOM_SUB_AGENT_LABEL))
+
+    async def direct_typing_refusal(self, session_id: str) -> str | None:
+        """Why the loopback listener takes no typing into *session_id* now, or ``None``.
+
+        Only the relay checks a room's rules, so the server is asked each time: a member's
+        room labels are saved after it starts. An answer that can't be had refuses.
+        """
+        try:
+            resp = await self._server.get(
+                f"/v1/sessions/{quote(session_id, safe='')}/labels", timeout=5.0
+            )
+            if resp.status_code == 200 and resp.json().get("typing_via_relay") is False:
+                return None
+        except Exception:
+            _logger.debug("could not ask about typing in %s", session_id, exc_info=True)
+        return DIRECT_TYPING_REFUSED
 
     async def reopen(self, session_id: str) -> None:
         """Let people type into *session_id* again; the shells closed meanwhile stay closed."""

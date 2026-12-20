@@ -5375,6 +5375,7 @@ async def test_get_session_labels_returns_labels_only(
         "labels": {"mode": "debug", "team": "infra", "zof_neutral.client_surface": "cli"},
         "starts_turns": True,
         "typing_closed": False,
+        "typing_via_relay": False,
     }
 
 

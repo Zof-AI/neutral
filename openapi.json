@@ -13410,6 +13410,12 @@
             "description": "Whether the session takes input only from its room, so its runner keeps its terminals closed to typing.",
             "title": "Typing Closed",
             "type": "boolean"
+          },
+          "typing_via_relay": {
+            "default": true,
+            "description": "Whether typing into the session's terminals must pass the server's room checks, so the runner's loopback listener takes none. Added in 0.25; a runner treats its absence as `True`.",
+            "title": "Typing Via Relay",
+            "type": "boolean"
           }
         },
         "required": [

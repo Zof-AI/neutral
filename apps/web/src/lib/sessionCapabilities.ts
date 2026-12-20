@@ -27,6 +27,15 @@ export function sessionActionRestrictions(
   };
 }
 
+/**
+ * Whether the session is a room agent's, whose terminal is for watching: keys typed there
+ * would skip the room's approvals, so the server takes none and people write in the room.
+ */
+export function isRoomAgentSession(session: SessionActionSource | null | undefined): boolean {
+  const labels = session?.labels;
+  return Boolean(labels?.["neutral.room"] || labels?.["neutral.room.sub_agent"]);
+}
+
 const CLAUDE_NATIVE_WRAPPER = "claude-code-native-ui";
 const CODEX_NATIVE_WRAPPER = "codex-native-ui";
 const PI_NATIVE_WRAPPER = "pi-native-ui";
