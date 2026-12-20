@@ -654,6 +654,7 @@ async def test_get_session_labels_uses_labels_only_path(
         },
         "starts_turns": True,
         "typing_closed": False,
+        "typing_via_relay": False,
     }
     assert fake_runner.calls == []
 
