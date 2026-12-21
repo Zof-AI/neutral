@@ -7,6 +7,8 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-21] — 0.26.0: Bring your work into a room and take it home
+
 ### Changed
 
 - Kubernetes sandboxes (`provider: kubernetes`) hold no model key or git token: Pods
