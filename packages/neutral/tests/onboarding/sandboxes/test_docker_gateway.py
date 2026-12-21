@@ -216,7 +216,7 @@ def test_host_allowed_matches_exact_names_and_wildcard_subdomains(
 
 
 def test_no_allow_list_allows_every_public_host() -> None:
-    assert gw.host_allowed("anything.example", ()) is True
+    assert gw.host_allowed("anything.example", None) is True
 
 
 def test_allow_list_refuses_before_resolving() -> None:
@@ -250,3 +250,20 @@ def test_proxy_answers_403_for_a_host_off_the_allow_list() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_empty_allow_list_denies_every_host() -> None:
+    assert gw.host_allowed("github.com", ()) is False
+    allow = gw.make_allow(deny=(), allow_hosts=(), resolver=lambda _h, _p: ["1.1.1.1"])
+    with pytest.raises(gw.BlockedDestination):
+        allow("github.com", 443)
+
+
+def test_ip_literals_never_match_an_allow_list() -> None:
+    assert gw.host_allowed("1.1.1.1", ("*.1.1.1",)) is False
+    assert gw.host_allowed("2606:4700::1111", ("*.1111",)) is False
+
+
+def test_gateway_cli_restricts_with_an_empty_list() -> None:
+    assert gw.allow_hosts_from_args(restrict=True, allow_host=[]) == ()
+    assert gw.allow_hosts_from_args(restrict=False, allow_host=[]) is None
