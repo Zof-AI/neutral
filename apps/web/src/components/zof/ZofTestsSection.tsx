@@ -28,22 +28,25 @@ import {
   fetchZofStatus,
   fetchZofTestAvailability,
   readZofConnectResult,
+  readZofLinkResult,
   setZofTestsHidden,
   useZofTestsHidden,
   ZOF_AVAILABILITY_QUERY_KEY,
   ZOF_CONNECT_QUERY_KEY,
   ZOF_CONNECT_RESULT_PARAM,
+  ZOF_LINK_RESULT_PARAM,
   ZOF_STATUS_QUERY_KEY,
   ZOF_TESTS,
   type ZofConnected,
   type ZofConnectResult,
+  type ZofLinkResult,
   type ZofStatus,
   type ZofTest,
   type ZofTestKind,
   zofBadgeUrl,
   zofTestUrl,
 } from "@/lib/zofTests";
-import { ConnectToZof } from "./ConnectToZof";
+import { ConnectToZof, LinkZofAccount } from "./ConnectToZof";
 import { ZofConnectAction } from "./ThirdEyeInviteCard";
 
 const ICONS: Record<ZofTestKind, LucideIcon> = {
@@ -141,25 +144,33 @@ function clockTime(ms: number): string {
   });
 }
 
-/** The result the connect callback sent back, read once and then dropped from the address. */
-function useConnectResult(): ZofConnectResult | null {
+/** What the connect and link callbacks sent back, read once and dropped from the address. */
+function useCallbackResults(): {
+  connect: ZofConnectResult | null;
+  link: ZofLinkResult | null;
+} {
   const queryClient = useQueryClient();
-  const [result] = useState(() => readZofConnectResult(window.location.search));
+  const [results] = useState(() => ({
+    connect: readZofConnectResult(window.location.search),
+    link: readZofLinkResult(window.location.search),
+  }));
   useEffect(() => {
-    if (result === null) return;
+    if (results.connect === null && results.link === null) return;
     const url = new URL(window.location.href);
     url.searchParams.delete(ZOF_CONNECT_RESULT_PARAM);
+    url.searchParams.delete(ZOF_LINK_RESULT_PARAM);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     void queryClient.invalidateQueries({ queryKey: ZOF_STATUS_QUERY_KEY });
     void queryClient.invalidateQueries({ queryKey: ZOF_CONNECT_QUERY_KEY });
-  }, [result, queryClient]);
-  return result;
+    void queryClient.invalidateQueries({ queryKey: ZOF_AVAILABILITY_QUERY_KEY });
+  }, [results, queryClient]);
+  return results;
 }
 
 /** "See what Zof can test": on the home screen under the composer, and as the /tests page. */
 export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
   const hidden = useZofTestsHidden();
-  const connectResult = useConnectResult();
+  const { connect: connectResult, link: linkResult } = useCallbackResults();
   const [openTest, setOpenTest] = useState<ZofTest | null>(null);
   const {
     data: status,
@@ -269,6 +280,14 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
               ? "Zof approved the connection. Checking it…"
               : "Couldn’t connect to Zof. Nothing was connected. Try again."}
         </p>
+      )}
+      {linkResult === "couldnt_link" && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Couldn’t link your Zof account. Nothing was linked. Try again.
+        </p>
+      )}
+      {connected && availability?.actorStatus && (
+        <LinkZofAccount actorStatus={availability.actorStatus} consoleOrigin={consoleOrigin} />
       )}
       {status?.state === "couldnt_check" && (
         <div

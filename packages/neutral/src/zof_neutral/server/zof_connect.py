@@ -53,7 +53,7 @@ _CODE: Final = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _COMPANY: Final = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _LOOPBACK: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 
-type Flow = Literal["enroll", "intent"]
+type Flow = Literal["enroll", "intent", "link"]
 
 
 class ConnectRefused(Exception):
@@ -123,7 +123,9 @@ def pkce_pair() -> tuple[str, str]:
     return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-def return_url(public_url: str | None, base_path: str) -> str | None:
+def return_url(
+    public_url: str | None, base_path: str, callback_path: str = CALLBACK_PATH
+) -> str | None:
     """Where the Console sends the admin back: https, or http on an exact loopback host only."""
     parts = urlsplit((public_url or "").strip())
     try:
@@ -143,7 +145,7 @@ def return_url(public_url: str | None, base_path: str) -> str | None:
     path = parts.path.rstrip("/")
     if base_path and not path.endswith(base_path):
         path += base_path
-    return f"{parts.scheme}://{parts.netloc}{path}{CALLBACK_PATH}"
+    return f"{parts.scheme}://{parts.netloc}{path}{callback_path}"
 
 
 def _console_url_ok(value: object, console: str) -> bool:

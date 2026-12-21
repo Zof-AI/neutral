@@ -160,6 +160,8 @@ export interface ZofTestAvailability {
   tests: Partial<Record<ZofTestKind, ZofTestBadge>>;
   /** Seconds until these badges are too old to show. */
   expiresIn: number;
+  /** Whether the viewer linked their own Zof account; null when unknown. */
+  actorStatus: "linked" | "not_linked" | null;
 }
 
 const PAUSED_LABELS: Record<string, string> = {
@@ -187,7 +189,7 @@ function badgeLabel(state: unknown, reason: unknown): string | null {
 }
 
 const KINDS = new Set<string>(ZOF_TESTS.map((test) => test.kind));
-const NO_BADGES: ZofTestAvailability = { tests: {}, expiresIn: 0 };
+const NO_BADGES: ZofTestAvailability = { tests: {}, expiresIn: 0, actorStatus: null };
 
 function badge(entry: unknown): ZofTestBadge | null {
   if (typeof entry !== "object" || entry === null) return null;
@@ -217,14 +219,16 @@ export async function fetchZofTestAvailability(signal?: AbortSignal): Promise<Zo
     if (typeof data !== "object" || data === null) return NO_BADGES;
     const record = data as Record<string, unknown>;
     const expiresIn = record.expires_in;
+    const actor = record.actor_status;
+    const actorStatus = actor === "linked" || actor === "not_linked" ? actor : null;
     if (typeof record.tests !== "object" || record.tests === null) return NO_BADGES;
-    if (typeof expiresIn !== "number" || !(expiresIn > 0)) return NO_BADGES;
+    if (typeof expiresIn !== "number" || !(expiresIn > 0)) return { ...NO_BADGES, actorStatus };
     const tests: ZofTestAvailability["tests"] = {};
     for (const [kind, entry] of Object.entries(record.tests)) {
       const parsed = badge(entry);
       if (KINDS.has(kind) && parsed) tests[kind as ZofTestKind] = parsed;
     }
-    return { tests, expiresIn: Math.min(expiresIn, 60) };
+    return { tests, expiresIn: Math.min(expiresIn, 60), actorStatus };
   } catch {
     return NO_BADGES;
   }
@@ -290,9 +294,9 @@ async function postConnect(path: string): Promise<Response> {
 }
 
 /** `POST /v1/zof/connect`: the console page where an admin approves this workspace. */
-export async function startZofConnect(): Promise<ZofConnectStart> {
+export async function startZofConnect(path = "/v1/zof/connect"): Promise<ZofConnectStart> {
   try {
-    const response = await postConnect("/v1/zof/connect");
+    const response = await postConnect(path);
     const data: unknown = await response.json().catch(() => null);
     const record =
       typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
@@ -345,4 +349,20 @@ export function readZofConnectResult(search: string): ZofConnectResult | null {
   const value = new URLSearchParams(search).get(ZOF_CONNECT_RESULT_PARAM);
   if (value === "connected" || value === "couldnt_connect") return value;
   return value === null ? null : "couldnt_connect";
+}
+
+/** `POST /v1/zof/link`: the console page where the viewer links their own Zof account. */
+export function startZofLink(): Promise<ZofConnectStart> {
+  return startZofConnect("/v1/zof/link");
+}
+
+export type ZofLinkResult = "linked" | "couldnt_link";
+
+export const ZOF_LINK_RESULT_PARAM = "zof_link";
+
+/** The result the link callback put in the address, or null. */
+export function readZofLinkResult(search: string): ZofLinkResult | null {
+  const value = new URLSearchParams(search).get(ZOF_LINK_RESULT_PARAM);
+  if (value === "linked" || value === "couldnt_link") return value;
+  return value === null ? null : "couldnt_link";
 }

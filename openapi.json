@@ -1,6 +1,13 @@
 {
   "components": {
     "schemas": {
+      "ActorStatus": {
+        "enum": [
+          "linked",
+          "not_linked"
+        ],
+        "type": "string"
+      },
       "AddCommentRequest": {
         "description": "Request body for `POST /sessions/{id}/comments`.",
         "properties": {
@@ -20440,6 +20447,16 @@
       },
       "ZofTestAvailability": {
         "properties": {
+          "actor_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActorStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expires_in": {
             "default": 0,
             "format": "int64",
@@ -36401,6 +36418,158 @@
     "/v1/zof/connect/cancel": {
       "post": {
         "operationId": "cancel_v1_zof_connect_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectPending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/link": {
+      "get": {
+        "operationId": "pending_v1_zof_link_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectPending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pending",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "post": {
+        "operationId": "link_v1_zof_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/link/callback": {
+      "get": {
+        "operationId": "callback_v1_zof_link_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state_hint",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "State Hint",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Callback",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/link/cancel": {
+      "post": {
+        "operationId": "cancel_v1_zof_link_cancel_post",
         "requestBody": {
           "content": {
             "application/json": {

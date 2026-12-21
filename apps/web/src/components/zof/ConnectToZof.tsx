@@ -7,6 +7,7 @@ import {
   fetchZofConnectPending,
   openZofConsole,
   startZofConnect,
+  startZofLink,
   ZOF_CONNECT_QUERY_KEY,
 } from "@/lib/zofTests";
 import { ZofConnectAction } from "./ThirdEyeInviteCard";
@@ -94,6 +95,56 @@ export function ConnectToZof({ isAdmin }: { isAdmin: boolean | null }) {
       )}
       <Button className={PILL} disabled={busy} onClick={() => void connect()}>
         {busy ? "Connecting…" : "Connect to Zof"}
+      </Button>
+    </div>
+  );
+}
+
+/** The viewer links their own Zof account, so the runs they start show as theirs. */
+export function LinkZofAccount({
+  actorStatus,
+  consoleOrigin,
+}: {
+  actorStatus: "linked" | "not_linked";
+  consoleOrigin: string | null;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (actorStatus === "linked") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm text-muted-foreground">Your Zof account is linked.</p>
+        {consoleOrigin && (
+          // The Control Plane offers no unlink to Neutral; the console manages links.
+          <Button variant="ghost" className={PILL} asChild>
+            <a href={consoleOrigin} target="_blank" rel="noopener noreferrer">
+              Manage in Zof
+            </a>
+          </Button>
+        )}
+      </div>
+    );
+  }
+  const link = async () => {
+    setBusy(true);
+    setFailed(null);
+    const started = await startZofLink();
+    if (started.ok) {
+      openZofConsole(started.consoleUrl);
+      return;
+    }
+    setBusy(false);
+    setFailed(started.code);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-sm text-muted-foreground">
+        {failed
+          ? "Couldn’t link your Zof account. Try again."
+          : "Link your Zof account so the tests you start show as yours."}
+      </p>
+      <Button variant="outline" className={PILL} disabled={busy} onClick={() => void link()}>
+        {busy ? "Linking…" : "Link your Zof account"}
       </Button>
     </div>
   );

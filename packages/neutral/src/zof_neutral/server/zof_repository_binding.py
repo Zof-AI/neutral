@@ -191,6 +191,14 @@ def repository_path(workspace_id: int, repo: str) -> str | None:
     )
 
 
+def neutral_user_field(user_id: str) -> dict[str, str]:
+    """``neutral_user_id`` for a token mint, so the token names the person once they linked
+    Zof. An id the Control Plane would refuse is left out: the mint then names no one."""
+    if 1 <= len(user_id) <= 200 and user_id.isprintable():
+        return {"neutral_user_id": user_id}
+    return {}
+
+
 def _valid_origin(value: str) -> bool:
     try:
         url = httpx.URL(value)

@@ -327,6 +327,77 @@ describe("ZofTestsSection", () => {
       return card.querySelector("[data-slot=card-badge]")?.textContent ?? null;
     }
 
+    describe("Link your Zof account", () => {
+      afterEach(() => window.history.replaceState(null, "", "/"));
+
+      it("offers a not-linked person to link, and goes to the console", async () => {
+        const approval = "https://console.example.test/connect/neutral/link?nonce=abc";
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+          if (url === "/v1/zof/link" && init?.method === "POST") {
+            return Response.json({ console_url: approval, expires_in: 600 });
+          }
+          if (url === "/v1/zof/test-availability") {
+            return Response.json({ ...ALL_STATES, actor_status: "not_linked" });
+          }
+          return Response.json(CONNECTED);
+        });
+        renderSection();
+        fireEvent.click(await screen.findByRole("button", { name: "Link your Zof account" }));
+        await waitFor(() => expect(openConsole).toHaveBeenCalledWith(approval));
+      });
+
+      it("says when linking couldn't start", async () => {
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+          if (url === "/v1/zof/link" && init?.method === "POST") {
+            return Response.json({ code: "instance_credential_required" }, { status: 409 });
+          }
+          if (url === "/v1/zof/test-availability") {
+            return Response.json({ ...ALL_STATES, actor_status: "not_linked" });
+          }
+          return Response.json(CONNECTED);
+        });
+        renderSection();
+        fireEvent.click(await screen.findByRole("button", { name: "Link your Zof account" }));
+        expect(await screen.findByText("Couldn’t link your Zof account. Try again.")).toBeTruthy();
+        expect(openConsole).not.toHaveBeenCalled();
+      });
+
+      it("shows a linked person as linked, with the console to manage it", async () => {
+        serve({ ...ALL_STATES, actor_status: "linked" });
+        renderSection();
+        expect(await screen.findByText("Your Zof account is linked.")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Manage in Zof" }).getAttribute("href")).toBe(
+          "https://console.example.test",
+        );
+        expect(screen.queryByRole("button", { name: "Link your Zof account" })).toBeNull();
+      });
+
+      it("shows the link state even when there are no badges", async () => {
+        serve({ tests: {}, expires_in: 0, actor_status: "not_linked" });
+        renderSection();
+        expect(await screen.findByRole("button", { name: "Link your Zof account" })).toBeTruthy();
+      });
+
+      it("offers nothing when the server doesn't say", async () => {
+        serve({ ...ALL_STATES, actor_status: "maybe" });
+        renderSection();
+        await screen.findByText(/Connected to Example Co/);
+        await waitFor(() => expect(badgeOf("Test my checkout flow")).toBe("Ready"));
+        expect(screen.queryByRole("button", { name: "Link your Zof account" })).toBeNull();
+        expect(screen.queryByText("Your Zof account is linked.")).toBeNull();
+      });
+
+      it("says nothing was linked when the console sends back a failure", async () => {
+        window.history.replaceState(null, "", "/tests?zof_link=couldnt_link");
+        serve({ ...ALL_STATES, actor_status: "not_linked" });
+        renderSection("page");
+        expect(
+          await screen.findByText("Couldn’t link your Zof account. Nothing was linked. Try again."),
+        ).toBeTruthy();
+        expect(window.location.search).toBe("");
+      });
+    });
+
     it("shows each state's copy on the card and links to the console page it names", async () => {
       serve(ALL_STATES);
       renderSection();
