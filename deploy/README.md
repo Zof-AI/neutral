@@ -32,13 +32,11 @@ after deploy by setting the `ZOF_NEUTRAL_OIDC_*` vars (auth stays enabled; the
 issuer is what flips the mode); see the platform README for both
 walkthroughs.
 
-**Three more platforms** are supported with a little more setup (not a single
-button): **Fly.io** (`fly deploy`, or its web-UI Launch), **Hugging Face
-Spaces** (a demo-grade Docker Space), and **Modal** (`modal deploy`, an
-always-on web server with a durable artifact Volume). See the menu below.
-Fly and HF Spaces can run on the **SQLite lite tier** with no database to
-provision (see [Database: Postgres or SQLite](#database-postgres-or-sqlite));
-Modal needs a bring-your-own Postgres.
+**Two more platforms** are supported with a little more setup (not a single
+button): **Fly.io** (`fly deploy`, or its web-UI Launch) and **Hugging Face
+Spaces** (a demo-grade Docker Space). See the menu below. Both can run on the
+**SQLite lite tier** with no database to provision (see
+[Database: Postgres or SQLite](#database-postgres-or-sqlite)).
 
 ---
 
@@ -60,10 +58,6 @@ deploy/
 │   ├── Dockerfile
 │   └── README.md
 │
-├── modal/             ← Modal (`modal deploy`, always-on, durable Volume)
-│   ├── modal_app.py
-│   └── README.md
-│
 ├── cloudflare/        ← Cloudflare Containers + D1 + R2 (serverless, scale-to-zero)
 │   ├── Dockerfile        server image + D1 dialect
 │   ├── src/index.js      the Worker that fronts the container
@@ -75,34 +69,6 @@ deploy/
 │
 ├── tailscale/         ← Tailscale (private access from phone/tablet/laptop
 │   └── README.md         via tailnet; Funnel for cloud sandbox dial-back)
-│
-├── daytona/           ← Daytona sandbox-provider guide (CLI-launched and
-│   └── README.md         managed hosts); NOT a server deploy target.
-│
-├── blaxel/            ← Blaxel sandbox-provider guide + managed-host config;
-│   └── README.md         NOT a server deploy target.
-│
-├── islo/              ← Islo sandbox-provider guide (gateway credential
-│   └── README.md         injection); NOT a server deploy target.
-│
-├── e2b/               ← E2B sandbox-provider guide (boots from a pre-built
-│   └── README.md         E2B template); NOT a server deploy target.
-│
-├── gensee/            ← Gensee managed sandbox-provider guide (ephemeral
-│   └── README.md         provider-managed runtimes); NOT a server deploy target.
-│
-├── openshell/         ← NVIDIA OpenShell sandbox-provider guide (self-hosted
-│   └── README.md         gRPC gateway, on-prem/air-gapped); NOT a server target.
-│
-├── microsandbox/      ← microsandbox sandbox-provider guide (local libkrun
-│   └── README.md         microVMs, embedded SDK, no daemon); NOT a server target.
-│
-├── aws-lambda-microvm/ ← AWS Lambda MicroVMs sandbox-provider guide + MicroVM
-│   ├── Dockerfile        image build inputs (hooks shim on the host image);
-│   ├── entrypoint.sh     server-managed only. NOT a server deploy target.
-│   ├── hooks_server.py
-│   ├── start_host.sh
-│   └── README.md
 │
 ├── databricks/        ← Databricks Apps (Lakebase + UC Volumes)
 │   ├── databricks.yml     bundle declarative config
@@ -127,7 +93,6 @@ deploy/
 | Try the server on your laptop | Docker compose | [`docker/README.md`](docker/README.md): `./bootstrap.sh` to mint the `.env` secrets, then `docker compose up -d` |
 | Run on any host you already have (VPS, home server, on-prem) | Docker compose | [`docker/README.md`](docker/README.md): copy the compose stack, `./bootstrap.sh`, then `docker compose up -d` |
 | Deploy to Fly.io | Fly | [`fly/README.md`](fly/README.md): `fly deploy`, SQLite on a volume |
-| Deploy to Modal (durable artifact Volume) | Modal | [`modal/README.md`](modal/README.md): `modal deploy`, BYO Neon Postgres |
 | Deploy serverless (scale-to-zero, no VM/Postgres to manage) | Cloudflare Containers + D1 + R2 | [`cloudflare/README.md`](cloudflare/README.md): `wrangler deploy` |
 | Stand up a quick demo (no DB to provision) | HF Spaces | [`hf-spaces/README.md`](hf-spaces/README.md): Docker Space, SQLite |
 | Share a server running on your **laptop**: demo it to teammates, or let remote runners & cloud sandboxes connect back to it (nothing to deploy) | Cloudflare quick tunnel | `cloudflared tunnel --url http://localhost:6767` |
@@ -156,7 +121,7 @@ migrations; pick per `DATABASE_URL`):
 
 - **Postgres**: the default and the production answer. Required for more than
   one server instance. **Managed and auto-provisioned on deploy** on Render and
-  Railway. On platforms without a managed database (HF Spaces, Modal, or Fly
+  Railway. On platforms without a managed database (HF Spaces, or Fly
   if you want Postgres over volume-SQLite), bring your own. The quickest is
   **Neon**:
   create one at [pg.new](https://pg.new) and set the connection string as
@@ -166,9 +131,7 @@ migrations; pick per `DATABASE_URL`):
   deploys, with no database to provision. The `.db` file lives on the
   platform's persistent disk/volume (Render disk, Fly volume, Railway volume)
   and survives restarts there; on Hugging Face free Spaces the disk is
-  ephemeral, so SQLite data resets on restart, and on Modal the Volume's
-  eventual-consistency semantics don't suit a live `.db` file, so skip the
-  SQLite tier there. Set
+  ephemeral, so SQLite data resets on restart. Set
   `DATABASE_URL=sqlite:////data/artifacts/chat.db`. Tradeoff: single instance
   only, no managed backups.
 
@@ -188,8 +151,7 @@ remote DB.
 
 **Memory floor:** the server's working set is ~512 MB–1 GB. Render Starter
 (512 MB), Railway (usage-scaled), and HF Spaces clear it automatically; Fly's
-256 MB default does not, so the Fly config pins a 1 GB machine, and the
-Modal app pins `memory=1024` for the same reason.
+256 MB default does not, so the Fly config pins a 1 GB machine.
 
 ## Serving: put an HTTP/2 proxy in front for many concurrent views
 
@@ -360,29 +322,11 @@ Or point a one-off run at the server directly:
 zof-neutral run path/to/agent.yaml --server https://your-host
 ```
 
-## Run hosts in cloud sandboxes
+## Run hosts in sandboxes
 
-Don't want a laptop to be the host? Run the host in a cloud sandbox instead.
-
-**From the CLI (Modal, Daytona, Blaxel, Islo, or E2B).** Install the provider extra when needed (`pip install 'zof-neutral[modal]'`, `'zof-neutral[daytona]'`, `'zof-neutral[blaxel]'`, or `'zof-neutral[e2b]'`; Islo uses the built-in HTTP client). Authenticate with `modal token new`, `DAYTONA_API_KEY`, Blaxel's `BL_WORKSPACE` and `BL_API_KEY`, `ISLO_API_KEY`, or `E2B_API_KEY`. Then run:
-
-```bash
-zof-neutral sandbox create --provider modal     # or --provider daytona / blaxel / islo / e2b
-zof-neutral sandbox connect --provider modal --sandbox-id <id> --server https://your-host
-```
-
-> [!NOTE]
-> Modal caps sandbox lifetime at 24 hours. Re-run `create` + `connect` to
-> roll the host onto a fresh sandbox. Daytona and Islo have no Zof Neutral-imposed
-> lifetime cap; Daytona Tier 1/2 orgs restrict egress to an allowlist; see
-> [`daytona/README.md`](daytona/README.md#prerequisites) for your options. E2B
-> shares Modal's 24-hour cap **and** boots from a pre-built E2B *template*
-> rather than a registry image — build it once first; see
-> [`e2b/README.md`](e2b/README.md).
-
-**Server-managed (Modal, Daytona, Blaxel, Islo, E2B, or Gensee).** With
-*managed hosts*, creating a session with `"host_type": "managed"` (e.g.
-`POST /v1/sessions {"agent_id": ..., "host_type": "managed"}`) makes the
+Don't want a laptop to be the host? Let the server run each session's host in a
+sandbox. With *managed hosts*, creating a session with `"host_type": "managed"`
+(e.g. `POST /v1/sessions {"agent_id": ..., "host_type": "managed"}`) makes the
 server provision a sandbox, start a host in it, and run the session there.
 No laptop, no CLI steps per session; the sandbox is terminated when the
 session is deleted. Configuration is a `sandbox:` section in the server
@@ -390,7 +334,7 @@ config (`zof-neutral server -c config.yaml`, or `<data_dir>/config.yaml`):
 
 ```yaml
 sandbox:
-  provider: modal
+  provider: docker                     # or kubernetes / agent_sandbox
   server_url: https://your-host        # public URL sandboxes dial back to
   reaper:                              # optional, disabled by default
     enabled: true
@@ -398,20 +342,27 @@ sandbox:
     sweep_interval_s: 86400            # default: 1 day
 ```
 
-Modal credentials come from the server's environment (`MODAL_TOKEN_ID` /
-`MODAL_TOKEN_SECRET`, or a mounted `~/.modal.toml`), not the config file.
-Daytona reads `DAYTONA_API_KEY`. Blaxel reads `BL_WORKSPACE` and `BL_API_KEY`.
-Islo reads `ISLO_API_KEY` and optional `ISLO_BASE_URL`. E2B reads `E2B_API_KEY`.
-Gensee reads `GENSEE_CONTROLLER_API_TOKEN`; see
-[`gensee/README.md`](gensee/README.md) for its managed-only configuration.
-All credentials come from the server environment.
-Each sandbox authenticates back with a server-minted, per-launch token, so
-no user credentials ever enter the sandbox.
+The built-in providers are `docker` (one locked-down container per session on a
+Docker host; see [`docker/README.md`](docker/README.md#docker-sandboxes)) and
+`kubernetes` / `agent_sandbox` (a runner Pod per session; see
+[`kubernetes/overlays/sandbox-runners/README.md`](kubernetes/overlays/sandbox-runners/README.md)).
+Any other sandbox service plugs in as a separate package; see
+[Sandbox providers](../docs/extending/sandbox_providers.md). Provider credentials
+come from the server environment, not the config file. Each sandbox
+authenticates back with a server-minted, per-launch token, so no user
+credentials ever enter the sandbox.
+
+> [!NOTE]
+> The Modal, Daytona, Blaxel, Islo, E2B, Gensee, CoreWeave, OpenShell, Boxlite,
+> microsandbox, AWS Lambda MicroVM and Databricks sandbox providers were removed
+> from core. A config that still names one stops the server at startup with a
+> message saying so. Switch `sandbox.provider` to `docker` or `kubernetes`, or
+> install a package that registers the provider under the
+> `zof_neutral.sandbox_providers` entry point.
 
 **Host token expiry.** Set `sandbox.token_ttl_s` to control the token validity
 window in seconds. Omitted or `null` keeps the provider default (seven days
-for most providers; Modal uses 25 hours, and Blaxel, E2B, and CoreWeave derive
-it from sandbox lifetime). Values must be integers from `300` to `31536000`
+for the built-in providers; a plugin provider sets its own). Values must be integers from `300` to `31536000`
 (5 minutes to 365 days). Allow enough time for sandbox startup and repository
 setup before the first host connection.
 
@@ -420,7 +371,7 @@ sandbox:
   server_url: https://your-host
   token_ttl_s: 86400                 # shared default: 1 day
   providers:
-    - provider: daytona
+    - provider: docker
     - provider: kubernetes
       token_ttl_s: 604800            # override: 7 days
 ```
@@ -465,7 +416,7 @@ own schedule: the first sweep runs at a random point within the first
 the host table at the same moment. Both `terminate_after_offline_days` and
 `sweep_interval_s` must be positive integers.
 
-**The host image.** Most sandboxes boot from the official prebaked host image (`ghcr.io/zof-ai/zof-neutral-host:latest`, published by CI from the `host` target of [`docker/Dockerfile`](docker/Dockerfile)), so the host starts in seconds instead of installing Zof Neutral at boot. The image ships the coding-harness CLIs (`claude`, `codex`, `pi`, `kiro-cli`). Blaxel uses `blaxel/zof-neutral-host:latest`, which combines this host runtime with Blaxel's required `sandbox-api`. E2B uses its provider template. Gensee uses a provider-managed runtime rather than this registry-image setting. To use a custom image with a provider that accepts one, build the same `host` target and point the provider config at it:
+**The host image.** Sandboxes boot from the official prebaked host image (`ghcr.io/zof-ai/zof-neutral-host:latest`, published by CI from the `host` target of [`docker/Dockerfile`](docker/Dockerfile)), so the host starts in seconds instead of installing Zof Neutral at boot. The image ships the coding-harness CLIs (`claude`, `codex`, `pi`, `kiro-cli`). To use a custom image, build the same `host` target and point the provider config at it:
 
 ```bash
 docker build -f docker/Dockerfile --target host \
@@ -475,68 +426,48 @@ docker push docker.io/<you>/zof-neutral-host:latest
 
 ```yaml
 sandbox:
-  provider: modal
+  provider: docker
   server_url: https://your-host
-  modal:
+  docker:
     image: docker.io/<you>/zof-neutral-host:latest
 ```
 
-For private registries, set `ZOF_NEUTRAL_MODAL_REGISTRY_SECRET` on the server to the name of a Modal secret holding `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`. For CLI-launched sandboxes, `ZOF_NEUTRAL_MODAL_HOST_IMAGE`, `ZOF_NEUTRAL_DAYTONA_HOST_IMAGE`, `ZOF_NEUTRAL_BLAXEL_HOST_IMAGE`, or `ZOF_NEUTRAL_ISLO_HOST_IMAGE` overrides the image.
-
 **LLM credentials for managed sessions.** A fresh sandbox has no API keys.
-Park your provider credentials in a [Modal secret](https://modal.com/secrets)
-and list it in the config. Its env vars are injected into every managed
-sandbox, and the in-sandbox host forwards the standard harness credential
-vars (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
-`CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_ACCESS_TOKEN`, `OPENAI_API_KEY`,
-`OPENAI_BASE_URL`, `GEMINI_API_KEY`, plus their `ZOF_NEUTRAL_`-prefixed
-aliases) to its runners:
+List server environment variable names under the provider's `env` key
+(`sandbox.docker.env` or `sandbox.kubernetes.env`); the launcher copies the
+current server values into each sandbox, and the in-sandbox host forwards the
+standard harness credential vars (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_ACCESS_TOKEN`,
+`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY`, plus their
+`ZOF_NEUTRAL_`-prefixed aliases) to its runners:
 
-```bash
-modal secret create zof-neutral-llm \
-  ZOF_NEUTRAL_ANTHROPIC_API_KEY=sk-ant-… OPENAI_API_KEY=sk-…
+```yaml
+sandbox:
+  provider: kubernetes
+  server_url: https://your-host
+  kubernetes:
+    env: [OPENAI_API_KEY, GIT_TOKEN]
 ```
 
 Prefer `ZOF_NEUTRAL_ANTHROPIC_API_KEY` for Claude Code API-key auth. Zof Neutral
 resolves it into Claude Code's `apiKeyHelper`, avoiding a raw
 `ANTHROPIC_API_KEY` in the Claude CLI process.
 
-```yaml
-sandbox:
-  provider: modal
-  server_url: https://your-host
-  modal:
-    secrets: [zof-neutral-llm]
-```
-
-For Daytona, Blaxel, and Islo, list server environment variable names under `sandbox.daytona.env`, `sandbox.blaxel.env`, or `sandbox.islo.env`. The launcher copies the current server values into each sandbox:
-
-```yaml
-sandbox:
-  provider: islo
-  server_url: https://your-host
-  islo:
-    env: [OPENAI_API_KEY, GIT_TOKEN]
-```
-
-Daytona can also reference Daytona Secrets created in your Daytona organization: `sandbox.daytona.secrets` maps a sandbox env var name to a secret name, the sandbox sees only a placeholder, and Daytona substitutes the real value into HTTPS request headers sent to the secret's allowed hosts. See [`daytona/README.md`](daytona/README.md#server-managed-sandboxes).
-
 Using a **Claude subscription** instead of an API key? Run
 `claude setup-token` on your own machine and store the resulting long-lived
-token as `CLAUDE_CODE_OAUTH_TOKEN` in the secret. A **ChatGPT
+token as `CLAUDE_CODE_OAUTH_TOKEN` in the server environment. A **ChatGPT
 Business/Enterprise plan** works the same way via a
 [Codex access token](https://developers.openai.com/codex/enterprise/access-tokens)
 stored as `CODEX_ACCESS_TOKEN`. For gateway setups or other env vars beyond
-the standard set, add `ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH=NAME1,NAME2` to the
-secret to name the extra vars the host should forward to runners.
+the standard set, pass `ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH=NAME1,NAME2` the same
+way to name the extra vars the host should forward to runners.
 
 **Private repositories.** Managed sessions can clone a repository as the
-session workspace; for private ones, store an HTTPS token as `GIT_TOKEN` in
-a Modal secret (GitLab: add `GIT_USERNAME=oauth2`). The host image's git
+session workspace; for private ones, pass an HTTPS token as `GIT_TOKEN`
+through the provider's `env` list (GitLab: add `GIT_USERNAME=oauth2`). The host image's git
 credential helper picks it up for the clone and for the agent's later
 fetch/push.
 
-See the [`modal`](modal/README.md), [`daytona`](daytona/README.md), [`blaxel`](blaxel/README.md), and [`islo`](islo/README.md) guides for provider setup and troubleshooting.
 
 ## Approvals with several server copies
 
@@ -552,7 +483,7 @@ routes by host ID, which keeps a session on one copy.
 Auth is driven by a single switch, `ZOF_NEUTRAL_AUTH_ENABLED`. The framework
 default (a bare local `zof-neutral server`) leaves it off: single-user
 `header` mode, no login. The containerized deploys here (Docker / HF / Render /
-Railway / Modal / Fly) set `ZOF_NEUTRAL_AUTH_ENABLED=1` by default in their
+Railway / Fly) set `ZOF_NEUTRAL_AUTH_ENABLED=1` by default in their
 entrypoints,
 since a network-exposed instance should be authenticated. With the switch on,
 the mode is chosen by your config: supply the `ZOF_NEUTRAL_OIDC_*` vars and you
@@ -571,7 +502,7 @@ overrides this auto-selection.
 > runner dials back with the *user's* identity, which the built-in `accounts` mode
 > (the deploy default above) can't supply over the runner WebSocket — it returns
 > `403` even though the host connects. Framework-level; applies to every sandbox
-> provider (Modal / Daytona / Islo / Kubernetes / …).
+> provider (Docker / Kubernetes / …).
 
 ### Ending accounts sessions
 

@@ -14,16 +14,15 @@
 # invoked in this deployment mode.
 #
 # The `host` target is the inverse: a prebaked Zof Neutral HOST image for
-# remote sandboxes (e.g. `zof-neutral sandbox create --provider modal`)
-# and server-launched managed hosts. It bakes the full zof-neutral
+# server-launched managed hosts. It bakes the full zof-neutral
 # install plus the tools a host needs at runtime — git (workspaces /
 # worktrees), tmux (terminal sessions spawned by native harnesses),
 # and the coding-harness CLIs (claude / codex / pi, via Node; kiro-cli via
 # Kiro's installer) — and
 # skips everything server-only: no SPA bundle, no psycopg, no
-# uvicorn entrypoint. Modal's `Image.from_registry` requirements shape
-# it: `python` + `pip` on $PATH, and CMD-only (an ENTRYPOINT that
-# doesn't exec its args would block Modal's own runtime from running).
+# uvicorn entrypoint. Sandbox runtimes that boot it from a registry need
+# `python` + `pip` on $PATH and CMD-only (an ENTRYPOINT that doesn't exec
+# its args would block the runtime's own command).
 #
 # Both images publish multi-arch (linux/amd64 + linux/arm64) — see
 # .github/workflows/oss-publish-images.yml — so they run natively on
@@ -31,8 +30,8 @@
 # Nothing below is arch-specific: the python/node base images are
 # multi-arch and apt/pip/npm/COPY-from-node all resolve per-arch under
 # buildx. Only web-builder is pinned to $BUILDPLATFORM (see that stage).
-# Amd64-only consumers (Modal, Daytona, CoreWeave) keep pulling the
-# amd64 variant from the manifest list, unchanged.
+# Amd64-only consumers keep pulling the amd64 variant from the manifest
+# list, unchanged.
 #
 # Build (from repo root):
 #
@@ -198,17 +197,12 @@ FROM node:${NODE_VERSION}-slim AS node-runtime
 # sandboxes without an in-sandbox install. No SPA, no psycopg, no server
 # entrypoint.
 #
-# Also carries two additions required only by the NVIDIA OpenShell provider
-# (deploy/openshell/README.md) and inert for the root-based providers
-# (Modal / Daytona / CoreWeave):
-#   - iproute2 / nftables: OpenShell puts each sandbox in its own network
-#     namespace and routes egress through a policy proxy; the supervisor
-#     shells out to `ip` to build that netns and refuses to start a sandbox
-#     without it. The other providers create no namespaces, so it sits unused.
-#   - a non-root `sandbox` user/group: OpenShell drops privileges to a user
-#     literally named `sandbox` before running the agent (defense in depth)
-#     and fails closed if it is absent. The other providers run as root and
-#     never reference it.
+# Also carries two additions for sandbox runtimes that isolate the agent
+# further, inert for the built-in providers:
+#   - iproute2 / nftables: for runtimes that put each sandbox in its own
+#     network namespace and route egress through a policy proxy.
+#   - a non-root `sandbox` user/group: for runtimes that drop privileges to a
+#     user literally named `sandbox` before running the agent.
 FROM python:${PYTHON_VERSION}-slim AS host
 ARG NPM_CONFIG_REGISTRY=
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
@@ -233,10 +227,9 @@ RUN apt-get update \
       iproute2 nftables ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
-# OpenShell-required non-root user (see the header note). UID/GID in the high
-# range per OpenShell's bring-your-own-container guidance, so that without
-# user-namespace remapping the sandbox user maps to an unprivileged, unused
-# host id. Unused by the root-based providers.
+# Non-root `sandbox` user (see the header note). UID/GID in the high range so
+# that without user-namespace remapping it maps to an unprivileged, unused
+# host id. Unused by the built-in providers.
 # /var/lib/zof-neutral is the Docker sandbox's state volume mount. A fresh
 # volume copies this directory's owner, so `sandbox` can write it.
 RUN groupadd -g 1000660000 sandbox \
@@ -260,8 +253,7 @@ RUN groupadd -g 1000670000 zof-session \
 
 # Git credential helper for private repositories over HTTPS: answers
 # `git credential get` from GIT_TOKEN / GIT_USERNAME in the
-# environment (injected via Modal secrets — see deploy/modal/README.md
-# "Git credentials"), so the managed launch's repository clone AND the
+# environment (injected through the provider's `env` list), so the managed launch's repository clone AND the
 # agent's later fetch/push authenticate without writing credentials to
 # disk. Emits nothing when GIT_TOKEN is unset, leaving anonymous
 # clones of public repositories untouched. GIT_USERNAME defaults to
@@ -490,10 +482,9 @@ RUN if [ -n "${EXTRA_HARNESS_CLIS}" ]; then \
 
 WORKDIR /root
 
-# CMD only — Modal's `Image.from_registry` (and the sandbox launchers
-# generally) supply their own entrypoint command; an ENTRYPOINT here
-# would hijack it. The hold-open default mirrors what `zof-neutral
-# sandbox create` runs so a bare `docker run` behaves the same way.
+# CMD only — sandbox launchers supply their own entrypoint command; an
+# ENTRYPOINT here would hijack it. The hold-open default keeps a bare
+# `docker run` alive.
 CMD ["sleep", "infinity"]
 
 # ── Server runtime (default target) ─────────────────────
