@@ -833,22 +833,38 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 ### Run each session in a Docker sandbox
 
 If you self-host with Docker, the server can start every managed session in
-its own locked-down container on the same machine: non-root, read-only root
-filesystem, no capabilities, resource limits, an internal network whose only
-way out is a gateway that relays the server port (and, if you allow it,
-proxies public internet addresses only), and gVisor when it is installed. Build the host image, then start the stack with the
-overlay:
+its own disposable container on the same machine, free and with no cloud
+account. Each sandbox:
+
+- runs under gVisor, rootless Docker or user namespaces (plain rootful Docker
+  is refused unless you accept it);
+- runs as a non-root user with a read-only root filesystem, no capabilities,
+  `no-new-privileges`, and pids, memory and CPU limits;
+- mounts only its own workspace volumes, never the Docker socket or host paths;
+- sits on an internal network whose only way out is a gateway that relays the
+  server port and, if you allow it, proxies public addresses or an allow-list;
+- gets no model keys or tokens through env;
+- is removed when the session ends, or within a minute of its 24-hour lifetime;
+- counts toward a per-machine cap (4 running sandboxes by default).
+
+Build the host image, then start the stack with the overlay:
 
 ```bash
 docker build -t zof-neutral-host:local --target host -f deploy/docker/Dockerfile .
 cd deploy/docker
 ZOF_NEUTRAL_DOCKER_HOST_IMAGE=zof-neutral-host:local \
   docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+docker compose exec zof-neutral zof-neutral sandbox docker-check
 ```
+
+On Docker Desktop or another daemon without gVisor, rootless Docker or user
+namespaces, `docker-check` says so. On a machine only you use, add
+`ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1` to the `up` command to accept the
+shared kernel.
 
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
-covers the risk, the network modes and every option.
+covers the risk, isolation, the network modes and every option.
 
 ## Collaborate with your team
 

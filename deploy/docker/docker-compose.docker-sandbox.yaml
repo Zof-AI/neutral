@@ -14,8 +14,10 @@ services:
       ZOF_NEUTRAL_CONFIG: /etc/zof-neutral/config.yaml
       # Host image for sandboxes; empty uses the official image.
       ZOF_NEUTRAL_DOCKER_HOST_IMAGE: "${ZOF_NEUTRAL_DOCKER_HOST_IMAGE:-}"
-      # Add here any variable named in sandbox.docker.env, e.g.:
-      # ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      # 1 accepts plain rootful Docker (no gVisor, rootless or userns), e.g.
+      # Docker Desktop on your own laptop. See "Isolation" in README.md.
+      ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL: "${ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL:-}"
+      # Add here any plain setting named in sandbox.docker.env (never a key).
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-docker.yaml:/etc/zof-neutral/config.yaml:ro
