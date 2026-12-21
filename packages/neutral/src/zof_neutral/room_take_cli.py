@@ -34,6 +34,7 @@ MAX_HAVE = 64
 # HEAD's own history is what the room builds on; older commits are found through upstream.
 _ANCESTRY = 32
 _SHA = re.compile(r"[0-9a-f]{40}")
+_BUNDLE_REF = re.compile(r"refs/[A-Za-z0-9._/-]+")
 _NOT_CHECKOUT = "Run --take inside a Git checkout of the room's repository."
 _STATUS_WIDTH = 9
 _SHOWN = 40
@@ -132,13 +133,26 @@ def _bundle_ref(top: Path, path: Path, commit: str) -> str:
     refs = [line.split(" ", 1)[1] for line in heads if line.startswith(f"{commit} ")]
     if len(heads) != 1 or len(refs) != 1:
         raise _Stop(_GARBLED)
-    return refs[0]
+    ref = refs[0]
+    # The name comes from the room's computer: never an option, a pattern or a refspec.
+    if not _BUNDLE_REF.fullmatch(ref) or ".." in ref or "//" in ref or ref.endswith("/"):
+        raise _Stop(_GARBLED)
+    return ref
 
 
 def _fetch(top: Path, path: Path, ref: str, env: dict[str, str] | None = None) -> None:
     # Objects only: no ref, no FETCH_HEAD, no checkout.
+    # The refspec is only the checked name: no destination, no "+", and after "--".
     fetched = _git(
-        top, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(path), ref, env=env
+        top,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--",
+        str(path),
+        ref,
+        env=env,
     )
     if fetched.code != 0:
         raise _Stop(_GARBLED)
