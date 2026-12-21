@@ -3165,15 +3165,33 @@ describe("ApprovalCard — answers that didn't reach the server", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
-  it("treats a refused send as read-only, with no Retry, and keeps the request readable", () => {
+  it("keeps the answer buttons after a refused send, says why, and offers no Retry", () => {
     render(
-      approvalCard({ onSubmit: vi.fn(), sendFailure: { reason: "forbidden", action: "accept" } }),
+      approvalCard({
+        onSubmit: vi.fn(),
+        sendFailure: { reason: "forbidden", detail: "Approve this once.", action: "accept" },
+      }),
     );
 
-    expect(screen.getByText(/Approve running rm -rf/)).toBeInTheDocument();
     expect(screen.getByText("rm -rf /tmp/cache")).toBeInTheDocument();
-    expect(screen.getByText("Waiting for an editor.")).toBeInTheDocument();
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. Approve this once.",
+    );
+    expect(screen.queryByText("Waiting for an editor.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.getByRole("button", { name: /approve/i })).toBeInTheDocument();
+  });
+
+  it("shows a refused send to a viewer who can't answer as waiting, with no buttons", () => {
+    render(
+      approvalCard({
+        answerable: false,
+        onSubmit: vi.fn(),
+        sendFailure: { reason: "forbidden", action: "accept" },
+      }),
+    );
+
+    expect(screen.getByText("Waiting for an editor.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
   });
 
@@ -3231,13 +3249,19 @@ describe("ApprovalCard — unconfirmed native delivery and answers that didn't r
     expect(screen.queryByRole("button", { name: /retry sending/i })).toBeNull();
   });
 
-  it("treats a forbidden retry of an unconfirmed native delivery as read-only", () => {
+  it("keeps the native retry after a forbidden one, and says why it wasn't sent", () => {
     render(
-      nativeCard({ onSubmit: vi.fn(), sendFailure: { reason: "forbidden", action: "accept" } }),
+      nativeCard({
+        onSubmit: vi.fn(),
+        sendFailure: { reason: "forbidden", detail: "Approve this once.", action: "accept" },
+      }),
     );
 
-    expect(screen.getByText("Waiting for an editor.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    expect(screen.queryByText("Waiting for an editor.")).toBeNull();
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. Approve this once.",
+    );
+    expect(screen.getByRole("button", { name: /retry sending/i })).toBeInTheDocument();
   });
 
   it("shows the offline notice on an unconfirmed native delivery, with one Retry that resends the verdict", () => {

@@ -32,6 +32,14 @@ describe("approvalSendFailureReason", () => {
     });
   });
 
+  it("keeps the server's sentence when it refuses a plain answer", () => {
+    const refused = new ApiError("Approve this in the browser.", 403, null);
+    expect(describeApprovalFailure(refused)).toEqual({
+      reason: "forbidden",
+      detail: "Approve this in the browser.",
+    });
+  });
+
   it("reads other HTTP errors as a plain failure", () => {
     expect(approvalSendFailureReason(new ApiError("boom", 500, null))).toBe("failed");
   });

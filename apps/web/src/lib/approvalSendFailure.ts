@@ -27,7 +27,7 @@ function grantsMoreThanThisRequest(
 }
 
 /**
- * Classifies a failed verdict POST: a 403 is a read-only viewer, a 404 or 409 means the server won't
+ * Classifies a failed verdict POST: a 403 is a refused answer, a 404 or 409 means the server won't
  * take this answer for the request on the card, so sending it again won't help, and a network error is offline.
  * A 403 on a wider grant means only the owner may give it, so a plain approval is still open.
  */
@@ -53,7 +53,8 @@ export function describeApprovalFailure(
   meta?: Record<string, unknown>,
 ): Pick<ApprovalSendFailure, "reason" | "detail"> {
   const reason = approvalSendFailureReason(error, content, meta);
-  return (reason === "changed" || reason === "owner") && error instanceof ApiError
+  return (reason === "changed" || reason === "owner" || reason === "forbidden") &&
+    error instanceof ApiError
     ? { reason, detail: error.message }
     : { reason };
 }

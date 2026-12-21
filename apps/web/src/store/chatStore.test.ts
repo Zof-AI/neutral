@@ -4838,6 +4838,26 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
 });
 
 describe("chatStore — submitApproval", () => {
+  it("asks the server again what the viewer may do when it refuses an answer", async () => {
+    bindConversationForTest("conv_refused");
+    useChatStore.setState({ conversationId: "conv_refused", blocks: [elicitationBlock("elic_r")] });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    fetchMock.mockImplementationOnce(() =>
+      mockResponse(
+        { error: { code: "forbidden", message: "Approve this in the browser." } },
+        { ok: false, status: 403 },
+      ),
+    );
+
+    await useChatStore.getState().submitApproval("elic_r", "accept");
+
+    expect(useChatStore.getState().blocks[0]).toMatchObject({
+      status: "pending",
+      sendFailure: { reason: "forbidden", detail: "Approve this in the browser." },
+    });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["session", "conv_refused"] });
+  });
+
   it("says the request changed when the card was replaced before the answer arrived", async () => {
     bindConversationForTest("conv_abc");
     useChatStore.setState({

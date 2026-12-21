@@ -4408,6 +4408,10 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       if (sendFailure.reason === "changed") {
         void recheckAnsweredElicitation(sessionId, elicitationId);
       }
+      // The card keeps its buttons; a viewer who lost the right to answer loses them on this refetch.
+      if (sendFailure.reason === "forbidden") {
+        void queryClient?.invalidateQueries({ queryKey: ["session", sessionId] });
+      }
     } finally {
       elicitationVerdictsInFlight.delete(elicitationId);
       elicitationRechecksAfterVerdict.delete(elicitationId);
