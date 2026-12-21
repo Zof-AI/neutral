@@ -62,8 +62,10 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     ProxyPlacement,
     git_proxy_config,
     github_repository,
+    model_routes,
     port_of,
     probe_address,
+    proxied_host_config,
     proxy_placement,
     repository_upstreams,
 )
@@ -1258,11 +1260,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             HOST_TOKEN_ENV_VAR: token,
         }
         secret_values = [token, *passthrough.values()]
-        git_config, extra_relays, proxy_address = self._start_credential_proxy(
-            sandbox_id, repos, git_tokens, server_host
+        git_config, extra_relays, host_config, session_token, proxy_address = (
+            self._start_credential_proxy(sandbox_id, repos, git_tokens, server_host, host_config)
         )
-        if git_config:
-            secret_values.append(git_config[-1][1].removeprefix("Authorization: Bearer "))
+        if session_token is not None:
+            secret_values.append(session_token)
         command = _host_command(
             server_url=server_url,
             host_id=host_id,
@@ -1401,9 +1403,19 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         repos: Sequence[RepoWorkspace],
         git_tokens: GitTokenSource | None,
         server_host: str,
-    ) -> tuple[list[tuple[str, str]], list[tuple[int, str]], str | None]:
-        """Serve the session's GitHub repos through a proxy here; refuse rather than pass a key.
+        host_config: dict[str, object] | None,
+    ) -> tuple[
+        list[tuple[str, str]],
+        list[tuple[int, str]],
+        dict[str, object] | None,
+        str | None,
+        str | None,
+    ]:
+        """Serve the session's GitHub repos and model keys through a proxy here.
 
+        Returns the box's git settings, the gateway relay, the box's config with each key
+        replaced by the proxy route, the session token and where the proxy listens. Refuses
+        rather than pass a key.
         The box never gets the launch-token credential helper: with no token source its
         clones run without credentials, so only public repos work.
         """
@@ -1412,20 +1424,32 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             for repository in (github_repository(repo.url) for repo in repos)
             if repository is not None
         ]
-        if not repositories:
-            return [], [], None
-        if git_tokens is None:
+        if repositories and git_tokens is None:
             _logger.info(
                 "no git token source for sandbox %s; GitHub repos clone without credentials",
                 sandbox_id,
             )
-            return [], [], None
-        pairs = repository_upstreams(repositories, git_tokens)
+        pairs = (
+            repository_upstreams(repositories, git_tokens)
+            if repositories and git_tokens is not None
+            else []
+        )
+        try:
+            routes = model_routes(host_config)
+        except ValueError as exc:
+            raise DockerSandboxError(
+                REASON_CREDENTIAL_PROXY_UNAVAILABLE,
+                f"a model key in sandbox.host_config cannot go through the credential proxy "
+                f"({exc}); the sandbox was not created",
+            ) from None
+        if not pairs and not routes:
+            return [], [], host_config, None, None
+        upstreams = [upstream for _, upstream in pairs] + [route.upstream for route in routes]
         try:
             placement = self._proxy_placement(self._client())
             proxy = PROXIES.start(
                 sandbox_id,
-                [upstream for _, upstream in pairs],
+                upstreams,
                 bind_host=placement.bind_host,
                 instance=self._instance_id(),
             )
@@ -1437,12 +1461,20 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 "the sandbox was not created",
             ) from None
         port = port_of(proxy)
-        config = git_proxy_config(
-            f"http://{server_host}:{port}",
-            proxy.session_token,
-            [(upstream.name, repository) for repository, upstream in pairs],
+        proxy_url = f"http://{server_host}:{port}"
+        git_config = (
+            git_proxy_config(
+                proxy_url,
+                proxy.session_token,
+                [(upstream.name, repository) for repository, upstream in pairs],
+            )
+            if pairs
+            else []
         )
-        return config, [(port, f"{placement.relay_host}:{port}")], probe_address(placement, port)
+        if routes and host_config is not None:
+            host_config = proxied_host_config(host_config, proxy_url, proxy.session_token, routes)
+        relays = [(port, f"{placement.relay_host}:{port}")]
+        return git_config, relays, host_config, proxy.session_token, probe_address(placement, port)
 
     def _stop_credential_proxy(self, sandbox_id: str) -> None:
         PROXIES.stop(sandbox_id)

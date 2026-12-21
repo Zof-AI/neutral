@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import copy
 import ipaddress
 import re
 import socket
 import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstream
-from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream
+from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream, UpstreamAuth
 from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
+
+if TYPE_CHECKING:
+    from zof_neutral.onboarding.provider_config import ProviderEntry
 
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
 # Providers whose boxes reach GitHub only through the proxy; the host credential route
@@ -96,6 +100,91 @@ def repository_upstreams(
     ]
 
 
+# Families whose key the proxy can attach; any other keyed family refuses the launch.
+_MODEL_AUTH: Final[dict[str, UpstreamAuth]] = {"openai": "bearer", "anthropic": "x-api-key"}
+
+
+@dataclass(frozen=True)
+class ModelRoute:
+    provider: str
+    family: str
+    upstream: Upstream
+
+
+def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
+    """A proxy upstream for every keyed model family in the box config; the key stays here.
+
+    :raises ValueError: For a keyed family the proxy cannot carry, or a config that fails to
+        parse, so the launch is refused instead of shipping the key.
+    """
+    # Imported lazily: provider config pulls in most of onboarding.
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.onboarding.provider_config import _parse_provider
+
+    providers = (host_config or {}).get("providers")
+    if not isinstance(providers, dict):
+        return []
+    routes: list[ModelRoute] = []
+    for name in sorted(providers):
+        raw = providers[name]
+        if not isinstance(raw, dict):
+            continue
+        try:
+            entry = _parse_provider(name, raw)
+        except ZofNeutralError as exc:
+            raise ValueError(str(exc)) from None
+        if entry.relay:
+            continue
+        for family_name in sorted(entry.families):
+            family_raw = raw.get(family_name)
+            if not isinstance(family_raw, dict) or not (
+                family_raw.get("api_key") or family_raw.get("api_key_ref")
+            ):
+                continue  # auth_command families keep no key in the config
+            auth = _MODEL_AUTH.get(family_name)
+            if auth is None:
+                raise ValueError(
+                    f"providers.{name}.{family_name} has a key the credential proxy cannot carry"
+                )
+            try:
+                family = entry.family(family_name)
+            except ZofNeutralError as exc:
+                raise ValueError(str(exc)) from None
+            assert family is not None
+
+            def secret(entry: ProviderEntry = entry, family_name: str = family_name) -> str:
+                # Resolved per request on the server, so a rotated key applies at once.
+                resolved = entry.family(family_name)
+                return resolved.api_key or "" if resolved is not None else ""
+
+            upstream = Upstream(
+                name=f"model-{len(routes) + 1}",
+                base_url=family.base_url,
+                auth=auth,
+                secret=secret,
+            )
+            routes.append(ModelRoute(name, family_name, upstream))
+    return routes
+
+
+def proxied_host_config(
+    host_config: dict[str, object],
+    proxy_url: str,
+    session_token: str,
+    routes: Sequence[ModelRoute],
+) -> dict[str, object]:
+    """The box's config: each keyed family points at its proxy route with the session token."""
+    config = copy.deepcopy(host_config)
+    providers = config["providers"]
+    assert isinstance(providers, dict)
+    for route in routes:
+        family = providers[route.provider][route.family]
+        family.pop("api_key_ref", None)
+        family["base_url"] = f"{proxy_url.rstrip('/')}/{route.upstream.name}"
+        family["api_key"] = session_token
+    return config
+
+
 class SandboxCredentialProxies:
     """The live proxies of this server process, keyed by sandbox id.
 
@@ -167,12 +256,15 @@ __all__ = [
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
     "CredentialProxyUnavailableError",
+    "ModelRoute",
     "ProxyPlacement",
     "SandboxCredentialProxies",
     "git_proxy_config",
     "github_repository",
+    "model_routes",
     "port_of",
     "probe_address",
+    "proxied_host_config",
     "proxy_placement",
     "repository_upstreams",
 ]
