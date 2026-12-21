@@ -10354,7 +10354,9 @@ def _await_first_admin(server_url: str, *, non_interactive: bool, no_open: bool)
     )
     # Stopping stale hosts can't fix this, so the usual recovery hint would mislead.
     setattr(stop_hint, SUPPRESS_RECOVERY_HINT_ATTR, True)
-    if non_interactive or not _stdin_is_tty():
+    # The admin is made in the browser, not here, so only --non-interactive stops; a shell
+    # without a terminal still waits and carries on once it's done.
+    if non_interactive:
         raise stop_hint
     opened = False
     if not no_open:
