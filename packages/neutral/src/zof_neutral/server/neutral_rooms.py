@@ -82,7 +82,7 @@ from zof_neutral.zof import (
 )
 
 if TYPE_CHECKING:
-    from zof_neutral.server.neutral_room_push_window import LandPush
+    from zof_neutral.inner.git_write_window import GitWriteGate
 
 _logger = logging.getLogger(__name__)
 
@@ -3777,6 +3777,33 @@ class RoomService:
             return None
         return conv.host_id if conv is not None else None
 
+    async def _push_through_window(
+        self,
+        gate: GitWriteGate,
+        room: str,
+        combiner: str,
+        land_id: str,
+        commit: str,
+        branch: str,
+        lease: str | None,
+    ) -> dict[str, Any] | str:
+        """Push *commit* from a sandbox inside a window bound to it; a sentence if it can't."""
+        from zof_neutral.server.neutral_room_push_window import open_land_push
+
+        window = await open_land_push(gate, room, land_id, lease, commit)
+        if isinstance(window, str):
+            return window
+        try:
+            answer = await self._runner_call(
+                combiner, "push_combined", {"commit": commit, "branch": branch, "lease": lease}
+            )
+        finally:
+            window.close()
+        if not answer or answer.get("error"):
+            why = (answer or {}).get("error") or "The room's computer isn't connected."
+            return f"Couldn't push the combined work for Zof's check: {why}"
+        return {"pushed": answer.get("pushed") is True, "reason": answer.get("reason")}
+
     async def _push_repository(self, room: str) -> str | None:
         """The one GitHub repository the room's workspace came from, which Land pushes to."""
         from zof_neutral.server import zof_repository_binding
@@ -3808,34 +3835,43 @@ class RoomService:
         leased = await asyncio.to_thread(self.store.get_labels, room, (COMBINED_LABEL,))
         lease = leased.get(COMBINED_LABEL) or None
         combiner = default.session_id or room
-        push: LandPush | str | None = None
+        gate: GitWriteGate | None = None
         if land_id is not None:
-            from zof_neutral.server.neutral_room_push_window import open_land_push
+            from zof_neutral.server.neutral_room_push_window import land_push_gate
 
-            # A sandbox's git route is read-only; Land opens it for this one push.
-            push = await open_land_push(
-                room,
-                await self._session_host(combiner),
-                await self._push_repository(room),
-                land_id,
-                lease,
+            # A sandbox's git route is read-only; Land opens it for one push of one commit.
+            found = land_push_gate(
+                await self._session_host(combiner), await self._push_repository(room)
             )
-            if isinstance(push, str):
-                await self.post_zof(room, push)
+            if isinstance(found, str):
+                await self.post_zof(room, found)
                 return not_run
-        try:
-            combined = await self._runner_call(
-                combiner,
-                "combine",
-                {
-                    "commits": [commit for _, commit in snaps],
-                    "branch": branch,
-                    "lease": lease,
-                },
+            gate = found
+        combined = await self._runner_call(
+            combiner,
+            "combine",
+            {
+                "commits": [commit for _, commit in snaps],
+                # Through a window the commit must be known first, so the push is its own step.
+                "branch": None if gate is not None else branch,
+                "lease": lease,
+            },
+        )
+        if (
+            gate is not None
+            and land_id is not None
+            and combined
+            and not combined.get("error")
+            and not combined.get("conflicts")
+            and isinstance(combined.get("commit"), str)
+        ):
+            pushed = await self._push_through_window(
+                gate, room, combiner, land_id, combined["commit"], branch, lease
             )
-        finally:
-            if push is not None:
-                push.close()
+            if isinstance(pushed, str):
+                await self.post_zof(room, pushed)
+                return not_run
+            combined = {**combined, **pushed}
         names = " and ".join(agent.name for agent, _ in snaps)
         if not combined or combined.get("error"):
             reason = (combined or {}).get("error") or "The room's computer isn't connected."

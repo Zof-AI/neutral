@@ -27,6 +27,7 @@ from zof_neutral.server.neutral_room_push_window import (
     LAND_PUSH_NO_ROUTE,
     LAND_PUSH_NOT_AVAILABLE,
     LandPush,
+    land_push_gate,
     open_land_push,
 )
 from zof_neutral.server.neutral_rooms import COMBINED_LABEL
@@ -92,27 +93,31 @@ def test_a_source_that_cannot_write_gets_no_gate(proxies):
     assert proxies.push_gate(HOST, REPO) is None
 
 
-async def test_a_host_without_a_proxy_pushes_with_its_own_git(proxies):
-    assert await open_land_push("room-1", None, REPO, "land-1", None) is None
-    assert await open_land_push("room-1", "a-laptop", REPO, "land-1", None) is None
+COMMIT = "c" * 40
 
 
-async def test_a_box_without_a_route_for_the_repo_says_so(proxies):
+def test_a_host_without_a_proxy_pushes_with_its_own_git(proxies):
+    assert land_push_gate(None, REPO) is None
+    assert land_push_gate("a-laptop", REPO) is None
+
+
+def test_a_box_without_a_route_for_the_repo_says_so(proxies):
     _box(proxies, _ReadOnly())
-    assert await open_land_push("room-1", HOST, REPO, "land-1", None) == LAND_PUSH_NO_ROUTE
+    assert land_push_gate(HOST, REPO) == LAND_PUSH_NO_ROUTE
     _box(proxies, _Writes())
-    assert await open_land_push("room-1", HOST, None, "land-1", None) == LAND_PUSH_NO_ROUTE
+    assert land_push_gate(HOST, None) == LAND_PUSH_NO_ROUTE
 
 
-async def test_the_window_is_for_this_land_room_ref_and_lease(proxies):
+async def test_the_window_is_for_this_land_room_ref_lease_and_commit(proxies):
     source = _Writes()
     _box(proxies, source)
-    push = await open_land_push("room-1", HOST, REPO, "land-1", LEASE)
+    gate = land_push_gate(HOST, REPO)
+    assert gate is not None and not isinstance(gate, str)
+    push = await open_land_push(gate, "room-1", "land-1", LEASE, COMMIT)
     assert isinstance(push, LandPush)
-    gate = proxies.push_gate(HOST, REPO)
-    assert gate is not None and gate.is_open("land-1")
+    assert gate.is_open("land-1")
     assert source.writes == 1
-    assert await open_land_push("room-1", HOST, REPO, "land-2", LEASE) == LAND_PUSH_BUSY
+    assert await open_land_push(gate, "room-1", "land-2", LEASE, COMMIT) == LAND_PUSH_BUSY
     push.close()
     assert not gate.is_open("land-1")
 
@@ -122,13 +127,16 @@ async def test_a_zof_connected_server_cannot_push_from_a_sandbox_yet(proxies):
         raise AssertionError("no write token is asked for")
 
     _box(proxies, ControlPlaneGitTokens(post, 7))
-    answer = await open_land_push("room-1", HOST, REPO, "land-1", None)
-    assert answer == LAND_PUSH_NOT_AVAILABLE
+    gate = land_push_gate(HOST, REPO)
+    assert await open_land_push(gate, "room-1", "land-1", None, COMMIT) == (
+        LAND_PUSH_NOT_AVAILABLE
+    )
 
 
 async def test_the_owner_connection_opens_a_window(proxies):
     _box(proxies, OwnerGitTokens(lambda: {"token": "owner-token-789"}))
-    assert isinstance(await open_land_push("room-1", HOST, REPO, "land-1", None), LandPush)
+    gate = land_push_gate(HOST, REPO)
+    assert isinstance(await open_land_push(gate, "room-1", "land-1", None, COMMIT), LandPush)
 
 
 class _BoxRoom(_LandRoom):
@@ -138,45 +146,67 @@ class _BoxRoom(_LandRoom):
         return HOST if session == "main-session" else None
 
 
-def _watching_runner(room, gates):
-    """Records whether the push window was open, and for which Land, when combine ran."""
+def _box_runner(room, proxies, pushed=None):
+    """Records each step with which Lands had a window open, and pushes like a runner."""
     inner = _runner(room)
+    proxies.seen = []
 
     def runner(session, step, payload):
-        if step == "combine":
-            gate = gates.push_gate(HOST, REPO)
-            gates.seen.append(
-                (payload["lease"], [land for land in gates.lands if gate.is_open(land)])
-            )
+        gate = proxies.push_gate(HOST, REPO)
+        proxies.seen.append((step, [land for land in proxies.lands if gate.is_open(land)]))
+        if step == "push_combined":
+            return pushed or {"pushed": True, "reason": None}
         return inner(session, step, payload)
 
     return runner
 
 
-def test_land_opens_the_window_only_around_its_own_push(store, monkeypatch, proxies):
-    _bind(monkeypatch, repo=REPO)
-    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
-    _box(proxies, _Writes())
-    room = _room(store)
-    store.set_labels(room, {COMBINED_LABEL: LEASE})
-    proxies.seen, proxies.lands = [], []
-    opened = []
+@pytest.fixture
+def spied(monkeypatch, proxies):
+    proxies.lands, proxies.opened = [], []
     real_open = push_window.GitWriteGate.open
 
-    async def spy(gate, land_id, ref, lease, **kw):
-        opened.append((land_id, ref, lease))
+    async def spy(gate, land_id, ref, lease, new, **kw):
+        proxies.opened.append((land_id, ref, lease, new))
         proxies.lands.append(land_id)
-        await real_open(gate, land_id, ref, lease, **kw)
+        await real_open(gate, land_id, ref, lease, new, **kw)
 
     monkeypatch.setattr(push_window.GitWriteGate, "open", spy)
-    service = _BoxRoom(store, _watching_runner(room, proxies), ["passed"])
+    return proxies
+
+
+def test_land_opens_the_window_for_the_reported_commit_only_around_its_push(
+    store, monkeypatch, spied
+):
+    _bind(monkeypatch, repo=REPO)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    _box(spied, _Writes())
+    room = _room(store)
+    store.set_labels(room, {COMBINED_LABEL: LEASE})
+    service = _BoxRoom(store, _box_runner(room, spied), ["passed"])
     _start(service, store, room)
-    ((land_id, ref, lease),) = opened
-    assert ref == f"refs/heads/neutral/{room}/combined"
-    assert lease == LEASE
-    assert proxies.seen == [(LEASE, [land_id])]
-    assert not proxies.push_gate(HOST, REPO).is_open(land_id)
+
+    ((land_id, ref, lease, new),) = spied.opened
+    assert (ref, lease, new) == (f"refs/heads/neutral/{room}/combined", LEASE, COMMIT)
+    combine = next(p for _, step, p in service.calls if step == "combine")
+    assert combine["branch"] is None
+    push = next(p for _, step, p in service.calls if step == "push_combined")
+    assert push == {"commit": COMMIT, "branch": f"neutral/{room}/combined", "lease": LEASE}
+    windows = dict(spied.seen)
+    assert windows["combine"] == [] and windows["push_combined"] == [land_id]
+    assert not spied.push_gate(HOST, REPO).is_open(land_id)
+    assert store.get_labels(room, (COMBINED_LABEL,))[COMBINED_LABEL] == COMMIT
     assert len(_land_calls(service)) == 1
+
+
+def test_a_secret_refusal_in_the_box_never_lands(store, monkeypatch, spied):
+    _bind(monkeypatch, repo=REPO)
+    _box(spied, _Writes())
+    room = _room(store)
+    service = _BoxRoom(store, _box_runner(room, spied, {"pushed": False, "reason": "secrets"}), [])
+    _start(service, store, room)
+    assert _land_calls(service) == []
+    assert not spied.push_gate(HOST, REPO).is_open(spied.lands[0])
 
 
 def test_a_retest_outside_land_never_opens_the_window(store, monkeypatch, proxies):
@@ -189,6 +219,7 @@ def test_a_retest_outside_land_never_opens_the_window(store, monkeypatch, proxie
     conv = store.get_conversation(room)
     asyncio.run(service.combined_check(None, room, service.room_agents(conv)))
     assert source.writes == 0
+    assert [step for _, step, _ in service.calls].count("push_combined") == 0
 
 
 def test_a_sandbox_that_cannot_push_never_lands_and_says_why(store, monkeypatch, proxies):
@@ -201,7 +232,8 @@ def test_a_sandbox_that_cannot_push_never_lands_and_says_why(store, monkeypatch,
     room = _room(store)
     service = _BoxRoom(store, _runner(room), [])
     _start(service, store, room)
-    assert [step for _, step, _ in service.calls if step in ("combine", "land")] == []
+    steps = [step for _, step, _ in service.calls]
+    assert "push_combined" not in steps and "land" not in steps
     texts = _room_texts(store, room)
     assert LAND_PUSH_NOT_AVAILABLE in texts
     assert (

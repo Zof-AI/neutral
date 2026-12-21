@@ -40,16 +40,13 @@ class LandPush:
         self.gate.close(self.land_id)
 
 
-async def open_land_push(
-    room: str,
+def land_push_gate(
     host_id: str | None,
     repository: str | None,
-    land_id: str,
-    lease: str | None,
     *,
     proxies: SandboxCredentialProxies | None = None,
-) -> LandPush | str | None:
-    """Open the push window of the box running Land's push, or a sentence why it can't.
+) -> GitWriteGate | str | None:
+    """The push gate of the box that runs Land's push, or a sentence why it has none.
 
     ``None`` means the push doesn't go through a proxy here, so the host's own git pushes.
     """
@@ -57,10 +54,15 @@ async def open_land_push(
     if host_id is None or not proxies.proxied_host(host_id):
         return None
     gate = proxies.push_gate(host_id, repository) if repository else None
-    if gate is None:
-        return LAND_PUSH_NO_ROUTE
+    return LAND_PUSH_NO_ROUTE if gate is None else gate
+
+
+async def open_land_push(
+    gate: GitWriteGate, room: str, land_id: str, lease: str | None, commit: str
+) -> LandPush | str:
+    """Open *gate* for one push of exactly *commit*, or a sentence why it can't open."""
     try:
-        await gate.open(land_id, land_ref(room), lease)
+        await gate.open(land_id, land_ref(room), lease, commit)
     except GitTokenUnavailable as exc:
         if exc.code == "push_not_available":
             return LAND_PUSH_NOT_AVAILABLE
@@ -77,5 +79,6 @@ __all__ = [
     "LAND_PUSH_NO_ROUTE",
     "LAND_PUSH_UNAVAILABLE",
     "LandPush",
+    "land_push_gate",
     "open_land_push",
 ]
