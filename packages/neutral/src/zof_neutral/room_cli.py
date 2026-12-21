@@ -159,6 +159,13 @@ def own_session_refusal(labels: dict[str, Any]) -> str | None:
     default=False,
     help="With --bring: review the brief and press Start in your browser, not here.",
 )
+@click.option(
+    "--take",
+    is_flag=True,
+    default=False,
+    help="Put the room's landed work in this checkout as a new local branch.",
+)
+@click.option("--agent", default=None, help="With --take: take this agent's current work instead.")
 def room(
     room: str | None,
     server: str | None,
@@ -168,6 +175,8 @@ def room(
     session_id: str | None,
     brief_only: bool,
     browser: bool,
+    take: bool,
+    agent: str | None,
 ) -> None:
     """List the rooms you can open, or open one by name or ID.
 
@@ -177,6 +186,7 @@ def room(
       zof-neutral room "Checkout retry"
       zof-neutral room conv_abc123
       zof-neutral room "Checkout retry" --bring
+      zof-neutral room "Checkout retry" --take --agent Codex
     """
     import time
 
@@ -184,6 +194,12 @@ def room(
         raise click.UsageError("--from, --session, --brief-only and --browser go with --bring.")
     if bring and room is None:
         raise click.UsageError("Name the room to bring work into.")
+    if agent and not take:
+        raise click.UsageError("--agent goes with --take.")
+    if take and bring:
+        raise click.UsageError("Use --bring or --take, not both.")
+    if take and room is None:
+        raise click.UsageError("Name the room to take work from.")
     if session_id and not source:
         raise click.UsageError("--session needs --from claude or --from codex.")
 
@@ -217,6 +233,14 @@ def room(
         in_room = True
     else:
         in_room = is_room(session, _me(base_url))
+    if take:
+        from zof_neutral.room_take_cli import take as take_home
+
+        if not in_room:
+            raise _Stop("That chat isn't a room.")
+        title = session.get("title") if isinstance(session.get("title"), str) else ""
+        take_home(base_url, room_id, title or "the room", agent=agent)
+        return
     if bring:
         from zof_neutral.room_bring_cli import bring as bring_in
 
