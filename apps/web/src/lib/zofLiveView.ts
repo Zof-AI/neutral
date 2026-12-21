@@ -85,14 +85,18 @@ export class ZofLiveSession {
   private running = false;
   private generation = 0;
   private readonly urls: { lease: string; frame: string };
+  private readonly onState: (state: ZofLiveState) => void;
+  private readonly deps: ZofLiveDeps;
 
   constructor(
     runId: string,
     sessionId: string | null,
-    private readonly onState: (state: ZofLiveState) => void,
-    private readonly deps: ZofLiveDeps = zofBrowserDeps(),
+    onState: (state: ZofLiveState) => void,
+    deps: ZofLiveDeps = zofBrowserDeps(),
   ) {
     this.urls = zofLiveUrls(runId, sessionId);
+    this.onState = onState;
+    this.deps = deps;
   }
 
   start(): void {

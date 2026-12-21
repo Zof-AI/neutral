@@ -1,5 +1,5 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { widthBucket, type ZofLiveDeps, zofLiveUrls } from "@/lib/zofLiveView";
 import { ZofLiveView } from "./ZofLiveView";
 
