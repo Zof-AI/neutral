@@ -19,9 +19,9 @@ import socket
 import stat
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -60,6 +60,28 @@ _HOP_BY_HOP: Final = frozenset(
 _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
 
+# How much of a gated request's body a gate may read before deciding; a git command list fits.
+_GATE_HEAD_BYTES: Final = 65536
+
+
+@dataclass(frozen=True)
+class Admission:
+    """A gate's yes: the credential to send instead of the upstream's own, and an after-hook."""
+
+    secret: str = field(repr=False)
+    finish: Callable[[int], None] | None = None
+
+
+class RequestGate(Protocol):
+    """Decides requests ``permits`` refuses, such as a push the server allowed for a while."""
+
+    def wants_head(self, method: str, path: str, query: str) -> bool: ...
+
+    async def admit(
+        self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
+    ) -> Admission | None: ...
+
+
 @dataclass(frozen=True)
 class Upstream:
     """One named upstream; ``secret`` is called per request so refreshing sources stay current.
@@ -76,6 +98,8 @@ class Upstream:
     permits: Callable[[str, str, str], bool] | None = None
     # A local unix socket to send requests over, such as a model relay's data socket.
     unix_socket: str | None = None
+    # Asked about requests ``permits`` refuses; it may admit one with its own credential.
+    gate: RequestGate | None = None
 
     def __post_init__(self) -> None:
         if _NAME_RE.fullmatch(self.name) is None:
@@ -206,16 +230,36 @@ class CredentialProxyApp:
         if not _safe_path(rest):
             return _refuse(400, "path_invalid")
         query = request.scope.get("query_string", b"").decode("latin-1")
+        admission: Admission | None = None
+        content: AsyncIterator[bytes] | None = _body(request) if _has_body(request) else None
         if upstream.permits is not None and not upstream.permits(request.method, rest, query):
-            return _refuse(403, "request_not_permitted")
+            if upstream.gate is None:
+                return _refuse(403, "request_not_permitted")
+            head = b""
+            if upstream.gate.wants_head(request.method, rest, query):
+                head, content = await _read_head(request, _GATE_HEAD_BYTES)
+            try:
+                admission = await upstream.gate.admit(
+                    request.method, rest, query, request.headers, head
+                )
+            except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
+                logger.warning("gate failed for upstream %s", upstream.name)
+                admission = None
+            if admission is None:
+                return _refuse(403, "request_not_permitted")
         try:
-            value = upstream.secret()
-            real = (value if isinstance(value, str) else await value).strip()
+            if admission is not None:
+                real = admission.secret.strip()
+            else:
+                value = upstream.secret()
+                real = (value if isinstance(value, str) else await value).strip()
         except Exception:  # noqa: BLE001 - any source failure must refuse, not crash
             # The source's message may quote what it read, so only the code goes out.
             logger.warning("credential unavailable for upstream %s", upstream.name)
+            _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
         if _HEADER_VALUE_RE.fullmatch(real) is None:
+            _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
 
         url = upstream.base_url.rstrip("/") + "/" + rest
@@ -232,14 +276,16 @@ class CredentialProxyApp:
             request.method,
             url,
             headers=headers,
-            content=_body(request) if _has_body(request) else None,
+            content=content,
         )
         try:
             upstream_response = await client.send(outbound, stream=True)
         except httpx.HTTPError:
             logger.warning("upstream %s unreachable", upstream.name)
+            _finish(admission, 502)
             return _refuse(502, "upstream_unreachable", retry_after=True)
         logger.info("%s %s -> %d", request.method, upstream.name, upstream_response.status_code)
+        _finish(admission, upstream_response.status_code)
         return StreamingResponse(
             upstream_response.aiter_raw(),
             status_code=upstream_response.status_code,
@@ -257,6 +303,37 @@ def _safe_path(rest: str) -> bool:
     if not rest.isascii() or "%" in rest or "\\" in rest:
         return False
     return all(segment not in (".", "..") for segment in rest.split("/"))
+
+
+def _finish(admission: Admission | None, status: int) -> None:
+    if admission is not None and admission.finish is not None:
+        try:
+            admission.finish(status)
+        except Exception:  # noqa: BLE001 - an audit hook never changes the answer
+            logger.warning("gate finish hook failed")
+
+
+async def _read_head(request: Request, limit: int) -> tuple[bytes, AsyncIterator[bytes]]:
+    """Up to *limit* bytes of the body for a gate, and the whole body to forward after it."""
+    stream = request.stream().__aiter__()
+    buffered = bytearray()
+    ended = False
+    while len(buffered) < limit:
+        try:
+            buffered += await stream.__anext__()
+        except StopAsyncIteration:
+            ended = True
+            break
+
+    async def whole() -> AsyncIterator[bytes]:
+        if buffered:
+            yield bytes(buffered)
+        if not ended:
+            async for chunk in stream:
+                if chunk:
+                    yield chunk
+
+    return bytes(buffered), whole()
 
 
 def _has_body(request: Request) -> bool:
@@ -397,8 +474,10 @@ class LocalCredentialProxy:
 
 
 __all__ = [
+    "Admission",
     "CredentialProxyApp",
     "LocalCredentialProxy",
+    "RequestGate",
     "Upstream",
     "anthropic",
     "bind_loopback",

@@ -8,9 +8,12 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Final, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from zof_neutral.inner.local_credential_proxy import Upstream
+
+if TYPE_CHECKING:
+    from zof_neutral.inner.local_credential_proxy import RequestGate
 
 GitAccess = Literal["read", "write"]
 
@@ -53,6 +56,12 @@ class GitTokenSource(Protocol):
     async def token(self, repository: str) -> GitToken: ...
 
 
+class GitWriteTokens(Protocol):
+    """A token that may push to one repo, asked for only when the server opens a Land window."""
+
+    async def write_token(self, repository: str) -> GitToken: ...
+
+
 class ControlPlaneGitTokens:
     """One-repo tokens from the Control Plane broker, cached because the route is rate limited."""
 
@@ -84,6 +93,10 @@ class ControlPlaneGitTokens:
             minted = await self._mint(repository)
             self._cache[key] = minted
             return minted
+
+    async def write_token(self, repository: str) -> GitToken:  # noqa: ARG002 - the protocol's name
+        # The Control Plane mints read tokens only; a write route (Zof Fix app) is not built yet.
+        raise GitTokenUnavailable("push_not_available")
 
     async def _mint(self, repository: str) -> GitToken:
         body = json.dumps(
@@ -147,6 +160,10 @@ class OwnerGitTokens:
         # Resolved per request, so a short cache life keeps a revoked connection from lingering.
         return GitToken(token=token, expires_at=self._clock() + 60)
 
+    async def write_token(self, repository: str) -> GitToken:
+        """The owner's own connection pushes, as a local host's git would."""
+        return await self.token(repository)
+
 
 def read_only_git(method: str, path: str, query: str) -> bool:
     """Clone and fetch only: no ``git-receive-pack``, so a box cannot push with the token."""
@@ -164,10 +181,12 @@ def repository_upstream(
     *,
     origin: str = "https://github.com",
     write: bool = False,
+    gate: RequestGate | None = None,
 ) -> Upstream:
     """A proxy upstream for one repo: paths outside ``<owner>/<name>.git`` have no route.
 
-    Read-only unless *write* is set on purpose, whatever the token itself could do.
+    Read-only unless *write* is set on purpose, whatever the token itself could do; *gate*
+    may still admit a push the server allowed, such as one Land's.
     """
     if REPOSITORY.fullmatch(repository) is None:
         raise ValueError("repository must be owner/name")
@@ -182,6 +201,7 @@ def repository_upstream(
         secret=secret,
         username=GIT_USERNAME,
         permits=None if write else read_only_git,
+        gate=None if write else gate,
     )
 
 
@@ -191,6 +211,7 @@ __all__ = [
     "GitToken",
     "GitTokenSource",
     "GitTokenUnavailable",
+    "GitWriteTokens",
     "OwnerGitTokens",
     "read_only_git",
     "repository_upstream",
