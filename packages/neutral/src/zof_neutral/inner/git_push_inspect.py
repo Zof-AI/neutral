@@ -70,7 +70,7 @@ def _git(env: dict[str, str], *args: str, stdin: bytes | None = None) -> bytes:
             ["git", *args],
             input=stdin,
             env=env,
-            cwd=env["GIT_DIR"],
+            cwd=env["HOME"],
             capture_output=True,
             timeout=_GIT_TIMEOUT_S,
             check=False,
