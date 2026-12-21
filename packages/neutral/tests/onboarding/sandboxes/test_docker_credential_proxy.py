@@ -148,8 +148,59 @@ def test_maintenance_stops_the_proxy_of_a_box_removed_elsewhere() -> None:
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
     del engine.containers[sandbox_id]
-    launcher.run_maintenance()
+    # The server builds a fresh launcher for each maintenance run.
+    _launcher(engine).run_maintenance()
     assert PROXIES.sandbox_ids() == []
+
+
+def test_the_box_is_labelled_with_where_its_proxy_listens() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    port = _relay_port(engine, sandbox_id)
+    labels = engine.containers[sandbox_id]["Labels"]
+    assert labels["neutral.zof.ai/credential-proxy"] == f"127.0.0.1:{port}"
+
+
+def test_after_a_server_restart_a_box_without_its_proxy_is_ended() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    # A restart loses every in-process proxy; the box is still running.
+    PROXIES.stop(sandbox_id)
+    _launcher(engine).run_maintenance()
+    assert sandbox_id not in engine.containers
+    assert f"{sandbox_id}-gw" not in engine.containers
+
+
+def test_a_box_whose_proxy_another_server_process_serves_is_left_running() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    port = _relay_port(engine, sandbox_id)
+    PROXIES.stop(sandbox_id)
+    other_replica = socket.socket()
+    other_replica.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    other_replica.bind(("127.0.0.1", port))
+    other_replica.listen(1)
+    try:
+        _launcher(engine).run_maintenance()
+    finally:
+        other_replica.close()
+    assert engine.containers[sandbox_id]["State"] == "running"
+
+
+def test_a_running_box_with_a_live_proxy_here_is_left_running() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    _launcher(engine).run_maintenance()
+    assert engine.containers[sandbox_id]["State"] == "running"
+    assert sandbox_id in PROXIES.sandbox_ids()
 
 
 def test_repos_off_github_need_no_proxy() -> None:

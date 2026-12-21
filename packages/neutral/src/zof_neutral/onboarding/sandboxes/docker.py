@@ -63,6 +63,8 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     git_proxy_config,
     github_repository,
     port_of,
+    probe_address,
+    proxy_listening,
     proxy_placement,
     repository_upstreams,
 )
@@ -158,6 +160,8 @@ _ROLE_LABEL = f"{_LABEL_PREFIX}/role"
 _ROLE_VALUE = "sandbox-host"
 _AGENT_LABEL = f"{_LABEL_PREFIX}/agent"
 _EXPIRES_LABEL = f"{_LABEL_PREFIX}/expires-at"
+# Where the box's credential proxy listens; a box whose proxy is gone cannot reach git.
+_PROXY_LABEL = f"{_LABEL_PREFIX}/credential-proxy"
 _GATEWAY_ROLE = "sandbox-gateway"
 _GATEWAY_NETWORK_ROLE = "gateway-network"
 
@@ -977,7 +981,6 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         self._allow_insecure_tcp = allow_insecure_tcp
         self._engine = engine
         self._sleep = sleep
-        self._proxied: set[str] = set()
 
     # ── config ──────────────────────────────────────────
 
@@ -1237,7 +1240,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             HOST_TOKEN_ENV_VAR: token,
         }
         secret_values = [token, *passthrough.values()]
-        git_config, extra_relays = self._start_credential_proxy(
+        git_config, extra_relays, proxy_address = self._start_credential_proxy(
             sandbox_id, repos, git_tokens, server_host
         )
         if git_config:
@@ -1259,6 +1262,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 agent_name=agent_name,
                 secret_values=secret_values,
                 extra_relays=extra_relays,
+                extra_labels={_PROXY_LABEL: proxy_address} if proxy_address else None,
             )
         except BaseException:
             self._stop_credential_proxy(sandbox_id)
@@ -1278,6 +1282,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         wait: bool = True,
         enforce_cap: bool = True,
         extra_relays: Sequence[tuple[int, str]] = (),
+        extra_labels: Mapping[str, str] | None = None,
     ) -> None:
         server_host, server_port = self._server_endpoint(server_url)
         engine = self._client()
@@ -1288,7 +1293,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         egress = self._network == "egress"
         if egress:
             env = env | self._proxy_env(server_host)
-        labels = self._labels(sandbox_id)
+        labels = self._labels(sandbox_id) | dict(extra_labels or {})
         labels[_EXPIRES_LABEL] = str(int(self._clock()) + self._max_lifetime_s)
         if agent_name and _NAME_RE.fullmatch(agent_name):
             labels[_AGENT_LABEL] = agent_name
@@ -1378,7 +1383,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         repos: Sequence[RepoWorkspace],
         git_tokens: GitTokenSource | None,
         server_host: str,
-    ) -> tuple[list[tuple[str, str]], list[tuple[int, str]]]:
+    ) -> tuple[list[tuple[str, str]], list[tuple[int, str]], str | None]:
         """Serve the session's GitHub repos through a proxy here; refuse rather than pass a key.
 
         The box never gets the launch-token credential helper: with no token source its
@@ -1390,18 +1395,21 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if repository is not None
         ]
         if not repositories:
-            return [], []
+            return [], [], None
         if git_tokens is None:
             _logger.info(
                 "no git token source for sandbox %s; GitHub repos clone without credentials",
                 sandbox_id,
             )
-            return [], []
+            return [], [], None
         pairs = repository_upstreams(repositories, git_tokens)
         try:
             placement = self._proxy_placement(self._client())
             proxy = PROXIES.start(
-                sandbox_id, [upstream for _, upstream in pairs], bind_host=placement.bind_host
+                sandbox_id,
+                [upstream for _, upstream in pairs],
+                bind_host=placement.bind_host,
+                instance=self._instance_id(),
             )
         except (OSError, ValueError, DockerApiError, DockerUnavailableError):
             _logger.warning("credential proxy for sandbox %s did not start", sandbox_id)
@@ -1410,17 +1418,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 f"the credential proxy for sandbox '{sandbox_id}' could not start; "
                 "the sandbox was not created",
             ) from None
-        self._proxied.add(sandbox_id)
         port = port_of(proxy)
         config = git_proxy_config(
             f"http://{server_host}:{port}",
             proxy.session_token,
             [(upstream.name, repository) for repository, upstream in pairs],
         )
-        return config, [(port, f"{placement.relay_host}:{port}")]
+        return config, [(port, f"{placement.relay_host}:{port}")], probe_address(placement, port)
 
     def _stop_credential_proxy(self, sandbox_id: str) -> None:
-        self._proxied.discard(sandbox_id)
         PROXIES.stop(sandbox_id)
 
     def _reserve_slot(self, engine: DockerEngine, sandbox_id: str) -> None:
@@ -1583,7 +1589,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 "removed %d expired or stopped docker sandbox(es): %s", len(removed), removed
             )
         # A proxy never outlives its box, even one removed outside this server.
-        for sandbox_id in list(self._proxied):
+        for sandbox_id in PROXIES.sandbox_ids(self._instance_id()):
             if sandbox_id in removed or self.is_running(sandbox_id) is False:
                 self._stop_credential_proxy(sandbox_id)
 
@@ -1652,6 +1658,21 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                     candidates.add(sandbox_id)
                 expires = str(labels.get(_EXPIRES_LABEL) or "")
                 if expires.isdigit() and int(expires) <= now:
+                    candidates.add(sandbox_id)
+                proxy = labels.get(_PROXY_LABEL)
+                if (
+                    proxy
+                    and not stopped
+                    and sandbox_id not in PROXIES.sandbox_ids()
+                    and not proxy_listening(str(proxy))
+                ):
+                    # The server restarted and its proxy went with it: git in that box can
+                    # never work again, so end it; the session's next message starts a fresh one.
+                    _logger.warning(
+                        "docker sandbox %s lost its credential proxy (the server restarted); "
+                        "ending it so its session relaunches a working sandbox",
+                        sandbox_id,
+                    )
                     candidates.add(sandbox_id)
             else:
                 leftovers.append((sandbox_id, created_at))

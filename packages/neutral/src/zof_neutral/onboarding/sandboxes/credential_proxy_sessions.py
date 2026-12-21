@@ -84,14 +84,23 @@ def repository_upstreams(
 
 
 class SandboxCredentialProxies:
-    """The live proxies of this server process, keyed by sandbox id."""
+    """The live proxies of this server process, keyed by sandbox id.
+
+    Process-wide, because launchers are built per launch and per maintenance run.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._proxies: dict[str, LocalCredentialProxy] = {}
+        self._instances: dict[str, str] = {}
 
     def start(
-        self, sandbox_id: str, upstreams: Sequence[Upstream], *, bind_host: str
+        self,
+        sandbox_id: str,
+        upstreams: Sequence[Upstream],
+        *,
+        bind_host: str,
+        instance: str = "",
     ) -> LocalCredentialProxy:
         """Start a proxy on an ephemeral port; raises rather than leave a sandbox without one."""
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -105,6 +114,7 @@ class SandboxCredentialProxies:
         with self._lock:
             previous = self._proxies.pop(sandbox_id, None)
             self._proxies[sandbox_id] = proxy
+            self._instances[sandbox_id] = instance
         if previous is not None:
             previous.stop()
         return proxy
@@ -112,12 +122,18 @@ class SandboxCredentialProxies:
     def stop(self, sandbox_id: str) -> None:
         with self._lock:
             proxy = self._proxies.pop(sandbox_id, None)
+            self._instances.pop(sandbox_id, None)
         if proxy is not None:
             proxy.stop()
 
-    def sandbox_ids(self) -> list[str]:
+    def sandbox_ids(self, instance: str | None = None) -> list[str]:
+        """Sandboxes with a live proxy here, optionally only those of one launcher instance."""
         with self._lock:
-            return list(self._proxies)
+            return [
+                sandbox_id
+                for sandbox_id in self._proxies
+                if instance is None or self._instances.get(sandbox_id) == instance
+            ]
 
 
 PROXIES = SandboxCredentialProxies()
@@ -125,6 +141,24 @@ PROXIES = SandboxCredentialProxies()
 
 def port_of(proxy: LocalCredentialProxy) -> int:
     return int(proxy.base_url.rsplit(":", 1)[1])
+
+
+def probe_address(placement: ProxyPlacement, port: int) -> str:
+    """Where a server process can check that a box's proxy still listens."""
+    host = placement.relay_host if placement.bind_host == "0.0.0.0" else placement.bind_host
+    return f"{host}:{port}"
+
+
+def proxy_listening(address: str, *, timeout_s: float = 1.0) -> bool:
+    """Whether some server process still serves the proxy a box was given."""
+    host, _, port = address.rpartition(":")
+    if not host or not port.isdigit():
+        return False
+    try:
+        socket.create_connection((host, int(port)), timeout=timeout_s).close()
+    except OSError:
+        return False
+    return True
 
 
 __all__ = [
@@ -135,6 +169,8 @@ __all__ = [
     "git_proxy_config",
     "github_repository",
     "port_of",
+    "probe_address",
+    "proxy_listening",
     "proxy_placement",
     "repository_upstreams",
 ]
