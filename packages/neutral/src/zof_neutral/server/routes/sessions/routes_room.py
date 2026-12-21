@@ -199,6 +199,8 @@ class BringInSource(BaseModel):
     host_id: str = Field(min_length=1, max_length=64)
     source: ImportSource
     session_id: str = Field(min_length=1, max_length=128)
+    # The person's choice to send the brief without the folder's files.
+    brief_only: bool = False
 
 
 class BringInFile(BaseModel):
@@ -237,8 +239,6 @@ class StartBringIn(BringInSource):
     brief: str = Field(min_length=1, max_length=BRIEF_CAP * 4)
     # The preview's tree; required unless only the brief comes in.
     tree: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
-    # The person's choice to send the brief without the folder's files.
-    brief_only: bool = False
 
 
 class RoomSettingsPatch(BaseModel):
@@ -589,7 +589,14 @@ def register_room_routes(
         """The brief from a session on the caller's own computer; nothing is stored."""
         conv, user_id = await person_acting(request, session_id, "bring work into this room")
         draft = await bring_in_preview(
-            rooms, request.app, conv, user_id, body.host_id, body.source, body.session_id
+            rooms,
+            request.app,
+            conv,
+            user_id,
+            body.host_id,
+            body.source,
+            body.session_id,
+            brief_only=body.brief_only,
         )
         return BringInDraft(**draft)
 
