@@ -95,14 +95,14 @@ def test_the_relayed_port_answers_only_with_the_session_token() -> None:
     assert response.json() == {"error": {"code": "session_token_invalid"}}
 
 
-def test_github_repos_without_a_token_source_are_refused_before_anything_is_created() -> None:
+def test_without_a_token_source_the_box_gets_no_credentials_and_no_helper() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
-    with pytest.raises(DockerSandboxError) as caught:
-        _start(launcher, sandbox_id, repos=[REPO])
-    assert caught.value.reason == "credential_proxy_unavailable"
-    assert sandbox_id not in engine.containers
+    _start(launcher, sandbox_id, repos=[REPO])
+    script = engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
+    assert "then wire_credentials" not in script
+    assert "extraHeader" not in script
     assert PROXIES.sandbox_ids() == []
 
 
@@ -157,8 +157,10 @@ def test_repos_off_github_need_no_proxy() -> None:
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
     repo = RepoWorkspace(url="https://example.com/org/app.git", branch=None, repo_name="app")
-    _start(launcher, sandbox_id, repos=[repo])
+    _start(launcher, sandbox_id, repos=[repo], git_tokens=_Tokens())
     assert "--extra-relay" not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    # Not even the launch-token helper: the box holds no way to fetch a token.
+    assert "then wire_credentials" not in engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
     assert PROXIES.sandbox_ids() == []
 
 

@@ -1240,7 +1240,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         git_config, extra_relays = self._start_credential_proxy(
             sandbox_id, repos, git_tokens, server_host
         )
-        if git_config is not None:
+        if git_config:
             secret_values.append(git_config[-1][1].removeprefix("Authorization: Bearer "))
         command = _host_command(
             server_url=server_url,
@@ -1378,21 +1378,25 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         repos: Sequence[RepoWorkspace],
         git_tokens: GitTokenSource | None,
         server_host: str,
-    ) -> tuple[list[tuple[str, str]] | None, list[tuple[int, str]]]:
-        """Serve the session's GitHub repos through a proxy here; refuse rather than pass a key."""
+    ) -> tuple[list[tuple[str, str]], list[tuple[int, str]]]:
+        """Serve the session's GitHub repos through a proxy here; refuse rather than pass a key.
+
+        The box never gets the launch-token credential helper: with no token source its
+        clones run without credentials, so only public repos work.
+        """
         repositories = [
             repository
             for repository in (github_repository(repo.url) for repo in repos)
             if repository is not None
         ]
         if not repositories:
-            return None, []
+            return [], []
         if git_tokens is None:
-            raise DockerSandboxError(
-                REASON_CREDENTIAL_PROXY_UNAVAILABLE,
-                "this server has no git token source for sandbox sessions; connect GitHub or "
-                "Zof so repos are cloned through the credential proxy",
+            _logger.info(
+                "no git token source for sandbox %s; GitHub repos clone without credentials",
+                sandbox_id,
             )
+            return [], []
         pairs = repository_upstreams(repositories, git_tokens)
         try:
             placement = self._proxy_placement(self._client())
