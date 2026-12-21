@@ -26,6 +26,7 @@ from zof_neutral.server.zof_console_connection import (
     ZofConsoleGrant,
     resolve_zof_console_grant,
 )
+from zof_neutral.server.zof_room_runs import chat_reply, chat_request
 from zof_neutral.server.zof_workspace import ID, ConsoleTurns, WorkspaceUnavailable
 from zof_neutral.stores.conversation_store import ConversationStore
 from zof_neutral.stores.entities.conversation import (
@@ -172,6 +173,8 @@ def _decode(
 class WorkspaceReply:
     text: str
     ref: str | None = None
+    # A run's receipt is Zof's own record, not advice.
+    advisory: bool = True
 
 
 def _client(request: Request) -> httpx.AsyncClient:
@@ -202,6 +205,13 @@ async def workspace_turn(
     recheck_actor: Callable[[], Awaitable[None]],
 ) -> WorkspaceReply | None:
     """None selects the generic service only for a genuinely unlinked/general request."""
+    room_runs = getattr(request.app.state, "zof_room_runs", None)
+    asked = chat_request(without_address(question)) if room_runs is not None else None
+    if asked is not None:
+        # The room member who asked is the actor; the room checks they may edit it.
+        await recheck_actor()
+        answer = await room_runs.start(room, actor, asked, source=source)
+        return WorkspaceReply(chat_reply(answer), advisory=False)
     if generic_request(question):
         return None
     if getattr(request.app.state, "zof_console_connection", None) is None:

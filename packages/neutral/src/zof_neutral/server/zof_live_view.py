@@ -261,13 +261,3 @@ async def relay(
                 return await _answer(response, frame=frame)
     except (TimeoutError, httpx.HTTPError):
         return _paused()
-
-
-async def run_room(run_id: str) -> str | None:
-    """The room a run was started from, or ``None``.
-
-    No run starts from a room yet, so none is recorded and every room path is refused. The
-    run-to-room link is written by the room start path when it lands.
-    """
-    del run_id
-    return None

@@ -17,6 +17,7 @@ from zof_neutral.server.routes import zof_live_view as live_routes
 from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
 from zof_neutral.server.zof_live_view import relay
 from zof_neutral.server.zof_repository_binding import ControlPlaneRepositories
+from zof_neutral.server.zof_room_runs import RoomRuns
 from zof_neutral.stores import ConversationStore
 
 INSTANCE_CREDENTIAL = "instance-credential-value"
@@ -263,8 +264,22 @@ async def test_the_console_down_is_paused() -> None:
     assert (await _relay(Recorder(console=down), "GET")).status == 503
 
 
+class _StartedIn:
+    """Plays the room-run record: *run* was started in *room* only."""
+
+    def __init__(self, room: str, run: str) -> None:
+        self.room, self.run = room, run
+
+    async def started_in(self, session_id: str, run_id: str) -> bool:
+        return (session_id, run_id) == (self.room, self.run)
+
+
 def _client(
-    monkeypatch: pytest.MonkeyPatch, recorder: Recorder, *, rooms: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    recorder: Recorder,
+    *,
+    rooms: bool = False,
+    room_runs: _StartedIn | None = None,
 ) -> TestClient:
     async def fake_lookup() -> ControlPlaneRepositories:
         return recorder.lookup()
@@ -273,7 +288,11 @@ def _client(
     app = FastAPI()
     # A stand-in store turns the room check on; require_access itself is faked per test.
     store = cast(ConversationStore, object()) if rooms else None
-    app.include_router(create_zof_live_view_router(None, conversation_store=store))
+    app.include_router(
+        create_zof_live_view_router(
+            None, conversation_store=store, room_runs=cast(RoomRuns | None, room_runs)
+        )
+    )
     return TestClient(app)
 
 
@@ -340,7 +359,7 @@ def test_room_path_refuses_a_view_only_member(monkeypatch: pytest.MonkeyPatch) -
 def test_room_path_refuses_a_run_not_started_in_that_room(monkeypatch: pytest.MonkeyPatch) -> None:
     recorder = _bound_here()
     checked = _room_access(monkeypatch, "edit")
-    client = _client(monkeypatch, recorder, rooms=True)
+    client = _client(monkeypatch, recorder, rooms=True, room_runs=_StartedIn("room-2", RUN))
     response = client.put(f"/v1/zof/runs/{RUN}/live?session_id=room-1", json={})
     assert response.status_code == 404
     assert checked == ["room-1"]
@@ -360,17 +379,8 @@ def test_room_path_lets_an_editor_watch_a_run_started_in_the_room(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _room_access(monkeypatch, "edit")
-
-    async def started_in(run_id: str) -> str | None:
-        return "room-1" if run_id == RUN else None
-
-    monkeypatch.setattr(live_routes, "run_room", started_in)
-    client = _client(monkeypatch, _bound_here(), rooms=True)
+    client = _client(monkeypatch, _bound_here(), rooms=True, room_runs=_StartedIn("room-1", RUN))
     response = client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-1")
     assert response.status_code == 200
     assert response.content == JPEG
     assert client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-2").status_code == 404
-
-
-async def test_no_run_is_recorded_in_a_room_yet() -> None:
-    assert await zof_live_view.run_room(RUN) is None

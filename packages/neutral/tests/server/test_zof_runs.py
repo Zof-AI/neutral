@@ -1,0 +1,395 @@
+"""Starting a Zof test for one person through the console's run tools, and reading its result."""
+
+import json
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from zof_neutral.db.db_models import workspace_scope
+from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
+from zof_neutral.server import zof_live_view, zof_runs, zof_status
+from zof_neutral.server.routes.zof_runs import create_zof_runs_router
+from zof_neutral.server.zof_repository_binding import ControlPlaneRepositories
+from zof_neutral.server.zof_room_runs import VIEW_ONLY, chat_reply, chat_request
+from zof_neutral.server.zof_runs import RunRequest
+
+WORKSPACE_TOKEN = "workspace-token-value"
+CONFIRM = "zofmcp_run_" + "a" * 43
+CONSOLE = "https://console.example.test"
+BOUND = {
+    "schema_version": 1,
+    "workspace_id": "17",
+    "company_id": "company-a",
+    "company_name": "Example Co",
+    "connected_at": "2026-12-01T00:00:00Z",
+}
+MINTED = {
+    "schema_version": 1,
+    "token": WORKSPACE_TOKEN,
+    "token_type": "Bearer",
+    "audience": "zof-console-mcp",
+    "expires_at": "2026-12-12T00:10:00Z",
+    "expires_in": 600,
+    "jti": "6f2b8e4e-0c1d-4c55-9a43-2d1f0a7f3b11",
+    "kid": "k1",
+    "actor_status": "linked",
+}
+
+
+def ok(result: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(200, json={"structuredContent": {"schema_version": 1, "result": result}})
+
+
+def err(error: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(
+        200, json={"isError": True, "structuredContent": {"schema_version": 1, "error": error}}
+    )
+
+
+def preview(credits: object = 0) -> httpx.Response:
+    return ok({
+        "status": "preview",
+        "will_run": {"label": "Run Checkout", "summary": "Saved steps.", "details": []},
+        "estimated_credits": credits,
+        "confirm_token": CONFIRM,
+    })  # fmt: skip
+
+
+STARTED = ok({
+    "status": "started",
+    "kind": "routine",
+    "run_id": "jrun_1",
+    "watch_url": f"{CONSOLE}/routines/jrn_checkout/runs/jrun_1",
+})  # fmt: skip
+
+
+def console_for(*answers: httpx.Response) -> Callable[[httpx.Request], httpx.Response]:
+    queue = list(answers)
+    return lambda _request: queue.pop(0)
+
+
+class Recorder:
+    """Plays the Control Plane and the console, recording every request."""
+
+    def __init__(
+        self,
+        console: Callable[[httpx.Request], httpx.Response],
+        *,
+        token: tuple[int, object] = (201, MINTED),
+        workspace: str = "17",
+    ) -> None:
+        self.console, self.token, self.workspace = console, token, workspace
+        self.seen: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.seen.append(request)
+        if request.url.host == "console.example.test":
+            return self.console(request)
+        if request.url.path.endswith("/tokens"):
+            return httpx.Response(self.token[0], json=self.token[1])
+        return httpx.Response(200, json={**BOUND, "workspace_id": self.workspace})
+
+    def calls(self) -> list[tuple[str, dict[str, Any]]]:
+        return [
+            (r.url.path.rsplit("/", 1)[-1], json.loads(r.read())["arguments"])
+            for r in self.seen
+            if r.url.host == "console.example.test"
+        ]
+
+    def lookup(self) -> ControlPlaneRepositories:
+        return ControlPlaneRepositories(
+            "https://cp.example.test", "instance-credential", transport=httpx.MockTransport(self)
+        )
+
+
+@pytest.fixture(autouse=True)
+def _fresh(monkeypatch: pytest.MonkeyPatch) -> None:
+    zof_status.clear_cache()
+    zof_live_view.clear_cache()
+    monkeypatch.setenv("ZOF_CONSOLE_ORIGIN", CONSOLE)
+
+
+async def _start(recorder: Recorder, request: RunRequest) -> zof_runs.RunAnswer:
+    with workspace_scope(17):
+        return await zof_runs.start(request, "person-1", lookup=recorder.lookup())
+
+
+async def test_a_free_run_previews_then_confirms_as_the_person() -> None:
+    recorder = Recorder(console_for(preview(0), STARTED))
+    answer = await _start(recorder, RunRequest(kind="routine", name="checkout"))
+    assert answer.outcome == "started"
+    assert (answer.run_id, answer.run_kind, answer.label) == ("jrun_1", "routine", "Run Checkout")
+    assert answer.watch_url == f"{CONSOLE}/routines/jrn_checkout/runs/jrun_1"
+    assert recorder.calls() == [
+        ("zof_run_routine", {"name": "checkout"}),
+        ("zof_run_routine", {"name": "checkout", "confirm_token": CONFIRM}),
+    ]
+    mint = next(r for r in recorder.seen if r.url.path.endswith("/tokens"))
+    assert json.loads(mint.read())["neutral_user_id"] == "person-1"
+    console = [r for r in recorder.seen if r.url.host == "console.example.test"]
+    assert all(r.headers["Authorization"] == f"Bearer {WORKSPACE_TOKEN}" for r in console)
+    assert WORKSPACE_TOKEN not in answer.model_dump_json()
+    assert CONFIRM not in answer.model_dump_json()
+
+
+@pytest.mark.parametrize("credits", [5, None, "0", -1])
+async def test_a_paid_or_unknown_cost_run_is_never_confirmed_here(credits: object) -> None:
+    recorder = Recorder(console_for(preview(credits)))
+    answer = await _start(recorder, RunRequest(kind="routine", routine_id="jrn_checkout"))
+    assert answer.outcome == "needs_approval"
+    assert "approves it in Zof" in answer.message
+    assert [name for name, _ in recorder.calls()] == ["zof_run_routine"]
+
+
+async def test_the_console_refusing_a_paid_confirm_is_needs_approval_with_its_link() -> None:
+    refusal = err({
+        "code": "confirm_required",
+        "detail": "Run Checkout costs about 5 credits, so a person approves it in Zof.",
+        "missing": [{
+            "code": "needs_approval",
+            "detail": "Run Checkout costs about 5 credits, so a person approves it in Zof.",
+            "fix_url": f"{CONSOLE}/routines/jrn_checkout",
+        }],
+    })  # fmt: skip
+    answer = await _start(Recorder(console_for(preview(0), refusal)), RunRequest(kind="routine"))
+    assert answer.outcome == "needs_approval"
+    assert answer.missing[0].fix_url == f"{CONSOLE}/routines/jrn_checkout"
+
+
+async def test_an_ambiguous_request_comes_back_as_the_consoles_choices() -> None:
+    choice = err({
+        "code": "invalid_input",
+        "detail": "Which routine?",
+        "choices": {
+            "field": "routine_id",
+            "options": [
+                {"value": "jrn_a", "label": "Checkout", "description": None},
+                {"value": "jrn_b", "label": "Checkout (small)", "description": "Phone size"},
+            ],
+        },
+    })  # fmt: skip
+    answer = await _start(
+        Recorder(console_for(choice)), RunRequest(kind="routine", name="checkout")
+    )
+    assert answer.outcome == "needs_choice"
+    assert answer.choice_field == "routine_id"
+    assert [c.value for c in answer.choices] == ["jrn_a", "jrn_b"]
+
+
+async def test_a_refusal_keeps_its_words_and_drops_links_off_the_console() -> None:
+    refusal = err({
+        "code": "needs_setup",
+        "detail": "Nothing started. Verify the site first.",
+        "missing": [
+            {
+                "code": "domain_unverified",
+                "detail": "Verify the site.",
+                "fix_url": f"{CONSOLE}/routines/sites",
+            },
+            {"code": "x", "detail": "Elsewhere.", "fix_url": "https://elsewhere.example.test/x"},
+        ],
+    })  # fmt: skip
+    answer = await _start(Recorder(console_for(refusal)), RunRequest(kind="routine"))
+    assert answer.outcome == "refused"
+    assert answer.message == "Nothing started. Verify the site first."
+    assert [m.fix_url for m in answer.missing] == [f"{CONSOLE}/routines/sites", None]
+
+
+async def test_an_unlinked_person_is_asked_to_link_and_nothing_is_called() -> None:
+    recorder = Recorder(console_for(), token=(201, {**MINTED, "actor_status": "not_linked"}))
+    answer = await _start(recorder, RunRequest(kind="routine"))
+    assert answer.outcome == "link_zof_account"
+    assert recorder.calls() == []
+
+
+async def test_the_console_saying_link_required_is_link_your_account() -> None:
+    linked = Recorder(console_for(httpx.Response(403, json={"error": "link_required"})))
+    assert (await _start(linked, RunRequest(kind="routine"))).outcome == "link_zof_account"
+
+
+async def test_not_connected_never_mints() -> None:
+    recorder = Recorder(console_for(), workspace="99")
+    answer = await _start(recorder, RunRequest(kind="routine"))
+    assert answer.outcome == "not_connected"
+    assert not any(r.url.path.endswith("/tokens") for r in recorder.seen)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(500),
+        httpx.Response(503, json={"code": "unavailable"}),
+        httpx.Response(200, content=b"not json"),
+        httpx.Response(200, json={"structuredContent": {"result": "x"}}),
+        ok({"status": "preview", "estimated_credits": 0}),
+        err({"code": "unavailable", "detail": "Engine down."}),
+    ],
+)
+async def test_anything_unexpected_is_paused_and_nothing_starts(response: httpx.Response) -> None:
+    recorder = Recorder(console_for(response))
+    answer = await _start(recorder, RunRequest(kind="routine"))
+    assert answer.outcome == "paused"
+    assert len(recorder.calls()) == 1
+
+
+async def test_a_started_answer_without_a_good_run_id_is_paused() -> None:
+    bad = ok({"status": "started", "kind": "routine", "run_id": "a/b"})
+    assert (
+        await _start(Recorder(console_for(preview(0), bad)), RunRequest(kind="routine"))
+    ).outcome == "paused"
+
+
+async def test_the_console_down_is_paused() -> None:
+    def down(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    assert (await _start(Recorder(down), RunRequest(kind="routine"))).outcome == "paused"
+
+
+def test_each_kind_sends_only_its_own_fields() -> None:
+    asked = RunRequest(kind="mobile", build="Shop 2.4", goals=("Sign in",), name="ignored")
+    assert asked.arguments() == {"build": "Shop 2.4", "goals": ["Sign in"]}
+    desktop = RunRequest(kind="desktop", app="Ledger", platform="windows", plan="Open a file")
+    assert desktop.arguments() == {"app": "Ledger", "platform": "windows", "plan": "Open a file"}
+    with pytest.raises(ValueError):
+        RunRequest(kind="routine", routine_id="a/b")
+    with pytest.raises(ValueError):
+        RunRequest.model_validate({"kind": "security"})
+
+
+async def _read(recorder: Recorder) -> zof_runs.RunResult | zof_runs.RunAnswer:
+    with workspace_scope(17):
+        return await zof_runs.read("jrun_1", "routine", "person-1", lookup=recorder.lookup())
+
+
+async def test_a_finished_run_reads_as_its_result_and_only_true_is_a_pass() -> None:
+    def finished(passed: object) -> httpx.Response:
+        return ok({
+            "run_id": "jrun_1",
+            "kind": "routine",
+            "finished": True,
+            "result": {
+                "passed": passed,
+                "summary": "2 of 9 steps failed.",
+                "failures": [{"step": 3, "what": "Pay button missing", "why": None}],
+                "report_url": f"{CONSOLE}/routines/jrn/runs/jrun_1",
+            },
+        })  # fmt: skip
+
+    failed = await _read(Recorder(console_for(finished(False))))
+    assert isinstance(failed, zof_runs.RunResult)
+    assert (failed.state, failed.failures) == ("failed", ["Pay button missing"])
+    assert failed.report_url == f"{CONSOLE}/routines/jrn/runs/jrun_1"
+    assert (await _read(Recorder(console_for(finished(True))))).state == "passed"  # type: ignore[union-attr]
+    assert (await _read(Recorder(console_for(finished(None))))).state == "unknown"  # type: ignore[union-attr]
+    running = await _read(Recorder(console_for(ok({"finished": False}))))
+    assert running.state == "running"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("run checkout", RunRequest(kind="routine", name="checkout")),
+        ("Run the checkout routine.", RunRequest(kind="routine", name="checkout")),
+        ("run", RunRequest(kind="routine")),
+        ("run the android app", RunRequest(kind="mobile")),
+        (
+            "run Ledger on windows",
+            RunRequest(kind="desktop", platform="windows", plan="Ledger on windows"),
+        ),
+        ("what did my last run do?", None),
+        ("running late", None),
+        ("review this", None),
+    ],
+)
+def test_chat_request_reads_only_the_kind(text: str, expected: RunRequest | None) -> None:
+    assert chat_request(text) == expected
+
+
+def test_chat_reply_for_a_choice_lists_the_options() -> None:
+    answer = zof_runs.RunAnswer(
+        outcome="needs_choice",
+        message="Which routine?",
+        choices=[zof_runs.Choice(value="jrn_a", label="Checkout")],
+    )
+    assert "Checkout" in chat_reply(answer)
+
+
+class FakeRoomRuns:
+    def __init__(self, *, editable: bool = True, started: bool = True) -> None:
+        self.editable, self.started = editable, started
+        self.starts: list[tuple[str, str, RunRequest, str]] = []
+        self.collected: list[str] = []
+
+    async def start(
+        self, session_id: str, user_id: str, request: RunRequest, *, source: str
+    ) -> zof_runs.RunAnswer:
+        self.starts.append((session_id, user_id, request, source))
+        if not self.editable:
+            return VIEW_ONLY
+        return zof_runs.RunAnswer(outcome="started", message="Started.", run_id="jrun_1")
+
+    async def started_in(self, session_id: str, run_id: str) -> bool:
+        return self.started and session_id == "room-1"
+
+    def collect(self, session_id: str, run_id: str, run_kind: str, user_id: str) -> None:
+        self.collected.append(run_id)
+
+
+def _client(room_runs: FakeRoomRuns | None = None) -> TestClient:
+    app = FastAPI()
+    app.include_router(create_zof_runs_router(None, room_runs=room_runs))  # type: ignore[arg-type]
+    return TestClient(app)
+
+
+def test_route_refuses_an_agent() -> None:
+    rooms = FakeRoomRuns()
+    client = _client(rooms)
+    body = {"request": {"kind": "routine"}, "session_id": "room-1"}
+    response = client.post("/v1/zof/runs", json=body, headers={ORCHESTRATION_SOURCE_HEADER: "c1"})
+    assert response.status_code == 403
+    assert response.json()["error"] == "agents_use_tools"
+    assert rooms.starts == []
+    read = client.get("/v1/zof/runs/jrun_1", headers={ORCHESTRATION_SOURCE_HEADER: "c1"})
+    assert read.status_code == 403
+
+
+def test_route_refuses_a_view_only_member_in_a_room() -> None:
+    client = _client(FakeRoomRuns(editable=False))
+    response = client.post(
+        "/v1/zof/runs", json={"request": {"kind": "routine"}, "session_id": "room-1"}
+    )
+    assert response.status_code == 403
+    assert response.json()["error"] == "view_only"
+
+
+def test_route_starts_in_a_room_from_a_card() -> None:
+    rooms = FakeRoomRuns()
+    response = _client(rooms).post(
+        "/v1/zof/runs",
+        json={"request": {"kind": "routine", "name": "checkout"}, "session_id": "room-1"},
+    )
+    assert response.status_code == 200
+    assert response.json()["run_id"] == "jrun_1"
+    assert rooms.starts[0][0] == "room-1" and rooms.starts[0][3] == "card"
+
+
+def test_route_refuses_a_body_naming_a_person_or_another_kind() -> None:
+    client = _client(FakeRoomRuns())
+    assert (
+        client.post("/v1/zof/runs", json={"request": {"kind": "routine"}, "user": "x"}).status_code
+        == 422
+    )
+    assert client.post("/v1/zof/runs", json={"request": {"kind": "security"}}).status_code == 422
+
+
+def test_route_reads_a_room_run_only_if_it_was_started_there() -> None:
+    rooms = FakeRoomRuns()
+    client = _client(rooms)
+    assert client.get("/v1/zof/runs/jrun_1?session_id=room-2").status_code == 404
+    assert client.get("/v1/zof/runs/a.b").status_code == 404
+    assert rooms.collected == []

@@ -1,6 +1,7 @@
 import type { RoomAgentRef } from "./events";
 import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
+import type { ZofRoomRun } from "./zofRuns";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";
 // Block walker — converts a flat `AnyBlock[]` into a list of bubble
@@ -293,6 +294,7 @@ export type Bubble =
   | { kind: "zof_receipt"; itemId: string; receipt: ZofCheck }
   | { kind: "subagent_activity"; itemId: string; data: Record<string, unknown> }
   | { kind: "private_workspace_answer"; itemId: string; reference: string; roomId: string }
+  | { kind: "zof_test_run"; itemId: string; run: ZofRoomRun; roomId: string }
   | { kind: "zof_third_eye"; itemId: string; sessionId: string; inviteId: string }
   | { kind: "room_agent_changes"; itemId: string; changes: RoomAgentChanges }
   | { kind: "room_request"; itemId: string; request: RoomRequest }
@@ -406,6 +408,7 @@ function newestAssistantTurnId(blocks: AnyBlock[]): string | null {
       isNonRenderingBlock(b) ||
       b.type === "tool_result" ||
       b.type === "private_workspace_answer" ||
+      b.type === "zof_test_run" ||
       b.type === "zof_third_eye" ||
       b.type === "room_agent_changes" ||
       b.type === "room_request" ||
@@ -1032,6 +1035,16 @@ function walkBubbles(
       continue;
     }
 
+    if (b.type === "zof_test_run") {
+      if (b.ctx.itemId) {
+        lastBubbleStart = i;
+        lastBubbleCount = 1;
+        bubbles.push({ kind: b.type, itemId: b.ctx.itemId, run: b.run, roomId: b.roomId });
+      }
+      i += 1;
+      continue;
+    }
+
     // A room agent's changed files sit under its reply, outside the work fold.
     if (b.type === "room_agent_changes") {
       if (b.ctx.itemId) {
@@ -1238,6 +1251,7 @@ function walkBubbles(
         cur.type === "compaction_loading" ||
         cur.type === "routing_decision" ||
         cur.type === "private_workspace_answer" ||
+        cur.type === "zof_test_run" ||
         cur.type === "zof_third_eye" ||
         cur.type === "room_agent_changes" ||
         cur.type === "room_request"
@@ -1820,6 +1834,7 @@ function isAssistantSideBlock(b: AnyBlock): boolean {
     // routing_decision is a standalone top-level chip, not an assistant item.
     b.type !== "routing_decision" &&
     b.type !== "private_workspace_answer" &&
+    b.type !== "zof_test_run" &&
     b.type !== "zof_third_eye" &&
     b.type !== "room_agent_changes" &&
     b.type !== "room_request" &&
@@ -2308,6 +2323,9 @@ export function bubblesEqual(a: Bubble, b: Bubble): boolean {
   }
   if (a.kind === "private_workspace_answer" && b.kind === "private_workspace_answer") {
     return a.itemId === b.itemId && a.roomId === b.roomId && a.reference === b.reference;
+  }
+  if (a.kind === "zof_test_run" && b.kind === "zof_test_run") {
+    return a.itemId === b.itemId && a.roomId === b.roomId && a.run === b.run;
   }
   if (a.kind === "zof_third_eye" && b.kind === "zof_third_eye") {
     return a.inviteId === b.inviteId && a.sessionId === b.sessionId;

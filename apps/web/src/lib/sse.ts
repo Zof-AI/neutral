@@ -23,6 +23,7 @@ import {
   roomLandEndedItem,
 } from "./conversationItems";
 import { roomRequestDecisionItem, roomRequestItem } from "./roomRequestItems";
+import { zofRoomRunItem } from "./zofRuns";
 import type { JournalEntry } from "./sessionJournal";
 import { readSubagentActivity } from "./subagentActivity";
 import { readTaskActivity } from "./taskActivity";
@@ -1490,6 +1491,8 @@ function parseOutputItem(data: Record<string, unknown>): StreamEvent | null {
   const reference = workspaceAnswerReference(rec);
   if (reference !== null)
     return { type: "private_workspace_answer", itemId, responseId, reference };
+  const zofRun = zofRoomRunItem(rec);
+  if (zofRun) return { type: "zof_test_run", itemId, responseId, run: zofRun };
   const changes = roomAgentChanges(rec);
   if (changes !== null) return { type: "room_agent_changes", itemId, responseId, changes };
   const request = roomRequestItem(rec);

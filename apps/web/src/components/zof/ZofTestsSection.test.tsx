@@ -372,6 +372,19 @@ describe("ZofTestsSection", () => {
         expect(screen.queryByRole("button", { name: "Link your Zof account" })).toBeNull();
       });
 
+      it("offers a linked person Run on the cards Neutral can start, and the console for the rest", async () => {
+        serve({ ...ALL_STATES, actor_status: "linked" });
+        renderSection();
+        await screen.findByText("Your Zof account is linked.");
+        for (const test of ZOF_TESTS) {
+          const dialog = learnMore(test.title);
+          const runnable = ["website", "desktop", "mobile"].includes(test.kind);
+          expect(within(dialog).queryByRole("button", { name: "Run" }) !== null).toBe(runnable);
+          expect(dialog.textContent?.includes("Run it here as yourself")).toBe(runnable);
+          fireEvent.keyDown(dialog, { key: "Escape" });
+        }
+      });
+
       it("shows the link state even when there are no badges", async () => {
         serve({ tests: {}, expires_in: 0, actor_status: "not_linked" });
         renderSection();

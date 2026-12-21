@@ -358,7 +358,7 @@ async def answer_as_zof(
         elif workspace is None:
             answer = await zof_advice(store, room, actor, question, source, recheck)
         else:
-            answer = workspace.text + "\n\n" + ADVISORY_NOTICE
+            answer = workspace.text + ("\n\n" + ADVISORY_NOTICE if workspace.advisory else "")
 
         ref = workspace.ref if workspace else None
         if ref and not await reference_is_current(cast(Request, request), auth, room, actor, ref):
