@@ -54,10 +54,14 @@ Neutral lets you:
   and watch them work live, co-drive on your machine, or fork the
   conversation to continue on their own.
 
-- **☁️ Run agents away from your laptop.** Run the server on your own machine, or
-  anywhere with one `docker compose up`, and run each session in its own
-  [Docker sandbox](#run-each-session-in-a-docker-sandbox) on one machine or on
-  [Kubernetes](https://kubernetes.io) across a cluster.
+- **☁️ Run agents away from your laptop, in our free sandbox.** Run the server on
+  your own machine, or anywhere with one `docker compose up`, and each session
+  gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
+  built into Neutral: free, no sandbox vendor or cloud account to sign up for,
+  and no model keys or git tokens inside the box. Scale out on
+  [Kubernetes](https://kubernetes.io) (it doesn't have this key protection yet),
+  or [plug in another provider](#add-your-own-sandbox-provider) if you prefer.
+  You are never locked in.
 
 - **🛡️ Govern your agents.** Create
   [policies](#govern-your-agents-with-policies) to pause for your approval
@@ -863,8 +867,9 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 ### Run each session in a Docker sandbox
 
 If you self-host with Docker, the server can start every managed session in
-its own disposable container on the same machine, free and with no cloud
-account. Each sandbox:
+its own disposable container on the same machine. It is built into Neutral:
+free, with no sandbox vendor or cloud account, and you can switch providers at
+any time. Each sandbox:
 
 - runs under gVisor, rootless Docker or user namespaces (plain rootful Docker
   is refused unless you accept it);
