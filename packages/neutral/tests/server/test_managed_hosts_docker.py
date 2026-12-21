@@ -123,6 +123,32 @@ def test_parse_docker_rejects_bad_lifetime(value: object) -> None:
         )
 
 
+def test_parse_docker_max_concurrent() -> None:
+    cfg = parse_sandbox_config(
+        {
+            "provider": "docker",
+            "server_url": "http://zof-neutral:8000",
+            "docker": {"max_concurrent": 0},
+        }
+    )
+    assert cfg is not None
+    launcher = cfg.default.launcher_factory()
+    assert isinstance(launcher, DockerSandboxLauncher)
+    assert launcher._max_concurrent == 0
+
+
+@pytest.mark.parametrize("value", [-1, "4", True, 1001])
+def test_parse_docker_rejects_bad_max_concurrent(value: object) -> None:
+    with pytest.raises(ValueError, match=r"sandbox\.docker\.max_concurrent"):
+        parse_sandbox_config(
+            {
+                "provider": "docker",
+                "server_url": "http://zof-neutral:8000",
+                "docker": {"max_concurrent": value},
+            }
+        )
+
+
 def test_parse_docker_egress_allow_hosts() -> None:
     cfg = parse_sandbox_config(
         {
