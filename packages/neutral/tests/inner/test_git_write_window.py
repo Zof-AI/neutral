@@ -166,7 +166,7 @@ async def test_no_window_means_push_is_refused_and_no_write_token_is_fetched() -
 async def test_an_open_window_admits_one_push_to_its_ref_with_the_write_token() -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         refs = await client.get("/repo-1/info/refs?service=git-receive-pack")
         probe = await _push(client, b"0000")
@@ -183,7 +183,7 @@ async def test_an_open_window_admits_one_push_to_its_ref_with_the_write_token() 
 async def test_reads_still_use_the_read_token_while_a_window_is_open() -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         response = await client.get("/repo-1/info/refs?service=git-upload-pack")
     assert response.status_code == 200
@@ -198,6 +198,8 @@ async def test_reads_still_use_the_read_token_while_a_window_is_open() -> None:
         [(OLD, NEW, "refs/tags/neutral/room-1/combined")],
         [("c" * 40, NEW, REF)],
         [(OLD, ZERO_SHA, REF)],
+        # Another commit, even to the right ref from the right lease: an agent racing Land.
+        [(OLD, "e" * 40, REF)],
         [(OLD, NEW, REF), (ZERO_SHA, NEW, "refs/heads/other")],
     ],
 )
@@ -206,7 +208,7 @@ async def test_another_ref_old_value_delete_or_extra_command_is_refused(
 ) -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         refused = await _push(client, _push_body(*commands))
         # A refused attempt doesn't use the window up for the real push.
@@ -219,13 +221,13 @@ async def test_another_ref_old_value_delete_or_extra_command_is_refused(
 async def test_a_new_branch_or_a_deleted_leased_one_may_be_created() -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         created = await _push(client, _push_body((ZERO_SHA, NEW, REF)))
     assert created.status_code == 200
 
     fresh = _gate(tokens)
-    await fresh.open(LAND, REF, None)
+    await fresh.open(LAND, REF, None, NEW)
     async with _client(fresh, tokens, _Upstream()) as client:
         leased = await _push(client, _push_body((OLD, NEW, REF)))
         new = await _push(client, _push_body((ZERO_SHA, NEW, REF)))
@@ -244,7 +246,7 @@ async def test_push_options_and_encoded_bodies_are_refused(
 ) -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         response = await _push(client, _push_body((OLD, NEW, REF), caps=caps), **headers)
     assert response.status_code == 403
@@ -254,7 +256,7 @@ async def test_push_options_and_encoded_bodies_are_refused(
 async def test_the_window_expires() -> None:
     tokens, upstream, clock = _Tokens(), _Upstream(), _Clock()
     gate = _gate(tokens, clock)
-    await gate.open(LAND, REF, OLD, ttl=30)
+    await gate.open(LAND, REF, OLD, NEW, ttl=30)
     clock.now += 31
     async with _client(gate, tokens, upstream) as client:
         refs = await client.get("/repo-1/info/refs?service=git-receive-pack")
@@ -266,7 +268,7 @@ async def test_the_window_expires() -> None:
 async def test_a_closed_window_refuses_and_only_its_own_land_closes_it() -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     gate.close("another-land")
     assert gate.is_open(LAND)
     gate.close(LAND)
@@ -279,18 +281,22 @@ async def test_a_closed_window_refuses_and_only_its_own_land_closes_it() -> None
 async def test_a_second_land_cannot_open_a_window_while_one_is_open() -> None:
     tokens = _Tokens()
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     with pytest.raises(GitTokenUnavailable) as raised:
-        await gate.open("land-2", REF, OLD)
+        await gate.open("land-2", REF, OLD, NEW)
     assert raised.value.code == "push_window_busy"
 
 
 async def test_a_bad_lease_or_ref_never_opens_a_window() -> None:
     gate = _gate(_Tokens())
     with pytest.raises(ValueError):
-        await gate.open(LAND, "refs/heads/main\n", OLD)
+        await gate.open(LAND, "refs/heads/main\n", OLD, NEW)
     with pytest.raises(ValueError):
-        await gate.open(LAND, REF, "not-a-sha")
+        await gate.open(LAND, REF, "not-a-sha", NEW)
+    with pytest.raises(ValueError):
+        await gate.open(LAND, REF, OLD, "not-a-sha")
+    with pytest.raises(ValueError):
+        await gate.open(LAND, REF, OLD, ZERO_SHA)
     assert not gate.is_open(LAND)
 
 
@@ -300,7 +306,7 @@ async def test_a_source_without_write_refuses_to_open() -> None:
 
     gate = GitWriteGate(REPO, ControlPlaneGitTokens(post, 7))
     with pytest.raises(GitTokenUnavailable) as raised:
-        await gate.open(LAND, REF, OLD)
+        await gate.open(LAND, REF, OLD, NEW)
     assert raised.value.code == "push_not_available"
     assert not gate.is_open(LAND)
 
@@ -313,7 +319,7 @@ async def test_the_owner_source_writes_with_the_owner_connection() -> None:
 async def test_an_upstream_failure_still_uses_the_window_up() -> None:
     tokens, upstream = _Tokens(), _Upstream(status=500)
     gate = _gate(tokens)
-    await gate.open(LAND, REF, OLD)
+    await gate.open(LAND, REF, OLD, NEW)
     async with _client(gate, tokens, upstream) as client:
         first = await _push(client, _push_body((OLD, NEW, REF)))
         second = await _push(client, _push_body((OLD, NEW, REF)))
@@ -326,7 +332,7 @@ async def test_every_window_event_is_one_audit_line_with_no_token(
     tokens, upstream = _Tokens(), _Upstream()
     gate = _gate(tokens)
     with caplog.at_level(logging.INFO, logger="zof_neutral.inner.git_write_window"):
-        await gate.open(LAND, REF, OLD)
+        await gate.open(LAND, REF, OLD, NEW)
         async with _client(gate, tokens, upstream) as client:
             await _push(client, _push_body((OLD, NEW, "refs/heads/main")))
             await _push(client, _push_body((OLD, NEW, REF)))
