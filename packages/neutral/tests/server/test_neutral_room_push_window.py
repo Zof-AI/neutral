@@ -1,6 +1,7 @@
 """Land in a sandbox: the server opens the box's push window for that Land's one push only."""
 
 import asyncio
+import json
 
 import pytest
 
@@ -23,9 +24,15 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
 )
 from zof_neutral.server import neutral_room_push_window as push_window
 from zof_neutral.server.neutral_room_push_window import (
+    LAND_PUSH_APP_SUSPENDED,
     LAND_PUSH_BUSY,
+    LAND_PUSH_FIX_APP,
+    LAND_PUSH_NO_PERMISSION,
     LAND_PUSH_NO_ROUTE,
     LAND_PUSH_NOT_AVAILABLE,
+    LAND_PUSH_NOT_CONNECTED,
+    LAND_PUSH_RATE_LIMITED,
+    LAND_PUSH_UNAVAILABLE,
     LandPush,
     land_push_gate,
     open_land_push,
@@ -50,7 +57,7 @@ class _Writes:
     async def token(self, repository: str) -> GitToken:
         return GitToken("read-token-123", 1e12)
 
-    async def write_token(self, repository: str) -> GitToken:
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:
         self.writes += 1
         return GitToken("write-token-456", 1e12)
 
@@ -122,15 +129,55 @@ async def test_the_window_is_for_this_land_room_ref_lease_and_commit(proxies):
     assert not gate.is_open("land-1")
 
 
-async def test_a_zof_connected_server_cannot_push_from_a_sandbox_yet(proxies):
+@pytest.mark.parametrize(
+    ("status", "code", "sentence"),
+    [
+        (409, "fix_app_not_installed", LAND_PUSH_FIX_APP),
+        (409, "git_permission_not_granted", LAND_PUSH_NO_PERMISSION),
+        (409, "installation_not_active", LAND_PUSH_APP_SUSPENDED),
+        (503, "not_configured", LAND_PUSH_NOT_AVAILABLE),
+        (429, "rate_limited", LAND_PUSH_RATE_LIMITED),
+        (404, "workspace_not_bound", LAND_PUSH_NOT_CONNECTED),
+        (409, "repository_not_connected", LAND_PUSH_NOT_CONNECTED),
+        (503, "unavailable", LAND_PUSH_UNAVAILABLE),
+    ],
+)
+async def test_each_control_plane_refusal_has_its_own_sentence(proxies, status, code, sentence):
     async def post(path, body):
-        raise AssertionError("no write token is asked for")
+        return status, {"code": code}, None
 
     _box(proxies, ControlPlaneGitTokens(post, 7))
     gate = land_push_gate(HOST, REPO)
-    assert await open_land_push(gate, "room-1", "land-1", None, COMMIT) == (
-        LAND_PUSH_NOT_AVAILABLE
-    )
+    assert await open_land_push(gate, "room-1", "land-1", None, COMMIT) == sentence
+
+
+async def test_a_zof_connected_server_pushes_with_a_zof_fix_token_for_this_land(proxies):
+    calls = []
+
+    async def post(path, body):
+        calls.append(json.loads(body))
+        answer = {
+            "schema_version": 1,
+            "token": "ghs_fake_fix_token_0001",
+            "git_username": "x-access-token",
+            "repository": REPO,
+            "access": "write",
+            "expires_in": 3600,
+        }
+        return 201, answer, None
+
+    _box(proxies, ControlPlaneGitTokens(post, 7))
+    gate = land_push_gate(HOST, REPO)
+    push = await open_land_push(gate, "room-1", "land-1", None, COMMIT)
+    assert isinstance(push, LandPush)
+    assert calls == [
+        {
+            "repository": REPO,
+            "access": "write",
+            "reason": {"kind": "land", "ref": "land-1#refs/heads/neutral/room-1/combined"},
+        }
+    ]
+    push.close()
 
 
 async def test_the_owner_connection_opens_a_window(proxies):
@@ -226,7 +273,7 @@ def test_a_sandbox_that_cannot_push_never_lands_and_says_why(store, monkeypatch,
     _bind(monkeypatch, repo=REPO)
 
     async def post(path, body):
-        raise AssertionError("no write token is asked for")
+        return 503, {"code": "not_configured"}, None
 
     _box(proxies, ControlPlaneGitTokens(post, 7))
     room = _room(store)

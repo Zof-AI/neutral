@@ -10,6 +10,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Literal, Protocol, runtime_checkable
 
+import httpx
+
 from zof_neutral.inner.local_credential_proxy import Upstream
 
 if TYPE_CHECKING:
@@ -35,7 +37,31 @@ _KNOWN_CODES: Final = frozenset(
     }
 )
 
+# The Control Plane's refusals of a write token worth naming to the room.
+_WRITE_CODES: Final = _KNOWN_CODES | frozenset(
+    {"fix_app_not_installed", "not_configured", "installation_not_active"}
+)
+# The Control Plane's pattern for a write reason's ref.
+_REASON_RE: Final = re.compile(r"[A-Za-z0-9._:/#-]{1,200}\Z")
+
 Post = Callable[[str, bytes], Awaitable[tuple[int, object, float | None]]]
+# Revokes an installation token at GitHub; returns the HTTP status.
+Revoke = Callable[[str], Awaitable[int]]
+_GITHUB_API: Final = "https://api.github.com"
+
+
+async def github_revoke(token: str) -> int:
+    """``DELETE /installation/token``: GitHub's own way for a token to end itself."""
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        response = await client.delete(
+            f"{_GITHUB_API}/installation/token",
+            headers={
+                "authorization": f"Bearer {token}",
+                "accept": "application/vnd.github+json",
+                "x-github-api-version": "2022-11-28",
+            },
+        )
+    return response.status_code
 
 
 class GitTokenUnavailable(Exception):
@@ -58,9 +84,12 @@ class GitTokenSource(Protocol):
 
 @runtime_checkable
 class GitWriteTokens(Protocol):
-    """A token that may push to one repo, asked for only when the server opens a Land window."""
+    """A token that may push to one repo, asked for only when the server opens a Land window.
 
-    async def write_token(self, repository: str) -> GitToken: ...
+    *reason* names the Land and ref (``<land id>#<ref>``) for the source's audit.
+    """
+
+    async def write_token(self, repository: str, *, reason: str) -> GitToken: ...
 
 
 class ControlPlaneGitTokens:
@@ -73,8 +102,10 @@ class ControlPlaneGitTokens:
         *,
         access: GitAccess = "read",
         clock: Callable[[], float] = time.monotonic,
+        revoke_call: Revoke = github_revoke,
     ) -> None:
         self._post = post
+        self._revoke_call = revoke_call
         self._workspace_id = workspace_id
         self._access = access
         self._clock = clock
@@ -95,9 +126,39 @@ class ControlPlaneGitTokens:
             self._cache[key] = minted
             return minted
 
-    async def write_token(self, repository: str) -> GitToken:  # noqa: ARG002 - the protocol's name
-        # The Control Plane mints read tokens only; a write route (Zof Fix app) is not built yet.
-        raise GitTokenUnavailable("push_not_available")
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:
+        """A Zof Fix token for one Land's push; never cached, each Land asks for its own."""
+        if REPOSITORY.fullmatch(repository) is None:
+            raise GitTokenUnavailable("repository_invalid")
+        if _REASON_RE.fullmatch(reason) is None:
+            raise GitTokenUnavailable("unavailable")
+        body = json.dumps(
+            {
+                "repository": repository,
+                "access": "write",
+                "reason": {"kind": "land", "ref": reason},
+            },
+            separators=(",", ":"),
+        ).encode()
+        path = f"/internal/neutral/workspaces/{self._workspace_id}/git-tokens"
+        started = self._clock()
+        try:
+            status, payload, _retry_after = await self._post(path, body)
+        except Exception:  # noqa: BLE001 - a transport fault is a refusal, never a crash
+            raise GitTokenUnavailable("unavailable") from None
+        if status != 201:
+            code = payload.get("code") if isinstance(payload, dict) else None
+            raise GitTokenUnavailable(code if code in _WRITE_CODES else "unavailable")
+        if not isinstance(payload, dict) or payload.get("access") != "write":
+            # A read token here would only fail at the push; refuse before opening a window.
+            raise GitTokenUnavailable("unavailable")
+        return _parse_minted(payload, repository, started)
+
+    async def revoke(self, token: str) -> None:
+        """End a write token when its window closes, so it never lives out its hour."""
+        status = await self._revoke_call(token)
+        if status != 204:
+            raise GitTokenUnavailable("revoke_failed")
 
     async def _mint(self, repository: str) -> GitToken:
         body = json.dumps(
@@ -161,7 +222,7 @@ class OwnerGitTokens:
         # Resolved per request, so a short cache life keeps a revoked connection from lingering.
         return GitToken(token=token, expires_at=self._clock() + 60)
 
-    async def write_token(self, repository: str) -> GitToken:
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:  # noqa: ARG002 - the protocol's name
         """The owner's own connection pushes, as a local host's git would."""
         return await self.token(repository)
 
@@ -214,6 +275,7 @@ __all__ = [
     "GitTokenUnavailable",
     "GitWriteTokens",
     "OwnerGitTokens",
+    "github_revoke",
     "read_only_git",
     "repository_upstream",
 ]

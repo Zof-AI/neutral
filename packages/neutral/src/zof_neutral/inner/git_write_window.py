@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
+from zof_neutral.inner.git_push_inspect import secret_paths
 from zof_neutral.inner.git_token_sources import GitTokenUnavailable
 from zof_neutral.inner.local_credential_proxy import Admission
 from zof_neutral.model_relay.redact import RedactingFilter
@@ -28,6 +30,15 @@ _REF: Final = re.compile(r"refs/heads/[A-Za-z0-9._/-]{1,240}\Z")
 # A command list longer than this is not one Land push.
 _MAX_COMMANDS_BYTES: Final = 4096
 _REFUSED_CAPS: Final = frozenset({"push-options", "push-cert"})
+# A Land push is one combined commit; a bigger body is refused rather than buffered.
+MAX_PUSH_BYTES: Final = 100 * 1024 * 1024
+
+# (body, upstream repo URL, token) -> secret-looking paths the push adds; raises when unreadable.
+Inspect = Callable[[bytes, str, str], Awaitable[list[str]]]
+
+
+async def _inspect(body: bytes, remote: str, token: str) -> list[str]:
+    return await secret_paths(body, remote=remote, token=token)
 
 
 def land_ref(room: str) -> str:
@@ -86,6 +97,9 @@ class _Window:
     expires_at: float
     token: str = field(repr=False)
     used: bool = False
+    revoked: bool = False
+    # A push body is being read for this window; only one at a time.
+    reading: bool = False
 
 
 class GitWriteGate:
@@ -100,14 +114,21 @@ class GitWriteGate:
         tokens: GitWriteTokens,
         *,
         sandbox_id: str = "",
+        origin: str = "https://github.com",
         clock: Callable[[], float] = time.monotonic,
+        inspect: Inspect = _inspect,
+        max_push_bytes: int = MAX_PUSH_BYTES,
     ) -> None:
         self.repository = repository
         self.sandbox_id = sandbox_id
+        self._remote = f"{origin.rstrip('/')}/{repository}.git"
         self._tokens = tokens
         self._clock = clock
+        self._inspect = inspect
+        self._max_push_bytes = max_push_bytes
         self._lock = threading.Lock()
         self._window: _Window | None = None
+        self._revokes: set[asyncio.Task[None]] = set()
 
     async def open(
         self, land_id: str, ref: str, lease: str | None, new: str, *, ttl: float = WINDOW_TTL_S
@@ -118,7 +139,7 @@ class GitWriteGate:
         pushes in the window is refused.
 
         :raises GitTokenUnavailable: ``push_window_busy`` while another Land's window is open,
-            or the token source's refusal, such as ``push_not_available``.
+            or the token source's refusal, such as ``fix_app_not_installed``.
         """
         if _REF.fullmatch(ref) is None or ".." in ref or "//" in ref:
             raise ValueError("invalid ref")
@@ -131,7 +152,7 @@ class GitWriteGate:
                 self._audit("refused", land_id, ref, "push_window_busy")
                 raise GitTokenUnavailable("push_window_busy")
         try:
-            token = (await self._tokens.write_token(self.repository)).token
+            minted = await self._tokens.write_token(self.repository, reason=f"{land_id}#{ref}")
         except GitTokenUnavailable as exc:
             self._audit("refused", land_id, ref, exc.code)
             raise
@@ -144,7 +165,9 @@ class GitWriteGate:
             if self._live() is not None:
                 self._audit("refused", land_id, ref, "push_window_busy")
                 raise GitTokenUnavailable("push_window_busy")
-            self._window = _Window(land_id, ref, olds, new, self._clock() + ttl, token)
+            # Short on our side whatever the token's own life: it never outlives the token.
+            expires_at = min(self._clock() + ttl, minted.expires_at)
+            self._window = _Window(land_id, ref, olds, new, expires_at, minted.token)
         self._audit("opened", land_id, ref, f"commit={new} ttl={int(ttl)}s")
 
     def close(self, land_id: str) -> None:
@@ -154,6 +177,7 @@ class GitWriteGate:
                 return
             self._window = None
         self._audit("closed", land_id, window.ref)
+        self._revoke(window)
 
     def is_open(self, land_id: str) -> bool:
         with self._lock:
@@ -165,11 +189,57 @@ class GitWriteGate:
         if window is not None and self._clock() >= window.expires_at:
             self._window = None
             self._audit("expired", window.land_id, window.ref)
+            self._revoke(window)
             return None
         return window
 
-    def wants_head(self, method: str, path: str, query: str) -> bool:
+    def _revoke(self, window: _Window) -> None:
+        """Revoke the window's token in the background; a failure is logged, never waited on."""
+        revoke = getattr(self._tokens, "revoke", None)
+        if revoke is None or window.revoked:
+            return
+        window.revoked = True
+
+        async def run() -> None:
+            try:
+                await revoke(window.token)
+            except Exception:  # noqa: BLE001 - the token still expires on its own
+                self._audit("revoke_failed", window.land_id, window.ref)
+            else:
+                self._audit("revoked", window.land_id, window.ref)
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            threading.Thread(target=asyncio.run, args=(run(),), daemon=True).start()
+            return
+        task = loop.create_task(run())
+        self._revokes.add(task)
+        task.add_done_callback(self._revokes.discard)
+
+    def _is_push(self, method: str, path: str, query: str) -> bool:
         return method == "POST" and path == "git-receive-pack" and not query
+
+    def head_limit(self, method: str, path: str, query: str) -> int:
+        """Read a push body only for a live, unused window, and one body at a time."""
+        if not self._is_push(method, path, query):
+            return 0
+        with self._lock:
+            window = self._live()
+            if window is None or window.used or window.reading:
+                return 0
+            window.reading = True
+        # The whole push, plus one byte to tell a body that is too big.
+        return self._max_push_bytes + 1
+
+    def release_head(self, method: str, path: str, query: str) -> None:
+        """Free the window's one read when its body never reached :meth:`admit`."""
+        if not self._is_push(method, path, query):
+            return
+        with self._lock:
+            window = self._live()
+            if window is not None:
+                window.reading = False
 
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
@@ -184,17 +254,32 @@ class GitWriteGate:
                 return None
             if method == "GET" and path == "info/refs" and query == "service=git-receive-pack":
                 return Admission(window.token)
-            if not self.wants_head(method, path, query):
+            if not self._is_push(method, path, query) or not head or not window.reading:
+                # No body was read for it: no window then, or another push holds the read.
                 return None
+            window.reading = False
             if head == b"0000":
                 return Admission(window.token)
-            why = self._refusal(window, headers, head)
+            why = (
+                "too_large"
+                if len(head) > self._max_push_bytes
+                else self._refusal(window, headers, head)
+            )
             if why is not None:
                 self._audit("refused", window.land_id, window.ref, why)
                 return None
-            # One push: used up before it is forwarded, whatever the upstream answers.
+            # One push: used up before it is read or forwarded, whatever happens next.
             window.used = True
         land_id, ref = window.land_id, window.ref
+        # Read here, not in the box: a box that lies about its commit still can't push a secret.
+        try:
+            found = await self._inspect(head, self._remote, window.token)
+        except Exception:  # noqa: BLE001 - PushUnreadable or any other fault refuses the push
+            self._audit("refused", land_id, ref, "unreadable_pack")
+            return None
+        if found:
+            self._audit("refused", land_id, ref, f"secrets={len(found)}")
+            return None
 
         def finish(status: int) -> None:
             self._audit("used", land_id, ref, f"status={status}")
@@ -237,9 +322,11 @@ class GitWriteGate:
 
 
 __all__ = [
+    "MAX_PUSH_BYTES",
     "WINDOW_TTL_S",
     "ZERO_SHA",
     "GitWriteGate",
+    "Inspect",
     "RefUpdate",
     "land_ref",
     "receive_pack_commands",

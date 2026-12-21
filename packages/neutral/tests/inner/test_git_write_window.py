@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from collections.abc import AsyncIterator, Callable
@@ -9,6 +10,7 @@ from collections.abc import AsyncIterator, Callable
 import httpx
 import pytest
 
+from zof_neutral.inner.git_push_inspect import PushUnreadable
 from zof_neutral.inner.git_token_sources import (
     ControlPlaneGitTokens,
     GitToken,
@@ -19,6 +21,7 @@ from zof_neutral.inner.git_token_sources import (
 from zof_neutral.inner.git_write_window import (
     ZERO_SHA,
     GitWriteGate,
+    Inspect,
     land_ref,
     receive_pack_commands,
 )
@@ -51,12 +54,14 @@ def _push_body(
 class _Tokens:
     def __init__(self) -> None:
         self.writes = 0
+        self.reasons: list[str] = []
 
     async def token(self, repository: str) -> GitToken:
         return GitToken(READ, 1e12)
 
-    async def write_token(self, repository: str) -> GitToken:
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:
         self.writes += 1
+        self.reasons.append(reason)
         return GitToken(WRITE, 1e12)
 
 
@@ -111,8 +116,19 @@ async def _push(client: httpx.AsyncClient, body: bytes, **headers: str) -> httpx
     )
 
 
-def _gate(tokens: _Tokens, clock: Callable[[], float] | None = None) -> GitWriteGate:
-    return GitWriteGate(REPO, tokens, sandbox_id="sbx-1", clock=clock or _Clock())
+async def _clean(body: bytes, remote: str, token: str) -> list[str]:
+    return []
+
+
+def _gate(
+    tokens: _Tokens,
+    clock: Callable[[], float] | None = None,
+    inspect: Inspect = _clean,
+    **kw: int,
+) -> GitWriteGate:
+    return GitWriteGate(
+        REPO, tokens, sandbox_id="sbx-1", clock=clock or _Clock(), inspect=inspect, **kw
+    )
 
 
 # --- pkt-line parsing ---
@@ -300,20 +316,39 @@ async def test_a_bad_lease_or_ref_never_opens_a_window() -> None:
     assert not gate.is_open(LAND)
 
 
-async def test_a_source_without_write_refuses_to_open() -> None:
+async def test_the_window_asks_for_a_token_for_this_land_and_ref() -> None:
+    tokens = _Tokens()
+    await _gate(tokens).open(LAND, REF, OLD, NEW)
+    assert tokens.reasons == [f"{LAND}#{REF}"]
+
+
+async def test_a_refused_write_token_never_opens_a_window() -> None:
     async def post(path: str, body: bytes) -> tuple[int, object, float | None]:
-        raise AssertionError("no token is asked for")
+        return 409, {"code": "fix_app_not_installed"}, None
 
     gate = GitWriteGate(REPO, ControlPlaneGitTokens(post, 7))
     with pytest.raises(GitTokenUnavailable) as raised:
         await gate.open(LAND, REF, OLD, NEW)
-    assert raised.value.code == "push_not_available"
+    assert raised.value.code == "fix_app_not_installed"
+    assert not gate.is_open(LAND)
+
+
+async def test_the_window_never_outlives_its_token() -> None:
+    clock = _Clock()
+
+    class _ShortLived(_Tokens):
+        async def write_token(self, repository: str, *, reason: str) -> GitToken:
+            return GitToken(WRITE, clock.now + 10)
+
+    gate = _gate(_ShortLived(), clock)
+    await gate.open(LAND, REF, OLD, NEW)
+    clock.now += 11
     assert not gate.is_open(LAND)
 
 
 async def test_the_owner_source_writes_with_the_owner_connection() -> None:
     tokens = OwnerGitTokens(lambda: {"token": WRITE})
-    assert (await tokens.write_token(REPO)).token == WRITE
+    assert (await tokens.write_token(REPO, reason=f"{LAND}#{REF}")).token == WRITE
 
 
 async def test_an_upstream_failure_still_uses_the_window_up() -> None:
@@ -342,3 +377,204 @@ async def test_every_window_event_is_one_audit_line_with_no_token(
     assert events == ["opened", "refused", "used", "closed"]
     assert all(f"land={LAND}" in line and "sandbox=sbx-1" in line for line in lines)
     assert all(WRITE not in line and READ not in line and SESSION not in line for line in lines)
+
+
+# --- the server reads the pack itself ---
+
+
+async def test_a_push_whose_pack_adds_a_secret_is_refused_and_uses_the_window() -> None:
+    seen: list[tuple[bytes, str, str]] = []
+
+    async def finds(body: bytes, remote: str, token: str) -> list[str]:
+        seen.append((body, remote, token))
+        return [".env"]
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, inspect=finds)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+        again = await _push(client, _push_body((OLD, NEW, REF)))
+    assert (refused.status_code, again.status_code) == (403, 403)
+    assert upstream.requests == []
+    # The whole body, the repo the pack builds on and the window's token, all server side.
+    assert seen == [(_push_body((OLD, NEW, REF)), "https://github.com/acme/app.git", WRITE)]
+
+
+async def test_a_pack_that_cant_be_read_is_refused() -> None:
+    async def unreadable(body: bytes, remote: str, token: str) -> list[str]:
+        raise PushUnreadable("bad pack")
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, inspect=unreadable)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+async def test_the_default_gate_reads_the_pack_and_refuses_garbage() -> None:
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = GitWriteGate(REPO, tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+async def test_a_push_bigger_than_the_limit_is_refused() -> None:
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, max_push_bytes=100)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)) + b"\x00" * 200)
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+# --- nothing is buffered without a window ---
+
+PUSH = ("POST", "git-receive-pack", "")
+
+
+def test_no_window_means_no_push_body_is_read() -> None:
+    gate = _gate(_Tokens())
+    assert gate.head_limit(*PUSH) == 0
+    assert gate.head_limit("GET", "info/refs", "service=git-receive-pack") == 0
+
+
+async def test_only_one_push_body_is_read_at_a_time_per_window() -> None:
+    gate = _gate(_Tokens(), max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    assert gate.head_limit(*PUSH) == 1001
+    # A second push while the first is being read gets nothing buffered, and is refused.
+    assert gate.head_limit(*PUSH) == 0
+    assert await gate.admit(*PUSH, {}, b"") is None
+
+
+async def test_a_refused_push_frees_the_window_for_the_real_one() -> None:
+    gate = _gate(_Tokens(), max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    assert gate.head_limit(*PUSH) == 1001
+    assert await gate.admit(*PUSH, {}, _push_body((OLD, NEW, "refs/heads/main"))) is None
+    assert gate.head_limit(*PUSH) == 1001
+    assert await gate.admit(*PUSH, {}, _push_body((OLD, NEW, REF))) is not None
+    assert gate.head_limit(*PUSH) == 0
+
+
+async def test_an_expired_or_closed_window_reads_no_body() -> None:
+    clock = _Clock()
+    gate = _gate(_Tokens(), clock)
+    await gate.open(LAND, REF, OLD, NEW, ttl=5)
+    clock.now += 6
+    assert gate.head_limit(*PUSH) == 0
+    await gate.open("land-2", REF, OLD, NEW)
+    gate.close("land-2")
+    assert gate.head_limit(*PUSH) == 0
+
+
+async def test_a_body_that_cant_be_read_frees_the_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zof_neutral.inner import local_credential_proxy
+
+    async def broken(request: object, limit: int) -> tuple[bytes, AsyncIterator[bytes]]:
+        raise OSError("the box hung up")
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    monkeypatch.setattr(local_credential_proxy, "_read_head", broken)
+    async with _client(gate, tokens, upstream) as client:
+        failed = await _push(client, _push_body((OLD, NEW, REF)))
+    assert failed.status_code == 400
+    assert failed.json() == {"error": {"code": "body_unreadable"}}
+    assert upstream.requests == []
+    # Not stuck until expiry: the next push may be read.
+    assert gate.head_limit(*PUSH) == 1001
+
+
+def test_releasing_a_read_that_was_never_granted_changes_nothing() -> None:
+    gate = _gate(_Tokens())
+    gate.release_head(*PUSH)
+    assert gate.head_limit(*PUSH) == 0
+
+
+# --- the token ends with its window ---
+
+
+class _Revoking(_Tokens):
+    def __init__(self, fails: bool = False) -> None:
+        super().__init__()
+        self.revoked: list[str] = []
+        self.fails = fails
+
+    async def revoke(self, token: str) -> None:
+        self.revoked.append(token)
+        if self.fails:
+            raise RuntimeError("github said no")
+
+
+async def _settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_closing_the_window_revokes_its_token_once() -> None:
+    tokens = _Revoking()
+    gate = _gate(tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    gate.close(LAND)
+    gate.close(LAND)
+    await _settle()
+    assert tokens.revoked == [WRITE]
+
+
+async def test_an_expired_window_revokes_its_token() -> None:
+    tokens, clock = _Revoking(), _Clock()
+    gate = _gate(tokens, clock)
+    await gate.open(LAND, REF, OLD, NEW, ttl=5)
+    clock.now += 6
+    assert not gate.is_open(LAND)
+    gate.close(LAND)
+    await _settle()
+    assert tokens.revoked == [WRITE]
+
+
+async def test_a_failed_revoke_is_logged_and_never_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tokens = _Revoking(fails=True)
+    gate = _gate(tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    with caplog.at_level(logging.INFO, logger="zof_neutral.inner.git_write_window"):
+        gate.close(LAND)
+        await _settle()
+    lines = [r.getMessage() for r in caplog.records if r.name.endswith("git_write_window")]
+    assert any(line.startswith("push window revoke_failed") for line in lines)
+    assert all(WRITE not in line for line in lines)
+
+
+async def test_the_control_plane_source_revokes_at_github() -> None:
+    calls: list[str] = []
+
+    async def post(path: str, body: bytes) -> tuple[int, object, float | None]:
+        raise AssertionError("not minted here")
+
+    async def ok(token: str) -> int:
+        calls.append(token)
+        return 204
+
+    async def gone(token: str) -> int:
+        return 401
+
+    await ControlPlaneGitTokens(post, 7, revoke_call=ok).revoke(WRITE)
+    assert calls == [WRITE]
+    with pytest.raises(GitTokenUnavailable):
+        await ControlPlaneGitTokens(post, 7, revoke_call=gone).revoke(WRITE)
+
+
+def test_the_owner_connection_is_never_revoked() -> None:
+    assert not hasattr(OwnerGitTokens(lambda: {"token": WRITE}), "revoke")

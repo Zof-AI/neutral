@@ -61,10 +61,6 @@ _HOP_BY_HOP: Final = frozenset(
 _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
 
-# How much of a gated request's body a gate may read before deciding; a git command list fits.
-_GATE_HEAD_BYTES: Final = 65536
-
-
 @dataclass(frozen=True)
 class Admission:
     """A gate's yes: the credential to send instead of the upstream's own, and an after-hook."""
@@ -76,7 +72,13 @@ class Admission:
 class RequestGate(Protocol):
     """Decides requests ``permits`` refuses, such as a push the server allowed for a while."""
 
-    def wants_head(self, method: str, path: str, query: str) -> bool: ...
+    def head_limit(self, method: str, path: str, query: str) -> int:
+        """How many body bytes to read before :meth:`admit`; 0 reads none."""
+        ...
+
+    def release_head(self, method: str, path: str, query: str) -> None:
+        """A body :meth:`head_limit` allowed was never handed to :meth:`admit`."""
+        ...
 
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
@@ -237,15 +239,26 @@ class CredentialProxyApp:
             if upstream.gate is None:
                 return _refuse(403, "request_not_permitted")
             head = b""
-            if upstream.gate.wants_head(request.method, rest, query):
-                head, content = await _read_head(request, _GATE_HEAD_BYTES)
+            limit = upstream.gate.head_limit(request.method, rest, query)
+            admitting = False
             try:
-                admission = await upstream.gate.admit(
-                    request.method, rest, query, request.headers, head
-                )
-            except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
-                logger.warning("gate failed for upstream %s", upstream.name)
-                admission = None
+                if limit > 0:
+                    try:
+                        head, content = await _read_head(request, limit)
+                    except Exception:  # noqa: BLE001 - a dropped or broken body is refused
+                        return _refuse(400, "body_unreadable")
+                admitting = True
+                try:
+                    admission = await upstream.gate.admit(
+                        request.method, rest, query, request.headers, head
+                    )
+                except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
+                    logger.warning("gate failed for upstream %s", upstream.name)
+                    admission = None
+            finally:
+                if limit > 0 and not admitting:
+                    # Admit never saw the body, so the gate's read is given back here.
+                    upstream.gate.release_head(request.method, rest, query)
             if admission is None:
                 return _refuse(403, "request_not_permitted")
         try:
