@@ -393,3 +393,40 @@ def test_route_reads_a_room_run_only_if_it_was_started_there() -> None:
     assert client.get("/v1/zof/runs/jrun_1?session_id=room-2").status_code == 404
     assert client.get("/v1/zof/runs/a.b").status_code == 404
     assert rooms.collected == []
+
+
+async def test_at_zof_run_in_chat_starts_as_the_asker_and_returns_the_room_items() -> None:
+    from types import SimpleNamespace
+
+    from zof_neutral.server.zof_workspace_answers import workspace_turn
+
+    calls: list[tuple[str, str, RunRequest, str]] = []
+    marker = object()
+
+    class Rooms:
+        async def prepare(
+            self, room: str, actor: str, request: RunRequest, *, source: str
+        ) -> tuple[zof_runs.RunAnswer, list[object]]:
+            calls.append((room, actor, request, source))
+            return zof_runs.RunAnswer(outcome="started", message="Started Checkout."), [marker]
+
+    checked: list[bool] = []
+
+    async def recheck() -> None:
+        checked.append(True)
+
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(zof_room_runs=Rooms())))
+    reply = await workspace_turn(
+        request,  # type: ignore[arg-type]
+        None,
+        "room-1",
+        "person-1",
+        "m1",
+        "@Zof run checkout",
+        recheck,
+    )
+    assert reply is not None and reply.advisory is False
+    assert reply.items == (marker,)
+    assert "Started Checkout." in reply.text
+    assert calls == [("room-1", "person-1", RunRequest(kind="routine", name="checkout"), "m1")]
+    assert checked == [True]

@@ -142,13 +142,24 @@ class RoomRuns:
     async def start(
         self, session_id: str, user_id: str, request: zof_runs.RunRequest, *, source: str
     ) -> zof_runs.RunAnswer:
-        """Start *request* as *user_id* from *session_id* and post what happened there.
+        """Start *request* as *user_id* from *session_id* and post what happened there."""
+        answer, items = await self.prepare(session_id, user_id, request, source=source)
+        for item in items:
+            await self._append(session_id, item)
+        return answer
 
-        *source* is the asking message's id, or ``"card"``; one answer per source is kept.
+    async def prepare(
+        self, session_id: str, user_id: str, request: zof_runs.RunRequest, *, source: str
+    ) -> tuple[zof_runs.RunAnswer, list[NewConversationItem]]:
+        """Start *request* as *user_id*; return the answer and the room items to post with it.
+
+        *source* is the asking message's id, or ``"card"``; one answer per source is kept. A
+        chat turn posts the items after its own reply, so they read in order.
         """
         if not await asyncio.to_thread(self._can_edit, user_id, session_id):
-            return VIEW_ONLY
+            return VIEW_ONLY, []
         answer = await zof_runs.start(request, user_id)
+        workspace = str(current_workspace_id())
         if answer.outcome == "started" and answer.run_id is not None:
             resource = {
                 "run_id": answer.run_id,
@@ -158,23 +169,19 @@ class RoomRuns:
                 "asked_by": user_id,
                 "state": "running",
             }
-            await self._append(
-                session_id,
-                _marker(
-                    run_key(session_id, answer.run_id), "zof_test_run", answer.run_id, resource
-                ),
-            )
             self.collect(session_id, answer.run_id, answer.run_kind or "routine", user_id)
-        elif answer.outcome in ("needs_choice", "needs_approval", "refused") and source != "card":
+            key = run_key(session_id, answer.run_id)
+            return answer, [_marker(key, "zof_test_run", answer.run_id, resource)]
+        if answer.outcome in ("needs_choice", "needs_approval", "refused") and source != "card":
             # The asker's message gets one card: a choice to pick, the approval link, or why not.
             resource = {
                 **answer.model_dump(mode="json", exclude_none=True),
                 "asked_by": user_id,
                 "request": request.model_dump(mode="json", exclude_none=True),
             }
-            key = _key(str(current_workspace_id()), session_id, "ask", source)
-            await self._append(session_id, _marker(key, "zof_test_request", source, resource))
-        return answer
+            key = _key(workspace, session_id, "ask", source)
+            return answer, [_marker(key, "zof_test_request", source, resource)]
+        return answer, []
 
     def collect(
         self, session_id: str, run_id: str, run_kind: Literal["routine", "mobile"], user_id: str

@@ -175,6 +175,8 @@ class WorkspaceReply:
     ref: str | None = None
     # A run's receipt is Zof's own record, not advice.
     advisory: bool = True
+    # Room items the caller posts after its reply: a run's receipt or the asker's card.
+    items: tuple[NewConversationItem, ...] = ()
 
 
 def _client(request: Request) -> httpx.AsyncClient:
@@ -210,8 +212,8 @@ async def workspace_turn(
     if asked is not None:
         # The room member who asked is the actor; the room checks they may edit it.
         await recheck_actor()
-        answer = await room_runs.start(room, actor, asked, source=source)
-        return WorkspaceReply(chat_reply(answer), advisory=False)
+        answer, items = await room_runs.prepare(room, actor, asked, source=source)
+        return WorkspaceReply(chat_reply(answer), advisory=False, items=tuple(items))
     if generic_request(question):
         return None
     if getattr(request.app.state, "zof_console_connection", None) is None:

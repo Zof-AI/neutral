@@ -391,7 +391,8 @@ async def answer_as_zof(
         items = [user, reply]
         if ref is not None:
             items.append(workspace_reference_item(room, source, ref))
-        stored = await asyncio.to_thread(store.append, room, items)
+        run_items = list(workspace.items) if workspace is not None else []
+        stored = await asyncio.to_thread(store.append, room, [*items, *run_items])
         if not stored[0].deduplicated:
             _publish_input_consumed(
                 room,
@@ -404,6 +405,7 @@ async def answer_as_zof(
             _publish_external_assistant_message(
                 room, stored[1], response_id=response, agent_name="zof"
             )
-        if len(stored) > 2 and not stored[2].deduplicated:
-            _publish_external_conversation_item(room, stored[2])
+        for extra in stored[2:]:
+            if not extra.deduplicated:
+                _publish_external_conversation_item(room, extra)
         return ack
