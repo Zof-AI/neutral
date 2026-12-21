@@ -468,6 +468,17 @@ request enforces this, so unsigned commits will block merging.
   section. The complete changelog still credits the PR using its title. This
   records your recommendation; maintainers curate the release notes.
 
+### Branch names
+
+- Name work branches `feat/`, `fix/`, `chore/`, `docs/` or `test/` followed by
+  a short description, e.g. `fix/room-card-duplicates`.
+- Use `scratch/` only for throwaway test branches. The weekly branch-hygiene
+  workflow deletes `scratch/*` branches with no open PR and no commit in 14
+  days.
+- Branches are deleted automatically when their PR merges. Other branches with
+  no open PR and no commit in 30 days are listed in the "Stale branches" issue
+  so someone can delete them or open a PR.
+
 ### Moving a branch onto the new layout
 
 The code now lives under `apps/`, `packages/` and `scripts/dev/`; `scripts/restructure/rules.toml`
