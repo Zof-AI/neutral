@@ -10308,15 +10308,170 @@ def _maybe_open_host_web_ui(
     base_path = local_server_base_path(server_url)
     if base_path:
         web_url = web_url.rstrip("/") + base_path
+    # The link signs the browser in; it goes only to the opener, never to the terminal.
+    sign_in = None if (base_path or open_in_desktop) else _local_sign_in_url(server_url)
     try:
-        opened = open_conversation_url(web_url, desktop=open_in_desktop)
+        opened = open_conversation_url(sign_in or web_url, desktop=open_in_desktop)
     except OSError:
         opened = False
     if not opened:
         click.echo(f"Open the Neutral web UI: {web_url}", err=True)
 
 
+_FIRST_ADMIN_WAIT_S = 15 * 60
+
+
+def _needs_first_admin(server_url: str) -> bool:
+    """Whether the server has no admin yet; ``False`` when it can't say, so start goes on."""
+    import httpx
+
+    try:
+        answer = httpx.get(f"{server_url.rstrip('/')}/v1/info", timeout=5.0)
+        return answer.status_code == 200 and answer.json().get("needs_setup") is True
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def _await_first_admin(server_url: str, *, non_interactive: bool, no_open: bool) -> bool:
+    """On a first run, have a person create the admin in the browser before the host signs in.
+
+    The host can't connect to a server with no account, and the first admin is always made
+    by a person on the web form, never by the CLI.
+
+    :param server_url: The local server, e.g. ``"http://127.0.0.1:6767"``.
+    :param non_interactive: When ``True``, stop with what to do instead of waiting.
+    :param no_open: When ``True``, print the address instead of opening it.
+    :returns: Whether a browser was opened on the form, already signed in once it's done.
+    :raises click.ClickException: When nobody is there to create the admin, or nobody does.
+    """
+    if not _needs_first_admin(server_url):
+        return False
+    from zof_neutral.cli_diagnostics import SUPPRESS_RECOVERY_HINT_ATTR
+    from zof_neutral.util.server_url import display_server_url
+
+    web_url = display_server_url(server_url)
+    stop_hint = click.ClickException(
+        f"This server has no admin yet. Open {web_url} in a browser, create the admin "
+        f"there, then run `{cli_invocation()} start` again."
+    )
+    # Stopping stale hosts can't fix this, so the usual recovery hint would mislead.
+    setattr(stop_hint, SUPPRESS_RECOVERY_HINT_ATTR, True)
+    if non_interactive or not _stdin_is_tty():
+        raise stop_hint
+    opened = False
+    if not no_open:
+        from zof_neutral.conversation_browser import open_conversation_url
+
+        with contextlib.suppress(OSError):
+            opened = open_conversation_url(web_url)
+    click.echo(f"Create your admin account in the browser: {_cli_style(web_url, fg='cyan')}")
+    click.echo(_cli_style("Waiting for it. Press Ctrl-C to stop.", dim=True))
+    deadline = time.monotonic() + _FIRST_ADMIN_WAIT_S
+    while _needs_first_admin(server_url):
+        if time.monotonic() >= deadline:
+            raise stop_hint
+        time.sleep(1.0)
+    return opened
+
+
+def _local_sign_in_url(server_url: str) -> str | None:
+    """A one-use link that signs this machine's browser in to its own loopback server.
+
+    Only for a plain-HTTP loopback server this CLI already holds a sign-in for, and only a
+    link back to that same server; anything else opens the plain address. The server marks
+    such a session as not typed by a person, so invites and password changes still ask for
+    the password.
+
+    :param server_url: The server's URL, e.g. ``"http://127.0.0.1:6767"``.
+    :returns: The redeem link, or ``None`` to open the plain address.
+    """
+    from urllib.parse import urlsplit
+
+    import httpx
+
+    from zof_neutral import cli_auth
+
+    base = server_url.rstrip("/")
+    try:
+        local = urlsplit(base)
+        local_port = local.port
+    except ValueError:
+        return None
+    if local.scheme != "http" or local.hostname not in ("127.0.0.1", "::1", "localhost"):
+        return None
+    # A first run has no admin yet, so no token: a person makes the admin in the browser.
+    token = cli_auth.load_token(base, min_remaining_seconds=60)
+    if not token:
+        return None
+    try:
+        answer = httpx.post(
+            f"{base}/auth/magic", headers={"Authorization": f"Bearer {token}"}, timeout=5.0
+        )
+        link = answer.json().get("redeem_url") if answer.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    if not isinstance(link, str):
+        return None
+    try:
+        target = urlsplit(link)
+        same_server = (target.scheme, target.hostname, target.port) == (
+            local.scheme,
+            local.hostname,
+            local_port,
+        )
+    except ValueError:
+        return None
+    return link if same_server else None
+
+
 def _run_background_host(
+    server: str | None,
+    *,
+    stop_command: str,
+    non_interactive: bool,
+    no_open: bool,
+    open_in_desktop: bool,
+) -> None:
+    """Spawn (or reuse) the detached host daemon, first having a person create a local admin.
+
+    The daemon brings up the local server, and its host can't sign in to one with no
+    account, so a first run waits for the Create-admin form and then starts the host again.
+    Arguments are as for :func:`_spawn_background_host`.
+    """
+    opened_for_setup = False
+    if not server:
+        # This command opens the Create-admin form itself, so --no-open also holds for the server.
+        os.environ["ZOF_NEUTRAL_ACCOUNTS_AUTO_OPEN"] = "0"
+        running = local_server_url_if_healthy()
+        if running is not None:
+            opened_for_setup = _await_first_admin(
+                running, non_interactive=non_interactive, no_open=no_open
+            )
+    spawn = functools.partial(
+        _spawn_background_host,
+        server,
+        stop_command=stop_command,
+        non_interactive=non_interactive,
+        open_in_desktop=open_in_desktop,
+    )
+    try:
+        # The Create-admin page is already open and signed in.
+        spawn(no_open=no_open or opened_for_setup)
+        return
+    except click.ClickException:
+        running = None if (server or opened_for_setup) else local_server_url_if_healthy()
+        if running is None or not _needs_first_admin(running):
+            raise
+    opened_for_setup = _await_first_admin(
+        running, non_interactive=non_interactive, no_open=no_open
+    )
+    # The first try cached its headers from before there was an account to sign in with.
+    with _host_http_headers_lock:
+        _host_http_headers_cache.clear()
+    spawn(no_open=no_open or opened_for_setup)
+
+
+def _spawn_background_host(
     server: str | None,
     *,
     stop_command: str,
