@@ -12,6 +12,7 @@ from zof_neutral.runner.neutral_room_git import (
     combine,
     publish,
     push_branch,
+    push_combined,
     snapshot,
 )
 
@@ -270,3 +271,16 @@ def test_replace_objects_cannot_hide_a_secret_commit(repo):
     result = asyncio.run(publish(claude, secret, "neutral-wip/room/claude"))
 
     assert result == {"pushed": False, "sha": None, "reason": "secrets"}
+
+
+def test_push_combined_never_pushes_a_secret(repo):
+    codex = _agent(repo, "codex")
+    (codex / "service-account-prod.json").write_text("{}\n")
+    _git(codex, "add", "-f", "service-account-prod.json")
+    _git(codex, "commit", "-q", "-m", "agent committed it")
+    commit = _git(codex, "rev-parse", "HEAD")
+
+    result = asyncio.run(push_combined(repo, commit, "neutral/room/combined"))
+
+    assert result == {"pushed": False, "reason": "secrets"}
+    assert _git(repo.parent / "origin.git", "branch", "--list", "neutral/*") == ""

@@ -679,6 +679,32 @@ async def combine(
     return {"commit": combined, "conflicts": [], "pushed": reason is None, "reason": reason}
 
 
+async def push_combined(
+    workspace: Path, commit: str, branch: str, lease: str | None = None
+) -> dict[str, Any]:
+    """Push a combined *commit* that :func:`combine` reported, as Land's one sandboxed push.
+
+    The server opens the box's push window for exactly this commit only after it knows it,
+    so the secret check here runs on what goes out.
+    """
+    if not _SHA.fullmatch(commit):
+        raise RoomGitError("Invalid revision.")
+    if not _BRANCH.fullmatch(branch) or ".." in branch:
+        raise RoomGitError("Invalid branch name.")
+    _check_lease(lease)
+    top = await _top_level(workspace)
+    found = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if found.code != 0:
+        raise RoomGitError("The combined work is not in this repository. Run the check again.")
+    if not await _has_origin(top):
+        return {"pushed": False, "reason": "no_remote"}
+    refused = await asyncio.to_thread(_push_refusal, top, commit)
+    if refused is not None:
+        return {"pushed": False, "reason": "secrets" if refused == "secrets" else "rejected"}
+    result = await asyncio.to_thread(_lease_push, top, commit, branch, lease)
+    return {"pushed": _push_reason(result) is None, "reason": _push_reason(result)}
+
+
 # A room's own branches on the remote: ``<space>/<room>/<agent key>``. The server picks
 # the space (see ``share_target`` in ``zof_neutral.server.neutral_rooms``). Only this space
 # is published to: an agent's own ``neutral/<room>/<key>`` branch never is.
@@ -1922,6 +1948,23 @@ def register_neutral_room_routes(
                 commits,
                 branch=branch if isinstance(branch, str) else None,
                 lease=lease if isinstance(lease, str) else None,
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/push_combined")
+    async def neutral_push_combined(session_id: str, request: Request) -> JSONResponse:
+        data = await body(request)
+        commit, branch, lease = data.get("commit"), data.get("branch"), data.get("lease")
+        try:
+            if not (isinstance(commit, str) and isinstance(branch, str)):
+                raise RoomGitError("Invalid revision.")
+            result = await push_combined(
+                await workspace(session_id),
+                commit,
+                branch,
+                lease if isinstance(lease, str) else None,
             )
         except RoomGitError as exc:
             return failed(exc)

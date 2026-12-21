@@ -1922,7 +1922,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         """
         repositories = [r for r in (github_repository(repo.url) for repo in repos) if r]
         pairs = (
-            repository_upstreams(repositories, git_tokens)
+            repository_upstreams(repositories, git_tokens, sandbox_id=sandbox_id)
             if repositories and git_tokens is not None
             else []
         )

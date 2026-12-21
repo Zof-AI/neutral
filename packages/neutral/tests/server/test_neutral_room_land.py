@@ -651,7 +651,7 @@ def test_an_error_after_the_press_ends_land_once(store, monkeypatch):
     room = _room(store)
 
     class _Broken(_LandRoom):
-        async def combined_check(self, app, room, agents):
+        async def combined_check(self, app, room, agents, *, land_id=None):
             raise RuntimeError("boom")
 
     service = _Broken(store, _runner(room), [])

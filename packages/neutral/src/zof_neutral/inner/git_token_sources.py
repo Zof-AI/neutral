@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol, runtime_checkable
 
 from zof_neutral.inner.local_credential_proxy import Upstream
 
@@ -56,6 +56,7 @@ class GitTokenSource(Protocol):
     async def token(self, repository: str) -> GitToken: ...
 
 
+@runtime_checkable
 class GitWriteTokens(Protocol):
     """A token that may push to one repo, asked for only when the server opens a Land window."""
 
