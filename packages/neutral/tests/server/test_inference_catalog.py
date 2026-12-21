@@ -927,3 +927,22 @@ async def test_unbound_gateway_preview_prefers_the_family_default_gateway():
     assert preview is not None
     assert preview["provider_label"] == "Preferred"
     assert [request.url.host for request in requests] == ["preferred.example"]
+
+
+@pytest.mark.asyncio
+async def test_a_relay_provider_gets_a_static_catalog_and_keeps_its_relay_flag():
+    # A relay provider has no endpoint of its own; the sandbox's proxy routes it to the relay.
+    state = _state()
+    state.sandbox_config.default.model_discovery.clear()
+    state.sandbox_config.default.host_config["providers"]["bifrost"] = {
+        "kind": "gateway",
+        "relay": True,
+        "openai": {"models": {"default": "gateway/main"}},
+    }
+    snapshot = await SandboxInferenceService(state).prepare(
+        "agent_sandbox", "codex-native", "alice"
+    )
+    assert snapshot is not None
+    assert snapshot["catalog"]["status"] == "ready"
+    assert [row["id"] for row in snapshot["catalog"]["models"]] == ["gateway/fast", "gateway/main"]
+    assert snapshot["runtime_config"]["providers"]["bifrost"]["relay"] is True

@@ -74,13 +74,15 @@ class Upstream:
     username: str | None = None
     # (method, path after the upstream name, query) -> whether the request may use the key.
     permits: Callable[[str, str, str], bool] | None = None
+    # A local unix socket to send requests over, such as a model relay's data socket.
+    unix_socket: str | None = None
 
     def __post_init__(self) -> None:
         if _NAME_RE.fullmatch(self.name) is None:
             raise ValueError("upstream name must be lower-case letters, digits and dashes")
         parts = urlsplit(self.base_url)
         if parts.scheme != "https" and not (
-            parts.scheme == "http" and _is_loopback(parts.hostname)
+            parts.scheme == "http" and (self.unix_socket or _is_loopback(parts.hostname))
         ):
             # A key sent over plain HTTP to a remote host is a leak; only local test upstreams may.
             raise ValueError(f"upstream {self.name!r} must use https")
@@ -133,6 +135,7 @@ class CredentialProxyApp:
         self._session_token = session_token.encode()
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
+        self._socket_clients: dict[str, httpx.AsyncClient] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -157,8 +160,23 @@ class CredentialProxyApp:
         if self._client is not None:
             await self._client.aclose()
             self._client = None
+        clients, self._socket_clients = self._socket_clients, {}
+        for client in clients.values():
+            await client.aclose()
 
-    def _client_for_requests(self) -> httpx.AsyncClient:
+    def _client_for_requests(self, upstream: Upstream) -> httpx.AsyncClient:
+        # An injected transport (tests) serves every upstream.
+        if upstream.unix_socket is not None and self._transport is None:
+            client = self._socket_clients.get(upstream.unix_socket)
+            if client is None:
+                client = httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=upstream.unix_socket),
+                    timeout=_UPSTREAM_TIMEOUT,
+                    follow_redirects=False,
+                    trust_env=False,
+                )
+                self._socket_clients[upstream.unix_socket] = client
+            return client
         if self._client is None:
             self._client = httpx.AsyncClient(
                 transport=self._transport,
@@ -209,7 +227,7 @@ class CredentialProxyApp:
             if key.lower() not in _CREDENTIAL_HEADERS and key.lower() not in _HOP_BY_HOP
         ]
         headers.append(_auth_header(upstream, real))
-        client = self._client_for_requests()
+        client = self._client_for_requests(upstream)
         outbound = client.build_request(
             request.method,
             url,

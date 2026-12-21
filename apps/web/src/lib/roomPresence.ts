@@ -2,6 +2,7 @@
 
 import type { FileTreeRowDecoration } from "@/components/file-tree/vendored";
 import { type RoomChangeAuthor, type RoomChanges, shortAgentName } from "./roomChanges";
+import { looksSecret } from "./secretPaths";
 
 /** Two agents in one file: their work may conflict. */
 const OVERLAP_COLOR = "var(--warning)";
@@ -62,4 +63,21 @@ export function presenceDecoration(
   const text = `${who} · ${inside.length} ${inside.length === 1 ? "file" : "files"}`;
   const title = `Being changed inside by ${[...agents.values()].map(addedBy).join(", ")}`;
   return overlap ? { text, title, parts: [{ text, color: OVERLAP_COLOR }] } : { text, title };
+}
+
+/** A secret-looking file in a room's folder: the agents never get it, so the tree says so. */
+export const NOT_SHARED: FileTreeRowDecoration = {
+  text: "not shared",
+  title: "Looks like a secret, so it's never copied to the room's agents, brought in or landed.",
+};
+
+/** The presence mark, else the not-shared mark for a secret-looking file. */
+export function roomRowDecoration(
+  presence: RoomPresence,
+  row: { path: string; kind: string; isExpanded?: boolean },
+): FileTreeRowDecoration | null {
+  return (
+    presenceDecoration(presence, row) ??
+    (row.kind === "file" && looksSecret(row.path) ? NOT_SHARED : null)
+  );
 }

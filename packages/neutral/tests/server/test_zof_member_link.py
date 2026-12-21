@@ -29,7 +29,8 @@ CODE = "c" * 43
 CREATED = {
     "nonce": NONCE,
     "console_url": f"{CONSOLE}/connect/neutral/link?nonce={NONCE}",
-    "expires_at": (datetime.now(UTC) + timedelta(minutes=30)).isoformat(),
+    # Filled in when served: a module-level time goes stale in a long test run.
+    "expires_at": "SOON",
 }
 LINKED = {
     "schema_version": 1,
@@ -81,7 +82,14 @@ class ControlPlane:
 
 
 def reply(status: int, payload: object = None, headers: dict[str, str] | None = None) -> Handler:
-    return lambda request: httpx.Response(status, json=payload, headers=headers)
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = payload
+        if isinstance(body, dict) and body.get("expires_at") == "SOON":
+            soon = datetime.now(UTC) + timedelta(minutes=30)
+            body = {**body, "expires_at": soon.isoformat()}
+        return httpx.Response(status, json=body, headers=headers)
+
+    return handle
 
 
 class _Person:

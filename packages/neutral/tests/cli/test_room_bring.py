@@ -9,7 +9,7 @@ import pytest
 from click.testing import CliRunner
 
 from zof_neutral import room_bring_cli, room_cli
-from zof_neutral.room_bring_cli import LocalPick, newest_here
+from zof_neutral.room_bring_cli import LocalPick, sessions_here
 
 HOST = "host_mine"
 BRIEF = "Brought-in work\nCarry on with the retry change."
@@ -26,7 +26,7 @@ DRAFT = {
 ROOM = {"id": "conv_room", "title": "Checkout retry", "labels": {"neutral.agent.codex": "{}"}}
 
 
-def test_the_newest_session_of_this_folder_is_picked(tmp_path: Path) -> None:
+def test_the_sessions_of_this_folder_are_found_newest_first(tmp_path: Path) -> None:
     here = tmp_path / "shop"
     (here / "api").mkdir(parents=True)
     picks = [
@@ -36,9 +36,9 @@ def test_the_newest_session_of_this_folder_is_picked(tmp_path: Path) -> None:
         LocalPick("codex", "c-2", str(here)),
     ]
 
-    assert newest_here(picks, here / "api") == picks[2]
-    assert newest_here(picks, here) == picks[2]
-    assert newest_here(picks[:2], here) is None
+    assert sessions_here(picks, here / "api") == picks[2:]
+    assert sessions_here(picks, here) == picks[2:]
+    assert sessions_here(picks[:2], here) == []
 
 
 class _Result:
@@ -118,15 +118,82 @@ def test_bring_starts_nothing_without_yes(server: dict[str, Any]) -> None:
     assert [path for path, _ in _posts(server)] == ["/v1/sessions/conv_room/bring-in/preview"]
 
 
-def test_bring_without_a_terminal_asks_for_a_person(
+def test_without_a_terminal_the_browser_reviews_on_any_server(
     server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # `!zof-neutral ... --bring` inside a coding agent has no terminal to say yes in.
     monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: False)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="y\n")
+
+    assert result.exit_code == 0, result.output
+    # Never started from here: piped input can't say yes for the person.
+    assert _posts(server) == []
+    link = f"http://s/c/conv_room?bring=codex&session=c-1&host={HOST}"
+    assert server["opened"] == [link] and link in result.output
+    assert "No terminal here to say yes in" in result.output
+
+
+def test_a_room_agents_own_session_is_never_the_default(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The room runs on this folder, so its agent's session is the newest one here.
+    monkeypatch.setattr(
+        room_bring_cli,
+        "_recent_picks",
+        lambda sources: [
+            LocalPick("claude", "a-room", str(tmp_path), "Say hello"),
+            LocalPick("claude", "a-mine", str(tmp_path), "Add retry to checkout"),
+            LocalPick("codex", "c-old", str(tmp_path)),
+        ],
+    )
+    agent = {"id": "conv_agent", "labels": {}, "external_session_id": "a-room"}
+    imported = {
+        "id": "conv_imp",
+        "labels": {"zof_neutral.import.source": "codex"},
+        "external_session_id": "c-old",
+    }
+    server["answers"]["/v1/sessions"] = _Result(
+        200, {"data": [{**ROOM, "owner": "u_me"}, agent, imported]}
+    )
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="n\n")
+
+    assert _posts(server)[0][1]["session_id"] == "a-mine"
+    assert "Bringing your Claude Code session a-mine." in result.output
+    # The other choices are the person's own, ready to run; the room agent's isn't offered.
+    assert "--from codex --session c-old" in result.output
+    assert "a-room" not in result.output
+
+
+def test_only_room_agent_sessions_here_lists_them_instead_of_guessing(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        room_bring_cli,
+        "_recent_picks",
+        lambda sources: [LocalPick("claude", "a-room", str(tmp_path), "Say hello")],
+    )
+    server["answers"]["/v1/sessions"] = _Result(
+        200, {"data": [{**ROOM, "owner": "u_me", "external_session_id": "a-room"}]}
+    )
 
     result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
 
-    assert result.exit_code == 3 and "needs a person at a terminal" in result.output
-    assert [path for path, _ in _posts(server)] == ["/v1/sessions/conv_room/bring-in/preview"]
+    assert result.exit_code == 1 and "started by Neutral" in result.output
+    assert "--from claude --session a-room  Say hello" in result.output
+    assert _posts(server) == []
+
+
+def test_unsure_which_sessions_are_neutrals_lists_choices() -> None:
+    here = [LocalPick("claude", "a-2", "/w", "Newest"), LocalPick("codex", "c-1", "/w")]
+
+    listed = room_bring_cli.choose_pick(here, None)
+    assert isinstance(listed, str) and "couldn't check" in listed
+    assert "--from claude --session a-2  Newest" in listed and "--session c-1" in listed
+    # A single session here is clear even then.
+    assert room_bring_cli.choose_pick(here[:1], None) == here[0]
+    assert room_bring_cli.choose_pick(here, {"a-2"}) == here[1]
 
 
 def test_another_repository_needs_brief_only(server: dict[str, Any]) -> None:
@@ -143,7 +210,24 @@ def test_another_repository_needs_brief_only(server: dict[str, Any]) -> None:
         room_cli.room, ["Checkout retry", "--bring", "--brief-only"], input="y\n"
     )
     assert sent.exit_code == 0, sent.output
+    assert _posts(server)[-2][1]["brief_only"] is True  # the brief lists no files
     assert _posts(server)[-1][1]["brief_only"] is True
+
+
+def test_brief_only_on_an_older_server_still_previews(server: dict[str, Any]) -> None:
+    def older(path: str) -> Any:
+        sent = server["sent"][-1][2]
+        return _Result(422, {"detail": "extra"}) if "brief_only" in sent else _Result(200, DRAFT)
+
+    server["answers"]["/v1/sessions/conv_room/bring-in/preview"] = lambda: older("")
+
+    result = CliRunner().invoke(
+        room_cli.room, ["Checkout retry", "--bring", "--brief-only"], input="y\n"
+    )
+
+    assert result.exit_code == 0, result.output
+    previews = [body for path, body in _posts(server) if path.endswith("/preview")]
+    assert [("brief_only" in body) for body in previews] == [True, False]
 
 
 def test_no_session_for_this_folder_says_so(
@@ -284,13 +368,3 @@ def test_browser_needs_bring(server: dict[str, Any]) -> None:
     result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--browser"])
 
     assert result.exit_code == 2 and "--bring" in result.output
-
-
-def test_without_a_terminal_the_refusal_names_the_browser_review(
-    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: False)
-
-    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
-
-    assert result.exit_code == 3 and "--browser" in result.output

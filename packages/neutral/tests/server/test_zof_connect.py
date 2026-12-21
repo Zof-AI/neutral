@@ -43,8 +43,8 @@ CODE = "c" * 43
 CREATED = {
     "nonce": NONCE,
     "console_url": f"{CONSOLE}/connect/neutral?enrollment={NONCE}",
-    # Past the 10 minutes Neutral keeps a connect open, within the hour it accepts.
-    "expires_at": (datetime.now(UTC) + timedelta(minutes=30)).isoformat(),
+    # Filled in when served: past the 10 minutes Neutral keeps a connect open, within the hour.
+    "expires_at": "SOON",
 }
 STATUS = {"schema_version": 1, "workspace_id": "0", "company_id": "company-a"}
 ENROLLED = {
@@ -112,7 +112,15 @@ class ControlPlane:
 
 
 def reply(status: int, payload: object = None, headers: dict[str, str] | None = None) -> Handler:
-    return lambda request: httpx.Response(status, json=payload, headers=headers)
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = payload
+        # Stamped per request: a module-level time goes stale in a long test run.
+        if isinstance(body, dict) and body.get("expires_at") == "SOON":
+            soon = datetime.now(UTC) + timedelta(minutes=30)
+            body = {**body, "expires_at": soon.isoformat()}
+        return httpx.Response(status, json=body, headers=headers)
+
+    return handle
 
 
 def enrollment_cp(**overrides: Handler) -> ControlPlane:

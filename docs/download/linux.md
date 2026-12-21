@@ -5,9 +5,9 @@ Linux packages need no code signing and show no warning; check them against
 
 ## Download
 
-- Debian and Ubuntu: [Zof-Neutral-0.25.0-preview.8-amd64-unsigned.deb](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.8/Zof-Neutral-0.25.0-preview.8-amd64-unsigned.deb)
-- Any distribution: [Zof-Neutral-0.25.0-preview.8-x86_64-unsigned.AppImage](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.8/Zof-Neutral-0.25.0-preview.8-x86_64-unsigned.AppImage)
-- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.8/SHA256SUMS.txt)
+- Debian and Ubuntu: [Zof-Neutral-0.25.0-preview.9-amd64-unsigned.deb](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/Zof-Neutral-0.25.0-preview.9-amd64-unsigned.deb)
+- Any distribution: [Zof-Neutral-0.25.0-preview.9-x86_64-unsigned.AppImage](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/Zof-Neutral-0.25.0-preview.9-x86_64-unsigned.AppImage)
+- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/SHA256SUMS.txt)
 
 ## Check the download
 
@@ -21,8 +21,8 @@ It must print `OK` for your file. If it doesn't, delete the file.
 
 ## Install
 
-- `.deb`: `sudo apt install ./Zof-Neutral-0.25.0-preview.8-amd64-unsigned.deb`
-- AppImage: `chmod +x Zof-Neutral-0.25.0-preview.8-x86_64-unsigned.AppImage && ./Zof-Neutral-0.25.0-preview.8-x86_64-unsigned.AppImage`
+- `.deb`: `sudo apt install ./Zof-Neutral-0.25.0-preview.9-amd64-unsigned.deb`
+- AppImage: `chmod +x Zof-Neutral-0.25.0-preview.9-x86_64-unsigned.AppImage && ./Zof-Neutral-0.25.0-preview.9-x86_64-unsigned.AppImage`
 
 ## Install the Neutral CLI
 

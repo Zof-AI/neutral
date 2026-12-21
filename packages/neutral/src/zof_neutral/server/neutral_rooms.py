@@ -3509,8 +3509,17 @@ class RoomService:
             result = await self._runner_call(
                 agent.session_id, "publish", {"commit": commit, "branch": branch, "lease": lease}
             )
+            # The computer's own refusal (say, an origin that isn't a network remote) is said
+            # as it is; only no answer at all is "didn't answer".
+            refusal = (
+                result.get("error")
+                if result and result.get("refused") and isinstance(result.get("error"), str)
+                else None
+            )
             reason = (
-                "offline"
+                "refused"
+                if refusal
+                else "offline"
                 if not result or result.get("error")
                 else None
                 if result.get("pushed") is True
@@ -3533,6 +3542,8 @@ class RoomService:
                 reason or "ok",
                 None
                 if reason is None
+                else f"Couldn't share {agent.name}'s work. {refusal}"
+                if refusal
                 else f"Couldn't share {agent.name}'s work: "
                 + (
                     "its computer didn't answer."

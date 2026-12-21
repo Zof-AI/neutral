@@ -2,10 +2,14 @@ import { useCallback, useMemo } from "react";
 import type { FileTreeProps } from "@/components/file-tree/vendored";
 import { useRoomChanges } from "@/lib/roomChanges";
 import { useRoomMembers } from "@/lib/roomMembers";
-import { presenceDecoration, roomPresence } from "@/lib/roomPresence";
+import { roomPresence, roomRowDecoration } from "@/lib/roomPresence";
 import { useRoomHasAgentCopies } from "./useRoomHasAgentCopies";
 
-/** Marks for the Files tree rooted at `treeRoot` saying which agent is changing what, in a room. */
+/**
+ * Marks for the Files tree rooted at `treeRoot` in a room: which agent is changing what, and
+ * which secret-looking files the agents never get, so a room on your own folder doesn't look
+ * like it shares them.
+ */
 export function useRoomFilePresence(
   sessionId: string,
   treeRoot: string | null,
@@ -18,8 +22,8 @@ export function useRoomFilePresence(
   const folder = members?.folder ?? null;
   const presence = useMemo(() => roomPresence(data, folder, treeRoot), [data, folder, treeRoot]);
   const decorate = useCallback<NonNullable<FileTreeProps["renderRowDecoration"]>>(
-    (row) => presenceDecoration(presence, row),
+    (row) => roomRowDecoration(presence, row),
     [presence],
   );
-  return presence.files.size > 0 ? decorate : undefined;
+  return room ? decorate : undefined;
 }

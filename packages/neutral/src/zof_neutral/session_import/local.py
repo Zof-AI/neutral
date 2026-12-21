@@ -384,8 +384,12 @@ def _recent_local_sessions_with_recency(
     source: ImportSource,
     *,
     limit: int,
+    include_exec: bool = False,
 ) -> list[tuple[str, float]]:
-    """List recent ``(session_id, recency)`` pairs for one local harness, newest first."""
+    """List recent ``(session_id, recency)`` pairs for one local harness, newest first.
+
+    *include_exec* also lists headless ``codex exec`` runs, which a person may have started.
+    """
     if source == "claude":
         configured_home = os.environ.get("CLAUDE_CONFIG_DIR")
         home = Path(configured_home).expanduser() if configured_home else Path.home() / ".claude"
@@ -450,7 +454,10 @@ def _recent_local_sessions_with_recency(
             meta = _codex_rollout_meta(path)
             # Skip non-interactive runs (exec / mcp / sub-agent / internal)
             # that Codex itself hides.
-            if not _codex_source_is_interactive(meta.get("source") if meta else None):
+            origin = meta.get("source") if meta else None
+            if not _codex_source_is_interactive(origin) and not (
+                include_exec and origin == "exec"
+            ):
                 continue
             candidates.append((path, session_id))
         return _recent_unique_sessions_with_recency(candidates, limit=limit)
@@ -477,7 +484,9 @@ def _normalize_recency(recency: float) -> float:
     return recency / 1000.0 if recency > 1e12 else recency
 
 
-def list_recent_sessions_across_harnesses(*, limit: int) -> list[tuple[ImportSource, str]]:
+def list_recent_sessions_across_harnesses(
+    *, limit: int, include_exec: bool = False
+) -> list[tuple[ImportSource, str]]:
     """Return the ``limit`` most recent sessions across every harness, newest first.
 
     Unlike calling :func:`list_recent_local_session_ids` per harness (which would
@@ -488,7 +497,9 @@ def list_recent_sessions_across_harnesses(*, limit: int) -> list[tuple[ImportSou
     scored: list[tuple[float, ImportSource, str]] = []
     for source in get_args(ImportSource):
         try:
-            recent = _recent_local_sessions_with_recency(source, limit=limit)
+            recent = _recent_local_sessions_with_recency(
+                source, limit=limit, include_exec=include_exec
+            )
         except (SessionImportNotFoundError, OSError, ValueError, TypeError):
             continue
         scored.extend((_normalize_recency(recency), source, sid) for sid, recency in recent)

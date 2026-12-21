@@ -55,8 +55,15 @@ export function RoomBringInDialog({
   const [changed, setChanged] = useState<string | null>(null);
 
   const draft = useQuery({
-    queryKey: ["room-bring-in", sessionId, pick.hostId, pick.source, pick.sessionId],
-    queryFn: ({ signal }) => fetchBringInPreview(sessionId, pick, signal),
+    queryKey: [
+      "room-bring-in",
+      sessionId,
+      pick.hostId,
+      pick.source,
+      pick.sessionId,
+      askedBriefOnly,
+    ],
+    queryFn: ({ signal }) => fetchBringInPreview(sessionId, pick, signal, askedBriefOnly),
     // Never stale: a refetch on focus would replace what the person is reviewing.
     staleTime: Infinity,
     gcTime: 0,
