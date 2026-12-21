@@ -22,7 +22,7 @@ from zof_neutral.onboarding.provider_config import (
 from zof_neutral.util.env_credentials import getenv_nonempty_with_zof_neutral_prefix
 
 if TYPE_CHECKING:
-    from zof_neutral.inner.credential_proxy import DatabricksProfileTokenProvider
+    from zof_neutral.inner.credential_proxy_databricks import DatabricksProfileTokenProvider
 
 
 def databricks_token_source(profile: str) -> "DatabricksProfileTokenProvider":
@@ -31,7 +31,7 @@ def databricks_token_source(profile: str) -> "DatabricksProfileTokenProvider":
         ProfileAuthConfig,
         validate_workspace_host,
     )
-    from zof_neutral.inner.credential_proxy import DatabricksProfileTokenProvider
+    from zof_neutral.inner.credential_proxy_databricks import DatabricksProfileTokenProvider
     from zof_neutral.inner.databricks_executor import (
         _read_databrickscfg_host,
         databrickscfg_workspace_id_for_profile,

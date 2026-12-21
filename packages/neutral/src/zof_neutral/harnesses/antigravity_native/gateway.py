@@ -26,7 +26,7 @@ from starlette.routing import Route
 from zof_neutral.cli_auth import DATABRICKS_ORG_ID_HEADER
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.harnesses.antigravity_native.credentials import databricks_token_source
-from zof_neutral.inner.credential_proxy import DatabricksProfileTokenProvider
+from zof_neutral.inner.credential_proxy_databricks import DatabricksProfileTokenProvider
 from zof_neutral.models.databricks_model_discovery import discover_databricks_gemini_models
 from zof_neutral.onboarding.gemini_gateway import GEMINI_BASE_URL_ENV
 from zof_neutral.util.uvicorn_server import NoSignalServer
