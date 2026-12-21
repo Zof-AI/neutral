@@ -648,6 +648,7 @@ async def two_replica_stack(
     db_uri: str,
     tmp_path: Path,
     request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[_TwoReplicaStack]:
     """Model a host-sharded deployment with two replicas.
 
@@ -663,6 +664,10 @@ async def two_replica_stack(
     """
     host_store = HostStore(db_uri)
     artifact_store = LocalArtifactStore(str(tmp_path / "artifacts"))
+    # The managed replicas run docker; keep the runner's own daemon out of host liveness.
+    from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
+
+    monkeypatch.setattr(DockerSandboxLauncher, "is_running", lambda _self, _sandbox_id: None)
 
     def _replica(name: str) -> FastAPI:
         from zof_neutral.server.auth import UnifiedAuthProvider
@@ -673,7 +678,7 @@ async def two_replica_stack(
         authenticated = mode in ("authenticated", "managed")
         return create_app(
             sandbox_config=parse_sandbox_config(
-                {"provider": "kubernetes", "server_url": "http://sharded"}
+                {"provider": "docker", "server_url": "http://sharded"}
             )
             if mode == "managed"
             else None,
