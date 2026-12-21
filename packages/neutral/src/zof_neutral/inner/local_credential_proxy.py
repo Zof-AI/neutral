@@ -482,6 +482,10 @@ class SharedCredentialProxy:
     def add(self, upstreams: Iterable[Upstream]) -> RoutedProxy:
         return self._router.add(upstreams)
 
+    @property
+    def port(self) -> int:
+        return int(self._sock.getsockname()[1])
+
     def start(self) -> None:
         self._sock.listen(128)
         self._thread = threading.Thread(

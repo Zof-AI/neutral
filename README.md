@@ -59,7 +59,7 @@ Neutral lets you:
   gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
   built into Neutral: free, no sandbox vendor or cloud account to sign up for,
   and no model keys or git tokens inside the box. Scale out on
-  [Kubernetes](https://kubernetes.io) (it doesn't have this key protection yet),
+  [Kubernetes](https://kubernetes.io) with the same protection (one server replica),
   or [plug in another provider](#add-your-own-sandbox-provider) if you prefer.
   You are never locked in.
 
