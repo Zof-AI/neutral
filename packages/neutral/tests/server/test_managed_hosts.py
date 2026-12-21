@@ -353,6 +353,8 @@ def test_parse_valid_kubernetes_config_builds_parameterized_factory(
     assert cfg.token_ttl_s == KUBERNETES_MANAGED_TOKEN_TTL_S
     assert cfg.managed_launch_supported is True
     assert cfg.provider == "kubernetes"
+    # The reaper sweeps for Pods whose credential-proxy route a restart took.
+    assert cfg.maintenance_interval_s == 60.0
     fake = FakeSandboxLauncher()
     install_fake_kubernetes_launcher(monkeypatch, fake)
     assert cfg.launcher_factory() is fake

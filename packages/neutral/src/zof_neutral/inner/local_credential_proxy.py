@@ -7,6 +7,7 @@ client credential header and attaches the real one for the named upstream.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import hmac
@@ -473,11 +474,117 @@ class LocalCredentialProxy:
         self._sock.close()
 
 
+@dataclass(frozen=True)
+class RoutedProxy:
+    """One box's share of a router: its own path prefix, token and upstreams."""
+
+    route: str
+    session_token: str = field(repr=False)
+    _router: CredentialProxyRouter = field(repr=False, compare=False)
+
+    def stop(self) -> None:
+        self._router.remove(self.route)
+
+
+class CredentialProxyRouter:
+    """``/<route>/<upstream>/...`` reaches only that box's proxy app; any other route is a 401."""
+
+    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._transport = transport
+        self._lock = threading.Lock()
+        self._apps: dict[str, CredentialProxyApp] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def add(self, upstreams: Iterable[Upstream]) -> RoutedProxy:
+        token = secrets.token_urlsafe(32)
+        route = secrets.token_hex(16)
+        app = CredentialProxyApp(upstreams, session_token=token, transport=self._transport)
+        with self._lock:
+            self._apps[route] = app
+        return RoutedProxy(route, token, self)
+
+    def remove(self, route: str) -> None:
+        with self._lock:
+            app = self._apps.pop(route, None)
+            loop = self._loop
+        # The app's clients belong to the serving loop, so they are closed there.
+        if app is not None and loop is not None and loop.is_running():
+            asyncio.run_coroutine_threadsafe(app.aclose(), loop)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+            return
+        if scope["type"] != "http":
+            return
+        raw_path: bytes = scope.get("raw_path") or scope["path"].encode()
+        route, _, rest = raw_path.lstrip(b"/").partition(b"/")
+        with self._lock:
+            app = self._apps.get(route.decode("latin-1"))
+        if app is None:
+            # Same answer as a wrong token, so routes cannot be probed.
+            await _refuse(401, "session_token_invalid")(scope, receive, send)
+            return
+        path = scope["path"].lstrip("/").partition("/")[2]
+        await app({**scope, "path": "/" + path, "raw_path": b"/" + rest}, receive, send)
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                self._loop = asyncio.get_running_loop()
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                with self._lock:
+                    apps, self._apps = list(self._apps.values()), {}
+                for app in apps:
+                    await app.aclose()
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+
+
+class SharedCredentialProxy:
+    """Many boxes on one fixed port: a cluster pod reaches the server on a Service port."""
+
+    def __init__(
+        self, sock: socket.socket, *, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        self._router = CredentialProxyRouter(transport=transport)
+        self._sock = sock
+        self._server = uvicorn.Server(
+            uvicorn.Config(self._router, log_config=None, access_log=False, lifespan="on")
+        )
+        self._thread: threading.Thread | None = None
+
+    def add(self, upstreams: Iterable[Upstream]) -> RoutedProxy:
+        return self._router.add(upstreams)
+
+    @property
+    def port(self) -> int:
+        return int(self._sock.getsockname()[1])
+
+    def start(self) -> None:
+        self._sock.listen(128)
+        self._thread = threading.Thread(
+            target=self._server.run, kwargs={"sockets": [self._sock]}, daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+        self._sock.close()
+
+
 __all__ = [
     "Admission",
     "CredentialProxyApp",
+    "CredentialProxyRouter",
     "LocalCredentialProxy",
     "RequestGate",
+    "RoutedProxy",
+    "SharedCredentialProxy",
     "Upstream",
     "anthropic",
     "bind_loopback",

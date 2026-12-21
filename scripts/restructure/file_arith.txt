@@ -61,6 +61,7 @@ packages/neutral/tests/inner/test_qwen_agent_integration.py
 packages/neutral/tests/model_relay/test_imports.py
 packages/neutral/tests/native/test_input_ready_probes.py
 packages/neutral/tests/runner/test_app_sessions_native_terminals_runtime.py
+packages/neutral/tests/runner/test_secret_patterns_web_mirror.py
 packages/neutral/tests/runner/test_shell_request_dispatch.py
 packages/neutral/tests/runtime/policies/test_combined_integration.py
 packages/neutral/tests/runtime/policies/test_conversation_isolation.py
