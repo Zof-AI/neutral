@@ -6,6 +6,7 @@ import pytest
 
 from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import UNLANDED_CHANGES
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
@@ -922,6 +923,10 @@ CONFLICT = {
         (
             {"error": "The room folder has changes.", "refused": True},
             "the room folder has changes.",
+        ),
+        (
+            {"error": f"{UNLANDED_CHANGES} (calc.py). Commit it.", "refused": True},
+            f"{UNLANDED_CHANGES} (calc.py). Commit it.",
         ),
         (None, LAND_OFFLINE),
     ],

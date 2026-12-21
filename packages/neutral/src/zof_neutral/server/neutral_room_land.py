@@ -333,6 +333,10 @@ class RoomLand:
         )
         if answer is None:
             raise RetryLater(LAND_OFFLINE)
+        error = answer.get("error")
+        if isinstance(error, str) and error.startswith(UNLANDED_CHANGES):
+            # Already says what blocks Land and what to do; a prefix would only bury it.
+            raise ZofNeutralError(error, code=ErrorCode.CONFLICT)
         if answer.get("checked") is not True:
             raise ZofNeutralError(
                 "Couldn't check the agents' work for conflicts: "
