@@ -18,12 +18,13 @@ export const HIDDEN_GRACE_MS = 10_000;
 const WORDS: Readonly<Record<Exclude<ZofLiveKind, "live">, string>> = {
   connecting: "Connecting to the test…",
   starting: "The live view is starting.",
-  paused: "Live view paused, reconnecting.",
+  paused: "Paused, retrying.",
   hidden: "Hidden while a secret is on screen.",
   unsteady: "This frame can’t be shown safely yet.",
   busy: "Too many people are watching. Trying again shortly.",
   ended: "The run has ended. Its receipt shows what happened.",
   link: "Link your Zof account to watch this run.",
+  viewOnly: "You can only view this room, so its live view is off for you.",
   denied: "You can’t watch this run.",
   off: "Live view isn’t available for this run.",
 };
@@ -31,7 +32,7 @@ const WORDS: Readonly<Record<Exclude<ZofLiveKind, "live">, string>> = {
 function stateIcon(kind: ZofLiveKind) {
   if (kind === "live") return <EyeIcon aria-hidden className="size-4 shrink-0 text-primary" />;
   if (kind === "hidden" || kind === "unsteady") return <EyeOffIcon aria-hidden className="size-4 shrink-0" />;
-  if (kind === "ended" || kind === "denied" || kind === "off" || kind === "link") {
+  if (kind === "ended" || kind === "denied" || kind === "off" || kind === "link" || kind === "viewOnly") {
     return <SquareIcon aria-hidden className="size-4 shrink-0" />;
   }
   if (kind === "paused" || kind === "busy") return <PauseCircleIcon aria-hidden className="size-4 shrink-0" />;

@@ -13,6 +13,7 @@ export type ZofLiveKind =
   | "busy"
   | "ended"
   | "link"
+  | "viewOnly"
   | "denied"
   | "off";
 
@@ -32,14 +33,17 @@ export interface ZofLiveDeps {
 export const ZOF_LIVE_IDLE: ZofLiveState = { kind: "connecting", frameUrl: null };
 const WIDTHS = [640, 960, 1280] as const;
 const DEFAULT_RETRY_MS = 2_000;
+/** Paused answers in a row wait longer each time, up to this. */
+const MAX_BACKOFF_MS = 30_000;
 /** Answers that end the loop: nothing changes by asking again. */
-const FINAL = new Set<ZofLiveKind>(["ended", "link", "denied", "off"]);
+const FINAL = new Set<ZofLiveKind>(["ended", "link", "viewOnly", "denied", "off"]);
 /** Answers that must not keep an older frame on screen. */
 const CLEARS = new Set<ZofLiveKind>(["hidden", "unsteady", "ended"]);
 
 const CODES: Readonly<Record<string, ZofLiveKind>> = {
   live_off: "off",
-  link_required: "link",
+  link_zof_account: "link",
+  view_only: "viewOnly",
   session_ended: "ended",
   live_starting: "starting",
   live_hidden: "hidden",
@@ -84,6 +88,7 @@ export class ZofLiveSession {
   private etag: string | null = null;
   private running = false;
   private generation = 0;
+  private failures = 0;
   private readonly urls: { lease: string; frame: string };
   private readonly onState: (state: ZofLiveState) => void;
   private readonly deps: ZofLiveDeps;
@@ -138,6 +143,13 @@ export class ZofLiveSession {
     this.state = { ...this.state, frameUrl: url };
   }
 
+  /** The wait before trying again after a pause: doubles with each one in a row. */
+  private backoff(retryMs: number): number {
+    const ms = Math.min(retryMs * 2 ** this.failures, MAX_BACKOFF_MS);
+    this.failures++;
+    return ms;
+  }
+
   private later(generation: number, ms: number, next: () => Promise<void>): void {
     if (generation !== this.generation) return;
     this.timer = setTimeout(() => void next(), ms);
@@ -156,7 +168,7 @@ export class ZofLiveSession {
       this.clearTimers();
       return;
     }
-    this.later(generation, retryMs, retry);
+    this.later(generation, kind === "paused" ? this.backoff(retryMs) : retryMs, retry);
   }
 
   private async lease(generation: number): Promise<void> {
@@ -171,7 +183,7 @@ export class ZofLiveSession {
     } catch {
       if (generation !== this.generation) return;
       this.emit("paused");
-      this.later(generation, DEFAULT_RETRY_MS, () => this.lease(generation));
+      this.later(generation, this.backoff(DEFAULT_RETRY_MS), () => this.lease(generation));
       return;
     }
     if (generation !== this.generation) return;
@@ -211,11 +223,12 @@ export class ZofLiveSession {
     } catch {
       if (generation !== this.generation) return;
       this.emit("paused");
-      this.later(generation, DEFAULT_RETRY_MS, again);
+      this.later(generation, this.backoff(DEFAULT_RETRY_MS), again);
       return;
     }
     if (generation !== this.generation) return;
     if (res.status === 304) {
+      this.failures = 0;
       if (this.state.kind !== "live") this.emit("live");
       this.later(generation, everyMs, again);
       return;
@@ -224,6 +237,7 @@ export class ZofLiveSession {
       const blob = await res.blob();
       if (generation !== this.generation) return;
       this.etag = res.headers.get("etag");
+      this.failures = 0;
       this.setFrame(this.deps.createUrl(blob));
       this.emit("live");
       this.later(generation, everyMs, again);

@@ -38,8 +38,8 @@ _TOKEN_CACHE_LIMIT: Final = 4_096
 # Only these console answers pass through; anything else is "paused", never a frame.
 _KNOWN_ERRORS: Final = frozenset({
     "live_off", "live_starting", "live_paused", "live_hidden", "live_unsteady", "live_busy",
-    "lease_required", "session_ended", "not_found", "forbidden", "link_required", "bad_request",
-    "rate_limited",
+    "lease_required", "session_ended", "not_found", "forbidden", "link_zof_account",
+    "bad_request", "rate_limited",
 })  # fmt: skip
 _PASS_HEADERS: Final = (
     "etag", "x-zof-frame-seq", "x-zof-step-index", "x-zof-captured-at", "x-zof-live-source",
@@ -68,7 +68,11 @@ def _paused() -> LiveAnswer:
 
 
 NOT_CONNECTED: Final = _error(404, "live_off", "This workspace isn't connected to Zof.")
-NOT_LINKED: Final = _error(403, "link_required", "Link your Zof account to watch this run.")
+NOT_LINKED: Final = _error(403, "link_zof_account", "Link your Zof account to watch this run.")
+
+
+class _NotLinked(Exception):
+    """The Control Plane answered and the person has no active link to a Zof account."""
 
 
 # custom-lint: disable-next=workspace-scoped-cache -- the key holds the workspace and the person
@@ -84,7 +88,10 @@ def valid_run_id(run_id: str) -> bool:
 
 
 async def _mint(lookup: ControlPlaneRepositories, workspace_id: int, user_id: str) -> str | None:
-    """A console token naming *user_id*, or ``None`` unless the person's Zof account is linked."""
+    """A console token naming *user_id*; ``None`` when minting failed for now (retry later).
+
+    :raises _NotLinked: only when the Control Plane says the person has no active link.
+    """
     key = (lookup.origin, workspace_id, user_id)
     now = time.monotonic()
     cached = _tokens.get(key)
@@ -104,7 +111,12 @@ async def _mint(lookup: ControlPlaneRepositories, workspace_id: int, user_id: st
         payload.get("schema_version") != 1
         or payload.get("token_type") != "Bearer"
         or payload.get("audience") != _AUDIENCE
-        or payload.get("actor_status") != "linked"
+    ):
+        return None
+    if payload.get("actor_status") == "not_linked":
+        raise _NotLinked
+    if (
+        payload.get("actor_status") != "linked"
         or not isinstance(token, str)
         or not token
         or type(expires_in) is not int
@@ -142,6 +154,8 @@ def _console_error(status: int, raw: bytes | None, retry_after: int | None) -> L
         payload = None
     code = payload.get("error") if isinstance(payload, dict) else None
     message = payload.get("message") if isinstance(payload, dict) else None
+    if code == "link_required":
+        return NOT_LINKED
     if code not in _KNOWN_ERRORS or not isinstance(message, str) or len(message) > 200:
         return _paused()
     return _error(status, str(code), message, retry_after)
@@ -215,10 +229,12 @@ async def relay(
         if not status.connected or company_id is None or console is None:
             return NOT_CONNECTED
         token = await _mint(lookup, workspace_id, user_id)
+    except _NotLinked:
+        return NOT_LINKED
     except (TimeoutError, httpx.HTTPError):
         return _paused()
     if token is None:
-        return NOT_LINKED
+        return _paused()
     frame = method == "GET"
     url = f"{console}/api/neutral/v1/runs/{run_id}/live" + ("/frame" if frame else "")
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"}
@@ -245,3 +261,13 @@ async def relay(
                 return await _answer(response, frame=frame)
     except (TimeoutError, httpx.HTTPError):
         return _paused()
+
+
+async def run_room(run_id: str) -> str | None:
+    """The room a run was started from, or ``None``.
+
+    No run starts from a room yet, so none is recorded and every room path is refused. The
+    run-to-room link is written by the room start path when it lands.
+    """
+    del run_id
+    return None

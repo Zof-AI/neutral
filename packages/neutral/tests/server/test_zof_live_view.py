@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from typing import cast
 
 import httpx
 import pytest
@@ -9,11 +10,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from zof_neutral.db.db_models import workspace_scope
+from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.server import zof_live_view, zof_status
+from zof_neutral.server.routes import zof_live_view as live_routes
 from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
 from zof_neutral.server.zof_live_view import relay
 from zof_neutral.server.zof_repository_binding import ControlPlaneRepositories
+from zof_neutral.stores import ConversationStore
 
 INSTANCE_CREDENTIAL = "instance-credential-value"
 WORKSPACE_TOKEN = "workspace-token-value"
@@ -161,8 +165,33 @@ async def test_an_unlinked_person_gets_no_frames() -> None:
     recorder = Recorder(token=(201, {**MINTED, "actor_status": "not_linked"}))
     answer = await _relay(recorder, "GET")
     assert answer.status == 403
-    assert json.loads(answer.body)["error"] == "link_required"
+    assert json.loads(answer.body)["error"] == "link_zof_account"
     assert recorder.console_calls() == []
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        (500, {"code": "unavailable"}),
+        (503, None),
+        (201, {**MINTED, "audience": "other"}),
+        (201, {**MINTED, "token": ""}),
+    ],
+)
+async def test_a_failed_mint_is_paused_never_link_your_account(token: tuple[int, object]) -> None:
+    recorder = Recorder(token=token)
+    answer = await _relay(recorder, "GET")
+    assert answer.status == 503
+    assert json.loads(answer.body)["error"] == "live_paused"
+    assert answer.headers["Retry-After"] == "2"
+    assert recorder.console_calls() == []
+
+
+async def test_the_console_saying_link_required_is_link_your_account() -> None:
+    response = httpx.Response(403, json={"error": "link_required", "message": "x", "next": "y"})
+    answer = await _relay(Recorder(console=lambda _r: response), "GET")
+    assert answer.status == 403
+    assert json.loads(answer.body)["error"] == "link_zof_account"
 
 
 async def test_not_connected_never_mints_or_calls_the_console() -> None:
@@ -234,14 +263,34 @@ async def test_the_console_down_is_paused() -> None:
     assert (await _relay(Recorder(console=down), "GET")).status == 503
 
 
-def _client(monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> TestClient:
+def _client(
+    monkeypatch: pytest.MonkeyPatch, recorder: Recorder, *, rooms: bool = False
+) -> TestClient:
     async def fake_lookup() -> ControlPlaneRepositories:
         return recorder.lookup()
 
     monkeypatch.setattr(zof_live_view, "lookup_from_env", fake_lookup)
     app = FastAPI()
-    app.include_router(create_zof_live_view_router(None))
+    # A stand-in store turns the room check on; require_access itself is faked per test.
+    store = cast(ConversationStore, object()) if rooms else None
+    app.include_router(create_zof_live_view_router(None, conversation_store=store))
     return TestClient(app)
+
+
+def _room_access(monkeypatch: pytest.MonkeyPatch, level: str) -> list[str]:
+    checked: list[str] = []
+
+    async def fake_require_access(
+        user_id: str | None, session_id: str, required: int, *_stores: object
+    ) -> None:
+        checked.append(session_id)
+        if level == "view":
+            raise ZofNeutralError("view only", code=ErrorCode.FORBIDDEN)
+        if level == "none":
+            raise ZofNeutralError("not found", code=ErrorCode.NOT_FOUND)
+
+    monkeypatch.setattr(live_routes, "require_access", fake_require_access)
+    return checked
 
 
 # Routes run in the default workspace (0) of a single-workspace server.
@@ -276,3 +325,52 @@ def test_route_refuses_a_bad_run_id_and_a_body_naming_more_than_a_width(
     assert client.put(f"/v1/zof/runs/{RUN}/live", json={"company_id": "other"}).status_code == 422
     assert client.put(f"/v1/zof/runs/{RUN}/live", json={"width": 640}).status_code == 200
     assert client.delete(f"/v1/zof/runs/{RUN}/live").status_code == 204
+
+
+def test_room_path_refuses_a_view_only_member(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = _bound_here()
+    _room_access(monkeypatch, "view")
+    client = _client(monkeypatch, recorder, rooms=True)
+    response = client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-1")
+    assert response.status_code == 403
+    assert response.json()["error"] == "view_only"
+    assert recorder.seen == []
+
+
+def test_room_path_refuses_a_run_not_started_in_that_room(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = _bound_here()
+    checked = _room_access(monkeypatch, "edit")
+    client = _client(monkeypatch, recorder, rooms=True)
+    response = client.put(f"/v1/zof/runs/{RUN}/live?session_id=room-1", json={})
+    assert response.status_code == 404
+    assert checked == ["room-1"]
+    assert recorder.seen == []
+
+
+def test_room_path_without_access_store_still_needs_the_run_in_the_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _bound_here()
+    client = _client(monkeypatch, recorder)
+    assert client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-1").status_code == 404
+    assert recorder.seen == []
+
+
+def test_room_path_lets_an_editor_watch_a_run_started_in_the_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _room_access(monkeypatch, "edit")
+
+    async def started_in(run_id: str) -> str | None:
+        return "room-1" if run_id == RUN else None
+
+    monkeypatch.setattr(live_routes, "run_room", started_in)
+    client = _client(monkeypatch, _bound_here(), rooms=True)
+    response = client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-1")
+    assert response.status_code == 200
+    assert response.content == JPEG
+    assert client.get(f"/v1/zof/runs/{RUN}/live/frame?session_id=room-2").status_code == 404
+
+
+async def test_no_run_is_recorded_in_a_room_yet() -> None:
+    assert await zof_live_view.run_room(RUN) is None
