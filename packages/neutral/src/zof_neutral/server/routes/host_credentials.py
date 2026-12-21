@@ -86,7 +86,7 @@ def create_host_credentials_router(host_store: HostStore) -> APIRouter:
         ):
             # Git reaches GitHub through the server-side proxy, so the owner's token never
             # goes into the box; "not connected" also keeps the host from wiring a helper.
-            return {"connected": False}
+            return {"connected": False, "reason": "credential_proxy"}
         # Resolve provider only after auth so the endpoint reveals nothing to an
         # unauthenticated caller. A resolver with no configured store on this
         # server (or an unknown provider) is a 404 — nothing to vend.

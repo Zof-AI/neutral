@@ -216,6 +216,26 @@ def test_repos_off_github_need_no_proxy() -> None:
     assert PROXIES.sandbox_ids() == []
 
 
+def test_gh_in_a_docker_box_fails_with_a_clear_message(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(docker_sbx, "_SHIM_DIR", str(tmp_path / "bin"))
+    script = docker_sbx._gh_shim_command() + "gh pr create --fill\n"
+    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stderr.strip() == docker_sbx.GH_OFF_MESSAGE
+
+
+def test_every_docker_box_puts_the_gh_notice_first_on_path() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    script = engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
+    assert "export PATH=/sandbox/.zof-neutral/bin:$PATH" in script
+    assert script.index("export PATH=/sandbox/.zof-neutral/bin") < script.index("zof-neutral host")
+
+
 def test_capabilities_declare_the_credential_proxy() -> None:
     assert _launcher(FakeEngine()).capabilities.uses_credential_proxy is True
 

@@ -159,7 +159,7 @@ def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> Non
     tc = _app(_ProxiedHostStore("host1", "launch-tok", "alice@example.com"), github_store=store)
     resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
     assert resp.status_code == 200
-    assert resp.json() == {"connected": False}
+    assert resp.json() == {"connected": False, "reason": "credential_proxy"}
     assert "ghu_live" not in resp.text
     # Auth still comes first for a proxied host.
     assert tc.get("/v1/hosts/host1/credentials/github").status_code == 401
