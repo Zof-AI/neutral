@@ -54,19 +54,10 @@ Neutral lets you:
   and watch them work live, co-drive on your machine, or fork the
   conversation to continue on their own.
 
-- **☁️ Run agents in cloud sandboxes.** No laptop required: run sessions in
-  disposable [Modal](https://modal.com), [Daytona](https://www.daytona.io),
-  [Blaxel](https://blaxel.ai),
-  [Islo](https://islo.dev), [E2B](https://e2b.dev),
-  [Gensee](https://gensee.ai),
-  [CoreWeave](https://docs.coreweave.com/products/sandboxes),
-  [Kubernetes](https://kubernetes.io), [Docker](#run-each-session-in-a-docker-sandbox),
-  [OpenShell](https://github.com/NVIDIA/OpenShell),
-  [Boxlite](https://github.com/boxlite-ai/boxlite),
-  [microsandbox](https://github.com/superradcompany/microsandbox), or
-  [Databricks](https://www.databricks.com) sandboxes, launched from the
-  CLI or provisioned by the server per session (*managed hosts*). Or run the
-  server on your own machine, or anywhere with one `docker compose up`.
+- **☁️ Run agents away from your laptop.** Run the server on your own machine, or
+  anywhere with one `docker compose up`, and run each session in its own
+  [Docker sandbox](#run-each-session-in-a-docker-sandbox) on one machine or on
+  [Kubernetes](https://kubernetes.io) across a cluster.
 
 - **🛡️ Govern your agents.** Create
   [policies](#govern-your-agents-with-policies) to pause for your approval
