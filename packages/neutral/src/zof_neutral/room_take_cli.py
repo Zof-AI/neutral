@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import re
 import subprocess
 import tempfile
@@ -30,6 +31,8 @@ from zof_neutral.room_bring_cli import (
 from zof_neutral.runner.neutral_room_secrets import looks_secret
 
 MAX_HAVE = 64
+# HEAD's own history is what the room builds on; older commits are found through upstream.
+_ANCESTRY = 32
 _SHA = re.compile(r"[0-9a-f]{40}")
 _NOT_CHECKOUT = "Run --take inside a Git checkout of the room's repository."
 _STATUS_WIDTH = 9
@@ -44,12 +47,27 @@ class _Git:
     err: str
 
 
-def _git(top: Path, *args: str) -> _Git:
+_SAFE = (
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "transfer.fsckObjects=true",
+)
+
+
+def _git(top: Path, *args: str, env: dict[str, str] | None = None) -> _Git:
     try:
-        # No hook, pager or fsmonitor of this folder runs for these reads.
+        # No hook, pager, fsmonitor or gc of this folder runs, and fetched objects are checked.
         done = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
+            ["git", *_SAFE, *args],
             cwd=top,
+            env={**os.environ, **env} if env else None,
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
@@ -69,18 +87,13 @@ def checkout_top(here: Path) -> Path:
 
 
 def have_commits(top: Path) -> list[str]:
-    """HEAD, then the newest local and remote-tracking branches: what the room may build on."""
-    head = _git(top, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").out
-    listed = _git(
-        top,
-        "for-each-ref",
-        "--sort=-committerdate",
-        f"--count={MAX_HAVE * 2}",
-        "--format=%(objectname)",
-        "refs/heads",
-        "refs/remotes",
-    ).out
-    found = [sha for sha in [head, *listed.split()] if _SHA.fullmatch(sha)]
+    """HEAD's recent history, then its upstream and the remote's default branch."""
+    ancestry = _git(top, "rev-list", "--first-parent", f"--max-count={_ANCESTRY}", "HEAD").out
+    tips = [
+        _git(top, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}").out
+        for name in ("@{upstream}", "refs/remotes/origin/HEAD")
+    ]
+    found = [sha for sha in [*ancestry.split(), *tips] if _SHA.fullmatch(sha)]
     have = list(dict.fromkeys(found))[:MAX_HAVE]
     if not have:
         raise _stop("This checkout has no commits yet, so nothing can build on it.", REFUSED)
@@ -91,10 +104,9 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")[:40].strip("-") or "room"
 
 
-def branch_name(top: Path, title: str, agent: str | None, commit: str) -> tuple[str, bool]:
-    """The branch for *commit*, numbered if taken, and whether it already holds those files."""
+def branch_name(top: Path, title: str, agent: str | None, tree: str) -> tuple[str, bool]:
+    """The branch for the work, numbered if taken, and whether one already holds *tree*."""
     stem = f"neutral/{_slug(title)}" + (f"-{_slug(agent)}" if agent else "")
-    tree = _git(top, "rev-parse", f"{commit}^{{tree}}").out
     for number in range(1, 100):
         name = stem if number == 1 else f"{stem}-{number}"
         held = _git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}^{{tree}}")
@@ -106,35 +118,61 @@ def branch_name(top: Path, title: str, agent: str | None, commit: str) -> tuple[
     raise _stop("Too many branches from this room already. Delete some first.", REFUSED)
 
 
-def unpack(top: Path, bundle: bytes, commit: str, base: str) -> list[tuple[str, str]]:
-    """Put the bundle's objects in this repository (no ref, no checkout); what it changes."""
-    with tempfile.TemporaryDirectory(prefix="neutral-take-") as scratch:
-        path = Path(scratch) / "work.bundle"
-        path.write_bytes(bundle)
-        if _git(top, "bundle", "verify", "-q", str(path)).code != 0:
-            raise _stop(
-                "This checkout is missing the commit the room's work starts from. "
-                "Run git fetch, then try again.",
-                REFUSED,
-            )
-        if _git(top, "bundle", "unbundle", str(path)).code != 0:
-            raise _Stop("Git couldn't read the room's work.")
-    parent = _git(top, "rev-parse", "--verify", "--quiet", f"{commit}^1")
-    if parent.code != 0 or parent.out != base:
-        raise _Stop("The room's work didn't arrive as expected. Nothing was changed.")
-    names = _git(top, "diff", "--name-status", "--no-renames", "-z", base, commit)
-    if names.code != 0:
+_MISSING_BASE = (
+    "This checkout is missing the commit the room's work starts from. "
+    "Run git fetch, then try again."
+)
+_GARBLED = "The room's work didn't arrive as expected. Nothing was changed."
+
+
+def _bundle_ref(top: Path, path: Path, commit: str) -> str:
+    if _git(top, "bundle", "verify", "-q", str(path)).code != 0:
+        raise _stop(_MISSING_BASE, REFUSED)
+    heads = _git(top, "bundle", "list-heads", str(path)).out.splitlines()
+    refs = [line.split(" ", 1)[1] for line in heads if line.startswith(f"{commit} ")]
+    if len(heads) != 1 or len(refs) != 1:
+        raise _Stop(_GARBLED)
+    return refs[0]
+
+
+def _fetch(top: Path, path: Path, ref: str, env: dict[str, str] | None = None) -> None:
+    # Objects only: no ref, no FETCH_HEAD, no checkout.
+    fetched = _git(
+        top, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", str(path), ref, env=env
+    )
+    if fetched.code != 0:
+        raise _Stop(_GARBLED)
+
+
+def inspect(
+    top: Path, path: Path, commit: str, base: str, aside: Path
+) -> tuple[str, str, list[tuple[str, str]]]:
+    """Read the bundle in a scratch object store beside this repository's: ref, tree, changes.
+
+    Nothing is written to the repository; the work must be one commit whose only parent is *base*.
+    """
+    ref = _bundle_ref(top, path, commit)
+    objects = _git(top, "rev-parse", "--path-format=absolute", "--git-path", "objects").out
+    look = {"GIT_OBJECT_DIRECTORY": str(aside), "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects}
+    _fetch(top, path, ref, look)
+    parents = _git(top, "rev-list", "--parents", "--max-count=1", commit, env=look).out
+    # A merge, or any history beyond the one commit, could carry files nobody reviewed.
+    if parents != f"{commit} {base}":
+        raise _Stop(_GARBLED)
+    tree = _git(top, "rev-parse", f"{commit}^{{tree}}", env=look).out
+    names = _git(top, "diff", "--name-status", "--no-renames", "-z", base, commit, env=look)
+    if names.code != 0 or not _SHA.fullmatch(tree):
         raise _Stop("Git couldn't read the room's work.")
     parts = [part for part in names.out.split("\0") if part]
     changed = [
-        (_STATUS.get(status[:1], "modified"), path)
-        for status, path in zip(parts[::2], parts[1::2], strict=False)
+        (_STATUS.get(status[:1], "modified"), name)
+        for status, name in zip(parts[::2], parts[1::2], strict=False)
     ]
-    secret = [path for _, path in changed if looks_secret(path)]
+    secret = [name for _, name in changed if looks_secret(name)]
     if secret:
         # The room's computer leaves these out; a copy that still has one is never used.
         raise _Stop(f"The room's work held files that look like secrets: {', '.join(secret)}.")
-    return changed
+    return ref, tree, changed
 
 
 def _ask(base_url: str, room_id: str, agent: str | None, have: list[str]) -> dict[str, Any]:
@@ -181,9 +219,28 @@ def take(base_url: str, room_id: str, title: str, *, agent: str | None) -> None:
         bundle = base64.b64decode(raw, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise _Stop("The room's work didn't arrive as expected. Nothing was changed.") from exc
-    changed = unpack(top, bundle, commit, base)
+    with tempfile.TemporaryDirectory(prefix="neutral-take-") as scratch:
+        path = Path(scratch) / "work.bundle"
+        path.write_bytes(bundle)
+        aside = Path(scratch) / "objects"
+        aside.mkdir()
+        _review_and_branch(top, path, aside, taken, title, agent, whose, withheld)
+
+
+def _review_and_branch(
+    top: Path,
+    path: Path,
+    aside: Path,
+    taken: dict[str, Any],
+    title: str,
+    agent: str | None,
+    whose: str,
+    withheld: list[str],
+) -> None:
+    commit, base = str(taken["commit"]), str(taken["base"])
+    ref, tree, changed = inspect(top, path, commit, base, aside)
     key = taken.get("agent")
-    branch, held = branch_name(top, title, key if agent and isinstance(key, str) else None, commit)
+    branch, held = branch_name(top, title, key if agent and isinstance(key, str) else None, tree)
     if held:
         click.echo(f"{whose} from {title} is already on {branch}. Keep going: git switch {branch}")
         return
@@ -208,6 +265,7 @@ def take(base_url: str, room_id: str, title: str, *, agent: str | None) -> None:
         )
     if not click.confirm(f"Create {branch}?", err=True):
         raise _Stop("Nothing was changed.")
+    _fetch(top, path, ref)
     made = _git(top, "branch", "--no-track", branch, commit)
     if made.code != 0:
         raise _Stop(f"Git couldn't make {branch}. Nothing else was changed.")

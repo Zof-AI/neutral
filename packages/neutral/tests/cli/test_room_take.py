@@ -136,12 +136,15 @@ def test_taking_the_same_work_again_makes_no_second_branch(server, repos):
 
 def test_no_makes_no_branch(server, repos):
     _, home = repos
+    before = _git(home, "count-objects")
 
     result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="n\n")
 
     assert result.exit_code == 1
     assert "Nothing was changed." in result.output
     assert _git(home, "branch", "--list", "neutral/*") == ""
+    # No yet means nothing was written: not even the work's objects.
+    assert _git(home, "count-objects") == before
 
 
 def test_without_a_terminal_nothing_is_made(server, repos, monkeypatch):
@@ -176,19 +179,16 @@ def test_work_this_checkout_already_has_is_not_taken_again(server, repos):
     assert "already in this checkout" in result.output
 
 
-def test_a_copy_holding_a_secret_looking_file_is_refused(server, repos, monkeypatch):
+def _serve(monkeypatch, room: Path, base: str, *parents: str) -> str:
+    """Answer --take with a hand-made commit of the room's index on *parents*."""
     from zof_neutral import cli
 
-    room, home = repos
-    base = _git(home, "rev-parse", "HEAD")
-    (room / ".env").write_text("TOKEN=not-real\n")
-    _git(room, "add", "-f", ".env")
     tree = _git(room, "write-tree")
-    bad = _git(room, "commit-tree", tree, "-p", base, "-m", "bad")
-    _git(room, "update-ref", "refs/heads/bad", bad)
-    bundle = room / "bad.bundle"
-    _git(room, "bundle", "create", "-q", str(bundle), "refs/heads/bad", f"^{base}")
-    sent = {"commit": bad, "base": base, "files": [], "withheld": []}
+    made = _git(room, "commit-tree", tree, *[f for p in parents for f in ("-p", p)], "-m", "x")
+    _git(room, "update-ref", "refs/heads/made", made)
+    bundle = room / "made.bundle"
+    _git(room, "bundle", "create", "-q", str(bundle), "refs/heads/made", f"^{base}")
+    sent = {"commit": made, "base": base, "files": [], "withheld": []}
     sent["bundle"] = base64.b64encode(bundle.read_bytes()).decode()
     answers = cli._host_http_json
 
@@ -198,12 +198,40 @@ def test_a_copy_holding_a_secret_looking_file_is_refused(server, repos, monkeypa
         return answers(**kwargs)
 
     monkeypatch.setattr(cli, "_host_http_json", answer)
+    return made
+
+
+def _absent(home: Path, commit: str) -> bool:
+    found = subprocess.run(["git", "cat-file", "-e", commit], cwd=home, check=False)
+    return found.returncode != 0
+
+
+def test_a_copy_holding_a_secret_looking_file_is_refused(server, repos, monkeypatch):
+    room, home = repos
+    base = _git(home, "rev-parse", "HEAD")
+    _git(room, "add", "-f", ".env")
+    made = _serve(monkeypatch, room, base, base)
 
     result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="y\n")
 
     assert result.exit_code == 1
     assert "look like secrets: .env" in result.output
     assert _git(home, "branch", "--list", "neutral/*") == ""
+    # It was read beside the repository, never written into it.
+    assert _absent(home, made)
+
+
+def test_a_merge_bringing_extra_history_is_refused(server, repos, monkeypatch):
+    room, home = repos
+    base = _git(home, "rev-parse", "HEAD")
+    extra = _git(room, "rev-parse", "HEAD")
+    made = _serve(monkeypatch, room, base, base, extra)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="y\n")
+
+    assert result.exit_code == 1
+    assert "didn't arrive as expected" in result.output
+    assert _absent(home, made) and _absent(home, extra)
 
 
 @pytest.mark.parametrize(
