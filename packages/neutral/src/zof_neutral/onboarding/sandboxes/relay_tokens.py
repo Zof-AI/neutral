@@ -79,6 +79,10 @@ def relay_models(host_config: Mapping[str, object], provider: str) -> tuple[str,
     return tuple(dict.fromkeys(models))
 
 
+class RelayTokensClosedError(Exception):
+    """The sandbox's relay session was revoked; the proxy answers 503 and never re-registers."""
+
+
 class RelayTokens:
     """One relay registration per sandbox, kept in this server and renewed when the relay
     forgets it (restart or idle expiry). The box never sees it."""
@@ -95,6 +99,7 @@ class RelayTokens:
         self._session_id = session_id
         self._models = models
         self._token: str | None = None
+        self._closed = False
         # Created on the proxy's loop at first use; a lock binds to the loop it first waits on.
         self._lock: asyncio.Lock | None = None
 
@@ -102,6 +107,8 @@ class RelayTokens:
         if self._lock is None:
             self._lock = asyncio.Lock()
         async with self._lock:
+            if self._closed:
+                raise RelayTokensClosedError
             token = self._token
             if token is not None and await self._client.token_is_live(token):
                 return token
@@ -109,13 +116,20 @@ class RelayTokens:
             registration = await self._client.register(
                 self._session_id, RELAY_HARNESS_LABEL, self._models
             )
+            if self._closed:
+                # Revoked while registering: end the session again, so the new token dies too.
+                self._revoke_in_background()
+                raise RelayTokensClosedError
             self._token = registration.token
             return registration.token
 
     def revoke(self) -> None:
-        """Ends the sandbox's relay session in the background; a relay that is down is logged."""
+        """Ends the sandbox's relay session for good; a relay that is down is logged."""
+        self._closed = True
         self._token = None
+        self._revoke_in_background()
 
+    def _revoke_in_background(self) -> None:
         def run() -> None:
             try:
                 _run_sync(lambda: self._client.revoke(self._session_id))
@@ -141,6 +155,7 @@ def relay_upstream(name: str, settings: ModelRelaySettings, tokens: RelayTokens)
 __all__ = [
     "RELAY_HARNESS_LABEL",
     "RelayTokens",
+    "RelayTokensClosedError",
     "relay_is_ready",
     "relay_models",
     "relay_upstream",

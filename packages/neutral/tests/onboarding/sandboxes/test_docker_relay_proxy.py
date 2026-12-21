@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 import shutil
@@ -34,6 +35,7 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     box_runtime_config,
 )
 from zof_neutral.onboarding.sandboxes.docker import DockerSandboxError
+from zof_neutral.onboarding.sandboxes.relay_tokens import RelayTokens, RelayTokensClosedError
 
 
 @pytest.fixture(autouse=True)
@@ -312,3 +314,13 @@ def test_unreadable_relay_settings_refuse_the_launch(monkeypatch: pytest.MonkeyP
         _start(launcher, sandbox_id, host_config=_relay_config())
     assert caught.value.reason == "credential_proxy_unavailable"
     assert sandbox_id not in engine.containers
+
+
+def test_a_revoked_relay_session_never_registers_again(relay: StubRelay) -> None:
+    tokens = RelayTokens(relay.settings, "sandbox:s:relay", ("example-large",))
+    assert asyncio.run(tokens()).startswith("zrt_")
+    tokens.revoke()
+    # A request still running after the proxy's stop timeout must not bring the session back.
+    with pytest.raises(RelayTokensClosedError):
+        asyncio.run(tokens())
+    assert len(relay.registrations) == 1
