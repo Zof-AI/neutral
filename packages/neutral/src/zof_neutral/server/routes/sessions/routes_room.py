@@ -38,6 +38,7 @@ from zof_neutral.server.neutral_room_land import (
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
 from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests, waiting_for
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat, requests_expired_before
+from zof_neutral.server.neutral_room_take import TakenWork, take_work
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -241,6 +242,17 @@ class StartBringIn(BringInSource):
     brief_only: bool = False
 
 
+class TakeWork(BaseModel):
+    """What to take home, and the commits the caller's checkout already has."""
+
+    model_config = ConfigDict(extra="forbid")
+    # An agent's key or name; left out, the room's landed work.
+    agent: str | None = Field(default=None, min_length=1, max_length=120)
+    have: list[Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]] = Field(
+        min_length=1, max_length=64
+    )
+
+
 class RoomSettingsPatch(BaseModel):
     """A change to the room's settings; a field left out keeps its value."""
 
@@ -415,6 +427,19 @@ def register_room_routes(
         # Undo needs a signed-in person in the browser, as Land does; a token only reads.
         refusal = "Undo in the browser, signed in." if needs_person(request, auth) else None
         return await changes.changes(conv, user_id, refusal=refusal)
+
+    @router.post("/sessions/{session_id}/take")
+    async def take_room_work(request: Request, session_id: str, body: TakeWork) -> TakenWork:
+        """One commit of the room's landed work, or an agent's, for the caller's own checkout."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        require_rooms()
+        # The same rule as seeing the room's file names: taking changes nothing in the room.
+        if not await files_allowed(user_id, conv):
+            raise ZofNeutralError(
+                "You need edit access, or the owner's file sharing, to take this room's work.",
+                code=ErrorCode.FORBIDDEN,
+            )
+        return await take_work(changes, conv, body.agent, body.have)
 
     @router.get("/sessions/{session_id}/changes/file")
     async def room_changed_file(
