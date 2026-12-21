@@ -164,6 +164,10 @@ CREDENTIAL_PROXY_PORT_DEFAULT: int = 8788
 CREDENTIAL_PROXY_TOKEN_ENV_VAR: str = "ZOF_NEUTRAL_CREDENTIAL_PROXY_TOKEN"
 # Marks a Pod whose route lives in this server process, so a restarted server can end it.
 _PROXY_LABEL: str = "neutral.zof.ai/credential-proxy"
+# Which server launched a proxied Pod, so its restart sweep never ends another server's Pods.
+_INSTANCE_LABEL: str = "neutral.zof.ai/instance"
+# In a cluster the server's own namespace names it, stable across restarts.
+_SERVICE_ACCOUNT_NAMESPACE_FILE: str = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 # Seconds between sweeps for proxied Pods whose route a server restart took.
 MAINTENANCE_INTERVAL_S: float = 60.0
 
@@ -774,6 +778,7 @@ def build_job_manifest(
     git_config: Sequence[tuple[str, str]] | None = None,
     proxy_header_url: str | None = None,
     proxy_token_in_secret: bool = False,
+    instance: str | None = None,
 ) -> dict[str, object]:
     """
     Build the sandbox Job manifest as a plain dict.
@@ -1087,6 +1092,8 @@ def build_job_manifest(
     labels = {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _ROLE_LABEL: _ROLE_VALUE}
     if proxy_token_in_secret:
         labels[_PROXY_LABEL] = "1"
+        if instance is not None:
+            labels[_INSTANCE_LABEL] = instance
     if agent_name:
         if _is_valid_label_value(agent_name):
             labels[_AGENT_LABEL] = agent_name
@@ -1433,7 +1440,8 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         pod_ready_timeout_s: int | None = None,
         runtime_class: str | None = None,
         home_size_limit: str | None = _HOME_SIZE_LIMIT_DEFAULT,
-        credential_proxy_port: int = CREDENTIAL_PROXY_PORT_DEFAULT,
+        credential_proxy_port: int | None = None,
+        instance_id: str | None = None,
     ) -> None:
         """
         Store provider config for lazy use by :meth:`start_host` / :meth:`terminate`.
@@ -1463,7 +1471,14 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         self._pod_ready_timeout_s = pod_ready_timeout_s
         self._runtime_class = runtime_class
         self._home_size_limit = home_size_limit
+        if credential_proxy_port is None:
+            credential_proxy_port = CREDENTIAL_PROXY_PORT_DEFAULT
         self._credential_proxy_port = credential_proxy_port
+        if instance_id is not None and not _is_valid_label_value(instance_id):
+            raise ValueError(
+                f"sandbox.kubernetes.instance_id {instance_id!r} must be a Kubernetes label value"
+            )
+        self._instance = instance_id
         self._core: k8s_client.CoreV1Api | None = None
         self._batch: k8s_client.BatchV1Api | None = None
         self._api_client: k8s_client.ApiClient | None = None
@@ -1777,6 +1792,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                         git_config=proxy.git_config,
                         proxy_header_url=proxy.url,
                         proxy_token_in_secret=proxy.token is not None,
+                        instance=self._instance_id() if proxy.token is not None else None,
                     )
                     # Secret before Job so the Pod's secretKeyRef resolves
                     # immediately.
@@ -1820,6 +1836,25 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
             PROXIES.stop(sandbox_id)
             raise
 
+    def _instance_id(self) -> str:
+        """This server's id on its proxied Pods: config, else its namespace, else its saved id."""
+        if self._instance is None:
+            try:
+                with open(_SERVICE_ACCOUNT_NAMESPACE_FILE, encoding="utf-8") as handle:
+                    candidate = f"ns-{handle.read().strip()}"
+            except OSError:
+                candidate = ""
+            if candidate == "ns-" or not _is_valid_label_value(candidate):
+                # Out of cluster: the id the server keeps in its data dir, as Docker does.
+                from zof_neutral.onboarding.sandboxes.docker import (
+                    _resolve_data_dir,
+                    load_or_create_instance_id,
+                )
+
+                candidate = load_or_create_instance_id(_resolve_data_dir())
+            self._instance = candidate
+        return self._instance
+
     def run_maintenance(self) -> None:
         """End proxied Pods whose route this process does not hold, so their sessions relaunch.
 
@@ -1833,10 +1868,14 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         from urllib3.exceptions import HTTPError
 
         namespace = self._resolve_namespace()
+        instance = self._instance_id()
         try:
             pods = self._load_core().list_namespaced_pod(
                 namespace,
-                label_selector=f"{_MANAGED_BY_LABEL}={_MANAGED_BY_VALUE},{_PROXY_LABEL}=1",
+                label_selector=(
+                    f"{_MANAGED_BY_LABEL}={_MANAGED_BY_VALUE},{_PROXY_LABEL}=1,"
+                    f"{_INSTANCE_LABEL}={instance}"
+                ),
                 _request_timeout=_POD_READY_REQUEST_TIMEOUT_S,
             )
         except (ApiException, HTTPError):
@@ -1850,6 +1889,8 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
             if _pod_phase(pod) not in ("Pending", "Running"):
                 continue
             pod_labels = getattr(getattr(pod, "metadata", None), "labels", None) or {}
+            if pod_labels.get(_INSTANCE_LABEL) != instance:
+                continue  # another server's Pod, whatever the API returned
             job = pod_labels.get("batch.kubernetes.io/job-name") or pod_labels.get("job-name")
             if job and job not in live:
                 stale.add(job)
@@ -1904,7 +1945,9 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                 f"the credential proxy could not listen on port {self._credential_proxy_port} "
                 "(sandbox.kubernetes.credential_proxy_port); the sandbox was not created"
             ) from None
-        box = PROXIES.start_routed(sandbox_id, upstreams, listener, host_id=host_id)
+        box = PROXIES.start_routed(
+            sandbox_id, upstreams, listener, instance=self._instance_id(), host_id=host_id
+        )
         host = urlsplit(server_url).hostname or ""
         host = f"[{host}]" if ":" in host else host
         proxy_url = f"http://{host}:{listener.port}/{box.route}"

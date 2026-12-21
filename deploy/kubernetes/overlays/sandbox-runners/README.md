@@ -191,6 +191,8 @@ the per-Job Secret next to the launch token, never in the Pod spec.
   The server can't detect replicas without more RBAC, so this is on you.
 - **Server restart.** A restart drops every route. Every 60 s the server ends running
   proxied Pods it holds no route for, so their sessions relaunch on the next message.
+  It only looks at Pods labelled with its own `neutral.zof.ai/instance` (its namespace,
+  or `instance_id`), so servers sharing a runner namespace never end each other's Pods.
 - **NetworkPolicies need an enforcing CNI** (Calico, Cilium, ...). Without one they are
   accepted but do nothing, and only the per-Pod token protects the proxy port.
 
@@ -206,6 +208,7 @@ the per-Job Secret next to the launch token, never in the Pod spec.
 | `host_config` | Optional, top-level under `sandbox:` (provider-agnostic, not inside `kubernetes:`): verbatim in-sandbox `~/.zof-neutral/config.yaml` content installed before `zof-neutral host` starts — e.g. a `providers:` block routing the `pi` harness through a self-hosted gateway (LiteLLM/vLLM). Server-managed: entries injected by a previous launch are replaced or removed on the next launch/resume; config created inside the sandbox survives. Keys as `api_key_ref: env:VAR`, resolved on the server and served through the credential proxy. Validated at server startup. |
 | `namespace` | Runner-Pod namespace (defaults to `zof-neutral-sandboxes`). |
 | `secret_name` | `agent_sandbox` only: a Secret projected via `envFrom`. Refused for `kubernetes`. |
+| `instance_id` | Optional label value naming this server on its proxied Pods (default: `ns-<server namespace>`). Set it when two servers in one namespace share a runner namespace. |
 | `credential_proxy_port` | Port runner Pods reach the server's credential proxy on (default `8788`); keep `service-patch.yaml` and `networkpolicy.yaml` in step. |
 | `service_account` | ServiceAccount the runner Pods run as (powerless). |
 | `image` | Optional runner image override (defaults to the official multi-arch amd64/arm64 host image). |

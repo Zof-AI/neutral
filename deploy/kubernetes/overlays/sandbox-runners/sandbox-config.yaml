@@ -36,6 +36,7 @@ data:
         # Port runner Pods reach the server's credential proxy on (default 8788); keep it
         # in step with service-patch.yaml and networkpolicy.yaml.
         # credential_proxy_port: 8788
+        # instance_id: prod          # names this server on its pods; default ns-<server namespace>
         # ServiceAccount the runner Pods run as (deliberately powerless).
         service_account: zof-neutral-runner
         # ── all optional below ──

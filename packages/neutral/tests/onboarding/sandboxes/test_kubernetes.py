@@ -1486,10 +1486,17 @@ def fake_clients(monkeypatch: pytest.MonkeyPatch) -> tuple[_FakeCore, _FakeBatch
     return core, batch
 
 
+_INSTANCE = "srv-a"
+
+
 def _launcher() -> KubernetesSandboxLauncher:
     """A launcher pinned to in-cluster config with explicit, env-free settings."""
     return KubernetesSandboxLauncher(
-        in_cluster=True, namespace="zof-neutral-sandboxes", env=(), credential_proxy_port=0
+        in_cluster=True,
+        namespace="zof-neutral-sandboxes",
+        env=(),
+        credential_proxy_port=0,
+        instance_id=_INSTANCE,
     )
 
 
@@ -2462,9 +2469,10 @@ def test_only_the_job_launcher_uses_the_credential_proxy() -> None:
     assert AgentSandboxLauncher().capabilities.uses_credential_proxy is False
 
 
-def _labelled_pod(job: str, phase: str) -> SimpleNamespace:
+def _labelled_pod(job: str, phase: str, instance: str = _INSTANCE) -> SimpleNamespace:
+    labels = {"job-name": job, k8s._INSTANCE_LABEL: instance}
     return SimpleNamespace(
-        metadata=SimpleNamespace(name=f"{job}-abcde", labels={"job-name": job}),
+        metadata=SimpleNamespace(name=f"{job}-abcde", labels=labels),
         status=SimpleNamespace(phase=phase),
     )
 
@@ -2476,8 +2484,9 @@ def test_only_a_pod_with_a_route_is_labelled_for_the_restart_sweep(
     _proxied_start(_launcher(), "zof-neutral-job-label")
     try:
         job = batch.created_jobs[0]
-        assert job["metadata"]["labels"][k8s._PROXY_LABEL] == "1"
-        assert job["spec"]["template"]["metadata"]["labels"][k8s._PROXY_LABEL] == "1"
+        for labels in (job["metadata"]["labels"], job["spec"]["template"]["metadata"]["labels"]):
+            assert labels[k8s._PROXY_LABEL] == "1"
+            assert labels[k8s._INSTANCE_LABEL] == _INSTANCE
     finally:
         PROXIES.stop("zof-neutral-job-label")
     _setup_pod_discovery(core)
@@ -2508,6 +2517,7 @@ def test_maintenance_ends_running_pods_whose_route_a_restart_took(
         launcher.run_maintenance()
         assert sorted(batch.deleted_jobs) == ["zof-neutral-job-pending", "zof-neutral-job-stale"]
         assert f"{k8s._PROXY_LABEL}=1" in core.last_label_selector
+        assert f"{k8s._INSTANCE_LABEL}={_INSTANCE}" in core.last_label_selector
         assert "zof-neutral-job-live" in PROXIES.sandbox_ids()
     finally:
         PROXIES.stop("zof-neutral-job-live")
@@ -2545,3 +2555,37 @@ def test_a_sensitive_env_name_points_at_the_proxy_not_a_secret(
         launcher._resolve_sandbox_env()
     assert "secret_name" not in str(excinfo.value)
     assert "credential proxy" in str(excinfo.value)
+
+
+def test_maintenance_never_touches_another_servers_pods(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """Two servers sharing a runner namespace must not end each other's proxied Pods."""
+    core, batch = fake_clients
+    core.pod_list_items = [
+        _labelled_pod("zof-neutral-job-staging", "Running", instance="srv-b"),
+        SimpleNamespace(
+            metadata=SimpleNamespace(name="x-abcde", labels={"job-name": "zof-neutral-job-x"}),
+            status=SimpleNamespace(phase="Running"),
+        ),
+    ]
+    _launcher().run_maintenance()
+    assert batch.deleted_jobs == []
+
+
+def test_the_instance_id_is_stable_across_restarts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a cluster it is the server's own namespace, so a restarted server finds its Pods."""
+    namespace_file = tmp_path / "namespace"
+    namespace_file.write_text("zof-neutral-staging\n")
+    monkeypatch.setattr(k8s, "_SERVICE_ACCOUNT_NAMESPACE_FILE", str(namespace_file))
+    first = KubernetesSandboxLauncher(in_cluster=True)._instance_id()
+    assert first == "ns-zof-neutral-staging"
+    assert KubernetesSandboxLauncher(in_cluster=True)._instance_id() == first
+    assert KubernetesSandboxLauncher(instance_id="prod-1")._instance_id() == "prod-1"
+
+
+def test_an_invalid_instance_id_is_refused() -> None:
+    with pytest.raises(ValueError, match="instance_id"):
+        KubernetesSandboxLauncher(instance_id="not a label!")
