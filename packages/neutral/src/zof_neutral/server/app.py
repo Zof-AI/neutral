@@ -3502,6 +3502,15 @@ def create_app(
             if _provider.owner_identity_resolver is not None
             and getattr(app.state, f"{_provider.name}_store", None) is not None
         }
+        if getattr(app.state, "github_store", None) is not None:
+            from zof_neutral.server.github_identity import resolve_github_credential
+
+            # Self-hosted git token source: the proxy uses the owner's token host-side only.
+            _owner_credentials["github"] = blocking_owner_resolver(
+                resolve_github_credential,
+                store=app.state.github_store,
+                client=getattr(app.state, "github_client", None),
+            )
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
         app.state.sandbox_config = sandbox_config

@@ -103,6 +103,7 @@ stores into ``create_app``):
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import ipaddress
 import itertools
 import logging
@@ -139,6 +140,7 @@ from zof_neutral.onboarding.sandboxes.types import GitCloneOptions, RepoWorkspac
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 
 if TYPE_CHECKING:
+    from zof_neutral.inner.git_token_sources import GitTokenSource
     from zof_neutral.onboarding.sandboxes import SandboxHostLauncher
     from zof_neutral.server.session_mcp_selection import SessionMcpSelection
     from zof_neutral.stores.agent_store import AgentStore
@@ -3368,8 +3370,25 @@ async def _start_sandbox_host(
     host_config: dict[str, object] | None,
     agent_name: str | None = None,
     on_stage: SandboxStageObserver | None = None,
+    git_tokens: GitTokenSource | None = None,
 ) -> str:
     """Start a host without sending absent optional arguments to legacy launchers."""
+    if _uses_credential_proxy(launcher):
+        # A proxied launcher is in-tree and current, so it takes every keyword.
+        start_proxied = cast(Callable[..., str], launcher.start_host)
+        return await asyncio.to_thread(
+            start_proxied,
+            sandbox_id,
+            token=token,
+            host_id=host_id,
+            host_name=host_name,
+            server_url=server_url,
+            repos=repos,
+            host_config=host_config,
+            on_stage=on_stage,
+            agent_name=agent_name,
+            git_tokens=git_tokens,
+        )
     # Gated on the capability, not on the value: start_host is side-effecting and
     # non-idempotent, so we never probe the signature by passing then retrying.
     # `agent_name` is declared on the classifying launcher's `start_host` alone,
@@ -3435,6 +3454,35 @@ async def _start_sandbox_host(
         host_config=host_config,
         on_stage=on_stage,
     )
+
+
+def _uses_credential_proxy(launcher: SandboxHostLauncher) -> bool:
+    # getattr: embedding deployments may inject duck-typed launchers.
+    capabilities = getattr(launcher, "capabilities", None)
+    return bool(getattr(capabilities, "uses_credential_proxy", False))
+
+
+async def _git_token_source(
+    launcher: SandboxHostLauncher,
+    owner: str,
+    owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
+) -> GitTokenSource | None:
+    """Zof-connected servers mint one-repo tokens; others use the owner's GitHub connection."""
+    if not _uses_credential_proxy(launcher):
+        return None
+    from zof_neutral.db.db_models import current_workspace_id
+    from zof_neutral.inner.git_token_sources import ControlPlaneGitTokens, OwnerGitTokens
+    from zof_neutral.server import zof_repository_binding as binding
+
+    lookup = await binding.lookup_from_env()
+    if isinstance(lookup, binding.ControlPlaneRepositories):
+        return ControlPlaneGitTokens(lookup.post, current_workspace_id())
+    resolver = (owner_credentials or {}).get("github")
+    if resolver is None:
+        return None
+    # The proxy calls from its own thread; the launch's workspace scope must go with it.
+    context = contextvars.copy_context()
+    return OwnerGitTokens(lambda: context.copy().run(resolver, owner))
 
 
 async def _register_and_start_host(
@@ -3534,6 +3582,7 @@ async def _register_and_start_host(
             )
         # Arm the token before the host starts so its first dial-back authenticates.
         # Providers may replace the reserved sandbox ID during startup.
+        git_tokens = await _git_token_source(launcher, owner, owner_credentials)
         workspace = await _start_sandbox_host(
             launcher,
             sandbox_id,
@@ -3547,6 +3596,7 @@ async def _register_and_start_host(
             ),
             agent_name=agent_name,
             on_stage=on_stage,
+            git_tokens=git_tokens,
         )
         # Some providers assign the real sandbox id only at start (Lambda
         # MicroVMs' run-microvm returns a microvmId unknowable at provision

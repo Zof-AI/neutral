@@ -132,3 +132,34 @@ def test_resolver_fault_degrades_to_connected_false() -> None:
     resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
     assert resp.status_code == 200
     assert resp.json() == {"connected": False}
+
+
+@dataclass
+class _ProxiedManaged:
+    user_id: str
+    sandbox_provider: str
+
+
+class _ProxiedHostStore(_FakeHostStore):
+    """A host in a docker sandbox, whose git goes through the server-side proxy."""
+
+    def resolve_launch_token(self, host_id: str, token: str) -> _ProxiedManaged | None:
+        managed = super().resolve_launch_token(host_id, token)
+        return None if managed is None else _ProxiedManaged(managed.user_id, "docker")
+
+
+def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> None:
+    store = GithubConnectionStore(db_uri, SecretBox("enc-secret"))
+    store.upsert(
+        "alice@example.com",
+        github_login="octocat",
+        github_user_id=42,
+        tokens=GitHubTokenSet("ghu_live", "ghr_x", None, None, "repo"),
+    )
+    tc = _app(_ProxiedHostStore("host1", "launch-tok", "alice@example.com"), github_store=store)
+    resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
+    assert resp.status_code == 200
+    assert resp.json() == {"connected": False}
+    assert "ghu_live" not in resp.text
+    # Auth still comes first for a proxied host.
+    assert tc.get("/v1/hosts/host1/credentials/github").status_code == 401

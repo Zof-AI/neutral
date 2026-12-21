@@ -35,6 +35,7 @@ import logging
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 
+from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import PROXIED_SANDBOX_PROVIDERS
 from zof_neutral.server.connections_registry import connection_providers
 from zof_neutral.stores.host_store import HostStore
 
@@ -80,6 +81,12 @@ def create_host_credentials_router(host_store: HostStore) -> APIRouter:
         )
         if managed is None:
             raise HTTPException(status_code=401, detail="unauthenticated")
+        if provider == "github" and getattr(managed, "sandbox_provider", None) in (
+            PROXIED_SANDBOX_PROVIDERS
+        ):
+            # Git reaches GitHub through the server-side proxy, so the owner's token never
+            # goes into the box; "not connected" also keeps the host from wiring a helper.
+            return {"connected": False}
         # Resolve provider only after auth so the endpoint reveals nothing to an
         # unauthenticated caller. A resolver with no configured store on this
         # server (or an unknown provider) is a 404 — nothing to vend.

@@ -14,6 +14,9 @@ from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstr
 from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream
 
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
+# Providers whose boxes reach GitHub only through the proxy; the host credential route
+# never hands their hosts the owner's token.
+PROXIED_SANDBOX_PROVIDERS: Final = frozenset({"docker"})
 # Docker Desktop forwards this name to the host's loopback, where the proxy listens.
 DOCKER_DESKTOP_HOST: Final = "host.docker.internal"
 _GITHUB_HTTPS: Final = re.compile(
@@ -150,6 +153,7 @@ def probe_address(placement: ProxyPlacement, port: int) -> str:
 
 
 __all__ = [
+    "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
     "ProxyPlacement",
