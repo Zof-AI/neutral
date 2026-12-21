@@ -30,6 +30,7 @@ from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     MAIN_HANDED_LABEL,
     REPORTS_BACKGROUND_WORK,
+    SNAPSHOT_LABEL,
     RoomAgent,
     Turn,
     _display_names,
@@ -251,9 +252,18 @@ async def start_handoff(
                 )
             unmark_handed_off(source.session_id)
             raise
+        await _starts_from(rooms, created, saved["commit"])
         notice = await _announce(rooms, room, source, created, started_by)
     _first_turn(rooms, app, room, created, brief, started_by, notice)
     return created
+
+
+async def _starts_from(rooms: RoomService, created: RoomAgent, commit: str) -> None:
+    """Diff the successor's first turn from the work it took over, never crediting it that work."""
+    if created.session_id is not None:
+        await asyncio.to_thread(
+            rooms.store.set_labels, created.session_id, {SNAPSHOT_LABEL: commit}
+        )
 
 
 async def _announce(
@@ -412,6 +422,7 @@ async def _switch_chat_held(
                 # The snapshot's repository, where the branch was made.
                 workspace=fresh.workspace,
             )
+            await _starts_from(rooms, created, commit)
             # Only now do untagged messages go to it: it runs on the chat's work.
             await asyncio.to_thread(
                 _save_source, rooms, room, replace(source, idle=True, handed_to=created.key)
