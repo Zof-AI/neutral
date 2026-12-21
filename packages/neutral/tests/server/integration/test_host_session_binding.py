@@ -3789,7 +3789,7 @@ async def test_resumable_managed_wake_drops_fresh_local_tunnels_when_provider_pa
     db_uri: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A paused resumable host wakes stale tunnels and signals re-address when online cross-replica."""
+    """A paused resumable host wakes stale tunnels and signals re-address cross-replica."""
     from zof_neutral.server.routes import sessions as sessions_module
 
     host_store = HostStore(db_uri)
