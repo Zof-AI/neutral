@@ -263,3 +263,34 @@ def test_a_refusal_carries_no_stale_host_hint() -> None:
     from zof_neutral.cli_diagnostics import suppresses_recovery_hint
 
     assert suppresses_recovery_hint(room_bring_cli._stop("Refused.", room_bring_cli.REFUSED))
+
+
+def test_browser_review_works_without_a_terminal_or_sign_in(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A coding agent's shell has no terminal, so the person says yes in the room instead.
+    monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: False)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring", "--browser"])
+
+    assert result.exit_code == 0, result.output
+    assert _posts(server) == []
+    link = f"http://s/c/conv_room?bring=codex&session=c-1&host={HOST}"
+    assert server["opened"] == [link]
+    assert link in result.output and "press Start in your browser" in result.output
+
+
+def test_browser_needs_bring(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--browser"])
+
+    assert result.exit_code == 2 and "--bring" in result.output
+
+
+def test_without_a_terminal_the_refusal_names_the_browser_review(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: False)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
+
+    assert result.exit_code == 3 and "--browser" in result.output

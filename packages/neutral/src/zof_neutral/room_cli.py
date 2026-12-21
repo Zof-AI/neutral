@@ -13,6 +13,8 @@ from typing import Any
 
 import click
 
+from zof_neutral.room_bring_cli import SIGN_IN, UNREACHABLE, _Stop, _stop
+
 # The server's labels (server/neutral_rooms.py): an added agent; an agent's own session.
 _AGENT_LABEL_PREFIX = "neutral.agent."
 _MEMBER_ROOM_LABEL = "neutral.room"
@@ -151,6 +153,12 @@ def own_session_refusal(labels: dict[str, Any]) -> str | None:
     default=False,
     help="With --bring: send only the brief, without the folder's files.",
 )
+@click.option(
+    "--browser",
+    is_flag=True,
+    default=False,
+    help="With --bring: review the brief and press Start in your browser, not here.",
+)
 def room(
     room: str | None,
     server: str | None,
@@ -159,6 +167,7 @@ def room(
     source: str | None,
     session_id: str | None,
     brief_only: bool,
+    browser: bool,
 ) -> None:
     """List the rooms you can open, or open one by name or ID.
 
@@ -171,8 +180,8 @@ def room(
     """
     import time
 
-    if not bring and (source or session_id or brief_only):
-        raise click.UsageError("--from, --session and --brief-only go with --bring.")
+    if not bring and (source or session_id or brief_only or browser):
+        raise click.UsageError("--from, --session, --brief-only and --browser go with --bring.")
     if bring and room is None:
         raise click.UsageError("Name the room to bring work into.")
     if session_id and not source:
@@ -182,7 +191,7 @@ def room(
 
     base_url = _cli._resolve_attach_server(server, _cli._load_effective_config().get("server"))
     if base_url is None:
-        raise click.ClickException(
+        raise _Stop(
             "No Neutral server to ask. Start one with `zof-neutral start`, or pass --server <url>."
         )
     rows = _list_rooms(base_url)
@@ -199,11 +208,11 @@ def room(
     room_id = chosen.id if isinstance(chosen, RoomRow) else room.strip()
     session = _get(base_url, f"/v1/sessions/{room_id}")
     if session is None:
-        raise click.ClickException(chosen if isinstance(chosen, str) else "Room not found.")
+        raise _Stop(chosen if isinstance(chosen, str) else "Room not found.")
     labels = session.get("labels") if isinstance(session.get("labels"), dict) else {}
     refusal = own_session_refusal(labels)
     if refusal is not None:
-        raise click.ClickException(refusal)
+        raise _Stop(refusal)
     if isinstance(chosen, RoomRow):
         in_room = True
     else:
@@ -212,7 +221,7 @@ def room(
         from zof_neutral.room_bring_cli import bring as bring_in
 
         if not in_room:
-            raise click.ClickException("That chat isn't a room. Add an agent to it first.")
+            raise _Stop("That chat isn't a room. Add an agent to it first.")
         title = session.get("title") if isinstance(session.get("title"), str) else "the room"
         bring_in(
             base_url,
@@ -221,6 +230,7 @@ def room(
             source=source,
             session_id=session_id,
             brief_only=brief_only,
+            browser=browser,
         )
         return
     from zof_neutral.chat import run_attach
@@ -243,11 +253,12 @@ def _get(base_url: str, path: str, params: dict[str, str | int] | None = None) -
     # custom-lint: disable-next=session-list-visibility -- callers listing sessions pass it
     result = _cli._host_http_json(base_url=base_url, method="GET", path=path, params=params)
     if result.status_code == 0:
-        raise click.ClickException(
-            f"Couldn't reach {display_server_url(base_url)}. Check that the server is running."
+        raise _stop(
+            f"Couldn't reach {display_server_url(base_url)}. Check that the server is running.",
+            UNREACHABLE,
         )
     if result.status_code == 401:
-        raise click.ClickException("Sign in first: zof-neutral login")
+        raise _stop("Sign in first: zof-neutral login", SIGN_IN)
     if result.status_code != 200:
         return None
     return result.body
@@ -261,7 +272,7 @@ def _list_rooms(base_url: str) -> list[RoomRow]:
         params={"limit": _LIST_LIMIT, "sort_by": "updated_at", "visibility": "all"},
     )
     if not isinstance(page, dict):
-        raise click.ClickException("The server didn't list your chats. Try again in a moment.")
+        raise _Stop("The server didn't list your chats. Try again in a moment.")
     return rooms_from_sessions(page.get("data") or [], me)
 
 
