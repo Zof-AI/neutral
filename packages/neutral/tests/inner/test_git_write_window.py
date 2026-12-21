@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from collections.abc import AsyncIterator, Callable
@@ -9,6 +10,7 @@ from collections.abc import AsyncIterator, Callable
 import httpx
 import pytest
 
+from zof_neutral.inner.git_push_inspect import PushUnreadable
 from zof_neutral.inner.git_token_sources import (
     ControlPlaneGitTokens,
     GitToken,
@@ -19,6 +21,7 @@ from zof_neutral.inner.git_token_sources import (
 from zof_neutral.inner.git_write_window import (
     ZERO_SHA,
     GitWriteGate,
+    Inspect,
     land_ref,
     receive_pack_commands,
 )
@@ -113,8 +116,19 @@ async def _push(client: httpx.AsyncClient, body: bytes, **headers: str) -> httpx
     )
 
 
-def _gate(tokens: _Tokens, clock: Callable[[], float] | None = None) -> GitWriteGate:
-    return GitWriteGate(REPO, tokens, sandbox_id="sbx-1", clock=clock or _Clock())
+async def _clean(body: bytes, remote: str, token: str) -> list[str]:
+    return []
+
+
+def _gate(
+    tokens: _Tokens,
+    clock: Callable[[], float] | None = None,
+    inspect: Inspect = _clean,
+    **kw: int,
+) -> GitWriteGate:
+    return GitWriteGate(
+        REPO, tokens, sandbox_id="sbx-1", clock=clock or _Clock(), inspect=inspect, **kw
+    )
 
 
 # --- pkt-line parsing ---
@@ -363,3 +377,136 @@ async def test_every_window_event_is_one_audit_line_with_no_token(
     assert events == ["opened", "refused", "used", "closed"]
     assert all(f"land={LAND}" in line and "sandbox=sbx-1" in line for line in lines)
     assert all(WRITE not in line and READ not in line and SESSION not in line for line in lines)
+
+
+# --- the server reads the pack itself ---
+
+
+async def test_a_push_whose_pack_adds_a_secret_is_refused_and_uses_the_window() -> None:
+    seen: list[tuple[bytes, str, str]] = []
+
+    async def finds(body: bytes, remote: str, token: str) -> list[str]:
+        seen.append((body, remote, token))
+        return [".env"]
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, inspect=finds)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+        again = await _push(client, _push_body((OLD, NEW, REF)))
+    assert (refused.status_code, again.status_code) == (403, 403)
+    assert upstream.requests == []
+    # The whole body, the repo the pack builds on and the window's token, all server side.
+    assert seen == [(_push_body((OLD, NEW, REF)), "https://github.com/acme/app.git", WRITE)]
+
+
+async def test_a_pack_that_cant_be_read_is_refused() -> None:
+    async def unreadable(body: bytes, remote: str, token: str) -> list[str]:
+        raise PushUnreadable("bad pack")
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, inspect=unreadable)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+async def test_the_default_gate_reads_the_pack_and_refuses_garbage() -> None:
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = GitWriteGate(REPO, tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)))
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+async def test_a_push_bigger_than_the_limit_is_refused() -> None:
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, max_push_bytes=100)
+    await gate.open(LAND, REF, OLD, NEW)
+    async with _client(gate, tokens, upstream) as client:
+        refused = await _push(client, _push_body((OLD, NEW, REF)) + b"\x00" * 200)
+    assert refused.status_code == 403
+    assert upstream.requests == []
+
+
+# --- the token ends with its window ---
+
+
+class _Revoking(_Tokens):
+    def __init__(self, fails: bool = False) -> None:
+        super().__init__()
+        self.revoked: list[str] = []
+        self.fails = fails
+
+    async def revoke(self, token: str) -> None:
+        self.revoked.append(token)
+        if self.fails:
+            raise RuntimeError("github said no")
+
+
+async def _settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_closing_the_window_revokes_its_token_once() -> None:
+    tokens = _Revoking()
+    gate = _gate(tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    gate.close(LAND)
+    gate.close(LAND)
+    await _settle()
+    assert tokens.revoked == [WRITE]
+
+
+async def test_an_expired_window_revokes_its_token() -> None:
+    tokens, clock = _Revoking(), _Clock()
+    gate = _gate(tokens, clock)
+    await gate.open(LAND, REF, OLD, NEW, ttl=5)
+    clock.now += 6
+    assert not gate.is_open(LAND)
+    gate.close(LAND)
+    await _settle()
+    assert tokens.revoked == [WRITE]
+
+
+async def test_a_failed_revoke_is_logged_and_never_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tokens = _Revoking(fails=True)
+    gate = _gate(tokens)
+    await gate.open(LAND, REF, OLD, NEW)
+    with caplog.at_level(logging.INFO, logger="zof_neutral.inner.git_write_window"):
+        gate.close(LAND)
+        await _settle()
+    lines = [r.getMessage() for r in caplog.records if r.name.endswith("git_write_window")]
+    assert any(line.startswith("push window revoke_failed") for line in lines)
+    assert all(WRITE not in line for line in lines)
+
+
+async def test_the_control_plane_source_revokes_at_github() -> None:
+    calls: list[str] = []
+
+    async def post(path: str, body: bytes) -> tuple[int, object, float | None]:
+        raise AssertionError("not minted here")
+
+    async def ok(token: str) -> int:
+        calls.append(token)
+        return 204
+
+    async def gone(token: str) -> int:
+        return 401
+
+    await ControlPlaneGitTokens(post, 7, revoke_call=ok).revoke(WRITE)
+    assert calls == [WRITE]
+    with pytest.raises(GitTokenUnavailable):
+        await ControlPlaneGitTokens(post, 7, revoke_call=gone).revoke(WRITE)
+
+
+def test_the_owner_connection_is_never_revoked() -> None:
+    assert not hasattr(OwnerGitTokens(lambda: {"token": WRITE}), "revoke")

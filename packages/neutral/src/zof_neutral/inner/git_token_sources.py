@@ -10,6 +10,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Literal, Protocol, runtime_checkable
 
+import httpx
+
 from zof_neutral.inner.local_credential_proxy import Upstream
 
 if TYPE_CHECKING:
@@ -43,6 +45,23 @@ _WRITE_CODES: Final = _KNOWN_CODES | frozenset(
 _REASON_RE: Final = re.compile(r"[A-Za-z0-9._:/#-]{1,200}\Z")
 
 Post = Callable[[str, bytes], Awaitable[tuple[int, object, float | None]]]
+# Revokes an installation token at GitHub; returns the HTTP status.
+Revoke = Callable[[str], Awaitable[int]]
+_GITHUB_API: Final = "https://api.github.com"
+
+
+async def github_revoke(token: str) -> int:
+    """``DELETE /installation/token``: GitHub's own way for a token to end itself."""
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        response = await client.delete(
+            f"{_GITHUB_API}/installation/token",
+            headers={
+                "authorization": f"Bearer {token}",
+                "accept": "application/vnd.github+json",
+                "x-github-api-version": "2022-11-28",
+            },
+        )
+    return response.status_code
 
 
 class GitTokenUnavailable(Exception):
@@ -83,8 +102,10 @@ class ControlPlaneGitTokens:
         *,
         access: GitAccess = "read",
         clock: Callable[[], float] = time.monotonic,
+        revoke_call: Revoke = github_revoke,
     ) -> None:
         self._post = post
+        self._revoke_call = revoke_call
         self._workspace_id = workspace_id
         self._access = access
         self._clock = clock
@@ -132,6 +153,12 @@ class ControlPlaneGitTokens:
             # A read token here would only fail at the push; refuse before opening a window.
             raise GitTokenUnavailable("unavailable")
         return _parse_minted(payload, repository, started)
+
+    async def revoke(self, token: str) -> None:
+        """End a write token when its window closes, so it never lives out its hour."""
+        status = await self._revoke_call(token)
+        if status != 204:
+            raise GitTokenUnavailable("revoke_failed")
 
     async def _mint(self, repository: str) -> GitToken:
         body = json.dumps(
@@ -248,6 +275,7 @@ __all__ = [
     "GitTokenUnavailable",
     "GitWriteTokens",
     "OwnerGitTokens",
+    "github_revoke",
     "read_only_git",
     "repository_upstream",
 ]

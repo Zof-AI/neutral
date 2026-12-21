@@ -61,10 +61,6 @@ _HOP_BY_HOP: Final = frozenset(
 _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
 
-# How much of a gated request's body a gate may read before deciding; a git command list fits.
-_GATE_HEAD_BYTES: Final = 65536
-
-
 @dataclass(frozen=True)
 class Admission:
     """A gate's yes: the credential to send instead of the upstream's own, and an after-hook."""
@@ -76,7 +72,9 @@ class Admission:
 class RequestGate(Protocol):
     """Decides requests ``permits`` refuses, such as a push the server allowed for a while."""
 
-    def wants_head(self, method: str, path: str, query: str) -> bool: ...
+    def head_limit(self, method: str, path: str, query: str) -> int:
+        """How many body bytes to read before :meth:`admit`; 0 reads none."""
+        ...
 
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
@@ -237,8 +235,9 @@ class CredentialProxyApp:
             if upstream.gate is None:
                 return _refuse(403, "request_not_permitted")
             head = b""
-            if upstream.gate.wants_head(request.method, rest, query):
-                head, content = await _read_head(request, _GATE_HEAD_BYTES)
+            limit = upstream.gate.head_limit(request.method, rest, query)
+            if limit > 0:
+                head, content = await _read_head(request, limit)
             try:
                 admission = await upstream.gate.admit(
                     request.method, rest, query, request.headers, head
