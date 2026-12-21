@@ -197,12 +197,12 @@ FROM node:${NODE_VERSION}-slim AS node-runtime
 # sandboxes without an in-sandbox install. No SPA, no psycopg, no server
 # entrypoint.
 #
-# Also carries two additions for sandbox runtimes that isolate the agent
-# further, inert for the built-in providers:
+# Also carries:
 #   - iproute2 / nftables: for runtimes that put each sandbox in its own
 #     network namespace and route egress through a policy proxy.
-#   - a non-root `sandbox` user/group: for runtimes that drop privileges to a
-#     user literally named `sandbox` before running the agent.
+#   - a non-root `sandbox` user/group: the Docker provider runs the host as
+#     this user (docker.py `_RUN_AS_USER`), and runtimes that drop privileges
+#     to a user named `sandbox` rely on it too.
 FROM python:${PYTHON_VERSION}-slim AS host
 ARG NPM_CONFIG_REGISTRY=
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
@@ -227,9 +227,9 @@ RUN apt-get update \
       iproute2 nftables ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
-# Non-root `sandbox` user (see the header note). UID/GID in the high range so
-# that without user-namespace remapping it maps to an unprivileged, unused
-# host id. Unused by the built-in providers.
+# Non-root `sandbox` user (see the header note); the Docker provider runs as it.
+# UID/GID in the high range so that without user-namespace remapping it maps to
+# an unprivileged, unused host id.
 # /var/lib/zof-neutral is the Docker sandbox's state volume mount. A fresh
 # volume copies this directory's owner, so `sandbox` can write it.
 RUN groupadd -g 1000660000 sandbox \
