@@ -3769,10 +3769,16 @@ class RoomService:
         return running if running is not None and not running.done() else None
 
     async def _session_host(self, session: str) -> str | None:
-        conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
+        """The host *session* runs on; ``None`` keeps a sandbox's push route closed."""
+        try:
+            conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
+        except Exception:
+            _logger.warning("room push: couldn't read session %s", session, exc_info=True)
+            return None
         return conv.host_id if conv is not None else None
 
-    async def _room_repository(self, room: str) -> str | None:
+    async def _push_repository(self, room: str) -> str | None:
+        """The one GitHub repository the room's workspace came from, which Land pushes to."""
         from zof_neutral.server import zof_repository_binding
 
         conv = await asyncio.to_thread(self.store.get_conversation, room)
@@ -3810,7 +3816,7 @@ class RoomService:
             push = await open_land_push(
                 room,
                 await self._session_host(combiner),
-                await self._room_repository(room),
+                await self._push_repository(room),
                 land_id,
                 lease,
             )
