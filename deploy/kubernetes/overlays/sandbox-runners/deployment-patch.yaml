@@ -13,6 +13,12 @@ kind: Deployment
 metadata:
   name: zof-neutral
 spec:
+  # Credential-proxy routes live in one server process: exactly one replica, and no
+  # surge rollout where an old and a new server run side by side.
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
   template:
     spec:
       serviceAccountName: zof-neutral-server

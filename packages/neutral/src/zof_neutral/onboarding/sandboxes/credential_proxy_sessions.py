@@ -10,7 +10,7 @@ import socket
 import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 from zof_neutral.inner.git_token_sources import (
     GitTokenSource,
@@ -18,7 +18,13 @@ from zof_neutral.inner.git_token_sources import (
     repository_upstream,
 )
 from zof_neutral.inner.git_write_window import GitWriteGate
-from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream, UpstreamAuth
+from zof_neutral.inner.local_credential_proxy import (
+    LocalCredentialProxy,
+    RoutedProxy,
+    SharedCredentialProxy,
+    Upstream,
+    UpstreamAuth,
+)
 from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
 
 if TYPE_CHECKING:
@@ -29,7 +35,7 @@ _logger = logging.getLogger(__name__)
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
 # Providers whose boxes reach GitHub only through the proxy; the host credential route
 # never hands their hosts the owner's token.
-PROXIED_SANDBOX_PROVIDERS: Final = frozenset({"docker"})
+PROXIED_SANDBOX_PROVIDERS: Final = frozenset({"docker", "kubernetes"})
 # Docker Desktop forwards this name to the host's loopback, where the proxy listens.
 DOCKER_DESKTOP_HOST: Final = "host.docker.internal"
 _GITHUB_HTTPS: Final = re.compile(
@@ -298,6 +304,13 @@ def proxied_runtime_config(
     return proxied_host_config(runtime_config, models.proxy_url, models.session_token, used)
 
 
+class _BoxProxy(Protocol):
+    @property
+    def session_token(self) -> str: ...
+
+    def stop(self) -> None: ...
+
+
 class SandboxCredentialProxies:
     """The live proxies of this server process, keyed by sandbox id.
 
@@ -306,7 +319,7 @@ class SandboxCredentialProxies:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._proxies: dict[str, LocalCredentialProxy] = {}
+        self._proxies: dict[str, _BoxProxy] = {}
         self._instances: dict[str, str] = {}
         self._hosts: dict[str, str] = {}
         self._models: dict[str, BoxModels] = {}
@@ -332,6 +345,33 @@ class SandboxCredentialProxies:
         except BaseException:
             sock.close()
             raise
+        self._register(sandbox_id, proxy, upstreams, instance, host_id, on_stop)
+        return proxy
+
+    def start_routed(
+        self,
+        sandbox_id: str,
+        upstreams: Sequence[Upstream],
+        listener: SharedCredentialProxy,
+        *,
+        instance: str = "",
+        host_id: str | None = None,
+        on_stop: Sequence[Callable[[], None]] = (),
+    ) -> RoutedProxy:
+        """Give the box its own route and token on a shared listener."""
+        proxy = listener.add(upstreams)
+        self._register(sandbox_id, proxy, upstreams, instance, host_id, on_stop)
+        return proxy
+
+    def _register(
+        self,
+        sandbox_id: str,
+        proxy: _BoxProxy,
+        upstreams: Sequence[Upstream],
+        instance: str,
+        host_id: str | None,
+        on_stop: Sequence[Callable[[], None]],
+    ) -> None:
         with self._lock:
             previous = self._proxies.pop(sandbox_id, None)
             self._proxies[sandbox_id] = proxy
@@ -349,7 +389,6 @@ class SandboxCredentialProxies:
         if previous is not None:
             previous.stop()
         _run_cleanups(previous_cleanups)
-        return proxy
 
     def stop(self, sandbox_id: str) -> None:
         with self._lock:
@@ -407,6 +446,33 @@ def _run_cleanups(cleanups: Sequence[Callable[[], None]]) -> None:
 
 PROXIES = SandboxCredentialProxies()
 
+_listeners: dict[int, SharedCredentialProxy] = {}
+_listeners_lock = threading.Lock()
+
+
+def shared_listener(port: int) -> SharedCredentialProxy:
+    """The one listener on *port* that every cluster box of this server reaches its proxy at.
+
+    It listens on all interfaces because pods reach it through a Service; each box's random
+    route and token are the lock, and a NetworkPolicy keeps other pods away.
+
+    :raises OSError: When the port cannot be bound, so the launch is refused.
+    """
+    with _listeners_lock:
+        listener = _listeners.get(port)
+        if listener is None:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("0.0.0.0", port))
+                listener = SharedCredentialProxy(sock)
+                listener.start()
+            except BaseException:
+                sock.close()
+                raise
+            _listeners[port] = listener
+        return listener
+
 
 def box_runtime_config(
     host_id: str | None, runtime_config: dict[str, object] | None
@@ -462,4 +528,5 @@ __all__ = [
     "proxied_runtime_config",
     "proxy_placement",
     "repository_upstreams",
+    "shared_listener",
 ]

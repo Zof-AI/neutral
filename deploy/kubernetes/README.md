@@ -225,7 +225,6 @@ omits it). See `overlays/sandbox-runners/README.md` for the full guide.
 
 ```bash
 kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
-# then create the zof-neutral-creds harness Secret (see the overlay README)
 ```
 
 **Credentials & auth** — two separate concerns, don't conflate:
@@ -233,8 +232,11 @@ kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
 - **Server auth.** Front the server with `header`/`oidc` auth or run single-user;
   the built-in `accounts` mode refuses the per-session runner dial-back (`403`),
   a framework-level limit shared by all sandbox providers — see [Auth](../README.md#auth).
-- **Model keys** (`ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` / `OPENAI_API_KEY`
-  / `GIT_TOKEN` / …) ride the `zof-neutral-creds` Secret projected into every runner Pod.
+- **Model keys and git tokens** stay on the server. Runner Pods reach them through the
+  server's credential proxy with a per-Pod token; no key enters the Pod (see the
+  overlay README, [Credentials](overlays/sandbox-runners/README.md#credentials-no-key-in-the-pod)).
+  This needs **one server replica** with a `Recreate` rollout (the overlay sets both), and
+  a CNI that enforces NetworkPolicy for the overlay's policies to take effect.
 
 Both are detailed in
 [`overlays/sandbox-runners/README.md`](overlays/sandbox-runners/README.md#server-auth-managed-hosts).
@@ -259,16 +261,9 @@ kubectl apply -f deploy/kubernetes/overlays/argocd/application.yaml
 # 2. Wait for ArgoCD to create the runner namespace (up to 3 min without a webhook):
 kubectl wait --for=jsonpath='{.status.phase}'=Active \
   namespace/zof-neutral-sandboxes --timeout=300s
-
-# 3. Create the harness-credentials Secret (see sandbox-runners README):
-kubectl create secret generic zof-neutral-creds -n zof-neutral-sandboxes \
-  --from-literal=ANTHROPIC_API_KEY=sk-ant-... \
-  --from-literal=OPENAI_API_KEY=sk-...
 ```
 
-For production, manage `zof-neutral-creds` with
-[sealed-secrets](https://github.com/bitnami-labs/sealed-secrets) or
-[external-secrets](https://external-secrets.io/). See
+Model keys go in the server's own Secret (`base/secret.yaml`), never in runner Pods. See
 [`overlays/argocd/README.md`](overlays/argocd/README.md) for the full guide.
 
 ## Verify the deployment
