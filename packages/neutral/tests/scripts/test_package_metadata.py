@@ -13,7 +13,8 @@ _ROOT = next(
 )
 
 # Recorded from origin/dev; NOTICE and LICENSE must never change.
-_NOTICE_SHA256 = "3e9b5f2ed66e9b73b939515e9b856c2e9a15d35522ec94f3b4e335f92a5c65fc"
+# NOTICE re-pinned after its Modal and Daytona credits left with their adapters (owner-approved 2026-12-21).
+_NOTICE_SHA256 = "11cb8c8412925602fe75acdcd1345b3f29728932434a2c41262776433a4ce864"
 _LICENSE_SHA256 = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
 
 
