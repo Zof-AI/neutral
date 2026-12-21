@@ -896,12 +896,17 @@ shared kernel.
 
 Not yet supported from a sandbox:
 
-- `git push`, `gh` and opening pull requests, because the proxy is read-only.
+- `git push`, because the proxy is read-only.
+- `gh` and opening pull requests, because the box holds no GitHub token.
 - Landing a room's work. Support for this is coming.
 
-After a server restart, running sandboxes are ended cleanly, and the session's
-next message starts a fresh one. Give each server its own data folder: two
-servers that share one end each other's sandboxes.
+These rules apply to sandboxes that use the proxy, meaning those with a GitHub
+repo or a keyed or relay model:
+
+- After a server restart, these sandboxes are ended cleanly, and the session's
+  next message starts a fresh one.
+- Give each server its own data folder: two servers that share one end each
+  other's sandboxes that use the proxy.
 
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
