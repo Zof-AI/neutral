@@ -1667,6 +1667,86 @@ async def test_same_owner_reconnect_still_accepts(db_uri: str) -> None:
     await comm.send_input({"type": "websocket.disconnect", "code": 1000})
 
 
+@pytest.fixture()
+def _accounts_on_started_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`zof-neutral start` with accounts: the marker is set and people sign in."""
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
+
+
+def _started_app(db_uri: str, *, authed_user: str) -> tuple[FastAPI, HostRegistry, HostStore]:
+    """A host tunnel wired as the server wires it: posture from the environment."""
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    registry = HostRegistry()
+    store = HostStore(db_uri)
+    permissions = SqlAlchemyPermissionStore(db_uri)
+    permissions.ensure_user("owner@example.com", is_admin=True)
+    permissions.ensure_user("member@example.com")
+    app = FastAPI()
+    app.include_router(
+        create_host_tunnel_router(
+            registry,
+            store,
+            auth_provider=_FixedAuthProvider(authed_user),
+            permission_store=permissions,
+        ),
+        prefix="/v1",
+    )
+    return app, registry, store
+
+
+async def _expect_refused(app: FastAPI) -> None:
+    scope = _websocket_scope(_TUNNEL_PATH)
+    scope["extensions"] = {"websocket.http.response": {}}
+    comm = ApplicationCommunicator(app, scope)
+    await comm.send_input({"type": "websocket.connect"})
+    start = await comm.receive_output(timeout=budget(1.0))
+    assert start["type"] == "websocket.http.response.start"
+    assert start["status"] == 409
+
+
+@pytest.mark.usefixtures("_accounts_on_started_server")
+async def test_member_cannot_take_another_users_host_on_started_server(db_uri: str) -> None:
+    """The marker alone must not let a signed-in member re-own someone else's host."""
+    app, registry, store = _started_app(db_uri, authed_user="member@example.com")
+    store.upsert_on_connect(host_id=_HOST_ID, name="owner-laptop", user_id="owner@example.com")
+
+    await _expect_refused(app)
+
+    assert registry.get(_HOST_ID) is None
+    host = store.get_host(_HOST_ID)
+    assert host is not None and host.user_id == "owner@example.com"
+
+
+@pytest.mark.usefixtures("_accounts_on_started_server")
+async def test_member_cannot_take_the_local_host_on_started_server(db_uri: str) -> None:
+    """A host left by the no-login mode is the owner's machine; members may not claim it."""
+    app, _registry, store = _started_app(db_uri, authed_user="member@example.com")
+    store.upsert_on_connect(host_id=_HOST_ID, name="owner-laptop", user_id="local")
+
+    await _expect_refused(app)
+
+    host = store.get_host(_HOST_ID)
+    assert host is not None and host.user_id == "local"
+
+
+@pytest.mark.usefixtures("_accounts_on_started_server")
+async def test_admin_reowns_the_local_host_after_turning_accounts_on(db_uri: str) -> None:
+    """The owner's machine moves from the no-login "local" owner to the admin account."""
+    app, registry, store = _started_app(db_uri, authed_user="owner@example.com")
+    store.upsert_on_connect(host_id=_HOST_ID, name="owner-laptop", user_id="local")
+
+    comm = await _connect_route(app, _TUNNEL_PATH)
+    await _send_hello_and_wait(comm, registry, name="owner-laptop")
+
+    host = store.get_host(_HOST_ID)
+    assert host is not None and host.user_id == "owner@example.com"
+    await comm.send_input({"type": "websocket.disconnect", "code": 1000})
+
+
 async def test_malformed_host_id_refused_with_400_before_accept(
     host_app: tuple[FastAPI, HostRegistry, HostStore],
 ) -> None:

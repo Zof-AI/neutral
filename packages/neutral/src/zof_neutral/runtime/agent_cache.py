@@ -13,7 +13,7 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from zof_neutral.server.auth import local_single_user_enabled
+from zof_neutral.server.auth import single_user_server
 from zof_neutral.spec import AgentSpec, _reject_unregistered_spec_policy_handlers
 from zof_neutral.spec import load as load_spec
 from zof_neutral.stores.artifact_store import ArtifactStore
@@ -37,7 +37,7 @@ def _cleanup_staging_dir(path: Path) -> None:
 
 def _enforces_handler_allowlist(expand_env: bool) -> bool:
     """Tenant bundles on a multi-user server must use registered handlers."""
-    return not expand_env and not local_single_user_enabled()
+    return not expand_env and not single_user_server()
 
 
 def _published_location(workdir: Path) -> str | None:

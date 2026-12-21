@@ -603,7 +603,7 @@ def _store_custom_handler_bundle(store: LocalArtifactStore, location: str) -> No
 @pytest.fixture()
 def real_agent_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AgentCache:
     # Single-user mode is the test-suite default; disable it so the registry check applies.
-    monkeypatch.setattr(agent_cache_module, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(agent_cache_module, "single_user_server", lambda: False)
     store = LocalArtifactStore(str(tmp_path / "artifacts"))
     _store_custom_handler_bundle(store, "ag_custom/h1")
     return AgentCache(artifact_store=store, cache_dir=tmp_path / "cache")

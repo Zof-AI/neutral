@@ -6549,6 +6549,7 @@ def create_app(
                 host_registry,
                 host_store,
                 auth_provider=auth_provider,
+                permission_store=permission_store,
                 runner_exit_reports=runner_exit_reports,
                 on_runner_exited=_on_runner_exited,
                 on_session_recovery=(

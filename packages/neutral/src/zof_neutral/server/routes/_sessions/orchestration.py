@@ -141,7 +141,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     RESERVED_USER_LOCAL,
     RESERVED_USER_PUBLIC,
-    local_single_user_enabled,
+    single_user_server,
 )
 from zof_neutral.server.background_session_titles import (
     BackgroundSessionTitleCoordinator,
@@ -8846,6 +8846,13 @@ def _runner_reject_detail(response: httpx.Response) -> str:
     return f"{code}: {detail}" if code else detail
 
 
+def turn_caller(created_by: str | None) -> str | None:
+    """Who a turn runs as: attribution drops the single-user identity, yet it is the caller."""
+    if created_by is None and single_user_server():
+        return RESERVED_USER_LOCAL
+    return created_by
+
+
 async def _forward_event_to_runner(
     session_id: str,
     conv: Conversation,
@@ -9012,10 +9019,7 @@ async def _forward_event_to_runner(
     }
     if agent_revision is not None:
         runner_body["agent_revision"] = agent_revision
-    caller_user_id = created_by
-    if caller_user_id is None and local_single_user_enabled():
-        # Attribution drops the single-user identity; it is still the caller.
-        caller_user_id = RESERVED_USER_LOCAL
+    caller_user_id = turn_caller(created_by)
     if caller_user_id is not None:
         runner_body["caller_user_id"] = caller_user_id
     # Persist the turn-initiating actor so /policies/evaluate and MCP

@@ -70,7 +70,7 @@ async def test_single_user_none_authorizes_session_scoped_agent(
     old 401.
     """
     monkeypatch.setattr(
-        "zof_neutral.server.routes._session_create_validation.local_single_user_enabled",
+        "zof_neutral.server.routes._session_create_validation.single_user_server",
         lambda: True,
     )
     agent_id = _mint_session_agent(conv_store)
@@ -104,7 +104,7 @@ async def test_multi_user_none_still_unauthorized_for_session_scoped_agent(
     guard must still reject — the local fallback must not leak into multi-user.
     """
     monkeypatch.setattr(
-        "zof_neutral.server.routes._session_create_validation.local_single_user_enabled",
+        "zof_neutral.server.routes._session_create_validation.single_user_server",
         lambda: False,
     )
     agent_id = _mint_session_agent(conv_store)
@@ -336,3 +336,32 @@ async def test_sandbox_preview_authorizes_a_shared_agent_like_binding(
     # Clients read the missing-agent reason from ``detail``.
     assert unknown.status_code == 404, unknown.text
     assert unknown.json() == {"detail": "Agent not found"}
+
+
+@pytest.mark.asyncio
+async def test_started_server_with_accounts_none_stays_unauthorized(
+    agent_store: SqlAlchemyAgentStore,
+    conv_store: SqlAlchemyConversationStore,
+    perm_store: SqlAlchemyPermissionStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`zof-neutral start` keeps the marker with accounts on; no caller becomes "local"."""
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
+    agent_id = _mint_session_agent(conv_store)
+    agent = agent_store.get(agent_id)
+    assert agent is not None and agent.session_id is not None
+    perm_store.ensure_user(RESERVED_USER_LOCAL)
+    perm_store.grant(RESERVED_USER_LOCAL, agent.session_id, 4)
+
+    with pytest.raises(ZofNeutralError) as excinfo:
+        await validate_session_agent(
+            user_id=None,
+            agent_id=agent_id,
+            agent_store=agent_store,
+            permission_store=perm_store,
+            conversation_store=conv_store,
+        )
+    assert excinfo.value.code == ErrorCode.UNAUTHORIZED

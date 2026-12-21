@@ -24,7 +24,7 @@ from zof_neutral.util import ssrf
 @pytest.fixture(autouse=True)
 def _multi_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
     """Default every test to multi-tenant mode (single-user disabled)."""
-    monkeypatch.setattr(mod, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(mod, "single_user_server", lambda: False)
 
 
 def _http(url: str) -> UpsertMCPServerRequest:
@@ -120,7 +120,7 @@ def test_stdio_blocked_on_multi_tenant() -> None:
 
 def test_stdio_allowed_single_user(monkeypatch: pytest.MonkeyPatch) -> None:
     """stdio transport is still allowed on a single-user / local server."""
-    monkeypatch.setattr(mod, "local_single_user_enabled", lambda: True)
+    monkeypatch.setattr(mod, "single_user_server", lambda: True)
     mod.assert_mcp_server_request_safe(_stdio())
 
 
@@ -131,7 +131,7 @@ def test_http_internal_allowed_single_user(monkeypatch: pytest.MonkeyPatch) -> N
     common local-dev case, so the internal-host check is skipped — mirroring the
     stdio carve-out.
     """
-    monkeypatch.setattr(mod, "local_single_user_enabled", lambda: True)
+    monkeypatch.setattr(mod, "single_user_server", lambda: True)
     mod.assert_mcp_server_request_safe(_http("http://127.0.0.1:3000/mcp"))
 
 
