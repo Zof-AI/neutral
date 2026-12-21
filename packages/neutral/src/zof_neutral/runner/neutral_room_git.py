@@ -25,6 +25,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from zof_neutral.runner.neutral_room_secrets import NOT_SECRETS, SECRETS
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
 
 _logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ _NOT_CACHES = tuple(
     )
 )
 _ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES]
+# Secret-looking files in a folder are the person's own: they neither block Land nor move.
 _FOLDER_STATUS = [
     "status",
     "--porcelain",
@@ -65,6 +67,7 @@ _FOLDER_STATUS = [
     "--",
     ".",
     *_NOT_CACHES,
+    *NOT_SECRETS,
 ]
 # No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
@@ -947,6 +950,28 @@ async def _names_github(top: Path) -> bool:
     return False
 
 
+def _without_secrets(top: Path, base: str, work: str) -> tuple[str, list[str]]:
+    """*work*'s tree with every secret-looking file put back as *base* has it, and those paths."""
+    names = _git_sync(
+        ["diff", "--name-only", "-z", "--no-renames", base, work, "--", *SECRETS], top
+    )
+    tree = _git_sync(["rev-parse", "--verify", f"{work}^{{tree}}"], top)
+    if names.code != 0 or tree.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    withheld = sorted({path for path in names.stdout.split("\0") if path})
+    if not withheld:
+        return tree.stdout.strip(), []
+    with tempfile.TemporaryDirectory(prefix="neutral-secrets-") as scratch:
+        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for args in (["read-tree", work], ["reset", "-q", base, "--", *SECRETS]):
+            if _git_sync(args, top, env=index).code != 0:
+                raise RoomGitError("Git couldn't read the agents' work.")
+        written = _git_sync(["write-tree"], top, env=index)
+    if written.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    return written.stdout.strip(), withheld[:MAX_PATHS]
+
+
 async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) -> dict[str, Any]:
     """Combine agents' snapshots onto the room folder's commit; the folder isn't touched.
 
@@ -981,6 +1006,8 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
         "pairs": [],
         "behind": [],
         "commit": None,
+        # Secret-looking files the agents changed, which Land leaves out.
+        "withheld": [],
     }
     work: dict[str, str] = {}
     for key, commit in commits.items():
@@ -995,7 +1022,8 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
             if tree == head_tree:
                 # Nothing new: the agent changed nothing, or all of it already landed.
                 continue
-            result["agents"][key] = await _line_counts(top, head_tree, tree)
+            shown, _ = await asyncio.to_thread(_without_secrets, top, head_tree, tree)
+            result["agents"][key] = await _line_counts(top, head_tree, shown)
         else:
             files = await _pair_conflicts(top, head, commit)
             if not files:
@@ -1021,7 +1049,17 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
         result["behind"].append({"key": key, "paths": paths})
         return result
     commit = str(combined["commit"])
-    tree = (await _git(["rev-parse", f"{commit}^{{tree}}"], top)).strip()
+    tree, withheld = await asyncio.to_thread(_without_secrets, top, head, commit)
+    if withheld:
+        result["withheld"] = withheld
+        if tree == head_tree:
+            return {**result, "agents": {}}
+        # One commit on the folder's head, so the left-out files aren't even in its history.
+        commit = (
+            await _git(
+                ["commit-tree", tree, "-p", head, "-m", "Combine room agents"], top, env=_IDENTITY
+            )
+        ).strip()
     return {
         **result,
         "commit": commit,
@@ -1395,7 +1433,9 @@ def _lander(top: Path, author: object) -> tuple[str, str]:
     return _DEFAULT_LANDER
 
 
-def _squash(top: Path, commit: str, expected_head: str, message: str, author: object) -> str:
+def _squash(
+    top: Path, commit: str, tree: str, expected_head: str, message: str, author: object
+) -> str:
     """One commit on *expected_head* with *commit*'s files, by the person who landed."""
     name, email = _lander(top, author)
     identity = {
@@ -1405,7 +1445,7 @@ def _squash(top: Path, commit: str, expected_head: str, message: str, author: ob
         "GIT_COMMITTER_EMAIL": email,
     }
     made = _git_sync(
-        ["commit-tree", f"{commit}^{{tree}}", "-p", expected_head, "-m", message],
+        ["commit-tree", tree, "-p", expected_head, "-m", message],
         top,
         env=identity,
     )
@@ -1438,7 +1478,7 @@ def _land_sync(
     expected_head: str,
     message: object = None,
     author: object = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     if not (_SHA.fullmatch(commit) and _SHA.fullmatch(expected_head)):
         raise RoomGitError("Invalid revision.")
     text = None if message is None else _land_message(message)
@@ -1469,14 +1509,26 @@ def _land_sync(
         )
     if descends.code != 0:
         raise unreadable
-    target = commit if text is None else _squash(top, commit, expected_head, text, author)
+    tree, withheld = _without_secrets(top, expected_head, commit)
+    if (
+        withheld
+        and tree == _git_sync(["rev-parse", f"{expected_head}^{{tree}}"], top).stdout.strip()
+    ):
+        raise RoomGitError(
+            "The work only changes files that look like secrets, so nothing landed."
+        )
+    if withheld and text is None:
+        # A fast-forward would bring the left-out files in with the agents' history.
+        text = "Land the room's work"
+    target = commit if text is None else _squash(top, commit, tree, expected_head, text, author)
     merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", target], top)
     landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
     if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != target:
         raise RoomGitError("Git couldn't land the work in the room folder.")
+    left_out = {"withheld": withheld} if withheld else {}
     if text is None:
         return {"landed": commit, "branch": name}
-    return {"landed": target, "combined": commit, "branch": name}
+    return {"landed": target, "combined": commit, "branch": name, **left_out}
 
 
 async def land(
@@ -1487,7 +1539,7 @@ async def land(
     *,
     message: object = None,
     author: object = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Land *commit* on the room folder's branch if nothing moved since *expected_head*.
 
     With *message*, its files land as one commit by *author*; without, the branch fast-forwards.

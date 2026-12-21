@@ -26,59 +26,14 @@ from zof_neutral.runner.neutral_room_git import (
     _land_folder,
     _resolved,
 )
+from zof_neutral.runner.neutral_room_secrets import NOT_SECRETS, SECRETS
 
 _NO_ROOM = "The room's folder is not available on its computer."
 _NOT_READ = "Zof couldn't read that folder's work. Nothing was copied."
 _NO_COMMIT = "That folder's repository has no commit yet, so there's no work to bring in."
 _OTHER = {"same_repo": False}
 _CHANGED = "The folder changed since you reviewed it. Review it again, then press Start."
-# Files that look like secrets never leave the person's folder, whatever their .gitignore says.
-_SECRET_PATTERNS = (
-    ".env",
-    ".env.*",
-    "*.pem",
-    "*.key",
-    "*.p8",
-    "*.p12",
-    "*.pfx",
-    "*.jks",
-    "*.keystore",
-    "*.ppk",
-    "*.asc",
-    "*.gpg",
-    "id_rsa*",
-    "id_dsa*",
-    "id_ecdsa*",
-    "id_ed25519*",
-    ".ssh/**",
-    ".gnupg/**",
-    ".aws/**",
-    ".azure/**",
-    ".config/gcloud/**",
-    ".kube/**",
-    "kubeconfig*",
-    "credentials",
-    "credentials.json",
-    "*credentials*.json",
-    "service-account*.json",
-    "client_secret*.json",
-    ".npmrc",
-    ".yarnrc.yml",
-    ".pypirc",
-    ".netrc",
-    "_netrc",
-    ".git-credentials",
-    ".docker/config.json",
-    ".cargo/credentials*",
-    ".gem/credentials",
-    ".composer/auth.json",
-    "*.tfstate",
-    "*.tfstate.*",
-    "*.tfvars",
-)
-_SECRETS = tuple(f":(glob,icase)**/{pattern}" for pattern in _SECRET_PATTERNS)
-_NOT_SECRETS = tuple(f":(exclude,glob,icase)**/{pattern}" for pattern in _SECRET_PATTERNS)
-_ADD = [*_ADD_WORK, *_NOT_SECRETS]
+_ADD = [*_ADD_WORK, *NOT_SECRETS]
 
 
 def _top(path: Path) -> Path | None:
@@ -133,7 +88,7 @@ def _branch(top: Path, branch: str, commit: str) -> None:
 def _withheld(top: Path) -> list[str]:
     """New or changed files that look like secrets, which the copy leaves out."""
     found = _git_sync(
-        ["ls-files", "-z", "--others", "--modified", "--exclude-standard", "--", *_SECRETS], top
+        ["ls-files", "-z", "--others", "--modified", "--exclude-standard", "--", *SECRETS], top
     )
     if found.code != 0:
         raise RoomGitError(_NOT_READ)

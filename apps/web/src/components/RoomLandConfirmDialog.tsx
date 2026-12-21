@@ -70,6 +70,7 @@ function LandContent({
   // Mounted per preview, so each Land starts from the server's default message.
   const [message, setMessage] = useState(preview.message);
   const messageId = useId();
+  const leftOutId = useId();
   const unchecked = preview.confirm !== null;
   return (
     <DialogContent
@@ -109,6 +110,23 @@ function LandContent({
             </li>
           )}
         </ul>
+      )}
+      {preview.withheld.length > 0 && (
+        <div className="flex flex-col gap-1 text-ui">
+          <span id={leftOutId} className="text-sm font-medium">
+            Left out (looks like secrets)
+          </span>
+          <ul
+            aria-labelledby={leftOutId}
+            className="flex max-h-32 flex-col gap-0.5 overflow-y-auto font-mono text-xs text-muted-foreground"
+          >
+            {preview.withheld.map((path) => (
+              <li key={path} className="break-all">
+                {path}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={messageId} className="text-sm font-medium">
