@@ -475,6 +475,33 @@ async def test_an_expired_or_closed_window_reads_no_body() -> None:
     assert gate.head_limit(*PUSH) == 0
 
 
+async def test_a_body_that_cant_be_read_frees_the_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zof_neutral.inner import local_credential_proxy
+
+    async def broken(request: object, limit: int) -> tuple[bytes, AsyncIterator[bytes]]:
+        raise OSError("the box hung up")
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    monkeypatch.setattr(local_credential_proxy, "_read_head", broken)
+    async with _client(gate, tokens, upstream) as client:
+        failed = await _push(client, _push_body((OLD, NEW, REF)))
+    assert failed.status_code == 400
+    assert failed.json() == {"error": {"code": "body_unreadable"}}
+    assert upstream.requests == []
+    # Not stuck until expiry: the next push may be read.
+    assert gate.head_limit(*PUSH) == 1001
+
+
+def test_releasing_a_read_that_was_never_granted_changes_nothing() -> None:
+    gate = _gate(_Tokens())
+    gate.release_head(*PUSH)
+    assert gate.head_limit(*PUSH) == 0
+
+
 # --- the token ends with its window ---
 
 

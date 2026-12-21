@@ -76,6 +76,10 @@ class RequestGate(Protocol):
         """How many body bytes to read before :meth:`admit`; 0 reads none."""
         ...
 
+    def release_head(self, method: str, path: str, query: str) -> None:
+        """A body :meth:`head_limit` allowed was never handed to :meth:`admit`."""
+        ...
+
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
     ) -> Admission | None: ...
@@ -236,15 +240,25 @@ class CredentialProxyApp:
                 return _refuse(403, "request_not_permitted")
             head = b""
             limit = upstream.gate.head_limit(request.method, rest, query)
-            if limit > 0:
-                head, content = await _read_head(request, limit)
+            admitting = False
             try:
-                admission = await upstream.gate.admit(
-                    request.method, rest, query, request.headers, head
-                )
-            except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
-                logger.warning("gate failed for upstream %s", upstream.name)
-                admission = None
+                if limit > 0:
+                    try:
+                        head, content = await _read_head(request, limit)
+                    except Exception:  # noqa: BLE001 - a dropped or broken body is refused
+                        return _refuse(400, "body_unreadable")
+                admitting = True
+                try:
+                    admission = await upstream.gate.admit(
+                        request.method, rest, query, request.headers, head
+                    )
+                except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
+                    logger.warning("gate failed for upstream %s", upstream.name)
+                    admission = None
+            finally:
+                if limit > 0 and not admitting:
+                    # Admit never saw the body, so the gate's read is given back here.
+                    upstream.gate.release_head(request.method, rest, query)
             if admission is None:
                 return _refuse(403, "request_not_permitted")
         try:

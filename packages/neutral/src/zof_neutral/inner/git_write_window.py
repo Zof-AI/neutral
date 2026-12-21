@@ -232,6 +232,15 @@ class GitWriteGate:
         # The whole push, plus one byte to tell a body that is too big.
         return self._max_push_bytes + 1
 
+    def release_head(self, method: str, path: str, query: str) -> None:
+        """Free the window's one read when its body never reached :meth:`admit`."""
+        if not self._is_push(method, path, query):
+            return
+        with self._lock:
+            window = self._live()
+            if window is not None:
+                window.reading = False
+
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
     ) -> Admission | None:
