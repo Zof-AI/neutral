@@ -1790,7 +1790,7 @@ wheels = [
 
 [[package]]
 name = "hindsight-client"
-version = "0.8.3"
+version = "1.3.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1799,10 +1799,11 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "typing-extensions" },
     { name = "urllib3" },
+    { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/90/88/8c802e8ea52ab8b7ae62b5ff57545b4c6c1e04f1282066f89fbc12cdb5ab/hindsight_client-0.8.3.tar.gz", hash = "sha256:b91f997eceaabb761267121ed0b6cf9f54213f60838a552f08f6658de4a3e11a", size = 114771, upload-time = "2026-06-18T09:14:24.938Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/19/6c/1a1faf9a95739da69e52b2cff08120e763c42cc0aad7a78ff2cd09907443/hindsight_client-1.3.2.tar.gz", hash = "sha256:af717dbc857f4725af181bdbb958993803f328c72c22d148f346cc71f9ce733b", size = 259088, upload-time = "2026-12-10T16:58:56.894Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/0c/593f4e76764f607a16f6db0cb6b61c7c29410466edd388aecaa58990d75b/hindsight_client-0.8.3-py3-none-any.whl", hash = "sha256:52619325f319fc2b43050cab71f1f6a0f5c6f2bdff6bc09a06011a62430713ee", size = 285435, upload-time = "2026-06-18T09:14:23.407Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/5d/0e6f8461595f582675c0eb6b700d66fb7858331a24639183d1e94072d12f/hindsight_client-1.3.2-py3-none-any.whl", hash = "sha256:3dd9c7215f98072679a161247c3e798c3770fda12500997673b423659d3591e3", size = 563076, upload-time = "2026-12-10T16:58:55.274Z" },
 ]
 
 [[package]]
@@ -3786,7 +3787,7 @@ name = "protobuf-py"
 version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "protobuf-py-ext", marker = "platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and platform_python_implementation == 'CPython' and sys_platform == 'linux' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and platform_python_implementation == 'CPython' and sys_platform == 'win32'" },
+    { name = "protobuf-py-ext", marker = "(platform_machine == 'arm64' and platform_python_implementation == 'CPython' and sys_platform == 'darwin') or (platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and sys_platform == 'win32') or (platform_machine == 'ARM64' and platform_python_implementation == 'CPython' and sys_platform == 'win32')" },
     { name = "protobuf-py-pure" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f2/fd/905856e412bd77c9e64948547fdf4441e21871912b9df3d42a41b61d48e8/protobuf_py-0.7.0.tar.gz", hash = "sha256:2cec47c0462f8d0bfc1a1cbbe9cf766ec65ca95130700f0afeb962e9d7d3454f", size = 8396, upload-time = "2026-10-22T05:40:37.533Z" }
