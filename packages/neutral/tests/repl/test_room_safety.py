@@ -132,7 +132,7 @@ def _client(level: Any) -> Any:
         if url.endswith("/members"):
             return httpx.Response(200, json=MEMBERS)
         if url.endswith("/v1/me"):
-            return httpx.Response(200, json={"id": "u_me"})
+            return httpx.Response(200, json={"user_id": "u_me"})
         if isinstance(level, Exception):
             raise level
         return httpx.Response(200, json={"permission_level": level})

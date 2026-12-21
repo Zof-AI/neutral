@@ -404,6 +404,19 @@ def _header_glyph(kind: str) -> str:
     return "" if kind == SUBSCRIPTION_KIND else kind_glyph(kind)
 
 
+def _attach_startup_header(harness: str | None) -> _StartupHeader:
+    """The attach banner's facts: the agent kind's name (never a harness ID) and the folder."""
+    from zof_neutral.server.neutral_rooms import room_agent_title
+
+    return _StartupHeader(
+        folder=_display_cwd(),
+        description=None,
+        model_label=room_agent_title(harness) if harness else None,
+        credential=None,
+        creds_line=None,
+    )
+
+
 def _build_startup_header(
     harness: str | None,
     agent_description: str | None,
@@ -3290,19 +3303,29 @@ class _OutputItemRenderPlan:
 _RENDERABLE_OUTPUT_ITEM_TYPES = ("function_call", "function_call_output", "slash_command")
 
 
+# What the server writes a room's own notices as (``RoomService.post_zof``), and their name.
+_ZOF_AGENT = "zof"
+_ZOF_NAME = "Zof"
+
+
 def _render_room_reply(
     item: dict[str, object], room: Any, host: TerminalHost, fmt: RichBlockFormatter
 ) -> bool:
-    """Print a room agent's mirrored reply with its name line; ``False`` if the item isn't one."""
+    """Print a room agent's mirrored reply or a Zof notice with its name line; ``False`` if the
+    item is neither."""
     reply = item.get("room_agent")
     if room is None or item.get("type") != "message" or item.get("role") != "assistant":
         return False
+    from rich.text import Text as _Text
+
+    if item.get("model") == _ZOF_AGENT:
+        host.output(_Text(""))
+        host.output(fmt.agent_message(_ZOF_NAME, _extract_message_text(item), fmt.clock()))
+        return True
     if not isinstance(reply, dict):
         return False
     agent = room.agent(str(reply.get("key") or ""))
     name = agent.name if agent else str(reply.get("name") or "Agent")
-    from rich.text import Text as _Text
-
     host.output(_Text(""))
     host.output(
         fmt.agent_message(
@@ -5300,13 +5323,7 @@ async def run_repl(
             # host-local credential badge and no fresh-start "spawn sub-agents"
             # hint — this is a co-drive client joining the host's live session,
             # not the runner owner, so those would reflect the wrong machine.
-            _header = _StartupHeader(
-                folder=_display_cwd(),
-                description=None,
-                model_label=harness,
-                credential=None,
-                creds_line=None,
-            )
+            _header = _attach_startup_header(harness)
         else:
             try:
                 _header = _build_startup_header(harness, agent_description, used_families)
@@ -9201,8 +9218,20 @@ def _render_message_history_item(
         return
     role = item.get("role", "")
     text = _extract_message_text(item)
+    created = item.get("created_at")
+    when = (
+        time.strftime("%H:%M", time.localtime(created))
+        if isinstance(created, int | float) and not isinstance(created, bool)
+        else None
+    )
     if role == "user":
-        host.output(fmt.user_message(text))
+        clock = fmt.clock
+        if when is not None:
+            fmt.clock = lambda: when
+        try:
+            host.output(fmt.user_message(text))
+        finally:
+            fmt.clock = clock
         return
     if role == "assistant":
         # Skip empty assistant messages. The zof-neutral workflow
@@ -9213,9 +9242,18 @@ def _render_message_history_item(
         if not text.strip():
             return
         model = item.get("model", "")
-        name = fmt.agent_name or (_humanize_agent_name(model) if isinstance(model, str) else "")
+        reply = item.get("room_agent")
+        # A room's history holds its agents' replies and Zof's notices, not only its own agent's.
+        if isinstance(reply, dict) and reply.get("name"):
+            name = str(reply["name"])
+        elif model == _ZOF_AGENT:
+            name = _ZOF_NAME
+        else:
+            name = fmt.agent_name or (
+                _humanize_agent_name(model) if isinstance(model, str) else ""
+            )
         host.output(Text(""))
-        host.output(fmt.agent_message(name or "Agent", text))
+        host.output(fmt.agent_message(name or "Agent", text, *([when] if when else [])))
 
 
 def _render_function_call_history_item(
