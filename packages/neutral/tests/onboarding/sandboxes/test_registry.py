@@ -10,7 +10,9 @@ import pytest
 
 from zof_neutral.onboarding.sandboxes import get_launcher
 from zof_neutral.onboarding.sandboxes.registry import (
+    COMMUNITY_ENTRY_POINT_GROUP,
     COMMUNITY_MODULE_PREFIX,
+    REMOVED_PROVIDERS,
     SandboxProviderContribution,
     SandboxProviderMetadata,
     SandboxProviderPluginState,
@@ -66,26 +68,8 @@ def test_plugin_state_loads_builtins() -> None:
     reset_plugin_state_for_tests()
     state = plugin_state()
     assert isinstance(state, SandboxProviderPluginState)
-    assert "modal" in state
-    assert "blaxel" in state
-    assert "gensee" in state
-    assert "kubernetes" in state
-    assert "lambda_microvm" in state
-
-
-def test_lambda_microvm_resolves_through_registry_not_legacy_fallback(
-    recwarn: pytest.WarningsRecorder,
-) -> None:
-    """lambda_microvm instantiates via the canonical registry, silently.
-
-    Resolution through the deprecated _LAUNCHERS fallback would emit a
-    DeprecationWarning on every launch and break the day the fallback is
-    removed — the built-in contribution is the supported registration.
-    """
-    reset_plugin_state_for_tests()
-    launcher = get_launcher("lambda_microvm")
-    assert type(launcher).__name__ == "LambdaMicroVMSandboxLauncher"
-    assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
+    assert {"docker", "kubernetes", "agent_sandbox"} <= set(state.names())
+    assert not set(state.names()) & REMOVED_PROVIDERS
 
 
 def test_plugin_state_is_cached() -> None:
@@ -109,19 +93,17 @@ def test_available_providers_returns_builtins() -> None:
     """available_providers exposes built-in provider names."""
     reset_plugin_state_for_tests()
     names = available_providers()
-    assert "modal" in names
-    assert "blaxel" in names
-    assert "gensee" in names
+    assert "docker" in names
     assert "kubernetes" in names
 
 
 def test_get_provider_metadata_known_provider() -> None:
     """Metadata for a registered provider is available."""
     reset_plugin_state_for_tests()
-    meta = get_provider_metadata("modal")
+    meta = get_provider_metadata("docker")
     assert meta is not None
-    assert meta.name == "modal"
-    assert "zof_neutral.onboarding.sandboxes.modal:ModalSandboxLauncher" in meta.launcher_class
+    assert meta.name == "docker"
+    assert "zof_neutral.onboarding.sandboxes.docker:DockerSandboxLauncher" in meta.launcher_class
 
 
 def test_get_provider_metadata_unknown_returns_none() -> None:
@@ -133,30 +115,8 @@ def test_get_provider_metadata_unknown_returns_none() -> None:
 def test_instantiate_loads_built_in_provider() -> None:
     """instantiate imports and constructs a built-in launcher."""
     reset_plugin_state_for_tests()
-    launcher = instantiate("modal")
-    assert launcher.provider == "modal"
-
-
-def test_instantiate_loads_blaxel_without_optional_sdk() -> None:
-    """The lazy Blaxel module imports before the optional SDK is installed."""
-    reset_plugin_state_for_tests()
-    launcher = instantiate("blaxel")
-    assert launcher.provider == "blaxel"
-
-
-def test_instantiate_loads_microsandbox_without_optional_sdk() -> None:
-    """The lazy microsandbox module imports before the optional SDK is installed."""
-    reset_plugin_state_for_tests()
-    launcher = instantiate("microsandbox")
-    assert launcher.provider == "microsandbox"
-
-
-def test_instantiate_loads_gensee_from_core() -> None:
-    """Gensee resolves to the built-in launcher without a plugin package."""
-    reset_plugin_state_for_tests()
-    launcher = instantiate("gensee")
-    assert launcher.provider == "gensee"
-    assert launcher.__class__.__module__ == "zof_neutral.onboarding.sandboxes.gensee"
+    launcher = instantiate("docker")
+    assert launcher.provider == "docker"
 
 
 def test_instantiate_unknown_raises() -> None:
@@ -261,23 +221,23 @@ def test_validation_rejects_name_collision(
     """A community plugin cannot override an existing provider name."""
     reset_plugin_state_for_tests()
     contribution = SandboxProviderContribution(
-        name="modal-duplicate",
+        name="docker-duplicate",
         providers={
-            "modal": SandboxProviderMetadata(
-                name="modal",
-                launcher_class=f"{COMMUNITY_MODULE_PREFIX}modal:ModalSandboxLauncher",
+            "docker": SandboxProviderMetadata(
+                name="docker",
+                launcher_class=f"{COMMUNITY_MODULE_PREFIX}docker:DockerSandboxLauncher",
             )
         },
     )
     _set_entry_points(
         monkeypatch,
-        _FakeEntryPoint(name="modal-duplicate", value=lambda: contribution),
+        _FakeEntryPoint(name="docker-duplicate", value=lambda: contribution),
     )
     state = plugin_state()
 
-    assert "modal" in state.providers  # original built-in still present
-    assert "modal-duplicate" in state.load_errors
-    assert "override existing provider" in state.load_errors["modal-duplicate"]
+    assert "docker" in state.providers  # original built-in still present
+    assert "docker-duplicate" in state.load_errors
+    assert "override existing provider" in state.load_errors["docker-duplicate"]
 
 
 def test_validation_rejects_name_mismatch(
@@ -308,18 +268,8 @@ def test_validation_rejects_name_mismatch(
 def test_get_launcher_uses_registry() -> None:
     """The public get_launcher resolves providers through the merged state."""
     reset_plugin_state_for_tests()
-    launcher = get_launcher("modal")
-    assert launcher.provider == "modal"
-
-
-def test_get_launcher_passes_server_url_to_microsandbox() -> None:
-    """CLI server context reaches the microsandbox network configuration."""
-    reset_plugin_state_for_tests()
-    launcher = get_launcher(
-        "microsandbox",
-        server_url="http://host.microsandbox.internal:8799",
-    )
-    assert launcher._host_ports == (8799,)
+    launcher = get_launcher("docker")
+    assert launcher.provider == "docker"
 
 
 def test_get_launcher_unknown_raises_click_exception() -> None:
@@ -327,9 +277,39 @@ def test_get_launcher_unknown_raises_click_exception() -> None:
     reset_plugin_state_for_tests()
     with pytest.raises(
         click.ClickException,
-        match="Unknown or unavailable sandbox provider",
+        match="unknown sandbox provider 'definitely-not-real'",
     ):
         get_launcher("definitely-not-real")
+
+
+@pytest.mark.parametrize("name", sorted(REMOVED_PROVIDERS))
+def test_removed_provider_fails_closed_with_migration_hint(name: str) -> None:
+    """A removed vendor name says it was removed, what remains and how to plug one in."""
+    reset_plugin_state_for_tests()
+    with pytest.raises(SandboxRegistryError) as exc_info:
+        instantiate(name)
+    message = str(exc_info.value)
+    assert f"'{name}' was removed" in message
+    assert "docker" in message and "kubernetes" in message
+    assert COMMUNITY_ENTRY_POINT_GROUP in message
+    with pytest.raises(click.ClickException, match="was removed"):
+        get_launcher(name)
+
+
+def test_plugin_can_reclaim_a_removed_provider_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A plugin package may register a removed vendor's name again."""
+    reset_plugin_state_for_tests()
+    contribution = SandboxProviderContribution(
+        name="zof-neutral-modal",
+        providers={
+            "modal": SandboxProviderMetadata(
+                name="modal",
+                launcher_class=f"{COMMUNITY_MODULE_PREFIX}modal:ModalSandboxLauncher",
+            )
+        },
+    )
+    _set_entry_points(monkeypatch, _FakeEntryPoint(name="modal", value=lambda: contribution))
+    assert "modal" in plugin_state().providers
 
 
 def test_instantiate_rejects_non_launcher_class(
@@ -361,11 +341,3 @@ def test_instantiate_rejects_non_launcher_class(
 
     with pytest.raises(SandboxRegistryError, match="not a SandboxHostLauncher subclass"):
         instantiate("not-a-launcher")
-
-
-def test_databricks_provider_is_builtin_and_instantiates_without_extras() -> None:
-    """Instantiating the launcher touches no SDK; it is imported on first use."""
-    reset_plugin_state_for_tests()
-    assert "databricks" in available_providers()
-    launcher = instantiate("databricks")
-    assert launcher.provider == "databricks"

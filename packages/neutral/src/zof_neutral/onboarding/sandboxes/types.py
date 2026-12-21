@@ -61,9 +61,9 @@ class SandboxCapabilities:
     Providers advertise which primitives they support so callers can fail
     fast and surface actionable messages.
 
-    :param cli_bootstrap: Provider supports ``zof-neutral sandbox create`` /
-        ``connect`` (``put`` / ``stream_exec`` / ``exec_foreground`` /
-        ``wheel_install_command``).
+    :param cli_bootstrap: Provider implements the CLI bootstrap primitives
+        (``put`` / ``stream_exec`` / ``exec_foreground`` /
+        ``wheel_install_command``); no core command uses them.
     :param managed_launch: Provider supports server-managed
         ``host_type="managed"`` sessions (``prepare`` / ``provision`` /
         ``start_host``).

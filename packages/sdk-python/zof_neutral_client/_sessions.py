@@ -482,7 +482,7 @@ class SessionsNamespace:
             runs it on a caller-managed runner; ``"managed"`` uploads the
             bundle and has the server provision a sandbox host to run it.
         :param sandbox_provider: With ``host_type="managed"``, which
-            configured sandbox provider to provision (e.g. ``"lakebox"``);
+            configured sandbox provider to provision (e.g. ``"docker"``);
             ``None`` takes the server's first. Ignored for external hosts.
             A managed create names its new host's id (see
             :meth:`_new_managed_host_id`), so the session routes by it.
@@ -578,7 +578,7 @@ class SessionsNamespace:
             Its optional workspace is a repository URL instead of a host path.
             With no *host_id*, the create names the new host's id (see
             :meth:`_new_managed_host_id`), so the session routes by it.
-        :param sandbox_provider: Explicit managed sandbox provider, e.g. ``modal``.
+        :param sandbox_provider: Explicit managed sandbox provider, e.g. ``docker``.
             Only valid with ``host_type="managed"``; validated by the server.
         :returns: The newly created :class:`Session` snapshot.
         :raises ZofNeutralError: If the server returns a non-2xx status,

@@ -26,29 +26,13 @@ from pydantic import BaseModel, TypeAdapter
 from tests.server.helpers import (
     FakeSandboxLauncher,
     HostStartInvocation,
-    install_fake_blaxel_launcher,
-    install_fake_boxlite_launcher,
-    install_fake_daytona_launcher,
-    install_fake_e2b_launcher,
-    install_fake_islo_launcher,
     install_fake_kubernetes_launcher,
-    install_fake_lambda_microvm_launcher,
-    install_fake_microsandbox_launcher,
-    install_fake_modal_launcher,
-    install_fake_openshell_launcher,
 )
 from zof_neutral.db.utils import builtin_agent_id, generate_agent_id, now_epoch
 from zof_neutral.onboarding.sandboxes.base import (
     SandboxGoneError,
     SandboxHostLauncher,
     render_host_config_write_command,
-)
-from zof_neutral.onboarding.sandboxes.blaxel import (
-    managed_token_ttl_s as blaxel_managed_token_ttl_s,
-)
-from zof_neutral.onboarding.sandboxes.e2b import managed_token_ttl_s as e2b_managed_token_ttl_s
-from zof_neutral.onboarding.sandboxes.lambda_microvm import (
-    managed_token_ttl_s as lambda_microvm_managed_token_ttl_s,
 )
 from zof_neutral.onboarding.sandboxes.registry import (
     COMMUNITY_MODULE_PREFIX,
@@ -59,16 +43,10 @@ from zof_neutral.onboarding.sandboxes.registry import (
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
 from zof_neutral.server.managed_hosts import (
-    BOXLITE_MANAGED_TOKEN_TTL_S,
-    DAYTONA_MANAGED_TOKEN_TTL_S,
     DOCKER_MANAGED_TOKEN_TTL_S,
-    ISLO_MANAGED_TOKEN_TTL_S,
     KUBERNETES_HOME_SIZE_LIMIT_DEFAULT,
     KUBERNETES_MANAGED_TOKEN_TTL_S,
     MANAGED_REPO_LABEL_KEY,
-    MICROSANDBOX_MANAGED_TOKEN_TTL_S,
-    MODAL_MANAGED_TOKEN_TTL_S,
-    OPENSHELL_MANAGED_TOKEN_TTL_S,
     ManagedHostLaunch,
     ManagedLaunch,
     ManagedLaunchTracker,
@@ -267,7 +245,7 @@ def test_parse_reaper_rejects_malformed_config(
     with pytest.raises(ValueError, match=expected_fragment):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "reaper": reaper,
             }
@@ -336,571 +314,6 @@ def test_parse_shutdown_drain_rejects_per_provider_override() -> None:
                 "providers": [{"provider": "docker", "shutdown_drain_s": 240}],
             }
         )
-
-
-def test_parse_valid_modal_config_builds_image_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented modal YAML shape parses into a config whose factory
-    constructs Modal launchers carrying the configured image — the
-    pre-baked-image thread that makes managed startup fast.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "modal",
-            # Trailing slash is normalized: the URL is interpolated into
-            # `zof-neutral host --server <url>` and double slashes break joins.
-            "server_url": "https://srv.example.com/",
-            "modal": {"image": "docker.io/me/zof-neutral-host:latest"},
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == MODAL_MANAGED_TOKEN_TTL_S
-    # modal is in PROVIDERS_WITH_MANAGED_LAUNCH, so the parsed config
-    # advertises managed launch (drives /v1/info's capability flag).
-    assert cfg.managed_launch_supported is True
-    # The parsed provider is carried through so /v1/info can label the
-    # web UI's option ("Modal Sandbox").
-    assert cfg.provider == "modal"
-    # The factory resolves ModalSandboxLauncher at call time; substitute
-    # the fake at that public seam to observe the constructor wiring.
-    fake = FakeSandboxLauncher()
-    install_fake_modal_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    # No secrets configured → None reaches the launcher (its env-var
-    # fallback applies), not an empty list.
-    assert fake.secrets is None
-
-
-def test_parse_modal_without_image_defaults_to_official(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: modal` + `server_url` is a complete config: the image is
-    optional and defaults to the official prebaked host image (the
-    launcher resolves env override / official default when constructed
-    with image=None).
-    """
-    cfg = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_modal_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    # image=None → the launcher's own resolution (env var → official
-    # default) applies, rather than a config-pinned ref.
-    assert fake.image is None
-
-
-def test_parse_non_modal_provider_yields_rejecting_factory() -> None:
-    """
-    lakebox configs parse (a deployment can stage config before
-    managed-launch support lands), but their factory rejects with a 400
-    naming the provider when a managed session is actually requested.
-    """
-    cfg = parse_sandbox_config({"provider": "lakebox", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    # A staged provider must not advertise managed launch on /v1/info —
-    # the web UI would offer a sandbox option every create rejects.
-    assert cfg.managed_launch_supported is False
-    # The provider is still parsed onto the config; /v1/info gates on
-    # managed_launch_supported, so the name is not surfaced while staged.
-    assert cfg.provider == "lakebox"
-    with pytest.raises(HTTPException) as exc:
-        cfg.launcher_factory()
-    assert exc.value.status_code == 400
-    assert "lakebox" in exc.value.detail
-
-
-def test_parse_valid_daytona_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented daytona YAML shape parses into a config whose
-    factory constructs Daytona launchers carrying the configured image
-    and env-passthrough names, sizing, auto-delete and named secrets,
-    with the daytona token TTL (no platform lifetime cap; 7-day policy bound).
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "daytona",
-            "server_url": "https://srv.example.com/",
-            "daytona": {
-                "image": "docker.io/me/zof-neutral-host:latest",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-                "cpu": 4,
-                "memory": 8,
-                "disk": 20,
-                "auto_stop_minutes": 60,
-                "auto_delete_interval": 60,
-                "secrets": {"MY_API_KEY": "my-secret-name"},
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == DAYTONA_MANAGED_TOKEN_TTL_S
-    assert cfg.managed_launch_supported is True
-    fake = FakeSandboxLauncher()
-    install_fake_daytona_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-    assert (fake.cpu, fake.memory, fake.disk) == (4, 8, 20)
-    assert fake.auto_delete_interval == 60
-    assert fake.auto_stop_minutes == 60
-    assert fake.daytona_secrets == {"MY_API_KEY": "my-secret-name"}
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("image", "example.com/host:latest"), ("cpu", 2), ("memory", 4), ("disk", 10)],
-)
-def test_daytona_snapshot_conflicts_with_image_settings(field: str, value: object) -> None:
-    with pytest.raises(ValueError, match=rf"sandbox\.daytona\.snapshot.*{field}"):
-        parse_sandbox_config(
-            {
-                "provider": "daytona",
-                "server_url": "https://server.example.com",
-                "daytona": {"snapshot": "host-release", field: value},
-            }
-        )
-
-
-def test_parse_daytona_without_section_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: daytona` + `server_url` is a complete config: image,
-    env, sizing and secrets are optional and reach the launcher as None
-    (its own env-var fallbacks / official-image and size defaults apply).
-    """
-    cfg = parse_sandbox_config({"provider": "daytona", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_daytona_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image is None
-    assert fake.snapshot is None
-    assert fake.env is None
-    assert (fake.cpu, fake.memory, fake.disk, fake.auto_delete_interval) == (None,) * 4
-    assert fake.auto_stop_minutes is None
-    assert fake.daytona_secrets is None
-
-
-@pytest.mark.parametrize(("minutes", "ok"), [(19, False), (20, True), (0, True)])
-def test_daytona_auto_stop_must_outlast_the_keepalive(
-    monkeypatch: pytest.MonkeyPatch, minutes: int, ok: bool
-) -> None:
-    """
-    A positive idle auto-stop shorter than twice the 600 s keepalive could
-    stop a sandbox whose runner is still working; ``0`` keeps it disabled.
-    """
-    monkeypatch.delenv("ZOF_NEUTRAL_MANAGED_KEEPALIVE_INTERVAL_S", raising=False)
-    raw = {
-        "provider": "daytona",
-        "server_url": "https://s.example.com",
-        "daytona": {"auto_stop_minutes": minutes},
-    }
-    if ok:
-        assert parse_sandbox_config(raw) is not None
-    else:
-        with pytest.raises(ValueError, match="twice the keepalive interval"):
-            parse_sandbox_config(raw)
-
-
-def test_parse_valid_blaxel_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cfg = parse_sandbox_config(
-        {
-            "provider": "blaxel",
-            "server_url": "https://srv.example.com/",
-            "blaxel": {
-                "image": "blaxel/zof-neutral-host:test-tag",
-                "env": ["OPENAI_API_KEY"],
-                "region": "us-test-1",
-                "memory_mb": 8192,
-                "ttl": "24h",
-            },
-        }
-    )
-
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == blaxel_managed_token_ttl_s("24h")
-    assert cfg.managed_launch_supported is True
-    fake = FakeSandboxLauncher()
-    install_fake_blaxel_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "blaxel/zof-neutral-host:test-tag"
-    assert fake.env == ["OPENAI_API_KEY"]
-    assert fake.region == "us-test-1"
-    assert fake.memory_mb == 8192
-    assert fake.ttl == "24h"
-
-
-def test_parse_blaxel_without_section_uses_launcher_fallbacks(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cfg = parse_sandbox_config({"provider": "blaxel", "server_url": "https://s.example"})
-
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_blaxel_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image is None
-    assert fake.env is None
-    assert fake.region is None
-    assert fake.memory_mb is None
-    assert fake.ttl is None
-    assert cfg.token_ttl_s == blaxel_managed_token_ttl_s()
-
-
-def test_parse_blaxel_token_ttl_tracks_configured_sandbox_ttl() -> None:
-    """
-    A managed session sized past the 24h default raises the sandbox age and
-    the launch-token lifetime together, so the token never expires while
-    Blaxel still keeps the host alive.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "blaxel",
-            "server_url": "https://s.example",
-            "blaxel": {"ttl": "7d"},
-        }
-    )
-
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.token_ttl_s == 7 * 24 * 3600 + 3600
-    assert cfg.token_ttl_s > blaxel_managed_token_ttl_s()
-
-
-def test_parse_blaxel_rejects_malformed_sandbox_ttl() -> None:
-    with pytest.raises(ValueError, match=re.escape("sandbox.blaxel.ttl")):
-        parse_sandbox_config(
-            {
-                "provider": "blaxel",
-                "server_url": "https://s.example",
-                "blaxel": {"ttl": "forever"},
-            }
-        )
-
-
-def test_parse_valid_boxlite_cloud_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented boxlite YAML shape (cloud: remote ``boxlite serve``)
-    parses into a config whose factory constructs boxlite launchers
-    carrying the endpoint, image, and env-passthrough names, with the
-    boxlite token TTL (no platform lifetime cap; 7-day policy bound).
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "boxlite",
-            "server_url": "https://srv.example.com/",
-            "boxlite": {
-                "image": "docker.io/me/zof-neutral-host:latest",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-                "cloud": {"endpoint": "https://boxlite.example.com:8100"},
-                "disk_size_gb": 100,
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == BOXLITE_MANAGED_TOKEN_TTL_S
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "boxlite"
-    fake = FakeSandboxLauncher()
-    install_fake_boxlite_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.endpoint == "https://boxlite.example.com:8100"
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-    assert fake.disk_size_gb == 100
-
-
-def test_parse_boxlite_without_section_defaults_local(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: boxlite` + `server_url` is a complete config: the boxlite
-    block is optional, so endpoint/image/env reach the launcher as None
-    — LOCAL mode (embedded micro-VMs on the server host, no endpoint).
-    """
-    cfg = parse_sandbox_config({"provider": "boxlite", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_boxlite_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.endpoint is None
-    assert fake.image is None
-    assert fake.env is None
-    assert fake.disk_size_gb is None
-
-
-def test_parse_boxlite_local_customization_reaches_launcher(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `sandbox.boxlite.home_dir` + `registry` reach the launcher: a custom data
-    dir and a private-registry block (credential env NAMES, never values).
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "boxlite",
-            "server_url": "https://s.example.com",
-            "boxlite": {
-                "local": {
-                    "home_dir": "/data/boxlite",
-                    "registry": {
-                        "host": "ghcr.io",
-                        "username_env": "GHCR_USER",
-                        "password_env": "GHCR_PAT",
-                    },
-                },
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_boxlite_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.home_dir == "/data/boxlite"
-    assert fake.registry == {
-        "host": "ghcr.io",
-        "username_env": "GHCR_USER",
-        "password_env": "GHCR_PAT",
-    }
-
-
-def test_parse_valid_islo_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented islo YAML shape parses into a config whose factory
-    constructs Islo launchers carrying image, env names, API override,
-    and optional Islo sandbox sizing/profile fields.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "islo",
-            "server_url": "https://srv.example.com/",
-            "islo": {
-                "image": "docker.io/me/zof-neutral-host:latest",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-                "base_url": "https://api.islo.dev/",
-                "gateway_profile": "default",
-                "snapshot_name": "warm-host",
-                "workdir": "/root/workspace",
-                "vcpus": 4,
-                "memory_mb": 8192,
-                "disk_gb": 40,
-                "idle_pause_after_s": 1200,
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == ISLO_MANAGED_TOKEN_TTL_S
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "islo"
-    fake = FakeSandboxLauncher()
-    install_fake_islo_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-    assert fake.base_url == "https://api.islo.dev/"
-    assert fake.gateway_profile == "default"
-    assert fake.snapshot_name == "warm-host"
-    assert fake.workdir == "/root/workspace"
-    assert fake.vcpus == 4
-    assert fake.memory_mb == 8192
-    assert fake.disk_gb == 40
-    assert fake.idle_pause_after_s == 1200
-
-
-def test_parse_islo_without_section_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: islo` + `server_url` is a complete config: optional
-    constructor fields reach the launcher as None so its env-var
-    fallbacks / official-image default apply.
-    """
-    cfg = parse_sandbox_config({"provider": "islo", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_islo_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image is None
-    assert fake.env is None
-    assert fake.base_url is None
-    assert fake.gateway_profile is None
-    assert fake.snapshot_name is None
-    assert fake.workdir is None
-    assert fake.vcpus is None
-    assert fake.memory_mb is None
-    assert fake.disk_gb is None
-    assert fake.idle_pause_after_s == 900
-
-
-def test_parse_islo_config_idle_pause_null_disables_lifecycle(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Explicit null opts out of Islo's default idle pause policy."""
-    cfg = parse_sandbox_config(
-        {
-            "provider": "islo",
-            "server_url": "https://s.example.com",
-            "islo": {"idle_pause_after_s": None},
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_islo_launcher(monkeypatch, fake)
-
-    assert cfg.launcher_factory() is fake
-    assert fake.idle_pause_after_s is None
-
-
-def test_parse_valid_e2b_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented e2b YAML shape parses into a config whose factory
-    constructs E2B launchers carrying the configured template name and
-    env-passthrough names, with the e2b token TTL (24h cap → mirror
-    Modal's 25h token lifetime).
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "e2b",
-            "server_url": "https://srv.example.com/",
-            "e2b": {
-                "template": "zof-neutral-host",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == e2b_managed_token_ttl_s()
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "e2b"
-    fake = FakeSandboxLauncher()
-    install_fake_e2b_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.template == "zof-neutral-host"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-
-
-def test_parse_e2b_without_section_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: e2b` + `server_url` is a complete config: template and
-    env are optional and reach the launcher as None (its own env-var
-    fallbacks / default-template apply).
-    """
-    cfg = parse_sandbox_config({"provider": "e2b", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_e2b_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.template is None
-    assert fake.env is None
-
-
-def test_parse_e2b_template_rejects_non_string(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A present-but-malformed e2b template fails loud at parse time."""
-    with pytest.raises(ValueError, match=r"sandbox\.e2b\.template"):
-        parse_sandbox_config(
-            {
-                "provider": "e2b",
-                "server_url": "https://s.example.com",
-                "e2b": {"template": ""},
-            }
-        )
-
-
-def test_parse_valid_openshell_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented openshell YAML shape parses into a config whose
-    factory constructs OpenShell launchers carrying image, env names,
-    and the optional gateway cluster.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "openshell",
-            "server_url": "https://srv.example.com/",
-            "openshell": {
-                "image": "docker.io/me/zof-neutral-host:latest",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-                "cluster": "my-gateway",
-                "workspace": "team-alpha",
-                "node_selector": {"kata-install": "true"},
-                "runtime_class": "kata-containers",
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == OPENSHELL_MANAGED_TOKEN_TTL_S
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "openshell"
-    fake = FakeSandboxLauncher()
-    install_fake_openshell_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-    assert fake.cluster == "my-gateway"
-    assert fake.workspace == "team-alpha"
-    assert fake.node_selector == {"kata-install": "true"}
-    assert fake.runtime_class == "kata-containers"
-
-
-def test_parse_openshell_without_section_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: openshell` + `server_url` is a complete config: optional
-    constructor fields reach the launcher as None so its env-var
-    fallbacks / official-image default / active-gateway apply.
-    """
-    cfg = parse_sandbox_config({"provider": "openshell", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_openshell_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image is None
-    assert fake.env is None
-    assert fake.cluster is None
-    assert fake.workspace is None
 
 
 def test_parse_valid_kubernetes_config_builds_parameterized_factory(
@@ -1232,108 +645,6 @@ def test_parse_kubernetes_without_pvc_mounts_is_none(monkeypatch: pytest.MonkeyP
     install_fake_kubernetes_launcher(monkeypatch, fake)
     assert cfg.launcher_factory() is fake
     assert fake.pvc_mounts is None
-
-
-def test_parse_valid_lambda_microvm_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented lambda_microvm YAML shape parses into a config whose factory
-    constructs Lambda MicroVM launchers carrying region / image / version /
-    execution role / env, with the lifetime-derived token TTL.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "lambda_microvm",
-            "server_url": "https://srv.example.com/",
-            "lambda_microvm": {
-                "region": "us-east-1",
-                "image_identifier": "zof-neutral-host",
-                "image_version": "1.0",
-                "execution_role_arn": "arn:aws:iam::123456789012:role/zof-neutral-microvm-exec",
-                "env": ["ANTHROPIC_API_KEY", "GIT_TOKEN"],
-                "egress_network_connectors": [
-                    "arn:aws:lambda:us-east-1:123456789012:network-connector:nc-abc",
-                    "arn:aws:lambda:us-east-1:123456789012:network-connector:nc-def",
-                ],
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "https://srv.example.com"
-    assert cfg.token_ttl_s == lambda_microvm_managed_token_ttl_s()
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "lambda_microvm"
-    fake = FakeSandboxLauncher()
-    install_fake_lambda_microvm_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.region == "us-east-1"
-    assert fake.image_identifier == "zof-neutral-host"
-    assert fake.image_version == "1.0"
-    assert fake.execution_role_arn == "arn:aws:iam::123456789012:role/zof-neutral-microvm-exec"
-    assert fake.env == ["ANTHROPIC_API_KEY", "GIT_TOKEN"]
-    assert fake.egress_network_connectors == [
-        "arn:aws:lambda:us-east-1:123456789012:network-connector:nc-abc",
-        "arn:aws:lambda:us-east-1:123456789012:network-connector:nc-def",
-    ]
-
-
-def test_parse_lambda_microvm_egress_connectors_rejects_non_list() -> None:
-    """A malformed egress_network_connectors field fails parse loud."""
-    with pytest.raises(ValueError, match=r"sandbox\.lambda_microvm\.egress_network_connectors"):
-        parse_sandbox_config(
-            {
-                "provider": "lambda_microvm",
-                "server_url": "https://srv.example.com",
-                "lambda_microvm": {"egress_network_connectors": "not-a-list"},
-            }
-        )
-
-
-def test_parse_lambda_microvm_without_section_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    `provider: lambda_microvm` + `server_url` parses: optional fields reach the
-    launcher as None so its env-var fallbacks apply (image/role required at
-    launch, surfaced by the launcher's own prepare()).
-    """
-    cfg = parse_sandbox_config(
-        {"provider": "lambda_microvm", "server_url": "https://srv.example.com"}
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.provider == "lambda_microvm"
-    fake = FakeSandboxLauncher()
-    install_fake_lambda_microvm_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.region is None
-    assert fake.image_identifier is None
-    assert fake.execution_role_arn is None
-    assert fake.env is None
-
-
-def test_parse_lambda_microvm_rejects_non_string_field() -> None:
-    """A malformed lambda_microvm field fails parse loud, not at launch."""
-    with pytest.raises(ValueError, match=r"sandbox\.lambda_microvm\.region"):
-        parse_sandbox_config(
-            {
-                "provider": "lambda_microvm",
-                "server_url": "https://srv.example.com",
-                "lambda_microvm": {"region": 123},
-            }
-        )
-
-
-def test_parse_lambda_microvm_rejects_unknown_key() -> None:
-    """A typo in the lambda_microvm block stops startup instead of being ignored."""
-    with pytest.raises(ValueError, match=r"sandbox\.lambda_microvm"):
-        parse_sandbox_config(
-            {
-                "provider": "lambda_microvm",
-                "server_url": "https://srv.example.com",
-                "lambda_microvm": {"image_identifer": "zof-neutral-host"},
-            }
-        )
 
 
 def test_parse_kubernetes_tolerations_normalizes_and_reaches_launcher(
@@ -1827,442 +1138,31 @@ def test_parse_kubernetes_secret_mounts_allows_same_secret_at_two_paths() -> Non
     cfg = cfg.default
 
 
-def test_parse_valid_microsandbox_config_builds_parameterized_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    The documented microsandbox YAML shape parses into a config whose
-    factory constructs microsandbox launchers carrying image, env names,
-    sizing, idle-drain, and network mode.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "microsandbox",
-            "server_url": "http://host.microsandbox.internal:8799/",
-            "microsandbox": {
-                "image": "docker.io/me/zof-neutral-host:latest",
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-                "cpus": 4,
-                "memory_mib": 8192,
-                "idle_timeout_s": 0,
-                "network": "all",
-                "host_ports": [8317, 8799],
-            },
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    assert cfg.server_url == "http://host.microsandbox.internal:8799"
-    assert cfg.token_ttl_s == MICROSANDBOX_MANAGED_TOKEN_TTL_S
-    assert cfg.managed_launch_supported is True
-    assert cfg.provider == "microsandbox"
-    fake = FakeSandboxLauncher()
-    install_fake_microsandbox_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image == "docker.io/me/zof-neutral-host:latest"
-    assert fake.env == ["OPENAI_API_KEY", "GIT_TOKEN"]
-    assert fake.cpus == 4
-    assert fake.memory_mib == 8192
-    assert fake.idle_timeout_s == 0
-    assert fake.network == "all"
-    # server_url port always leads; configured extras follow, de-duplicated.
-    assert fake.host_ports == [8799, 8317]
-
-
-def test_parse_microsandbox_without_section_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    `provider: microsandbox` + `server_url` is a complete config: optional
-    constructor fields reach the launcher as None so its defaults (official
-    image, 2 vCPU / 4 GiB, 24h idle drain, "host" network) apply.
-    """
-    cfg = parse_sandbox_config(
-        {"provider": "microsandbox", "server_url": "http://host.microsandbox.internal:8799"}
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_microsandbox_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.image is None
-    assert fake.env is None
-    assert fake.cpus is None
-    assert fake.memory_mib is None
-    assert fake.idle_timeout_s is None
-    assert fake.network is None
-    # Managed VMs run untrusted code on the server's machine, so even the
-    # no-section default scopes guest-to-host access to the dial-back port.
-    assert fake.host_ports == [8799]
-
-
-def test_parse_microsandbox_public_server_does_not_open_host_port(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A public server URL needs no corresponding host-machine rule."""
-    cfg = parse_sandbox_config(
-        {"provider": "microsandbox", "server_url": "https://zof-neutral.example.com"}
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_microsandbox_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.host_ports == []
-
-
-def test_parse_microsandbox_public_server_keeps_explicit_host_ports(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Operators can still expose named host-local services explicitly."""
-    cfg = parse_sandbox_config(
-        {
-            "provider": "microsandbox",
-            "server_url": "https://zof-neutral.example.com",
-            "microsandbox": {"host_ports": [8317]},
-        }
-    )
-    assert cfg is not None
-    fake = FakeSandboxLauncher()
-    install_fake_microsandbox_launcher(monkeypatch, fake)
-    assert cfg.default.launcher_factory() is fake
-    assert fake.host_ports == [8317]
-
-
 @pytest.mark.parametrize(
     ("raw", "expected_fragment"),
     [
         # Non-mapping section.
-        ("modal", "must be a mapping"),
+        ("docker", "must be a mapping"),
         # Unknown / missing provider.
         ({"provider": "bogus", "server_url": "https://s"}, "sandbox.provider"),
+        ({"provider": "modal", "server_url": "https://s"}, "'modal' was removed"),
         ({"server_url": "https://s"}, "sandbox.provider"),
         # Missing / empty server_url.
-        ({"provider": "modal", "modal": {"image": "x"}}, "server_url"),
-        ({"provider": "modal", "server_url": "  ", "modal": {"image": "x"}}, "server_url"),
-        # modal section present but malformed.
-        ({"provider": "modal", "server_url": "https://s", "modal": "x"}, "sandbox.modal"),
+        ({"provider": "docker", "docker": {"image": "x"}}, "server_url"),
+        ({"provider": "docker", "server_url": "  ", "docker": {"image": "x"}}, "server_url"),
+        # docker section present but malformed.
+        ({"provider": "docker", "server_url": "https://s", "docker": "x"}, "sandbox.docker"),
         (
-            {"provider": "modal", "server_url": "https://s", "modal": {"image": "  "}},
-            "sandbox.modal.image",
-        ),
-        # daytona section present but malformed.
-        ({"provider": "daytona", "server_url": "https://s", "daytona": "x"}, "sandbox.daytona"),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"snapshot": " "}},
-            "sandbox.daytona.snapshot",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"image": "  "}},
-            "sandbox.daytona.image",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"env": "OPENAI"}},
-            "sandbox.daytona.env",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"env": ["", "X"]}},
-            "sandbox.daytona.env",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"memory": 0}},
-            "sandbox.daytona.memory",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"cpu": "4"}},
-            "sandbox.daytona.cpu",
-        ),
-        (
-            {
-                "provider": "daytona",
-                "server_url": "https://s",
-                "daytona": {"auto_delete_interval": -1},
-            },
-            "sandbox.daytona.auto_delete_interval",
-        ),
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"secrets": ["X"]}},
-            "sandbox.daytona.secrets",
-        ),
-        # A typo would otherwise be ignored and silently keep the default size.
-        (
-            {"provider": "daytona", "server_url": "https://s", "daytona": {"momory": 8}},
-            "sandbox.daytona",
-        ),
-        # blaxel section present but malformed.
-        ({"provider": "blaxel", "server_url": "https://s", "blaxel": "x"}, "sandbox.blaxel"),
-        (
-            {"provider": "blaxel", "server_url": "https://s", "blaxel": {"image": " "}},
-            "ZOF_NEUTRAL_BLAXEL_HOST_IMAGE",
-        ),
-        (
-            {"provider": "blaxel", "server_url": "https://s", "blaxel": {"memory_mb": 0}},
-            "sandbox.blaxel.memory_mb",
-        ),
-        (
-            {"provider": "blaxel", "server_url": "https://s", "blaxel": {"region": " "}},
-            "sandbox.blaxel.region",
-        ),
-        (
-            {"provider": "blaxel", "server_url": "https://s", "blaxel": {"timeout": 10}},
-            "unknown key",
-        ),
-        # boxlite section present but malformed.
-        ({"provider": "boxlite", "server_url": "https://s", "boxlite": "x"}, "sandbox.boxlite"),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"image": "  "}},
-            "sandbox.boxlite.image",
-        ),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"env": "OPENAI"}},
-            "sandbox.boxlite.env",
-        ),
-        # boxlite mode blocks (local / cloud are mutually exclusive).
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"local": {}, "cloud": {"endpoint": "https://b"}},
-            },
-            "mutually exclusive",
-        ),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"cloud": "x"}},
-            "sandbox.boxlite.cloud",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"cloud": {"endpoint": "  "}},
-            },
-            "sandbox.boxlite.cloud.endpoint",
-        ),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"local": "x"}},
-            "sandbox.boxlite.local",
-        ),
-        # A bare `cloud:` / `local:` YAML key (value None) is malformed — it must
-        # be rejected, not silently fall through to LOCAL mode (a `cloud:` typo
-        # would otherwise run locally with no diagnostic).
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"cloud": None}},
-            "sandbox.boxlite.cloud",
-        ),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"local": None}},
-            "sandbox.boxlite.local",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"local": {"home_dir": "  "}},
-            },
-            "sandbox.boxlite.local.home_dir",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"local": {"registry": "x"}},
-            },
-            "sandbox.boxlite.local.registry",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"local": {"registry": {"transport": "https"}}},
-            },
-            "sandbox.boxlite.local.registry.host",
-        ),
-        # M3: bearer token + basic auth both set (boxlite silently drops basic).
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {
-                    "local": {
-                        "registry": {"host": "ghcr.io", "token_env": "T", "password_env": "P"}
-                    }
-                },
-            },
-            "mutually exclusive",
-        ),
-        # M4: misplaced / unknown keys are rejected, not silently ignored.
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"endpoint": "https://b"},
-            },
-            "unknown key",
-        ),
-        (
-            {"provider": "boxlite", "server_url": "https://s", "boxlite": {"bogus": 1}},
-            "unknown key",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"cloud": {"endpoint": "https://b", "bogus": 1}},
-            },
-            "unknown key",
-        ),
-        (
-            {
-                "provider": "boxlite",
-                "server_url": "https://s",
-                "boxlite": {"local": {"registry": {"host": "ghcr.io", "passwrod_env": "P"}}},
-            },
-            "unknown key",
-        ),
-        # islo section present but malformed.
-        ({"provider": "islo", "server_url": "https://s", "islo": "x"}, "sandbox.islo"),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"image": "  "}},
-            "sandbox.islo.image",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"env": "OPENAI"}},
-            "sandbox.islo.env",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"env": ["", "X"]}},
-            "sandbox.islo.env",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"base_url": "  "}},
-            "sandbox.islo.base_url",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"vcpus": 0}},
-            "sandbox.islo.vcpus",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"memory_mb": "large"}},
-            "sandbox.islo.memory_mb",
-        ),
-        (
-            {"provider": "islo", "server_url": "https://s", "islo": {"idle_pause_after_s": 0}},
-            "sandbox.islo.idle_pause_after_s",
-        ),
-        (
-            {
-                "provider": "islo",
-                "server_url": "https://s",
-                "islo": {"idle_pause_after_s": "900"},
-            },
-            "sandbox.islo.idle_pause_after_s",
-        ),
-        # microsandbox section present but malformed.
-        (
-            {"provider": "microsandbox", "server_url": "https://s", "microsandbox": "x"},
-            "sandbox.microsandbox",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"image": "  "},
-            },
-            "sandbox.microsandbox.image",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"env": ["", "X"]},
-            },
-            "sandbox.microsandbox.env",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"cpus": 0},
-            },
-            "sandbox.microsandbox.cpus",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"memory_mib": "large"},
-            },
-            "sandbox.microsandbox.memory_mib",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"idle_timeout_s": -1},
-            },
-            "sandbox.microsandbox.idle_timeout_s",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"network": "lan"},
-            },
-            "sandbox.microsandbox.network",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"memory_gib": 4},
-            },
-            "unknown key",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"host_ports": [8317, "8080"]},
-            },
-            "sandbox.microsandbox.host_ports",
-        ),
-        (
-            {
-                "provider": "microsandbox",
-                "server_url": "https://s",
-                "microsandbox": {"host_ports": [0]},
-            },
-            "sandbox.microsandbox.host_ports",
-        ),
-        # An explicit :0 port cannot become a host allow-rule.
-        (
-            {"provider": "microsandbox", "server_url": "https://s:0"},
-            "non-zero port",
-        ),
-        # openshell section present but malformed.
-        (
-            {"provider": "openshell", "server_url": "https://s", "openshell": "x"},
-            "sandbox.openshell",
-        ),
-        (
-            {"provider": "openshell", "server_url": "https://s", "openshell": {"image": "  "}},
-            "sandbox.openshell.image",
-        ),
-        (
-            {"provider": "openshell", "server_url": "https://s", "openshell": {"env": ["", "X"]}},
-            "sandbox.openshell.env",
-        ),
-        (
-            {"provider": "openshell", "server_url": "https://s", "openshell": {"cluster": "  "}},
-            "sandbox.openshell.cluster",
+            {"provider": "docker", "server_url": "https://s", "docker": {"image": "  "}},
+            "sandbox.docker.image",
         ),
         # host_config present but malformed (provider-agnostic top-level key).
         (
-            {"provider": "modal", "server_url": "https://s", "host_config": "providers: {}"},
+            {"provider": "docker", "server_url": "https://s", "host_config": "providers: {}"},
             "sandbox.host_config",
         ),
         (
-            {"provider": "modal", "server_url": "https://s", "host_config": {"providers": "x"}},
+            {"provider": "docker", "server_url": "https://s", "host_config": {"providers": "x"}},
             "sandbox.host_config.providers",
         ),
         # An invalid provider entry (bad kind) is caught by the same parser
@@ -2270,7 +1170,7 @@ def test_parse_microsandbox_public_server_keeps_explicit_host_ports(
         # silently, so parse time is the only loud failure point.
         (
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s",
                 "host_config": {"providers": {"litellm": {"kind": "bogus"}}},
             },
@@ -2280,7 +1180,7 @@ def test_parse_microsandbox_public_server_keeps_explicit_host_ports(
         # per-launch json.dumps cannot take — must fail startup, not launches.
         (
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s",
                 "host_config": {"last_rotated": datetime.date(2024, 1, 1)},
             },
@@ -2751,19 +1651,10 @@ async def test_lifespan_gates_one_deployment_wide_managed_sandbox_reaper(
         # Launch-capable provider configured → the web UI may offer the
         # sandbox option, labeled with the provider name ("Docker Sandbox").
         ({"provider": "docker", "server_url": "https://s.example.com"}, True, "docker"),
-        # Blaxel supports managed launch and must be exposed to the web UI.
         ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
         # No `sandbox:` section → a managed create would 400; the option
         # must not be advertised and no provider is named.
         (None, False, None),
-        # advertising it would offer a create path that always fails, so
-        # the option is hidden and the provider stays unnamed.
-        ({"provider": "lakebox", "server_url": "https://s.example.com"}, False, None),
-        # Daytona has managed-launch support like docker → offered and
-        # named so the UI can label it ("Daytona Sandbox").
-        ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
-        # Islo has managed-launch support too → offered and provider-labeled.
-        ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
     ],
 )
 async def test_info_reports_managed_sandboxes_capability(
@@ -2786,9 +1677,8 @@ async def test_info_reports_managed_sandboxes_capability(
     body = resp.json()
     assert body["managed_sandboxes_enabled"] is expected
     assert body["session_fork_workspaces"] is True
-    # The provider name is surfaced only when the option is offered; a
-    # staged/absent config leaks nothing (provider stays None), so the
-    # kubernetes/none cases never name a backend.
+    # The provider name is surfaced only when the option is offered; an
+    # absent config leaks nothing (provider stays None).
     assert body["sandbox_provider"] == expected_provider
 
 
@@ -3219,9 +2109,9 @@ def _registering_host(host_store: HostStore) -> Callable[[HostStartInvocation], 
 
 async def test_launch_persists_start_assigned_sandbox_id(db_uri: str) -> None:
     """
-    A provider that assigns the real sandbox id only at start (Lambda
-    MicroVMs' run-microvm) has that id persisted over the reserved
-    provision id, so terminate keys off the id the provider knows.
+    A provider that assigns the real sandbox id only at start has that id
+    persisted over the reserved provision id, so terminate keys off the id
+    the provider knows.
     """
     host_store = HostStore(db_uri)
     # provision returns "sb-fake-1"; the host start surfaces the real id.
@@ -3413,7 +2303,7 @@ async def test_update_sandbox_id_is_fenced_to_the_armed_generation(
         name="managed-fence",
         user_id=_OWNER,
         token="tok-fence",
-        provider="lambda_microvm",
+        provider="kubernetes",
         sandbox_id="managed-fence",
         token_expires_at=observed_at + 3600,
     )
@@ -3462,24 +2352,6 @@ async def test_update_sandbox_id_is_fenced_to_the_armed_generation(
     assert swapped.updated_at == connected.updated_at
     assert not host_store.is_online(host.host_id)
     assert host_store.resolve_launch_token(host.host_id, token) is not None
-
-
-async def test_launch_unsupported_yaml_provider_rejects_before_provisioning(
-    db_uri: str,
-) -> None:
-    """
-    A staged-but-unimplemented YAML provider (lakebox) fails with a 400
-    naming the provider BEFORE any provisioning happens.
-    """
-    config = parse_sandbox_config({"provider": "lakebox", "server_url": "https://s.example.com"})
-    assert config is not None
-    host_store = HostStore(db_uri)
-    with pytest.raises(HTTPException) as exc:
-        await launch_managed_host(config=config, owner=_OWNER, host_store=host_store)
-    assert exc.value.status_code == 400
-    assert "lakebox" in exc.value.detail
-    # No host row was pre-registered.
-    assert host_store.list_hosts(_OWNER) == []
 
 
 async def test_launch_provision_failure_maps_to_502(
@@ -5077,10 +3949,10 @@ async def test_resume_managed_host_does_not_recreate_deleted_host(
     assert host_store.get_host(host.host_id) is None
 
 
-class _LambdaFakeLauncher(FakeSandboxLauncher):
-    """A host-preserving resumable fake under the lambda_microvm provider name."""
+class _HostPreservingFakeLauncher(FakeSandboxLauncher):
+    """A resumable fake whose resume thaws the whole guest, host included."""
 
-    provider: ClassVar[str] = "lambda_microvm"
+    provider: ClassVar[str] = "kubernetes"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(can_resume=True, resume_preserves_host=True, **kwargs)
@@ -5088,12 +3960,12 @@ class _LambdaFakeLauncher(FakeSandboxLauncher):
 
 async def test_resume_preserves_host_keeps_token_and_skips_restart(db_uri: str) -> None:
     """
-    A snapshot-preserving provider (Lambda MicroVMs) thaws the whole guest, so
+    A snapshot-preserving provider thaws the whole guest, so
     the wake resumes the sandbox, keeps the launch token the thawed host still
     holds, and never restarts the host.
     """
     host_store = HostStore(db_uri)
-    fake = _LambdaFakeLauncher(on_host_start=_registering_host(host_store))
+    fake = _HostPreservingFakeLauncher(on_host_start=_registering_host(host_store))
     config = _injected_config(fake)
     first = await launch_managed_host(config=config, owner=_OWNER, host_store=host_store)
     first_token = fake.host_starts[0].token
@@ -5117,93 +3989,6 @@ async def test_resume_preserves_host_keeps_token_and_skips_restart(db_uri: str) 
     assert woke is not None
     assert woke.status == "online"
     assert host_store.resolve_launch_token(first.host_id, first_token) is not None
-
-
-@pytest.mark.parametrize("stale", [False, True])
-@pytest.mark.parametrize("heartbeat", [False, True])
-async def test_lambda_forced_wake_preserves_existing_tunnel_liveness(
-    db_uri: str, monkeypatch: pytest.MonkeyPatch, stale: bool, heartbeat: bool
-) -> None:
-    """Exercise the real launcher and SQL claim with only AWS's response stubbed."""
-    import boto3
-    from botocore.stub import Stubber
-
-    import zof_neutral.server.managed_hosts as managed
-    import zof_neutral.stores.host_store as hosts
-    from zof_neutral.onboarding.sandboxes.lambda_microvm import LambdaMicroVMSandboxLauncher
-
-    store = HostStore(db_uri)
-    host_id = uuid.uuid4().hex
-    token = "existing-host-token"
-    observed_at = now_epoch() - (hosts.HOST_LIVENESS_TTL_S + 1 if stale else 1)
-    with monkeypatch.context() as clock:
-        clock.setattr(hosts, "now_epoch", lambda: observed_at)
-        store.register_managed_host(
-            host_id=host_id,
-            name="running-host",
-            user_id=_OWNER,
-            token=token,
-            provider="lambda_microvm",
-            sandbox_id="microvm-running",
-            token_expires_at=now_epoch() + 3600,
-        )
-        store.upsert_on_connect(
-            host_id=host_id,
-            name="running-host",
-            user_id=_OWNER,
-            managed_token=token,
-        )
-    launcher = LambdaMicroVMSandboxLauncher(
-        image_identifier="arn:aws:lambda:us-east-1:123456789012:microvm-image:test",
-        execution_role_arn="arn:aws:iam::123456789012:role/test",
-    )
-    client = boto3.client(
-        "lambda-microvms",
-        region_name="us-east-1",
-        aws_access_key_id="test",
-        aws_secret_access_key="test",
-    )
-    launcher._client = client
-    config = ManagedSandboxDeployment.single(
-        ManagedSandboxConfig(
-            server_url="https://srv.example.com",
-            launcher_factory=lambda: launcher,
-            token_ttl_s=3600,
-        )
-    )
-    monkeypatch.setattr(managed, "MANAGED_HOST_ONLINE_TIMEOUT_S", 0.05)
-    monkeypatch.setattr(managed, "_ONLINE_POLL_INTERVAL_S", 0.005)
-
-    def after_resume(**kwargs: Any) -> None:
-        # The claim has completed. A host on another replica keeps heartbeating
-        # over its existing authenticated tunnel; no reconnect is forced.
-        claimed = store.get_host(host_id)
-        assert claimed is not None and claimed.updated_at == observed_at
-        assert claimed.status == "online"
-        if heartbeat:
-            store.heartbeat(host_id, managed_token=token, token_ttl_s=3600)
-
-    client.meta.events.register("after-call.*.ResumeMicrovm", after_resume)
-    with Stubber(client) as stub:
-        stub.add_client_error(
-            "resume_microvm",
-            service_error_code="ConflictException",
-            service_message="MicroVM is already running",
-            http_status_code=409,
-            expected_params={"microvmIdentifier": "microvm-running"},
-        )
-        if heartbeat:
-            await resume_managed_host(host_id, store, config, force=True)
-        else:
-            with pytest.raises(HTTPException, match="did not come online") as caught:
-                await resume_managed_host(host_id, store, config, force=True)
-            assert caught.value.status_code == 502
-        stub.assert_no_pending_responses()
-    current = store.get_host(host_id)
-    assert current is not None and current.status == "online"
-    assert current.sandbox_id == "microvm-running"
-    assert current.updated_at > observed_at if heartbeat else current.updated_at == observed_at
-    assert store.resolve_launch_token(host_id, token) is not None
 
 
 @pytest.mark.parametrize("value", [None, "1", "600", "1800", "0", "1801", "nan", "1.5"])
@@ -5252,7 +4037,7 @@ async def test_resume_preserving_host_claims_before_asking_the_provider(
         name="managed-preserve-race",
         user_id=_OWNER,
         token="tok-preserve-race",
-        provider="lambda_microvm",
+        provider="kubernetes",
         sandbox_id="microvm-race",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5269,7 +4054,7 @@ async def test_resume_preserving_host_claims_before_asking_the_provider(
         )
 
     monkeypatch.setattr(host_store, "claim_managed_host_resume", _detach_before_claim)
-    fake = _LambdaFakeLauncher()
+    fake = _HostPreservingFakeLauncher()
 
     await resume_managed_host(host.host_id, host_store, _injected_config(fake))
 
@@ -5286,14 +4071,14 @@ async def test_resume_preserving_host_propagates_gone(db_uri: str) -> None:
         name="managed-preserve-gone",
         user_id=_OWNER,
         token="tok-preserve-gone",
-        provider="lambda_microvm",
+        provider="kubernetes",
         sandbox_id="microvm-gone",
         token_expires_at=now_epoch() + 3600,
     )
-    fake = _LambdaFakeLauncher()
+    fake = _HostPreservingFakeLauncher()
 
     def _gone(sandbox_id: str) -> None:
-        raise SandboxGoneError(f"Lambda MicroVM '{sandbox_id}' no longer exists")
+        raise SandboxGoneError(f"sandbox '{sandbox_id}' no longer exists")
 
     fake.resume = _gone  # type: ignore[method-assign]
 
@@ -5649,6 +4434,27 @@ async def test_terminate_managed_host_retains_only_failed_generation(
     assert host_store.list_terminating_managed_sandbox_hosts_page(after=None, limit=10) == []
 
 
+async def test_host_from_a_removed_provider_fails_closed(db_uri: str) -> None:
+    """A stored host launched by a removed vendor never resumes and is never terminated here."""
+    fake = FakeSandboxLauncher(can_resume=True)  # provider "docker"
+    host_store = HostStore(db_uri)
+    host = host_store.register_managed_host(
+        host_id="5f0c3b8e1a2d4c6e8f0a1b2c3d4e5f60",
+        name="managed-removed-provider",
+        user_id=_OWNER,
+        token="tok-removed-provider",
+        provider="modal",
+        sandbox_id="sb-removed-provider",
+        token_expires_at=now_epoch() + 3600,
+    )
+    loaded = host_store.get_host(host.host_id)
+    assert loaded is not None and loaded.sandbox_provider == "modal"
+    assert host_resume_supported(loaded, _injected_config(fake)) is False
+    await terminate_managed_host(loaded, host_store, _injected_config(fake))
+    assert fake.terminated == []
+    assert fake.resumed == []
+
+
 async def test_terminate_managed_host_skips_mismatched_provider(db_uri: str) -> None:
     """
     A config change between launch and teardown must not aim the new provider's
@@ -5688,49 +4494,6 @@ async def test_terminate_managed_host_skips_mismatched_provider(db_uri: str) -> 
     )
     await terminate_managed_host(host2, host_store, None)
     assert host_store.get_host("b114bf90a8fd155ce6007c3bb262aa79") is None
-
-
-def test_parse_modal_secrets_thread_to_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    ``sandbox.modal.secrets`` names reach the launcher constructor —
-    the path that injects the deployment's harness LLM credentials
-    into every managed sandbox.
-    """
-    cfg = parse_sandbox_config(
-        {
-            "provider": "modal",
-            "server_url": "https://s.example.com",
-            "modal": {"secrets": ["zof-neutral-llm", "gateway-extras"]},
-        }
-    )
-    assert cfg is not None
-    cfg = cfg.default
-    fake = FakeSandboxLauncher()
-    install_fake_modal_launcher(monkeypatch, fake)
-    assert cfg.launcher_factory() is fake
-    assert fake.secrets == ["zof-neutral-llm", "gateway-extras"]
-    # secrets without image: the official-image default still applies.
-    assert fake.image is None
-
-
-@pytest.mark.parametrize(
-    "secrets",
-    [
-        "zof-neutral-llm",  # scalar, not a list
-        ["zof-neutral-llm", 7],  # non-string entry
-        ["  "],  # empty name
-    ],
-)
-def test_parse_modal_secrets_malformed_fails_loud(secrets: object) -> None:
-    """A present-but-malformed secrets value stops startup with the key named."""
-    with pytest.raises(ValueError, match=r"sandbox\.modal\.secrets"):
-        parse_sandbox_config(
-            {
-                "provider": "modal",
-                "server_url": "https://s.example.com",
-                "modal": {"secrets": secrets},
-            }
-        )
 
 
 # ── multi-provider sandbox config ──────────────────────────────────────
@@ -5832,60 +4595,6 @@ def test_parse_multi_provider_validates_provider_blocks() -> None:
                 "providers": [{"provider": "docker", "docker": {"image": 17}}],
             }
         )
-
-
-def test_parse_multi_provider_excludes_staged_providers_from_choices() -> None:
-    """
-    A staged provider (lakebox parses, then rejects at launch) stays
-    configurable but is never offered as a choice.
-    """
-    config = parse_sandbox_config(
-        {
-            "server_url": "https://s.example.com",
-            "providers": [{"provider": "modal"}, {"provider": "lakebox"}],
-        }
-    )
-    assert config is not None
-    assert config.launchable_providers() == ("modal",)
-    # Still resolvable by name, so a host launched on it can be torn down.
-    assert config.for_provider("lakebox") is not None
-
-
-def test_parse_multi_provider_default_skips_leading_staged_provider() -> None:
-    """
-    A staged provider (parse-but-reject) listed first is never the
-    default: the default is the first launch-capable entry, so the
-    default launcher and ``managed_launch_supported`` agree.
-    """
-    config = parse_sandbox_config(
-        {
-            "server_url": "https://s.example.com",
-            "providers": [{"provider": "lakebox"}, {"provider": "modal"}],
-        }
-    )
-    assert config is not None
-    assert config.managed_launch_supported is True
-    # lakebox is first in configured order but cannot launch, so modal
-    # backs a provider-less request.
-    assert config.default.provider == "modal"
-    assert config.for_provider(None) is config.default
-
-
-def test_parse_multi_provider_default_falls_back_when_none_launchable() -> None:
-    """
-    A deployment of only staged providers still resolves a default (the
-    first entry), rather than raising — teardown of a host launched
-    before support was pulled must still find a config.
-    """
-    config = parse_sandbox_config(
-        {
-            "server_url": "https://s.example.com",
-            "providers": [{"provider": "lakebox"}],
-        }
-    )
-    assert config is not None
-    assert config.managed_launch_supported is False
-    assert config.default.provider == "lakebox"
 
 
 @pytest.mark.parametrize(
@@ -6164,7 +4873,6 @@ async def test_info_lists_every_offered_provider(db_uri: str, tmp_path: Path) ->
             "providers": [
                 {"provider": "docker"},
                 {"provider": "kubernetes"},
-                {"provider": "lakebox"},
             ],
         }
     )
@@ -6175,7 +4883,6 @@ async def test_info_lists_every_offered_provider(db_uri: str, tmp_path: Path) ->
     body = resp.json()
     assert body["managed_sandboxes_enabled"] is True
     assert body["sandbox_provider"] == "docker"
-    # Staged lakebox is configurable but never offered as a choice.
     assert body["sandbox_providers"] == ["docker", "kubernetes"]
 
 
@@ -7055,96 +5762,6 @@ async def test_unattended_relaunch_backs_off_after_failed_launches(
     ]
 
 
-# ── Gensee sandbox provider ─────────────────────────────────
-
-
-def test_parse_gensee_builds_core_launcher() -> None:
-    """The built-in Gensee provider receives its validated server config."""
-    from zof_neutral.onboarding.sandboxes.gensee import GenseeSandboxLauncher
-
-    deployment = parse_sandbox_config(
-        {
-            "provider": "gensee",
-            "server_url": "https://zof-neutral.example.com",
-            "gensee": {
-                "endpoint": "https://sandbox.example.com/control/",
-                "api_token_env": "CUSTOM_GENSEE_TOKEN",
-                "workspace_root": "/srv/gensee/workspaces",
-                "operation_timeout_s": 600,
-                "poll_interval_s": 1,
-                "request_timeout_s": 30,
-                "retry_timeout_s": 0,
-                "env": ["OPENAI_API_KEY", "GIT_TOKEN"],
-            },
-        }
-    )
-
-    assert deployment is not None
-    config = deployment.default
-    assert config.provider == "gensee"
-    assert config.managed_launch_supported is True
-    assert config.token_ttl_s == 7 * 24 * 3600
-    launcher = config.launcher_factory()
-    assert isinstance(launcher, GenseeSandboxLauncher)
-    assert launcher.endpoint == "https://sandbox.example.com/control"
-    assert launcher.api_token_env == "CUSTOM_GENSEE_TOKEN"
-    assert str(launcher.workspace_root) == "/srv/gensee/workspaces"
-    assert launcher.retry_timeout_s == 0
-    assert launcher.env == ("OPENAI_API_KEY", "GIT_TOKEN")
-
-
-def test_parse_gensee_uses_safe_defaults() -> None:
-    """A minimal Gensee block targets the production control endpoint."""
-    from zof_neutral.onboarding.sandboxes.gensee import GenseeSandboxLauncher
-
-    deployment = parse_sandbox_config(
-        {
-            "provider": "gensee",
-            "server_url": "https://zof-neutral.example.com",
-        }
-    )
-
-    assert deployment is not None
-    launcher = deployment.default.launcher_factory()
-    assert isinstance(launcher, GenseeSandboxLauncher)
-    assert launcher.endpoint == "https://sandbox.gensee.ai"
-    assert launcher.api_token_env == "GENSEE_CONTROLLER_API_TOKEN"
-
-
-def test_parse_gensee_rejects_unknown_config_key() -> None:
-    with pytest.raises(ValueError, match=r"sandbox\.gensee.*unknown"):
-        parse_sandbox_config(
-            {
-                "provider": "gensee",
-                "server_url": "https://zof-neutral.example.com",
-                "gensee": {"project": "not-a-public-provider-setting"},
-            }
-        )
-
-
-@pytest.mark.parametrize(
-    "gensee",
-    [
-        {"endpoint": "http://sandbox.example.com"},
-        {"api_token_env": "NOT-AN-ENV"},
-        {"workspace_root": "relative"},
-        {"operation_timeout_s": 0},
-        {"retry_timeout_s": -1},
-        {"env": ["NOT-AN-ENV"]},
-        {"env": ["DUPLICATE", "DUPLICATE"]},
-    ],
-)
-def test_parse_gensee_rejects_invalid_config(gensee: dict[str, object]) -> None:
-    with pytest.raises(ValueError, match=r"sandbox\.gensee"):
-        parse_sandbox_config(
-            {
-                "provider": "gensee",
-                "server_url": "https://zof-neutral.example.com",
-                "gensee": gensee,
-            }
-        )
-
-
 # ── contributed sandbox providers ───────────────────────────
 
 
@@ -7347,21 +5964,6 @@ def test_unknown_provider_is_still_rejected(contributed_acme_provider: None) -> 
     """Consulting the registry does not make every name acceptable."""
     with pytest.raises(ValueError, match=r"sandbox\.provider"):
         parse_sandbox_config({"provider": "nope", "server_url": "https://s.example.com"})
-
-
-def test_builtin_without_a_branch_is_unaffected_by_the_registry(
-    contributed_acme_provider: None,
-) -> None:
-    """
-    `lakebox` is registered in the registry AND listed as supported here, but
-    has no config branch, so it must keep falling through to the staged
-    rejection instead of gaining a launcher from the registry.
-    """
-    cfg = parse_sandbox_config({"provider": "lakebox", "server_url": "https://s.example.com"})
-    assert cfg is not None
-    assert cfg.default.managed_launch_supported is False
-    with pytest.raises(HTTPException):
-        cfg.default.launcher_factory()
 
 
 def test_agent_sandbox_reuses_the_kubernetes_config_block() -> None:

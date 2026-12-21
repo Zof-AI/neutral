@@ -1002,7 +1002,7 @@ def test_workflows_connect_selection_to_jobs():
     python_install = next(
         step for step in jobs["pytest"]["steps"] if step.get("name") == "Install dependencies"
     )
-    assert "--extra openshell --extra kubernetes" in python_install["run"]
+    assert "--extra kubernetes" in python_install["run"]
     sdk_check = next(
         step
         for step in jobs["pytest"]["steps"]
@@ -1010,7 +1010,6 @@ def test_workflows_connect_selection_to_jobs():
     )
     assert sdk_check["if"] == "matrix.group == 'server-rest'"
     assert "kubernetes._ensure_sdk()" in sdk_check["run"]
-    assert "openshell._ensure_sdk()" in sdk_check["run"]
     claude_job = jobs["claude-containment"]
     assert claude_job["needs"] == "scope"
     assert "needs.scope.outputs.backend == 'true'" in claude_job["if"]

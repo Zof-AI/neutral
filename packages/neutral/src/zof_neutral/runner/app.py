@@ -4073,7 +4073,7 @@ def create_runner_app(
         # load would see it and start a redundant recovery turn; the
         # subsequent forward would then find _active_turns occupied, buffer
         # the message, and re-process it once the recovery turn finishes —
-        # causing the first message to be silently ignored (sandbox/lakebox
+        # causing the first message to be silently ignored (sandbox
         # wake) or processed twice (managed relaunch).
         _suppress_recovery = (
             init_context.envelope is not None and init_context.envelope.suppress_recovery_turn

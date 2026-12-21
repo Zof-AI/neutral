@@ -1,9 +1,7 @@
-"""Sandbox launchers: run Zof Neutral hosts in remote sandboxes.
+"""Sandbox launchers: run Zof Neutral hosts in server-managed sandboxes.
 
-Public API for the ``zof-neutral sandbox`` CLI and anything else that
-bootstraps a sandbox-backed host. Core Zof Neutral contributes built-in
-providers directly; third-party packages can contribute providers through
-the ``zof_neutral.sandbox_providers`` entry point group.
+Core Zof Neutral ships docker, kubernetes and agent_sandbox; other packages add
+providers through the ``zof_neutral.sandbox_providers`` entry point group.
 """
 
 from __future__ import annotations
@@ -19,17 +17,6 @@ from zof_neutral.onboarding.sandboxes.base import (
     SandboxHostLauncher,
     SandboxLauncher,
 )
-from zof_neutral.onboarding.sandboxes.bootstrap import (
-    DEFAULT_SANDBOX_NAME,
-    DerivedWorkspace,
-    bootstrap_sandbox_host,
-    build_wheels,
-    connect_sandbox_host,
-    derive_workspace,
-    login_app_oauth_in_sandbox,
-    set_sandbox_host_name,
-    ship_wheels,
-)
 from zof_neutral.onboarding.sandboxes.registry import (
     COMMUNITY_MODULE_PREFIX,
     SandboxProviderContribution,
@@ -41,6 +28,7 @@ from zof_neutral.onboarding.sandboxes.registry import (
     instantiate,
     plugin_state,
     reset_plugin_state_for_tests,
+    unknown_provider_message,
 )
 from zof_neutral.onboarding.sandboxes.types import (
     GitCloneOptions,
@@ -56,8 +44,6 @@ from zof_neutral.onboarding.sandboxes.types import (
 
 __all__ = [
     "COMMUNITY_MODULE_PREFIX",
-    "DEFAULT_SANDBOX_NAME",
-    "DerivedWorkspace",
     "GitCloneOptions",
     "HostContext",
     "OwnerCredentialMissingError",
@@ -79,53 +65,26 @@ __all__ = [
     "SandboxRegistryError",
     "SandboxSpec",
     "available_providers",
-    "bootstrap_sandbox_host",
-    "build_wheels",
-    "connect_sandbox_host",
-    "derive_workspace",
     "get_launcher",
     "get_provider_metadata",
-    "login_app_oauth_in_sandbox",
     "plugin_state",
     "reset_plugin_state_for_tests",
-    "set_sandbox_host_name",
-    "ship_wheels",
+    "unknown_provider_message",
 ]
 
 
-def get_launcher(
-    provider: str,
-    *,
-    workspace_host: str | None = None,
-    server_url: str | None = None,
-) -> SandboxHostLauncher:
+def get_launcher(provider: str) -> SandboxHostLauncher:
     """
     Resolve a provider name to a launcher instance.
 
-    :param provider: Provider name, e.g. ``"lakebox"``.
-    :param workspace_host: Databricks workspace fronting the target
-        server (derived from ``--server`` via
-        :func:`~zof_neutral.onboarding.sandboxes.bootstrap.derive_workspace`),
-        e.g. ``"https://example.databricks.com"``. Consumed only by
-        the lakebox launcher, which pins its local ``databricks
-        lakebox`` calls to it so sandboxes are created in the server's
-        workspace. Other providers' sandboxes don't live in a
-        Databricks workspace, so the value is meaningless for them and
-        deliberately not forwarded — the CLI derives it from --server
-        for every provider, so rejecting it here would break them.
-    :param server_url: Normalized CLI target URL. Microsandbox uses it to
-        scope guest-to-host access to a local server's port; other providers
-        ignore it.
+    :param provider: Provider name, e.g. ``"docker"``.
     :returns: A fresh launcher for the provider.
-    :raises click.ClickException: If the provider is unknown or its
+    :raises click.ClickException: If the provider is unknown, removed, or its
         launcher module is not present in this build.
     """
     if provider not in plugin_state():
-        offered = ", ".join(available_providers()) or "(none in this build)"
-        raise click.ClickException(
-            f"Unknown or unavailable sandbox provider '{provider}'. Available: {offered}."
-        )
+        raise click.ClickException(unknown_provider_message(provider))
     try:
-        return instantiate(provider, workspace_host=workspace_host, server_url=server_url)
+        return instantiate(provider)
     except SandboxRegistryError as exc:
         raise click.ClickException(str(exc)) from exc

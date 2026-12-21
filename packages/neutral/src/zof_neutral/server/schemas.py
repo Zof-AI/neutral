@@ -1708,7 +1708,7 @@ class _SessionCreateRequestBase(_SandboxProfileSelection):
         naming an existing host, or sharing its ``managed-<first 8 hex>``
         name with one of the caller's hosts, fails with ``409``.
     :param sandbox_provider: Which configured sandbox provider to
-        provision on, e.g. ``"modal"`` — one of the names ``GET /v1/info``
+        provision on, e.g. ``"docker"`` — one of the names ``GET /v1/info``
         reports in ``sandbox_providers``. Only valid with
         ``host_type: "managed"``; ``None`` takes the server's first.
     :param workspace: Where the session works. For external hosts:
