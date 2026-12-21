@@ -7571,6 +7571,7 @@ async def _launch_runner_on_host_locked(
     from dataclasses import replace
 
     from zof_neutral.host.frames import HostLaunchRunnerFrame, encode_host_frame
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import box_runtime_config
     from zof_neutral.runner.identity import token_bound_runner_id
     from zof_neutral.scheduled_context import current_scheduled_run
     from zof_neutral.server.managed_hosts import is_move_claim
@@ -7579,6 +7580,11 @@ async def _launch_runner_on_host_locked(
         # The session is moving onto a new sandbox; that launch starts its runner.
         return _move_in_progress_attempt(conv.runner_id or "")
     await host_registry.admit_launch(host_conn, conv.id)
+    # Before any binding changes, so a refusal leaves the session as it was.
+    inference_config = box_runtime_config(
+        host_conn.host_id,
+        conv.inference_snapshot["runtime_config"] if conv.inference_snapshot else None,
+    )
     if recovery is not None and (
         recovery_allowed is None
         or not await asyncio.to_thread(recovery_allowed)
@@ -7691,9 +7697,7 @@ async def _launch_runner_on_host_locked(
                 # (agent not resolvable) skips the host-side check — fail open.
                 harness=_resolve_harness(conv),
                 mcp_disabled_servers_active_harnesses=host_registry.mcp_disabled_servers_active_harnesses(),
-                inference_config=(
-                    conv.inference_snapshot["runtime_config"] if conv.inference_snapshot else None
-                ),
+                inference_config=inference_config,
                 # Only the binding we just replaced: an unbound session's old
                 # runner may now serve its /clear or /switch successor.
                 superseded_runner_ids=(superseded_runner_id,) if superseded_runner_id else (),

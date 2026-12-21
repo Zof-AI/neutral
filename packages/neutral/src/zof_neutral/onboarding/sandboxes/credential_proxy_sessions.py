@@ -8,7 +8,7 @@ import re
 import socket
 import threading
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstream
@@ -109,6 +109,14 @@ class ModelRoute:
     provider: str
     family: str
     upstream: Upstream
+    # The family's base_url as configured, so a config for another endpoint never reuses it.
+    configured_base_url: object = None
+
+
+def _has_key(family_raw: object) -> bool:
+    return isinstance(family_raw, dict) and bool(
+        family_raw.get("api_key") or family_raw.get("api_key_ref")
+    )
 
 
 def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
@@ -137,10 +145,9 @@ def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
             continue
         for family_name in sorted(entry.families):
             family_raw = raw.get(family_name)
-            if not isinstance(family_raw, dict) or not (
-                family_raw.get("api_key") or family_raw.get("api_key_ref")
-            ):
+            if not _has_key(family_raw):
                 continue  # auth_command families keep no key in the config
+            assert isinstance(family_raw, dict)
             auth = _MODEL_AUTH.get(family_name)
             if auth is None:
                 raise ValueError(
@@ -163,7 +170,7 @@ def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
                 auth=auth,
                 secret=secret,
             )
-            routes.append(ModelRoute(name, family_name, upstream))
+            routes.append(ModelRoute(name, family_name, upstream, family_raw.get("base_url")))
     return routes
 
 
@@ -185,6 +192,50 @@ def proxied_host_config(
     return config
 
 
+@dataclass(frozen=True)
+class BoxModels:
+    """How one box reaches its models: the proxy URL it sees, its token and the routes."""
+
+    proxy_url: str
+    session_token: str = field(repr=False)
+    routes: tuple[ModelRoute, ...] = ()
+
+
+def proxied_runtime_config(
+    runtime_config: dict[str, object], models: BoxModels
+) -> dict[str, object]:
+    """A session's saved inference config as its box must see it: every key through the proxy.
+
+    :raises CredentialProxyUnavailableError: For a keyed family the box has no route for, so
+        the launch is refused instead of sending a key reference the box cannot resolve.
+    """
+    providers = runtime_config.get("providers")
+    if not isinstance(providers, dict):
+        return copy.deepcopy(runtime_config)
+    table = {(route.provider, route.family): route for route in models.routes}
+    used: list[ModelRoute] = []
+    for name in sorted(providers):
+        raw = providers[name]
+        if not isinstance(raw, dict):
+            continue
+        for family_name in sorted(raw):
+            family_raw = raw[family_name]
+            if not _has_key(family_raw):
+                continue
+            assert isinstance(family_raw, dict)
+            route = table.get((name, family_name))
+            if route is None or route.configured_base_url != family_raw.get("base_url"):
+                raise CredentialProxyUnavailableError(
+                    f"this session's model providers.{name}.{family_name} is not one its "
+                    "sandbox was started with, so its key cannot go through the sandbox's "
+                    "credential proxy; start a new session"
+                )
+            used.append(route)
+    if not used:
+        return copy.deepcopy(runtime_config)
+    return proxied_host_config(runtime_config, models.proxy_url, models.session_token, used)
+
+
 class SandboxCredentialProxies:
     """The live proxies of this server process, keyed by sandbox id.
 
@@ -195,6 +246,8 @@ class SandboxCredentialProxies:
         self._lock = threading.Lock()
         self._proxies: dict[str, LocalCredentialProxy] = {}
         self._instances: dict[str, str] = {}
+        self._hosts: dict[str, str] = {}
+        self._models: dict[str, BoxModels] = {}
 
     def start(
         self,
@@ -203,6 +256,7 @@ class SandboxCredentialProxies:
         *,
         bind_host: str,
         instance: str = "",
+        host_id: str | None = None,
     ) -> LocalCredentialProxy:
         """Start a proxy on an ephemeral port; raises rather than leave a sandbox without one."""
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -217,6 +271,9 @@ class SandboxCredentialProxies:
             previous = self._proxies.pop(sandbox_id, None)
             self._proxies[sandbox_id] = proxy
             self._instances[sandbox_id] = instance
+            self._models.pop(sandbox_id, None)
+            if host_id is not None:
+                self._hosts[host_id] = sandbox_id
         if previous is not None:
             previous.stop()
         return proxy
@@ -225,8 +282,22 @@ class SandboxCredentialProxies:
         with self._lock:
             proxy = self._proxies.pop(sandbox_id, None)
             self._instances.pop(sandbox_id, None)
+            self._models.pop(sandbox_id, None)
+            for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
+                del self._hosts[host_id]
         if proxy is not None:
             proxy.stop()
+
+    def set_models(self, sandbox_id: str, models: BoxModels) -> None:
+        """Record how the box reaches its models, for the inference config each launch sends."""
+        with self._lock:
+            if sandbox_id in self._proxies:
+                self._models[sandbox_id] = models
+
+    def models_for_host(self, host_id: str) -> BoxModels | None:
+        with self._lock:
+            sandbox_id = self._hosts.get(host_id)
+            return self._models.get(sandbox_id) if sandbox_id is not None else None
 
     def sandbox_ids(self, instance: str | None = None) -> list[str]:
         """Sandboxes with a live proxy here, optionally only those of one launcher instance."""
@@ -239,6 +310,30 @@ class SandboxCredentialProxies:
 
 
 PROXIES = SandboxCredentialProxies()
+
+
+def box_runtime_config(
+    host_id: str | None, runtime_config: dict[str, object] | None
+) -> dict[str, object] | None:
+    """The saved inference config to send a session's host; a proxied box gets proxy routes.
+
+    The box's own config already points at its proxy; without this, the saved config would
+    replace it with key references the box cannot resolve.
+
+    :raises ZofNeutralError: ``HARNESS_NOT_CONFIGURED`` when a key in it has no route in the box.
+    """
+    if runtime_config is None or host_id is None:
+        return runtime_config
+    models = PROXIES.models_for_host(host_id)
+    if models is None:
+        return runtime_config
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    try:
+        return proxied_runtime_config(runtime_config, models)
+    except CredentialProxyUnavailableError as exc:
+        # Shown as is on the start-failure card, so the person knows to start a new session.
+        raise ZofNeutralError(str(exc), code=ErrorCode.HARNESS_NOT_CONFIGURED) from None
 
 
 def port_of(proxy: LocalCredentialProxy) -> int:
@@ -255,16 +350,19 @@ __all__ = [
     "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
+    "BoxModels",
     "CredentialProxyUnavailableError",
     "ModelRoute",
     "ProxyPlacement",
     "SandboxCredentialProxies",
+    "box_runtime_config",
     "git_proxy_config",
     "github_repository",
     "model_routes",
     "port_of",
     "probe_address",
     "proxied_host_config",
+    "proxied_runtime_config",
     "proxy_placement",
     "repository_upstreams",
 ]
