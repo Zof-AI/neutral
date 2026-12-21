@@ -1077,6 +1077,12 @@ def test_list_recent_codex_sessions_excludes_non_interactive_sources(
         "019f7777-0001-7000-8000-00000000000c",
         "019f7777-0001-7000-8000-00000000000f",
     )
+    # Bringing work in also finds a person's own `codex exec` run; sub-agents stay hidden.
+    assert local_import.list_recent_sessions_across_harnesses(limit=10, include_exec=True) == [
+        ("codex", "019f7777-0001-7000-8000-00000000000c"),
+        ("codex", "019f7777-0001-7000-8000-00000000000e"),
+        ("codex", "019f7777-0001-7000-8000-00000000000f"),
+    ]
 
 
 def test_imported_teammate_context_preserves_assistant_response_identity(tmp_path: Path) -> None:
