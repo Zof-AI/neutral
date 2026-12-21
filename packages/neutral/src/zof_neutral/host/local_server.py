@@ -103,6 +103,39 @@ def _local_data_dir() -> Path:
     return Path.home() / ".zof-neutral"
 
 
+def auth_pinned() -> bool:
+    """Whether the environment already chose the auth mode, so stored state must not."""
+    return any(
+        os.environ.get(name, "").strip()
+        for name in ("ZOF_NEUTRAL_AUTH_PROVIDER", "ZOF_NEUTRAL_AUTH_ENABLED")
+    )
+
+
+def local_accounts_stored() -> bool | None:
+    """Whether this data folder's server ran with accounts: ``None`` for a folder never used.
+
+    The accounts cookie secret is written only in accounts mode; a database without it
+    means the folder was used single-user.
+    """
+    from zof_neutral.server.accounts_secret import cookie_secret_stored
+
+    data_dir = _local_data_dir()
+    if cookie_secret_stored(data_dir):
+        return True
+    if (data_dir / "chat.db").exists() or os.environ.get("ZOF_NEUTRAL_DATABASE_URI"):
+        return False
+    return None
+
+
+def keep_stored_accounts_on() -> None:
+    """Keep a data folder that has accounts in accounts mode unless the env says otherwise.
+
+    Without this, a later command with no auth env would respawn the server without sign-in.
+    """
+    if not auth_pinned() and local_accounts_stored() is True:
+        os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
+
+
 # Pidfile carrying the background local server's PID + port (two lines).
 # Read back by the CLI to discover the daemon-started server's URL.
 _LOCAL_SERVER_PID_PATH = _local_data_dir() / "local_server.pid"
@@ -674,6 +707,7 @@ def ensure_local_zof_neutral_server(*, two_process: bool = False) -> LocalServer
         within the startup timeout, or if port contention persists after
         a free-port respawn.
     """
+    keep_stored_accounts_on()
     desired_sig = server_config_signature(two_process=two_process)
     desired_base_path = _resolve_effective_base_path()
     reused = local_server_url_if_healthy()

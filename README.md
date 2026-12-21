@@ -115,17 +115,13 @@ The same commands work in PowerShell. `uv sync` builds the web app the first tim
 
 ### 2. Run it
 
-One command starts Neutral, with accounts turned on:
+One command starts Neutral, with accounts turned on (macOS, Linux or Windows):
 
 ```bash
-# macOS or Linux
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start
+zof-neutral start
 ```
 
-```powershell
-# Windows (PowerShell)
-$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral start
-```
+Add `--no-accounts` to run single-user with no sign-in. A data folder you already used without accounts stays that way, and `start` prints how to turn them on.
 
 `zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have, also with `--no-open` or without a terminal. With `--non-interactive` it stops instead and says what to do. To stop everything, run `zof-neutral stop`.
 
@@ -153,7 +149,7 @@ Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.
 ```bash
 export ZOF_NEUTRAL_DATA_DIR=/tmp/neutral-test/data     # database, accounts, sign-ins, logs
 export ZOF_NEUTRAL_CONFIG_HOME=/tmp/neutral-test/config # config.yaml, including the default server
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start            # stop it with `zof-neutral stop`, same exports
+zof-neutral start                                       # stop it with `zof-neutral stop`, same exports
 ```
 
 The test setup starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
@@ -219,7 +215,7 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
 
-Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick start](#quick-start)). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
+Start the server with accounts, as `zof-neutral start` does in the [Quick start](#quick-start). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ### Before you share a room
 
@@ -322,7 +318,7 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 - **Atlassian, Linear, Notion and Sentry:** choose **Connect**, then sign in on the provider's page. Nothing to set up first.
 - **Slack and GitHub:** these need an app of your own, which an admin makes once. See [Set up Slack](#set-up-slack) and [Set up GitHub](#set-up-github). Until then, admins see **Set up** and members see that their admin needs to do it first.
 
-Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
+Sign-in needs accounts mode, which `zof-neutral start` turns on, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
 
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
 
@@ -944,6 +940,9 @@ ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server --background
 The Quick start turns it on, and the **Docker deploy in
 [Deploy a server](#deploy-a-server-and-use-it-from-your-phone) turns it on for
 you** (`ZOF_NEUTRAL_AUTH_ENABLED` defaults to `1` there).
+
+For `zof-neutral start`, the order is: `--accounts` or `--no-accounts`, then
+`ZOF_NEUTRAL_AUTH_ENABLED`, then what the data folder used before, then on.
 
 ### Invite your teammates
 

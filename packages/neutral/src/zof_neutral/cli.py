@@ -3894,6 +3894,11 @@ def _ensure_host_daemon(server_url: str | None) -> bool:
         rather than continue this command mid-restart. ``False`` for a plain
         reuse, a transparent tunnel-health heal, or a first spawn.
     """
+    if not server_url:
+        from zof_neutral.host.local_server import keep_stored_accounts_on
+
+        # Before the signature check, so a later command doesn't respawn it without sign-in.
+        keep_stored_accounts_on()
     ensure_started_at = time.monotonic()
     target = _normalize_daemon_target(server_url)
     existing_before = _find_daemon_record(target)
@@ -5749,6 +5754,29 @@ def server_status(json_output: bool) -> None:
     click.echo(f"  host daemon attached: {'yes' if daemon_attached else 'no'}")
 
 
+def _choose_local_accounts(accounts: bool | None) -> None:
+    """Pick the local server's auth mode for ``start``: flag, then env, then data folder, then on.
+
+    A folder already used without accounts stays that way, since turning sign-in on would
+    lock its one user out until they make an admin.
+    """
+    from zof_neutral.host.local_server import auth_pinned, local_accounts_stored
+
+    if accounts is not None:
+        os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1" if accounts else "0"
+        return
+    if auth_pinned():
+        return
+    if local_accounts_stored() is False:
+        click.echo(
+            "Running without accounts, as before. To require sign-in, run "
+            f"`{cli_invocation()} start --accounts` (or set ZOF_NEUTRAL_AUTH_ENABLED=1).",
+            err=True,
+        )
+        return
+    os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
+
+
 @cli.command("start")
 @click.option("--server", default=None, help="Neutral server URL to host on.")
 @click.option(
@@ -5776,7 +5804,22 @@ def server_status(json_output: bool) -> None:
         "launching the browser login flow. Use this in scripts and CI."
     ),
 )
-def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interactive: bool) -> None:
+@click.option(
+    "--accounts/--no-accounts",
+    "accounts",
+    default=None,
+    help=(
+        "Require sign-in (the default for a new data folder) or run single-user with no "
+        "sign-in. Wins over ZOF_NEUTRAL_AUTH_ENABLED."
+    ),
+)
+def start(
+    server: str | None,
+    no_open: bool,
+    open_in_desktop: bool,
+    non_interactive: bool,
+    accounts: bool | None,
+) -> None:
     """Start Neutral on this machine, in the background.
 
     The on switch, and the counterpart of ``zof-neutral stop``: brings up the
@@ -5798,10 +5841,15 @@ def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interact
     :param non_interactive: When ``True``, never launch the browser login for
         an un-authed remote server — fail with the ``zof-neutral login`` hint
         instead.
+    :param accounts: ``True``/``False`` forces accounts on/off for the local server;
+        ``None`` uses ``ZOF_NEUTRAL_AUTH_ENABLED``, then the data folder, then on.
     :returns: None.
     """
+    target = _resolve_host_server(server)
+    if not target:
+        _choose_local_accounts(accounts)
     _run_background_host(
-        _resolve_host_server(server),
+        target,
         stop_command=f"{cli_invocation()} stop",
         non_interactive=non_interactive,
         no_open=no_open,
