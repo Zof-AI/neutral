@@ -334,8 +334,7 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
     me: str | None = None
     try:
         who = await client._http.get(f"{base}/v1/me", timeout=timeout)
-        raw = who.json() if who.status_code == 200 else {}
-        me = raw.get("id") if isinstance(raw, dict) and isinstance(raw.get("id"), str) else None
+        me = me_id(who.json() if who.status_code == 200 else None)
     except Exception:  # noqa: BLE001 — without an identity, others' messages still show their names
         me = None
     room = room_from_members(body if isinstance(body, dict) else {}, me, title)
@@ -345,6 +344,12 @@ async def load_room(client: Any, session_id: str, title: str = "") -> tuple[Room
     room = replace(room, level=level, access_known=known, _by_key={})
     room = room.with_requests(await _waiting_requests(client, session_id, room, timeout))
     return room.with_waiting(await _waiting_for_approval(client, room, timeout)), True
+
+
+def me_id(body: Any) -> str | None:
+    """Your user ID from ``GET /v1/me``, which names it ``user_id``; ``None`` when unsaid."""
+    found = body.get("user_id") if isinstance(body, dict) else None
+    return found if isinstance(found, str) and found else None
 
 
 def waiting_requests(body: Any) -> tuple[WaitingRequest, ...]:

@@ -171,9 +171,7 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
     if isinstance(chosen, RoomRow):
         in_room = True
     else:
-        me_body = _get(base_url, "/v1/me")
-        me = me_body.get("id") if isinstance(me_body, dict) else None
-        in_room = is_room(session, me if isinstance(me, str) else None)
+        in_room = is_room(session, _me(base_url))
     from zof_neutral.chat import run_attach
 
     # Only a room skips a native harness's own terminal; a plain chat opens as attach does.
@@ -205,8 +203,7 @@ def _get(base_url: str, path: str, params: dict[str, str | int] | None = None) -
 
 
 def _list_rooms(base_url: str) -> list[RoomRow]:
-    me_body = _get(base_url, "/v1/me")
-    me = me_body.get("id") if isinstance(me_body, dict) else None
+    me = _me(base_url)
     page = _get(
         base_url,
         "/v1/sessions",
@@ -214,4 +211,10 @@ def _list_rooms(base_url: str) -> list[RoomRow]:
     )
     if not isinstance(page, dict):
         raise click.ClickException("The server didn't list your chats. Try again in a moment.")
-    return rooms_from_sessions(page.get("data") or [], me if isinstance(me, str) else None)
+    return rooms_from_sessions(page.get("data") or [], me)
+
+
+def _me(base_url: str) -> str | None:
+    from zof_neutral.repl._room import me_id
+
+    return me_id(_get(base_url, "/v1/me"))

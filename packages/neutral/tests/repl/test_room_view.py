@@ -138,7 +138,7 @@ def test_one_agent_and_one_person_is_a_plain_chat() -> None:
     assert not _room_of(body).is_room
 
 
-def _client(members: Any, me: Any = (200, {"id": "u_me"})) -> Any:
+def _client(members: Any, me: Any = (200, {"user_id": "u_me", "is_admin": False})) -> Any:
     async def get(url: str, timeout: Any) -> httpx.Response:
         answer = me if url.endswith("/v1/me") else members
         if isinstance(answer, Exception):
@@ -185,7 +185,7 @@ async def test_load_room_reads_requests_waiting_for_you_only_with_an_agent_of_yo
         async def get(url: str, timeout: Any) -> httpx.Response:
             reads.append(url.removeprefix("http://s"))
             if url.endswith("/v1/me"):
-                return httpx.Response(200, json={"id": "u_me"})
+                return httpx.Response(200, json={"user_id": "u_me"})
             if url.endswith("/requests"):
                 return httpx.Response(200, json={"requests": [asked, {"id": 3}]})
             if url.endswith("/members"):
@@ -253,6 +253,72 @@ def test_mirrored_room_reply_prints_with_its_agent_name() -> None:
     host = _Host()
     assert _render_room_reply(_mirrored_reply_event().item, _room_of(), host, fmt)  # type: ignore[arg-type]
     assert "  Claude Code · frontend  Sam's · 10:44\n  Kept the old error text." in host.plain()
+
+
+def test_a_zof_notice_prints_as_zof_not_as_the_rooms_agent() -> None:
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _render_room_reply
+
+    fmt = RichBlockFormatter(theme="dark")
+    fmt.agent_name = "Claude Code"
+    fmt.clock = lambda: "10:45"
+    host = _Host()
+    notice = {
+        "type": "message",
+        "role": "assistant",
+        "model": "zof",
+        "content": [{"type": "output_text", "text": "Ada stopped Codex."}],
+    }
+    assert _render_room_reply(notice, _room_of(), host, fmt)
+    assert "  Zof  10:45\n  Ada stopped Codex." in host.plain()
+    assert "Claude Code" not in host.plain()
+
+
+def test_history_names_each_reply_by_who_wrote_it_and_when() -> None:
+    import time
+
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _render_history_item
+
+    fmt = RichBlockFormatter(theme="dark")
+    fmt.agent_name = "Claude Code"
+    fmt.clock = lambda: "23:59"
+    host = _Host()
+    at = time.mktime((2026, 1, 2, 9, 5, 0, 0, 0, -1))
+
+    def said(text: str, **extra: Any) -> dict[str, Any]:
+        content = [{"type": "output_text", "text": text}]
+        return {
+            "type": "message",
+            "role": "assistant",
+            "created_at": at,
+            "content": content,
+            **extra,
+        }
+
+    _render_history_item(
+        said("I'm Codex.", room_agent={"key": "codex", "name": "Codex"}), host, fmt
+    )
+    _render_history_item(said("Ada landed Codex's work.", model="zof"), host, fmt)
+    _render_history_item(said("Plain reply.", model="claude-native-ui"), host, fmt)
+    _render_history_item(
+        {
+            "type": "message",
+            "role": "user",
+            "created_at": at,
+            "content": [{"type": "input_text", "text": "hi"}],
+        },
+        host,
+        fmt,
+    )
+    shown = host.plain()
+    assert "  Codex  09:05\n  I'm Codex." in shown
+    assert "  Zof  09:05\n  Ada landed Codex's work." in shown
+    assert "  Claude Code  09:05\n  Plain reply." in shown
+    assert "  You  09:05\n" in shown
+    assert "23:59" not in shown
 
 
 def test_other_items_and_plain_chats_are_left_to_the_usual_path() -> None:
@@ -325,7 +391,7 @@ async def test_only_your_own_agents_sessions_are_read_for_approvals() -> None:
             agents[0]["session_id"] = "conv_codex"
             return httpx.Response(200, json={**MEMBERS, "agents": agents})
         if url.endswith("/v1/me"):
-            return httpx.Response(200, json={"id": "u_me"})
+            return httpx.Response(200, json={"user_id": "u_me"})
         return httpx.Response(200, json={"pending_elicitations_count": 1})
 
     client = SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
@@ -350,7 +416,7 @@ async def test_an_unreadable_approval_count_is_not_waiting() -> None:
                 },
             )
         if url.endswith("/v1/me"):
-            return httpx.Response(200, json={"id": "u_me"})
+            return httpx.Response(200, json={"user_id": "u_me"})
         raise httpx.ConnectError("down")
 
     room, _ = await _room.load_room(
@@ -377,3 +443,20 @@ def test_people_lists_everyone_and_each_agents_state() -> None:
 def test_stale_keeps_every_field() -> None:
     room = _waiting_room().marked_stale()
     assert room.stale and room.agent("codex").session_id == "conv_codex"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("harness", "shown"),
+    [
+        ("claude-native", "Claude Code"),
+        ("opencode-native", "OpenCode"),
+        ("my-harness", "my-harness"),
+    ],
+)
+def test_the_attach_banner_names_the_agent_kind_not_its_harness_id(
+    harness: str, shown: str
+) -> None:
+    from zof_neutral.repl._repl import _attach_startup_header
+
+    assert _attach_startup_header(harness).model_label == shown
+    assert _attach_startup_header(None).model_label is None

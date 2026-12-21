@@ -106,7 +106,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     from zof_neutral import chat, cli
 
     answers: dict[str, Any] = {
-        "/v1/me": _Result(200, {"id": ME}),
+        "/v1/me": _Result(200, {"user_id": ME, "is_admin": False}),
         "/v1/sessions": _Result(200, {"data": SESSIONS}),
         "/v1/sessions/conv_room": _Result(200, SESSIONS[1]),
         "/v1/sessions/conv_member": _Result(200, SESSIONS[4]),
@@ -178,3 +178,10 @@ def test_signed_out_and_unreachable_say_what_to_do(server: dict[str, Any]) -> No
     assert "zof-neutral login" in CliRunner().invoke(room_cli.room, []).output
     server["answers"]["/v1/me"] = _Result(0, "ConnectError")
     assert "Couldn't reach" in CliRunner().invoke(room_cli.room, []).output
+
+
+def test_your_own_rooms_list_as_yours_and_only_others_as_shared(server: dict[str, Any]) -> None:
+    """``GET /v1/me`` names you in ``user_id``; reading another field made every room shared."""
+    lines = CliRunner().invoke(room_cli.room, []).output.splitlines()
+    whose = {line.split()[0]: "shared with you" in line for line in lines if line.strip()}
+    assert whose == {"Search": True, "Checkout": False, "Docs": False}
