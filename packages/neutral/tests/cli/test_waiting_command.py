@@ -45,6 +45,18 @@ def test_an_agents_prompt_is_shown_under_its_room() -> None:
     ]
 
 
+def test_a_prompt_in_someone_elses_session_is_not_yours_to_answer() -> None:
+    # visibility=all also lists sessions shared with you; their prompts wait for their owner.
+    theirs = {**MEMBER, "owner": "u_sam"}
+    shared = {**PLAIN, "owner": "u_sam", "pending_elicitations_count": 1}
+
+    assert waiting_from([ROOM, theirs, shared], {}, ME) == []
+    assert [
+        r.session_id
+        for r in waiting_from([{**PLAIN, "owner": None, "pending_elicitations_count": 1}], {}, ME)
+    ] == ["conv_plain"]
+
+
 def test_a_plain_chats_prompt_is_its_own() -> None:
     rows = waiting_from([{**PLAIN, "pending_elicitations_count": 1}], {}, ME)
 
@@ -147,7 +159,8 @@ def test_signed_out_says_how_to_sign_in(server: dict[str, Any]) -> None:
 
     result = CliRunner().invoke(room_waiting_cli.waiting, [])
 
-    assert result.exit_code != 0 and "zof-neutral login" in result.output
+    # The documented sign-in exit code, as bring uses.
+    assert result.exit_code == 4 and "zof-neutral login" in result.output
 
 
 def test_no_server_says_how_to_start_one(monkeypatch: pytest.MonkeyPatch) -> None:

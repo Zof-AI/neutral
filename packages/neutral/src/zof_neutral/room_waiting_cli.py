@@ -60,6 +60,10 @@ def waiting_from(
         # bool is an int; a damaged count reads as nothing waiting.
         if not isinstance(count, int) or isinstance(count, bool) or count <= 0:
             continue
+        # Shared sessions are listed too; their prompts wait for their owner, as in the room view.
+        owner = item.get("owner")
+        if owner is not None and owner != me:
+            continue
         labels = _labels(item)
         room_id = labels.get(_MEMBER_ROOM_LABEL) or labels.get(_SUB_AGENT_LABEL)
         own = titles[item["id"]] or "Untitled"

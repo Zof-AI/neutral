@@ -13,7 +13,7 @@ from typing import Any
 
 import click
 
-from zof_neutral.room_bring_cli import _Stop
+from zof_neutral.room_bring_cli import SIGN_IN, UNREACHABLE, _Stop, _stop
 
 # The server's labels (server/neutral_rooms.py): an added agent; an agent's own session.
 _AGENT_LABEL_PREFIX = "neutral.agent."
@@ -253,11 +253,12 @@ def _get(base_url: str, path: str, params: dict[str, str | int] | None = None) -
     # custom-lint: disable-next=session-list-visibility -- callers listing sessions pass it
     result = _cli._host_http_json(base_url=base_url, method="GET", path=path, params=params)
     if result.status_code == 0:
-        raise _Stop(
-            f"Couldn't reach {display_server_url(base_url)}. Check that the server is running."
+        raise _stop(
+            f"Couldn't reach {display_server_url(base_url)}. Check that the server is running.",
+            UNREACHABLE,
         )
     if result.status_code == 401:
-        raise _Stop("Sign in first: zof-neutral login")
+        raise _stop("Sign in first: zof-neutral login", SIGN_IN)
     if result.status_code != 200:
         return None
     return result.body

@@ -175,9 +175,11 @@ def test_room_unknown_name_opens_nothing(server: dict[str, Any]) -> None:
 
 def test_signed_out_and_unreachable_say_what_to_do(server: dict[str, Any]) -> None:
     server["answers"]["/v1/me"] = _Result(401, {})
-    assert "zof-neutral login" in CliRunner().invoke(room_cli.room, []).output
+    signed_out = CliRunner().invoke(room_cli.room, [])
+    assert signed_out.exit_code == 4 and "zof-neutral login" in signed_out.output
     server["answers"]["/v1/me"] = _Result(0, "ConnectError")
-    assert "Couldn't reach" in CliRunner().invoke(room_cli.room, []).output
+    unreachable = CliRunner().invoke(room_cli.room, [])
+    assert unreachable.exit_code == 6 and "Couldn't reach" in unreachable.output
 
 
 def test_your_own_rooms_list_as_yours_and_only_others_as_shared(server: dict[str, Any]) -> None:
