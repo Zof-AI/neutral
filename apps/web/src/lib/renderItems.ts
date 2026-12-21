@@ -31,6 +31,7 @@ import type {
   RoutingDecisionBlock,
   ToolExecution,
   ToolResultBlock,
+  UserMessageBlock,
 } from "./blocks";
 import { isTerminalCommandInput, itemIdsShownBy, LIVE_ITEM_PREFIX } from "./blocks";
 import { isUserInputElicitation } from "./askUserQuestion";
@@ -452,6 +453,35 @@ function insertZofReceipts(bubbles: Bubble[], blocks: AnyBlock[]): Bubble[] {
   ];
 }
 
+/** The typed text of a person's message, as the server compares it with a request's. */
+function typedText(block: UserMessageBlock): string {
+  return block.content
+    .map((part) => (part.type === "input_text" ? part.text : ""))
+    .join("\n")
+    .trim();
+}
+
+/**
+ * *blocks* without a teammate's message that a request card shows whole, so it reads once.
+ * The same array when there is none, so the bubble cache still matches.
+ */
+function withoutMessagesShownAsRequests(blocks: AnyBlock[]): AnyBlock[] {
+  const cardText = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.type === "room_request" && block.request.source !== null) {
+      cardText.set(block.request.source, block.request.text.trim());
+    }
+  }
+  if (cardText.size === 0) return blocks;
+  const shown = blocks.filter(
+    (block) =>
+      block.type !== "user_message" ||
+      block.ctx.itemId === null ||
+      cardText.get(block.ctx.itemId) !== typedText(block),
+  );
+  return shown.length === blocks.length ? blocks : shown;
+}
+
 /**
  * Walk a flat block list and produce the bubble cluster list.
  *
@@ -485,6 +515,10 @@ export function buildBubbles(
   interruptedResponseIds: readonly string[] = EMPTY_INTERRUPTED_RESPONSE_IDS,
   sessionRunning = false,
 ): Bubble[] {
+  const shown = withoutMessagesShownAsRequests(blocks);
+  if (shown !== blocks) {
+    return buildBubbles(shown, activeResponse, cache, interruptedResponseIds, sessionRunning);
+  }
   if (blocks.some((block) => block.type === "zof_receipt")) {
     const agentBlocks = blocks.filter((block) => block.type !== "zof_receipt");
     const ordinary = buildBubbles(
