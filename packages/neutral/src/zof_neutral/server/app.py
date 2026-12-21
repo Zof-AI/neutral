@@ -3504,13 +3504,6 @@ def create_app(
         }
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
-        if "daytona" in sandbox_config.launchable_providers():
-            sandbox_config = _dc_replace(
-                sandbox_config,
-                daytona_snapshot_reactivation=lambda: app.state.feature_flags.enabled(
-                    Feature.DAYTONA_SNAPSHOT_REACTIVATION
-                ),
-            )
         app.state.sandbox_config = sandbox_config
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
 
@@ -4719,23 +4712,16 @@ def create_app(
         needs_setup = False
         if accounts_enabled and account_store is not None:
             needs_setup = not any(u.has_password for u in account_store.list_users())
-        # databricks_features gates the Databricks-only UI hints (the
-        # "Databricks Lakebox" connect tab). True only when the lakebox launcher
-        # module is present; otherwise the SPA shows the provider-agnostic hints.
-        # find_spec is side-effect-free (no import).
-        import importlib.util
-
-        databricks_features = (
-            importlib.util.find_spec("zof_neutral.onboarding.sandboxes.lakebox") is not None
-        )
+        # Deprecated: gated a removed vendor connect tab. Always false; kept so
+        # older web bundles still parse /v1/info. Remove with the Databricks code.
+        databricks_features = False
         # managed_sandboxes_enabled gates the web UI's sandbox
         # option on the new-session screen: true only when a `sandbox:`
         # config is wired AND its provider can actually serve a managed
-        # launch (staged providers parse but reject at launch — they
-        # must not advertise the option).
-        # sandbox_provider names the backing provider (e.g. "modal",
-        # "islo") so the web UI can label the option per provider
-        # ("Modal Sandbox" / "Islo Sandbox") instead of the
+        # launch.
+        # sandbox_provider names the backing provider (e.g. "docker",
+        # "kubernetes") so the web UI can label the option per provider
+        # ("Docker Sandbox" / "Kubernetes Sandbox") instead of the
         # generic "New Sandbox". Only surfaced when the option is
         # actually offered; None when no provider is named (embedding
         # configs may leave it unset) so the UI keeps the generic label.

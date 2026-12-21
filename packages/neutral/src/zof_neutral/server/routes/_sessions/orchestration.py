@@ -6520,7 +6520,7 @@ async def _maybe_wake_stale_resumable_managed_sandbox(
     """
     Wake a resumable managed host whose persisted liveness has gone stale.
 
-    Islo idle pause is memory-preserving: the local host/runner WebSocket
+    A provider's idle pause can preserve memory: the local host/runner WebSocket
     objects can remain registered until their ping loops time out, even though
     the VM is already paused and cannot answer new requests. When the durable
     host-store liveness row is stale, trust it over those in-memory objects,

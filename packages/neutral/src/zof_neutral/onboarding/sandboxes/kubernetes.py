@@ -39,8 +39,8 @@ Platform notes that shape this launcher:
   SA's (absent) rights out of the sandbox, the Pod runs as a non-root user,
   drops all capabilities, and disables privilege escalation. The root
   filesystem stays writable (the host writes ``/tmp`` and ``~/.zof-neutral``).
-- **No CLI bootstrap / port forward.** Like Modal/Daytona/Islo, the launcher
-  exists for server-managed hosts only.
+- **No CLI bootstrap / port forward.** The launcher exists for server-managed
+  hosts only.
 """
 
 from __future__ import annotations
@@ -193,8 +193,7 @@ _INIT_CONTAINER_NAME: str = "workspace-prep"
 _POD_READY_TIMEOUT_S: int = 90
 _POD_READY_POLL_S: float = 2.0
 
-# Env var fallback for the pod-ready wait budget, mirroring
-# zof_neutral.onboarding.sandboxes.e2b.MAX_LIFETIME_ENV_VAR. Only consulted when
+# Env var fallback for the pod-ready wait budget. Only consulted when
 # the launcher wasn't constructed with an explicit pod_ready_timeout_s (i.e.
 # sandbox.kubernetes.pod_ready_timeout_s is unset in the bundle) — the
 # explicit config key always wins when both are present.
@@ -329,8 +328,7 @@ def _resolve_pod_ready_timeout_s(configured: int | None) -> int:
     Precedence: the explicit ``sandbox.kubernetes.pod_ready_timeout_s``
     config value (``configured``, already parsed by the caller) wins when
     set; otherwise :data:`_POD_READY_TIMEOUT_ENV_VAR` overrides the
-    :data:`_POD_READY_TIMEOUT_S` default, mirroring
-    ``zof_neutral.onboarding.sandboxes.e2b.resolve_max_lifetime_s``.
+    :data:`_POD_READY_TIMEOUT_S` default.
 
     :param configured: The launcher's ``pod_ready_timeout_s`` constructor
         argument, or ``None`` when the bundle didn't set it.

@@ -71,7 +71,6 @@ from zof_neutral.cli_invocation import (
     typed_cli_command,
 )
 from zof_neutral.cli_native import register_native_commands as _register_native_commands
-from zof_neutral.cli_sandbox import lakebox as _lakebox_alias_group
 from zof_neutral.cli_sandbox import sandbox as _sandbox_group
 from zof_neutral.config import (
     _ignored_project_harness_keys,
@@ -124,7 +123,6 @@ from zof_neutral.host.local_server import (
 )
 from zof_neutral.inner import _proc, ui
 from zof_neutral.integration_daemon import IntegrationDaemon
-from zof_neutral.onboarding.sandboxes import available_providers as _sandbox_providers
 from zof_neutral.telemetry._startup_events import capture_cli_entry, record_startup_event
 from zof_neutral.telemetry.process_logging import (
     LOG_LEVEL_ENV_VAR,
@@ -2249,7 +2247,6 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "_internal",
         "kimi",
         "kiro",
-        "lakebox",
         "login",
         "model-relay",
         "opencode",
@@ -13274,18 +13271,8 @@ def setup(internal_beta: bool) -> None:
         # bootstrap so a fresh machine sees every gap at once.
         _warn_missing_harness_dependencies()
         from zof_neutral.onboarding.internal_beta import _INTERNAL_BETA_DEFAULT_SERVER
-        from zof_neutral.onboarding.sandboxes.lakebox import (  # type: ignore[import-not-found]
-            install_demo_databricks_cli,
-        )
         from zof_neutral.onboarding.setup import run_onboarding
 
-        # Install the demo `databricks` CLI (with the `lakebox`
-        # subcommand) BEFORE profile onboarding — `run_onboarding`
-        # shells out to `databricks auth login`, and a fresh machine
-        # might not have the binary on PATH at all. Idempotent: skips
-        # the installer when the demo CLI is already present, but
-        # still persists ~/.local/bin in the user's shell rc files.
-        install_demo_databricks_cli()
         with _isolated_databricks_cfg():
             if not run_onboarding():
                 raise click.ClickException("onboarding did not complete; see output above.")
@@ -13330,16 +13317,7 @@ def setup(internal_beta: bool) -> None:
     _run_configure_harnesses_interactive()
 
 
-# ─── sandbox group ────────────────────────────────────────────────
-# The provider-agnostic sandbox CLI lives in zof_neutral/cli_sandbox.py.
-# Provider launcher modules are optional and may be absent from a given
-# distribution; hide the group when none are available.
-# `zof-neutral lakebox` is kept as an alias for `zof-neutral sandbox …
-# --provider lakebox`, registered only when the lakebox provider ships.
-if _sandbox_providers():
-    cli.add_command(_sandbox_group)
-    if "lakebox" in _sandbox_providers():
-        cli.add_command(_lakebox_alias_group)
+cli.add_command(_sandbox_group)
 
 # ─── debug group ──────────────────────────────────────────────────
 #

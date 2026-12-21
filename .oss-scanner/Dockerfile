@@ -47,7 +47,7 @@ RUN pnpm install --frozen-lockfile --filter web \
     && pnpm --filter web run build
 
 # Every package the CI unit-test lane installs, from the committed lock file, into /src/.venv.
-RUN uv sync --locked --extra all --extra openshell --extra kubernetes --group test
+RUN uv sync --locked --extra all --extra kubernetes --group test
 
 # The scanner runs offline, so `uv run` must use the prebuilt venv without resolving or syncing.
 # ZOF_NEUTRAL_TEST_TIMEOUT_SCALE stretches the tests' hang guards, as CI does on its shared runners.
