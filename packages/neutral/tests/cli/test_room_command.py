@@ -185,3 +185,18 @@ def test_your_own_rooms_list_as_yours_and_only_others_as_shared(server: dict[str
     lines = CliRunner().invoke(room_cli.room, []).output.splitlines()
     whose = {line.split()[0]: "shared with you" in line for line in lines if line.strip()}
     assert whose == {"Search": True, "Checkout": False, "Docs": False}
+
+
+def test_its_refusals_carry_no_stale_host_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    import click
+
+    from zof_neutral import cli
+    from zof_neutral.cli_diagnostics import suppresses_recovery_hint
+
+    # The hint tells people (and coding agents) to stop hosts, which can't fix these.
+    monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: None)
+    monkeypatch.setattr(cli, "_load_effective_config", dict)
+    with pytest.raises(click.ClickException) as no_server:
+        room_cli.room.main([], standalone_mode=False)
+
+    assert suppresses_recovery_hint(no_server.value)

@@ -159,3 +159,22 @@ def test_no_server_says_how_to_start_one(monkeypatch: pytest.MonkeyPatch) -> Non
     result = CliRunner().invoke(room_waiting_cli.waiting, [])
 
     assert result.exit_code != 0 and "zof-neutral start" in result.output
+
+
+def test_its_refusals_carry_no_stale_host_hint(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import click
+
+    from zof_neutral import cli
+    from zof_neutral.cli_diagnostics import suppresses_recovery_hint
+
+    server["answers"]["/v1/me"] = _Result(401, {})
+    with pytest.raises(click.ClickException) as signed_out:
+        room_waiting_cli.waiting.main([], standalone_mode=False)
+    monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: None)
+    with pytest.raises(click.ClickException) as no_server:
+        room_waiting_cli.waiting.main([], standalone_mode=False)
+
+    assert suppresses_recovery_hint(signed_out.value)
+    assert suppresses_recovery_hint(no_server.value)

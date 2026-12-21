@@ -13,6 +13,7 @@ from typing import Any, Literal
 import click
 
 from zof_neutral.repl._room import waiting_requests
+from zof_neutral.room_bring_cli import _Stop
 from zof_neutral.room_cli import (
     _MEMBER_ROOM_LABEL,
     _SUB_AGENT_LABEL,
@@ -109,7 +110,7 @@ def waiting(server: str | None, as_json: bool) -> None:
 
     base_url = _cli._resolve_attach_server(server, _cli._load_effective_config().get("server"))
     if base_url is None:
-        raise click.ClickException(
+        raise _Stop(
             "No Neutral server to ask. Start one with `zof-neutral start`, or pass --server <url>."
         )
     me = _me(base_url)
@@ -119,7 +120,7 @@ def waiting(server: str | None, as_json: bool) -> None:
         params={"limit": _LIST_LIMIT, "sort_by": "updated_at", "visibility": "all"},
     )
     if not isinstance(page, dict):
-        raise click.ClickException("The server didn't list your chats. Try again in a moment.")
+        raise _Stop("The server didn't list your chats. Try again in a moment.")
     items = page.get("data") or []
     rooms = rooms_from_sessions(items, me)[:_MAX_ROOMS_ASKED]
     asked = {room.id: _get(base_url, f"/v1/sessions/{room.id}/requests") for room in rooms}
