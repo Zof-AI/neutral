@@ -663,11 +663,13 @@ export function ApprovalCard({
   const viewerId = getCurrentAuthorId();
   const waitingFor =
     answeredBy && viewerId !== null && viewerId !== answeredBy ? personName(answeredBy) : null;
-  // A send the server refused as forbidden means the viewer can't answer either.
-  const readOnly = !answerable || waitingFor !== null || sendFailure?.reason === "forbidden";
+  // A refused send keeps the buttons: the store asks the server again whether this viewer may answer.
+  const readOnly = !answerable || waitingFor !== null;
   useAttentionCue(elicitationId, inChat && status === "pending" && !readOnly);
   const ownerOnlyRefused = sendFailure?.reason === "owner";
-  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
+  const sendRefused = sendFailure?.reason === "forbidden";
+  // After any refusal only this one request is offered again, never a wider grant.
+  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused && !sendRefused;
   const submitVerdict: SubmitApprovalFn =
     onSubmit ??
     ((id, action, content, meta, digest) => {
@@ -1025,7 +1027,9 @@ export function ApprovalCard({
       ? "Not sent. You're offline."
       : ownerOnlyRefused
         ? `Not sent. ${sendFailure.detail ?? "Only the owner can allow more than this one request."}`
-        : "Not sent. Couldn't send.";
+        : sendRefused
+          ? `Not sent. ${sendFailure.detail ?? "The server didn't take this answer."}`
+          : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
       <div
@@ -1033,7 +1037,7 @@ export function ApprovalCard({
         className="flex flex-wrap items-center gap-2 text-sm text-destructive"
       >
         <span>{sendFailureText}</span>
-        {!requestChanged && !ownerOnlyRefused && (
+        {!requestChanged && !ownerOnlyRefused && !sendRefused && (
           <Button size="sm" variant="outline" onClick={retrySend} componentId="approval.retry_send">
             Retry
           </Button>
