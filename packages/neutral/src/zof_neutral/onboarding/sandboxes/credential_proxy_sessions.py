@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import copy
 import ipaddress
+import logging
 import re
 import socket
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
@@ -17,6 +18,8 @@ from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
 
 if TYPE_CHECKING:
     from zof_neutral.onboarding.provider_config import ProviderEntry
+
+_logger = logging.getLogger(__name__)
 
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
 # Providers whose boxes reach GitHub only through the proxy; the host credential route
@@ -111,6 +114,8 @@ class ModelRoute:
     upstream: Upstream
     # The family's base_url as configured, so a config for another endpoint never reuses it.
     configured_base_url: object = None
+    # Served by this server's model relay rather than a key.
+    relay: bool = False
 
 
 def _has_key(family_raw: object) -> bool:
@@ -119,11 +124,28 @@ def _has_key(family_raw: object) -> bool:
     )
 
 
-def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
-    """A proxy upstream for every keyed model family in the box config; the key stays here.
+def _is_relay(provider_raw: dict[str, object]) -> bool:
+    # The repo's YAML loader keeps booleans as strings, so accept both spellings.
+    return provider_raw.get("relay") in (True, "true")
 
-    :raises ValueError: For a keyed family the proxy cannot carry, or a config that fails to
-        parse, so the launch is refused instead of shipping the key.
+
+# Relay providers speak only the OpenAI routes the relay serves.
+_RELAY_FAMILIES: Final = frozenset({"openai"})
+
+# Builds the proxy upstream for a relay provider: (upstream name, provider name) -> upstream.
+RelayUpstreamFactory = Callable[[str, str], Upstream]
+
+
+def model_routes(
+    host_config: dict[str, object] | None, relay: RelayUpstreamFactory | None = None
+) -> list[ModelRoute]:
+    """A proxy upstream for every keyed or relay model family in the box config.
+
+    The key, or the relay's token, stays here. *relay* builds a relay provider's upstream;
+    without one (no relay on this server) a relay provider refuses the launch.
+
+    :raises ValueError: For a keyed family the proxy cannot carry, a relay provider with no
+        relay, or a config that fails to parse, so the launch is refused.
     """
     # Imported lazily: provider config pulls in most of onboarding.
     from zof_neutral.errors import ZofNeutralError
@@ -142,6 +164,19 @@ def model_routes(host_config: dict[str, object] | None) -> list[ModelRoute]:
         except ZofNeutralError as exc:
             raise ValueError(str(exc)) from None
         if entry.relay:
+            for family_name in sorted(entry.families):
+                if family_name not in _RELAY_FAMILIES:
+                    raise ValueError(
+                        f"providers.{name}.{family_name} is a relay family the model relay "
+                        "cannot serve"
+                    )
+                if relay is None:
+                    raise ValueError(
+                        f"providers.{name} uses the model relay, which is not set in this "
+                        "server's own config (model_relay)"
+                    )
+                upstream = relay(f"model-{len(routes) + 1}", name)
+                routes.append(ModelRoute(name, family_name, upstream, None, relay=True))
             continue
         for family_name in sorted(entry.families):
             family_raw = raw.get(family_name)
@@ -185,6 +220,9 @@ def proxied_host_config(
     providers = config["providers"]
     assert isinstance(providers, dict)
     for route in routes:
+        if route.relay:
+            # In the box it is a plain endpoint; only the proxy knows it is the relay.
+            providers[route.provider].pop("relay", None)
         family = providers[route.provider][route.family]
         family.pop("api_key_ref", None)
         family["base_url"] = f"{proxy_url.rstrip('/')}/{route.upstream.name}"
@@ -218,13 +256,18 @@ def proxied_runtime_config(
         raw = providers[name]
         if not isinstance(raw, dict):
             continue
+        relay = _is_relay(raw)
         for family_name in sorted(raw):
             family_raw = raw[family_name]
-            if not _has_key(family_raw):
+            if not (_has_key(family_raw) or (relay and isinstance(family_raw, dict))):
                 continue
             assert isinstance(family_raw, dict)
             route = table.get((name, family_name))
-            if route is None or route.configured_base_url != family_raw.get("base_url"):
+            if (
+                route is None
+                or route.relay != relay
+                or route.configured_base_url != family_raw.get("base_url")
+            ):
                 raise CredentialProxyUnavailableError(
                     f"this session's model providers.{name}.{family_name} is not one its "
                     "sandbox was started with, so its key cannot go through the sandbox's "
@@ -248,6 +291,7 @@ class SandboxCredentialProxies:
         self._instances: dict[str, str] = {}
         self._hosts: dict[str, str] = {}
         self._models: dict[str, BoxModels] = {}
+        self._cleanups: dict[str, list[Callable[[], None]]] = {}
 
     def start(
         self,
@@ -257,6 +301,7 @@ class SandboxCredentialProxies:
         bind_host: str,
         instance: str = "",
         host_id: str | None = None,
+        on_stop: Sequence[Callable[[], None]] = (),
     ) -> LocalCredentialProxy:
         """Start a proxy on an ephemeral port; raises rather than leave a sandbox without one."""
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -272,10 +317,13 @@ class SandboxCredentialProxies:
             self._proxies[sandbox_id] = proxy
             self._instances[sandbox_id] = instance
             self._models.pop(sandbox_id, None)
+            previous_cleanups = self._cleanups.pop(sandbox_id, [])
+            self._cleanups[sandbox_id] = list(on_stop)
             if host_id is not None:
                 self._hosts[host_id] = sandbox_id
         if previous is not None:
             previous.stop()
+        _run_cleanups(previous_cleanups)
         return proxy
 
     def stop(self, sandbox_id: str) -> None:
@@ -283,10 +331,12 @@ class SandboxCredentialProxies:
             proxy = self._proxies.pop(sandbox_id, None)
             self._instances.pop(sandbox_id, None)
             self._models.pop(sandbox_id, None)
+            cleanups = self._cleanups.pop(sandbox_id, [])
             for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
                 del self._hosts[host_id]
         if proxy is not None:
             proxy.stop()
+        _run_cleanups(cleanups)
 
     def set_models(self, sandbox_id: str, models: BoxModels) -> None:
         """Record how the box reaches its models, for the inference config each launch sends."""
@@ -307,6 +357,14 @@ class SandboxCredentialProxies:
                 for sandbox_id in self._proxies
                 if instance is None or self._instances.get(sandbox_id) == instance
             ]
+
+
+def _run_cleanups(cleanups: Sequence[Callable[[], None]]) -> None:
+    for cleanup in cleanups:
+        try:
+            cleanup()
+        except Exception:
+            _logger.warning("a credential proxy cleanup failed")
 
 
 PROXIES = SandboxCredentialProxies()
@@ -354,6 +412,7 @@ __all__ = [
     "CredentialProxyUnavailableError",
     "ModelRoute",
     "ProxyPlacement",
+    "RelayUpstreamFactory",
     "SandboxCredentialProxies",
     "box_runtime_config",
     "git_proxy_config",

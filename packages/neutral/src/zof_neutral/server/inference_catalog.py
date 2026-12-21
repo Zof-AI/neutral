@@ -292,6 +292,9 @@ class SandboxInferenceService:
                     raise _invalid("Keep inference credentials in api_key_ref or auth_command.")
                 if original_family.get("base_url") is not None:
                     _endpoint(original_family["base_url"])
+            # A relay provider has no endpoint; the sandbox's proxy routes it to the relay.
+            if providers[name].relay:
+                continue
             for family in providers[name].families.values():
                 _endpoint(family.base_url)
         for saved_harness, saved in runtime["inference"]["harnesses"].items():
