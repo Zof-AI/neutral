@@ -74,16 +74,16 @@ describe("sandboxProviderOptions", () => {
     // The order the operator configured is the order the user sees.
     expect(
       sandboxProviderOptions(
-        info({ sandbox_provider: "modal", sandbox_providers: ["modal", "e2b", "daytona"] }),
+        info({ sandbox_provider: "docker", sandbox_providers: ["docker", "kubernetes", "acme"] }),
       ),
-    ).toEqual(["modal", "e2b", "daytona"]);
+    ).toEqual(["docker", "kubernetes", "acme"]);
   });
 
   it("falls back to the single provider when the list is empty", () => {
     // An older server reports only the scalar, and must still offer a row.
     expect(
-      sandboxProviderOptions(info({ sandbox_provider: "modal", sandbox_providers: [] })),
-    ).toEqual(["modal"]);
+      sandboxProviderOptions(info({ sandbox_provider: "docker", sandbox_providers: [] })),
+    ).toEqual(["docker"]);
   });
 
   it("yields one unnamed row when the server names no provider", () => {
@@ -224,29 +224,29 @@ describe("resolveServerInfo sandbox_providers", () => {
     // forgotten field is dropped before any component sees it.
     const resolved = await probe({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_providers: ["modal", "e2b"],
+      sandbox_provider: "docker",
+      sandbox_providers: ["docker", "kubernetes"],
     });
-    expect(resolved.sandbox_providers).toEqual(["modal", "e2b"]);
+    expect(resolved.sandbox_providers).toEqual(["docker", "kubernetes"]);
   });
 
   it("defaults the provider list to empty when the server omits it", async () => {
     // Must land as [] so sandboxProviderOptions can read .length.
     const resolved = await probe({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
+      sandbox_provider: "docker",
     });
     expect(resolved.sandbox_providers).toEqual([]);
-    expect(sandboxProviderOptions(resolved)).toEqual(["modal"]);
+    expect(sandboxProviderOptions(resolved)).toEqual(["docker"]);
   });
 
   it("drops non-string entries from the provider list", async () => {
     // /v1/info is untrusted input, as with installable_harnesses.
     const resolved = await probe({
       managed_sandboxes_enabled: true,
-      sandbox_providers: ["modal", 7, null, "e2b"],
+      sandbox_providers: ["docker", 7, null, "kubernetes"],
     });
-    expect(resolved.sandbox_providers).toEqual(["modal", "e2b"]);
+    expect(resolved.sandbox_providers).toEqual(["docker", "kubernetes"]);
   });
 });
 

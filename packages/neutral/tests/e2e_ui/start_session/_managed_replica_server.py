@@ -50,7 +50,7 @@ def terminate(process: subprocess.Popen[bytes]) -> None:
 class LocalManagedHost(SandboxHostLauncher):
     """Replace cloud allocation with a gated local host subprocess."""
 
-    provider: ClassVar[str] = "modal"
+    provider: ClassVar[str] = "docker"
 
     def __init__(
         self, root: Path, *, keyed_url: str, unkeyed_url: str, host_config: Path | None = None

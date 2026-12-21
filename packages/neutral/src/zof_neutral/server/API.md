@@ -1402,7 +1402,7 @@ POST /v1/sessions/{session_id}/managed-host
 Content-Type: application/json
 
 {
-  "sandbox_provider": "modal",                          // optional
+  "sandbox_provider": "docker",                         // optional
   "host_id": "0123456789abcdef0123456789abcdef",        // optional
   "workspace": "https://github.com/org/repo#main"       // optional
 }

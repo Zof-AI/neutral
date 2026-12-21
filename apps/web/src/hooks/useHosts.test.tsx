@@ -261,14 +261,14 @@ describe("useHosts", () => {
               name: "sandbox-abc123",
               owner: "alice",
               status: "online",
-              sandbox_provider: "modal",
+              sandbox_provider: "docker",
             },
             {
               host_id: "host_other",
               name: "other",
               owner: "alice",
               status: "online",
-              sandbox_provider: "modal",
+              sandbox_provider: "docker",
             },
             {
               host_id: "host_laptop",
@@ -300,7 +300,7 @@ describe("useHosts", () => {
 
   it("retains sandbox hosts when includeSandbox is set", async () => {
     // The chat-header HostBadge needs sandbox-backed hosts so it can
-    // label them ("Databricks Sandbox"); the default filtered call must
+    // label them ("Acme Sandbox"); the default filtered call must
     // stay sandbox-free for the pickers.
     fetchMock.mockResolvedValueOnce(
       mockResponse({
@@ -310,7 +310,7 @@ describe("useHosts", () => {
             name: "managed-abc123",
             owner: "alice",
             status: "online",
-            sandbox_provider: "lakebox",
+            sandbox_provider: "acme",
           },
           {
             host_id: "host_laptop",
@@ -343,7 +343,7 @@ describe("useHosts", () => {
             name: "managed-abc123",
             owner: "alice",
             status: "online",
-            sandbox_provider: "lakebox",
+            sandbox_provider: "acme",
           },
           {
             host_id: "host_laptop",
@@ -382,7 +382,7 @@ describe("useHosts", () => {
             name: "managed-abc123",
             owner: "alice",
             status: "online",
-            sandbox_provider: "modal",
+            sandbox_provider: "docker",
           },
         ],
       }),
@@ -420,7 +420,7 @@ describe("useHosts", () => {
     );
     const laptop = { host_id: "host_laptop", name: "Laptop", owner: "alice", status: "online" };
     const vm = { host_id: "host_vm", name: "Remote VM", owner: "alice", status: "online" };
-    const sandbox = { ...vm, host_id: "host_sandbox", sandbox_provider: "modal" };
+    const sandbox = { ...vm, host_id: "host_sandbox", sandbox_provider: "docker" };
     fetchMock.mockResolvedValueOnce(mockResponse({ hosts: [laptop] }));
     const { result } = renderHook(() => useHosts({ refetchOnFocus: true }), {
       wrapper: clientWrapper,

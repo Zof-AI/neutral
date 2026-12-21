@@ -23,8 +23,8 @@ to it whenever Web Speech is unavailable.
 - Live partial transcripts stream into the composer while the user speaks
   (the Web Speech path today only inserts final utterances).
 - Zero new required dependencies: the STT engine ships as an optional extra
-  (`zof-neutral[dictation]`), imported lazily, mirroring the `s3`/`modal`/
-  `daytona` extras' posture. Servers without the extra (or without models)
+  (`zof-neutral[dictation]`), imported lazily, mirroring the `s3`/`kubernetes`
+  extras' posture. Servers without the extra (or without models)
   report `available: false` and the web UI silently keeps its current
   behavior.
 

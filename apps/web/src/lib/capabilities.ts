@@ -139,11 +139,7 @@ export interface ServerInfo {
    * first admin.
    */
   needs_setup: boolean;
-  /**
-   * True when the server has the lakebox CLI. Gates the Lakebox-specific UI
-   * hints, such as the connect tab in the CLI command snippets. False in
-   * builds that exclude those modules, which show provider-agnostic hints.
-   */
+  /** Deprecated: always false; the vendor connect tab it gated was removed. */
   databricks_features: boolean;
   /**
    * True when the server can provision cloud-sandbox hosts for
@@ -157,9 +153,9 @@ export interface ServerInfo {
   /** The events API can page backwards with newest_first, including shared projects. */
   factory_ticket_events_newest_first?: boolean;
   /**
-   * Short name of the backing sandbox provider (e.g. ``"modal"``,
-   * ``"lakebox"``) used to label the new-session sandbox option per
-   * provider ("Modal Sandbox" / "Databricks Sandbox"). ``null`` when
+   * Short name of the backing sandbox provider (e.g. ``"docker"``,
+   * ``"kubernetes"``) used to label the new-session sandbox option per
+   * provider ("Docker Sandbox" / "Kubernetes Sandbox"). ``null`` when
    * the server names no provider (e.g. an embedding deployment that
    * left it unset), in which case the UI shows the generic
    * "New Sandbox" label. Only meaningful when
@@ -993,29 +989,16 @@ export function isSharingOff(info: ServerInfo | "loading"): boolean {
 }
 
 /**
- * Known provider id → display name for the sandbox label. Providers
- * not listed here fall back to a title-cased id so a newly-wired
- * provider still reads sensibly without a frontend change.
- */
-const SANDBOX_PROVIDER_NAMES: Record<string, string> = {
-  modal: "Modal",
-  lakebox: "Databricks",
-  daytona: "Daytona",
-  e2b: "E2B",
-};
-
-/**
  * Label for the new-session sandbox option, named per provider.
  *
- * Returns e.g. "Modal Sandbox" or "Databricks Sandbox" when the
+ * Returns e.g. "Docker Sandbox" (the title-cased provider id) when the
  * server reports a provider, and the generic "New Sandbox" when it
  * names none (``null``) — the same wording the UI used before
  * providers were surfaced.
  */
 export function sandboxOptionLabel(provider: string | null): string {
   if (!provider) return "New Sandbox";
-  const name =
-    SANDBOX_PROVIDER_NAMES[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
+  const name = provider.charAt(0).toUpperCase() + provider.slice(1);
   return `${name} Sandbox`;
 }
 

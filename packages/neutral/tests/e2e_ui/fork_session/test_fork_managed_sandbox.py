@@ -61,7 +61,7 @@ def _managed_info_body() -> str:
     """``GET /v1/info`` for a deployment that can provision sandboxes.
 
     ``managed_sandboxes_enabled`` is the gate the dialog reads; naming
-    ``modal`` as the provider is what labels the row "Modal Sandbox" and what
+    ``docker`` as the provider is what labels the row "Docker Sandbox" and what
     must ride into the fork request as ``sandbox_provider``.
 
     :returns: The JSON body.
@@ -75,8 +75,8 @@ def _managed_info_body() -> str:
             "managed_sandboxes_enabled": True,
             "session_fork_workspaces": True,
             "request_managed_sandbox_host_id": True,
-            "sandbox_provider": "modal",
-            "sandbox_providers": ["modal"],
+            "sandbox_provider": "docker",
+            "sandbox_providers": ["docker"],
             "server_version": "0.0.0-e2e",
             "smart_routing_enabled": False,
         }
@@ -213,7 +213,7 @@ def test_fork_onto_managed_sandbox_with_no_host_online(
     expect(host_select).to_be_visible()
     host_select.click()
     sandbox_row = page.get_by_test_id("fork-session-sandbox-option")
-    expect(sandbox_row).to_contain_text("Modal Sandbox")
+    expect(sandbox_row).to_contain_text("Docker Sandbox")
     sandbox_row.click()
 
     # (2) Picking the sandbox swaps in the repository chrome, prefilled from
@@ -244,7 +244,7 @@ def test_fork_onto_managed_sandbox_with_no_host_online(
     assert len(fork_bodies) == 1, f"expected exactly one fork request, got {fork_bodies}"
     body = fork_bodies[0]
     assert body["host_type"] == "managed", body
-    assert body["sandbox_provider"] == "modal", body
+    assert body["sandbox_provider"] == "docker", body
     assert body["workspaces"] == [_SOURCE_REPO], body
     # The client names the sandbox host so its tunnel and requests share a key.
     assert re.fullmatch(r"[0-9a-f]{32}", body["host_id"]), body

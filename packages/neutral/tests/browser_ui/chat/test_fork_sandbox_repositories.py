@@ -66,10 +66,10 @@ def _sandbox_source(chat: ChatSessionContract) -> list[dict[str, Any]]:
             "sibling_sessions": True,
             "session_fork_workspaces": True,
             "sandbox_provider": "agent_sandbox",
-            "sandbox_providers": ["agent_sandbox", "modal"],
+            "sandbox_providers": ["agent_sandbox", "docker"],
             "sandbox_provider_capabilities": {
                 "agent_sandbox": {"multi_repo": True},
-                "modal": {"multi_repo": False},
+                "docker": {"multi_repo": False},
             },
             "features": {},
             "enabled_connections": ["github"],

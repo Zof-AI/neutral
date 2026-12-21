@@ -17,7 +17,7 @@ type ProviderCapabilities = NonNullable<ServerInfo["sandbox_provider_capabilitie
 const gatewayRows = [{ id: "gateway/opus", displayName: "Opus", isDefault: false }];
 const savedRows = [{ id: "opus", displayName: "Opus" }];
 const PREVIEW_URL =
-  "/v1/sandbox-providers/modal/harnesses/claude-native/model-options?agent_id=ag_1";
+  "/v1/sandbox-providers/docker/harnesses/claude-native/model-options?agent_id=ag_1";
 
 function preview(overrides: Record<string, unknown> = {}) {
   return {
@@ -35,12 +35,12 @@ function render(capabilities: ProviderCapabilities, sandboxSelected = true) {
   const info: ServerInfo = {
     ...FALLBACK_SERVER_INFO,
     managed_sandboxes_enabled: true,
-    sandbox_provider: "modal",
-    sandbox_provider_capabilities: { modal: capabilities },
+    sandbox_provider: "docker",
+    sandbox_provider_capabilities: { docker: capabilities },
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderHook(
-    () => useNewSandboxModelCatalog("modal", "claude-native", "ag_1", "alice", sandboxSelected),
+    () => useNewSandboxModelCatalog("docker", "claude-native", "ag_1", "alice", sandboxSelected),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>
@@ -53,7 +53,7 @@ function render(capabilities: ProviderCapabilities, sandboxSelected = true) {
 
 function saveSessionCatalog() {
   writeModelCatalogCache(
-    sandboxSessionCatalogKey("modal", "claude-native", "ag_1"),
+    sandboxSessionCatalogKey("docker", "claude-native", "ag_1"),
     savedRows,
     false,
   );

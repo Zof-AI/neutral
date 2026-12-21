@@ -198,6 +198,7 @@ COLLABORATION_STEPS = frozenset(
         "carry_edits",
         "import_folder",
         "drop_import",
+        "take_work",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -329,7 +330,11 @@ def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -
 
 
 def _run_git(
-    args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
+    args: list[str],
+    cwd: Path,
+    env: dict[str, str] | None,
+    timeout: float,
+    stdin: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     environment = {
         **os.environ,
@@ -351,7 +356,8 @@ def _run_git(
             cwd=cwd,
             env=environment,
             capture_output=True,
-            stdin=subprocess.DEVNULL,
+            input=stdin,
+            stdin=None if stdin is not None else subprocess.DEVNULL,
             timeout=timeout,
             check=False,
         )
@@ -360,9 +366,14 @@ def _run_git(
 
 
 def _git_sync(
-    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
+    args: list[str],
+    cwd: Path,
+    *,
+    env: dict[str, str] | None = None,
+    timeout: float = _TIMEOUT_S,
+    stdin: bytes | None = None,
 ) -> _Result:
-    done = _run_git(args, cwd, env, timeout)
+    done = _run_git(args, cwd, env, timeout, stdin)
     return _Result(
         done.returncode,
         done.stdout[:_MAX_DIFF_BYTES].decode("utf-8", "replace"),
@@ -539,19 +550,51 @@ def _push_reason(result: _Result) -> str | None:
     return "stale" if "(stale info)" in result.stderr else "rejected"
 
 
-def _pushes_secrets(top: Path, commit: str) -> bool:
-    """Whether a push of *commit* would send a commit, not yet on ``origin``, that touches a
-    secret-looking file; an agent can commit one itself, and history keeps it after removal."""
+# Replacement refs could make a secret commit read as a clean one.
+_REAL_OBJECTS = {"GIT_NO_REPLACE_OBJECTS": "1"}
+
+
+def _origin_commits(top: Path) -> list[str] | None:
+    """The commits ``origin`` really holds that exist here; ``None`` when it can't be read.
+
+    Local ``refs/remotes/origin/*`` copies can be stale, and an agent can write them.
+    """
+    listed = _git_sync(["ls-remote", "origin"], top, env=_REAL_OBJECTS)
+    if listed.code != 0:
+        return None
+    shas = sorted({line[:40] for line in listed.stdout.splitlines() if _SHA.match(line)})
+    if not shas:
+        return []
+    found = _git_sync(
+        ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        top,
+        env=_REAL_OBJECTS,
+        stdin="".join(f"{sha}\n" for sha in shas).encode(),
+    )
+    if found.code != 0:
+        return None
+    return [line[:40] for line in found.stdout.splitlines() if line.endswith(" commit")]
+
+
+def _push_refusal(top: Path, commit: str) -> str | None:
+    """Why *commit* mustn't be pushed: ``"secrets"`` when a commit not yet on ``origin`` touches
+    a secret-looking file, ``"unreadable"`` when ``origin`` can't be read; else ``None``."""
+    on_origin = _origin_commits(top)
+    if on_origin is None:
+        return "unreadable"
+    # Full history: a side branch that added and removed a secret still sends both commits.
     found = _git_sync(
         [
-            *("log", "-m", "--format=", "--name-only", "-z", "--no-renames", commit),
-            *("--not", "--remotes=origin", "--", *SECRETS),
+            *("log", "-m", "--full-history", "--format=", "--name-only", "-z", "--no-renames"),
+            *(commit, "--stdin", "--", *SECRETS),
         ],
         top,
+        env=_REAL_OBJECTS,
+        stdin="".join(f"^{sha}\n" for sha in on_origin).encode(),
     )
     if found.code != 0:
         raise RoomGitError("Git couldn't read the agents' work.")
-    return bool(found.stdout.strip("\0\n"))
+    return "secrets" if found.stdout.strip("\0\n") else None
 
 
 def _check_lease(lease: str | None) -> None:
@@ -627,8 +670,10 @@ async def combine(
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": None}
     if not await _has_origin(top):
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": "no_remote"}
-    if await asyncio.to_thread(_pushes_secrets, top, combined):
-        return {"commit": combined, "conflicts": [], "pushed": False, "reason": "secrets"}
+    refused = await asyncio.to_thread(_push_refusal, top, combined)
+    if refused is not None:
+        reason = "secrets" if refused == "secrets" else "rejected"
+        return {"commit": combined, "conflicts": [], "pushed": False, "reason": reason}
     result = await asyncio.to_thread(_lease_push, top, combined, branch, lease)
     reason = _push_reason(result)
     return {"commit": combined, "conflicts": [], "pushed": reason is None, "reason": reason}
@@ -686,8 +731,13 @@ async def publish(
     top = await _top_level(workspace)
     if not await _has_origin(top):
         return {"pushed": False, "sha": None, "reason": "no_remote"}
-    if await asyncio.to_thread(_pushes_secrets, top, commit):
-        return {"pushed": False, "sha": None, "reason": "secrets"}
+    refused = await asyncio.to_thread(_push_refusal, top, commit)
+    if refused is not None:
+        return {
+            "pushed": False,
+            "sha": None,
+            "reason": "secrets" if refused == "secrets" else "rejected",
+        }
     reason = _push_reason(await asyncio.to_thread(_lease_push, top, commit, branch, lease))
     if reason is not None:
         return {"pushed": False, "sha": None, "reason": reason}
@@ -751,8 +801,9 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
         raise RoomGitError("There is no branch with that name here.")
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
-    if await asyncio.to_thread(_pushes_secrets, top, f"refs/heads/{branch}"):
-        return {"pushed": False, "reason": "secrets"}
+    refused = await asyncio.to_thread(_push_refusal, top, f"refs/heads/{branch}")
+    if refused is not None:
+        return {"pushed": False, "reason": "secrets" if refused == "secrets" else "error"}
     ref = f"refs/heads/{branch}"
     result = await asyncio.to_thread(
         _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top
@@ -1796,6 +1847,9 @@ def register_neutral_room_routes(
     from zof_neutral.runner.neutral_room_import import register_import_route
 
     register_import_route(app, workspace_for, collaboration)
+    from zof_neutral.runner.neutral_room_take import register_take_route
+
+    register_take_route(app, workspace_for, collaboration)
 
     @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
     async def neutral_rooms_ready(request: Request) -> JSONResponse:

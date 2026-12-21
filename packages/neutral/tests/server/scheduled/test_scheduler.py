@@ -667,7 +667,7 @@ async def test_host_reconnect_and_missed_run_history(
             host_id=refused_host_id,
             name="ordinary-sign-in-sandbox",
             user_id="local",
-            provider="modal",
+            provider="docker",
         )
         hosts.upsert_on_connect(refused_host_id, "ordinary-sign-in-sandbox", "local")
         registry.register(refused_host_id, FakeWebSocket(), _make_hello(), owner="local")

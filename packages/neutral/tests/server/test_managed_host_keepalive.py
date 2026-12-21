@@ -57,7 +57,7 @@ def test_extends_the_hosts_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(
         monkeypatch,
         launcher=launcher,
-        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="modal"),
+        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="docker"),
     )
     managed_host_keepalive._keep_alive_for_runner("r1")
     assert launcher.calls == ["sbx1"]
@@ -183,10 +183,10 @@ def test_a_host_on_an_unoffered_provider_is_skipped(
     )
     hosts = SimpleNamespace(
         get_host=lambda _hid: SimpleNamespace(
-            user_id="alice", sandbox_id="sbx1", sandbox_provider="modal"
+            user_id="alice", sandbox_id="sbx1", sandbox_provider="docker"
         )
     )
-    # Deployment no longer offers 'modal'. A default-returning resolver would
+    # Deployment no longer offers 'docker'. A default-returning resolver would
     # hand back some other provider's config; for_provider says None.
     deployment = SimpleNamespace(for_provider=lambda provider: None)
     monkeypatch.setattr(managed_host_keepalive, "_conversation_store", conversations)
@@ -232,7 +232,7 @@ def test_inflight_is_released_even_when_the_provider_raises(
     _wire(
         monkeypatch,
         launcher=launcher,
-        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="modal"),
+        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="docker"),
     )
     monkeypatch.setattr(managed_host_keepalive, "_inflight", {"r1"})
     managed_host_keepalive._keep_alive_for_runner("r1")
@@ -249,11 +249,11 @@ def test_keepalive_interval_is_provider_scoped(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.delenv("ZOF_NEUTRAL_MANAGED_KEEPALIVE_INTERVAL_S", raising=False)
     assert resolve_managed_keepalive_interval_s("agent_sandbox") == 60.0
-    assert resolve_managed_keepalive_interval_s("modal") == 600.0
+    assert resolve_managed_keepalive_interval_s("docker") == 600.0
     assert resolve_managed_keepalive_interval_s() == 600.0
     monkeypatch.setenv("ZOF_NEUTRAL_MANAGED_KEEPALIVE_INTERVAL_S", "15")
     assert resolve_managed_keepalive_interval_s("agent_sandbox") == 15.0
-    assert resolve_managed_keepalive_interval_s("modal") == 15.0
+    assert resolve_managed_keepalive_interval_s("docker") == 15.0
     # A finite-but-huge override is clamped to the max, not passed through where
     # it would overflow the window-floor math (ceil(2 * interval)).
     monkeypatch.setenv("ZOF_NEUTRAL_MANAGED_KEEPALIVE_INTERVAL_S", "1e308")
@@ -312,10 +312,10 @@ def test_keepalive_interval_caches_the_runners_provider(monkeypatch: pytest.Monk
     _wire(
         monkeypatch,
         launcher=_Launcher(),
-        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="modal"),
+        host=SimpleNamespace(user_id="alice", sandbox_id="sbx1", sandbox_provider="docker"),
     )
     managed_host_keepalive._keep_alive_for_runner("r1")
-    # now cached at modal's slower cadence
+    # now cached at docker's slower cadence
     assert managed_host_keepalive.keepalive_interval_s("r1") == 600.0
 
 

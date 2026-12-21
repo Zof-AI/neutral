@@ -1,8 +1,8 @@
 """Provider-agnostic tests for the :class:`SandboxLauncher` base behavior.
 
 The exec-model defaults (``run_background`` / ``start_host``) are shared by
-every provider whose sandbox is a bare box the server execs into (Modal,
-Daytona, E2B, Boxlite, Islo, …), so they are tested once here against a
+every provider whose sandbox is a bare box the server execs into, so they
+are tested once here against a
 minimal recording launcher rather than per provider.
 """
 
@@ -72,7 +72,7 @@ def test_run_background_wraps_command_in_sh_c() -> None:
     survive ``nohup``. ``nohup ENV=val cmd`` makes nohup try to exec a program
     literally named ``ENV=val`` ("No such file or directory") — re-parsing under
     ``sh -c`` lets the inner shell apply the assignment before running ``cmd``.
-    Regression: managed Daytona/Modal hosts never came online because the
+    Regression: managed exec-model hosts never came online because the
     in-sandbox ``zof-neutral host`` launch died on its ``ZOF_NEUTRAL_HOST_TOKEN=…``
     prefix.
     """
@@ -332,7 +332,7 @@ def test_start_host_default_materialize_clones_repo() -> None:
     """
     With a ``repo_url``, the default :meth:`materialize_workspace` clones into
     ``<workspace>/<repo_name>`` and ``start_host`` returns that checkout dir —
-    the exec-model behavior every default provider (Modal/Daytona/E2B/…)
+    the exec-model behavior every default exec-model provider
     inherits, unchanged by the extraction of the clone into its own method.
     """
     launcher = _RecordingLauncher()

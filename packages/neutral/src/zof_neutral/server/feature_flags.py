@@ -21,14 +21,15 @@ FEATURES_ENV_VAR = "ZOF_NEUTRAL_FEATURES"
 _REMOVED_HARNESS_INSTALL_ENV_VAR = "ZOF_NEUTRAL_HARNESS_INSTALL_ENABLED"
 # Features made unconditional; leftover names or ``-name`` kill switches are ignored.
 # ``gadgets`` was renamed to ``spaces``; the old name never enables anything.
-_RETIRED_FEATURES = frozenset({"custom_agents_settings_ui", "gadgets"})
+_RETIRED_FEATURES = frozenset(
+    {"custom_agents_settings_ui", "daytona_snapshot_reactivation", "gadgets"}
+)
 
 
 class Feature(StrEnum):
     """Canonical release-feature keys accepted by ``ZOF_NEUTRAL_FEATURES``."""
 
     SANDBOX_PROFILES = "sandbox_profiles"
-    DAYTONA_SNAPSHOT_REACTIVATION = "daytona_snapshot_reactivation"
     SESSION_ORCHESTRATION = "session_orchestration"
     SCRIPTED_SESSIONS = "scripted_sessions"
     SIBLING_SESSIONS = "sibling_sessions"
@@ -115,14 +116,6 @@ class FeatureDefinition:
 
 
 FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
-    FeatureDefinition(
-        feature=Feature.DAYTONA_SNAPSHOT_REACTIVATION,
-        description="Check and reactivate registered Daytona snapshots before sandbox creation",
-        owner="server",
-        review_by_release="0.32.0",
-        frontend_visible=False,
-        default_enabled=False,
-    ),
     FeatureDefinition(
         feature=Feature.HOST_SAVED_INPUT_SCAN,
         description=(

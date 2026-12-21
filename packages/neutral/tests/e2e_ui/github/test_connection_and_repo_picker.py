@@ -23,7 +23,7 @@ def _enable_github(page: Page, *, managed: bool = False) -> None:
         body = response.json()
         body["enabled_connections"] = ["github"]
         if managed:
-            body.update(managed_sandboxes_enabled=True, sandbox_provider="modal")
+            body.update(managed_sandboxes_enabled=True, sandbox_provider="docker")
         route.fulfill(response=response, json=body)
 
     page.route("**/v1/info", info)

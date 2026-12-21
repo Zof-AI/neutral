@@ -247,6 +247,10 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 `zof-neutral room` lists the rooms you can open; `--json` prints them for scripts. `zof-neutral room "Checkout retry"` (a name or an ID) opens one in the chat screen: messages with who wrote them, the agents and what each is doing (working, idle, offline, or waiting for your approval), and who gets what you type. A message goes to the room's own agent unless it starts with an agent's name, like `@Codex`. `/people` lists everyone in the room. The server applies the same rules as in the browser.
 
+`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring --browser` opens the bring-in review in your browser instead of asking here, for shells without a terminal such as a coding agent's.
+
+From Claude Code, install the `neutral` plugin (`/plugin marketplace add Zof-AI/claude-plugins`, then `/plugin install neutral@zof`) to get `/neutral:rooms`, `/neutral:status` and `/neutral:bring "Checkout retry"`, plus a one-line note when something waits for you. Codex gets the same skill from the same repository.
+
 In a room, `/land` shows whose work would land and `/land yes` lands it (owner and managers). `/handoff codex` shows the brief, and `/handoff codex to claude` starts the next agent (the person who added it). A teammate's request to your agent shows its full text, and `/waiting` lists your agents waiting for approval with a link to each. On a server with sign-in, landing, handing off and answering requests need your signed-in browser: the terminal then says so and prints the page to open.
 
 Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
@@ -266,6 +270,16 @@ A new agent joins the room as Claude Code or Codex, with its own copy of the wor
 - `--from claude` or `--from codex` picks which agent's session to bring.
 - `--session <id>` picks one session; use it with `--from`.
 - `--brief-only` sends only the brief, without the folder's files. Use it when the folder is not the room's repository, or is on another computer.
+
+### Take a room's work home
+
+To keep going on a room's work in your own Claude Code, Codex or editor, run this in your checkout of the room's repository:
+
+```bash
+zof-neutral room "Checkout retry" --take
+```
+
+Neutral shows the room's landed work as one commit on a commit you already have, lists its files and any left out because they look like secrets, and asks before it makes the new branch `neutral/checkout-retry`. Your current branch and uncommitted work stay as they are; run `git switch neutral/checkout-retry` to continue. Add `--agent Codex` to take one agent's current work instead. You need the same access as for seeing the room's files.
 
 ### What isn't there yet
 
@@ -703,23 +717,20 @@ disable them.
 <details>
 <summary>Optional integrations and extras</summary>
 
-The Quick start installs the `all` extra. Sandbox providers, some model
-providers and some SDK harnesses are separate extras. Add them to the same
+The Quick start installs the `all` extra. The Kubernetes sandbox provider, some
+model providers and some SDK harnesses are separate extras. Add them to the same
 `uv sync` command, for example:
 
 ```bash
-uv sync --extra all --extra modal --extra e2b --group dev
+uv sync --extra all --extra kubernetes --group dev
 ```
 
 Available user-facing extras include:
 
 - **Model providers:** `bedrock`, `vertex`
-- **Sandbox providers:** `modal`, `daytona`, `blaxel`, `boxlite`, `microsandbox`,
-  `cwsandbox`, `e2b`, `islo`, `openshell`, `kubernetes`
+- **Sandbox providers:** `kubernetes` (Docker needs no extra)
 - **SDK harnesses:** `antigravity`, `copilot`, `cursor`, `agents-sdk`
 - **Storage and memory:** `s3`, `hindsight`
-
-The `antigravity` extra can't be combined with `modal` or `cwsandbox`.
 
 </details>
 
@@ -820,7 +831,7 @@ the same chat, sub-agents, terminals, and files, in sync with your laptop.
 
 [`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. One `docker compose up` runs the server on any host you have (a VPS,
 a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
-**Hugging Face Spaces**, **Modal**, **Cloudflare** (serverless, scale-to-zero),
+**Hugging Face Spaces**, **Cloudflare** (serverless, scale-to-zero),
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
@@ -880,6 +891,21 @@ shared kernel.
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
 covers the risk, isolation, the network modes and every option.
+
+### Add your own sandbox provider
+
+Core ships the `docker`, `kubernetes` and `agent_sandbox` providers. To run
+sessions on another sandbox service, write a small package: implement
+`SandboxHostLauncher` (add `SandboxExecTransport`, or extend
+`ExecModelHostLauncher`, if you exec into a running box), register it under the
+`zof_neutral.sandbox_providers` entry point, and name it in the server's
+`sandbox.provider`. No change to Neutral is needed.
+[Sandbox providers](docs/extending/sandbox_providers.md) has a worked example.
+
+The Modal, Daytona, Blaxel, CoreWeave, E2B, Gensee, Islo, OpenShell, Boxlite,
+microsandbox, AWS Lambda MicroVM and Databricks sandbox adapters are no longer
+in core. A config that names one stops the server at startup and says which
+providers remain.
 
 ## Collaborate with your team
 

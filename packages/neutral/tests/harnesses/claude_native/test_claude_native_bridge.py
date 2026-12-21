@@ -17981,7 +17981,7 @@ def test_dismiss_btw_overlay_closes_a_wrapped_panel(
 # Bridge HTTP server bind/advertise behavior.
 #
 # The servers default to loopback (127.0.0.1). Sandbox backends with SSRF
-# hardening (e.g. OpenShell) deny loopback destinations unconditionally, so a
+# hardening deny loopback destinations unconditionally, so a
 # loopback-advertised relay is unreachable from hook subprocesses inside such
 # a sandbox; that integrator opts into an all-interfaces bind via
 # ZOF_NEUTRAL_BRIDGE_BIND_HOST="0.0.0.0", which advertises the host's routable

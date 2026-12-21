@@ -399,7 +399,7 @@ async def test_host_tunnel_slow_heartbeat_does_not_delay_ping_or_offline_cleanup
             server_url="https://managed-test.example.com",
             launcher_factory=FakeSandboxLauncher,
             token_ttl_s=7200,
-            provider="modal",
+            provider="docker",
         )
         app = FastAPI()
         app.include_router(
@@ -1827,7 +1827,7 @@ def _register_managed(
         name=f"managed-{host_id}",
         user_id="alice@example.com",
         token=token,
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-tunnel-1",
         token_expires_at=now_epoch() + expires_in_s,
     )
@@ -1924,12 +1924,12 @@ async def test_managed_heartbeat_renews_only_when_due_and_retries_failure(
 @pytest.mark.parametrize(
     ("provider", "launcher_provider"),
     [
-        (None, "modal"),
-        (None, "daytona"),
+        (None, "docker"),
+        (None, "kubernetes"),
         (None, None),
         (None, "broken"),
-        ("modal", "modal"),
-        ("daytona", "daytona"),
+        ("docker", "docker"),
+        ("kubernetes", "kubernetes"),
     ],
 )
 async def test_managed_heartbeat_renews_token_for_reconnect(
@@ -1967,9 +1967,9 @@ async def test_managed_heartbeat_renews_token_for_reconnect(
             )
         )
     else:
-        providers: list[dict[str, object]] = [{"provider": "daytona"}]
-        if provider == "modal":
-            providers.append({"provider": "modal", "token_ttl_s": token_ttl_s})
+        providers: list[dict[str, object]] = [{"provider": "kubernetes"}]
+        if provider == "docker":
+            providers.append({"provider": "docker", "token_ttl_s": token_ttl_s})
         deployment = parse_sandbox_config(
             {"server_url": server_url, "token_ttl_s": 1200, "providers": providers}
         )
@@ -1980,7 +1980,7 @@ async def test_managed_heartbeat_renews_token_for_reconnect(
         create_host_tunnel_router(registry, store, sandbox_config=deployment), prefix="/v1"
     )
     token = "long-lived-sandbox-token"
-    should_renew = provider == "modal" or (provider is None and launcher_provider == "modal")
+    should_renew = provider == "docker" or (provider is None and launcher_provider == "docker")
     _register_managed(store, host_id=_HOST_ID, token=token)
     communicator = ApplicationCommunicator(app, _managed_scope(_TUNNEL_PATH, token))
     await communicator.send_input({"type": "websocket.connect"})

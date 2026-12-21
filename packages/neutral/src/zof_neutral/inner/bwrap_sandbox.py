@@ -191,38 +191,23 @@ _ALLOWED_SOCKET_FAMILIES = (
 # ---------------------------------------------------------------------------
 
 # Vetted outer sandboxes; see _should_bind_host_proc for isolation requirements.
-_PROC_BIND_HOST_BACKENDS: frozenset[str] = frozenset({"lakebox", "phoenix-kubernetes"})
-
-# Marker directory the Lakebox runtime seeds inside every
-# microVM. Used to autodetect lakebox when the launcher hasn't declared the
-# backend via :data:`HOST_SANDBOX_BACKEND_ENV`.
-_LAKEBOX_MARKER = Path("/run/lakebox")
+_PROC_BIND_HOST_BACKENDS: frozenset[str] = frozenset({"phoenix-kubernetes"})
 
 
 def _detect_host_sandbox_backend() -> str | None:
     """
     Identify the outer sandbox backend this host process runs under.
 
-    Prefers the explicit ``ZOF_NEUTRAL_HOST_SANDBOX_BACKEND`` env var (set by
-    the launcher that provisioned this host); otherwise falls back to
-    lakebox autodetection via the :data:`_LAKEBOX_MARKER` directory. Runs
-    in the host/parent process — never inside the agent's sandbox — so the
-    signals it reads cannot be forged from within the sandbox.
+    Reads the ``ZOF_NEUTRAL_HOST_SANDBOX_BACKEND`` env var set by the launcher
+    that provisioned this host. Runs in the host/parent process — never inside
+    the agent's sandbox — so the signal cannot be forged from within the sandbox.
 
-    :returns: Lower-cased backend name (e.g. ``"lakebox"``), or ``None``
-        when the host is not running under a recognised outer sandbox.
+    :returns: Lower-cased backend name (e.g. ``"phoenix-kubernetes"``), or
+        ``None`` when the host is not running under a declared outer sandbox.
     """
     declared = os.environ.get(HOST_SANDBOX_BACKEND_ENV)
     if declared and declared.strip():
         return declared.strip().lower()
-    try:
-        if _LAKEBOX_MARKER.is_dir():
-            return "lakebox"
-    except OSError:
-        # A stat() failure on the marker (permissions, a racing unmount)
-        # is not fatal: fall through to "no recognised backend" and keep
-        # the fresh-proc default rather than the proc-bind downgrade.
-        _LOGGER.debug("lakebox marker probe failed for %s", _LAKEBOX_MARKER, exc_info=True)
     return None
 
 

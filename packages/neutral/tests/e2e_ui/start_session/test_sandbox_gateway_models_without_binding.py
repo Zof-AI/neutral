@@ -19,8 +19,8 @@ from playwright.sync_api import Page, expect
 from tests._helpers.compat import apply_server_env, compat_server_cwd, server_executable
 from tests.e2e_ui.conftest import _BUILD_OUTPUT, _HEALTH_TIMEOUT_S, _REPO_ROOT, _find_free_port
 
-SANDBOX_PROVIDER = "islo"
-SANDBOX_LABEL = "Islo Sandbox"
+SANDBOX_PROVIDER = "kubernetes"
+SANDBOX_LABEL = "Kubernetes Sandbox"
 GATEWAY_PROVIDER = "team_gateway"
 GATEWAY_LABEL = "Team AI Gateway"
 GATEWAY_MODELS = ("gpt-5.5", "gpt-5.5-mini")
@@ -187,7 +187,7 @@ def gateway_sandbox_server(
     mock_llm_server_url: str,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[str]:
-    """A hostless server offering the Islo sandbox; the mock LLM is the ambient gateway."""
+    """A hostless server offering the Kubernetes sandbox; the mock LLM is the ambient gateway."""
     workdir = tmp_path_factory.mktemp("gateway_sandbox_server")
     with running_gateway_sandbox(workdir, mock_llm_server_url, GATEWAY_MODELS) as base_url:
         yield base_url

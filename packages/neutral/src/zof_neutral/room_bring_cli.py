@@ -183,6 +183,7 @@ def bring(
     source: str | None,
     session_id: str | None,
     brief_only: bool,
+    browser: bool = False,
 ) -> None:
     """Preview the brief, ask the person, then start the room agent on this folder's work."""
     from zof_neutral import cli as _cli
@@ -204,11 +205,12 @@ def bring(
                 "Pass --session ID to pick one."
             )
         pick = found
-    if _needs_browser(base_url):
+    if browser or _needs_browser(base_url):
         link = bring_in_page(base_url, room_id, pick, host_id, brief_only)
         _open_in_browser(link)
         click.echo(f"Review the brief and press Start in your browser: {link}")
-        click.echo("Only your signed-in browser can bring work in on this server.", err=True)
+        if not browser:
+            click.echo("Only your signed-in browser can bring work in on this server.", err=True)
         return
     chosen = {"host_id": host_id, "source": pick.source, "session_id": pick.session_id}
     while True:
@@ -250,7 +252,8 @@ def _review_and_start(
         raise _stop(f"{reason or 'Only the brief can come in.'} Add --brief-only.", REFUSED)
     if not _at_terminal():
         raise _stop(
-            "Bringing work in needs a person at a terminal: run this again in a terminal.",
+            "Bringing work in needs a person at a terminal: run this again in a terminal, "
+            "or add --browser to review it in your browser.",
             NEEDS_PERSON,
         )
     kind = _NAMES.get(pick.source, pick.source)

@@ -52,7 +52,7 @@ def test_default_clone_policy(block: object) -> None:
 def test_invalid_clone_policy(block: object) -> None:
     with pytest.raises(ValueError, match=r"sandbox\.git_clone"):
         parse_sandbox_config(
-            {"provider": "modal", "server_url": "https://example.test", "git_clone": block}
+            {"provider": "docker", "server_url": "https://example.test", "git_clone": block}
         )
 
 
@@ -66,14 +66,17 @@ def test_shared_policy_and_provider_override() -> None:
                 "filter": "blob:none",
                 "tags": False,
             },
-            "providers": [{"provider": "agent_sandbox"}, {"provider": "gensee", "git_clone": {}}],
+            "providers": [
+                {"provider": "agent_sandbox"},
+                {"provider": "kubernetes", "git_clone": {}},
+            ],
         }
     )
     assert config is not None
     assert config.for_provider("agent_sandbox").git_clone == GitCloneOptions(
         50, True, "blob:none", False
     )
-    assert config.for_provider("gensee").git_clone == GitCloneOptions()
+    assert config.for_provider("kubernetes").git_clone == GitCloneOptions()
 
 
 @pytest.mark.asyncio

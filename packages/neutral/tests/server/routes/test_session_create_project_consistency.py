@@ -779,7 +779,7 @@ def managed_project_app(
     project_create_app.state.sandbox_config = parse_sandbox_config(
         {
             "server_url": "https://managed-test.example.com",
-            "providers": [{"provider": "modal"}, {"provider": "daytona"}],
+            "providers": [{"provider": "docker"}, {"provider": "kubernetes"}],
         }
     )
     launches: list[dict[str, object]] = []
@@ -809,7 +809,7 @@ async def _await_launch(app: FastAPI) -> None:
 MANAGED_PROJECT_CONFIG: dict[str, object] = {
     "agent_id": CUSTOM_AGENT_ID,
     "repository": {"url": PROJECT_REPOSITORY_URL, "branch": "main"},
-    "sandbox_provider": "modal",
+    "sandbox_provider": "docker",
 }
 
 
@@ -842,21 +842,21 @@ async def test_managed_project_defaults_reach_the_launch(
         )
     assert response.status_code == 201, response.text
     await _await_launch(managed_project_app)
-    assert _launched(managed_project_app) == ([f"{PROJECT_REPOSITORY_URL}#main"], "modal")
+    assert _launched(managed_project_app) == ([f"{PROJECT_REPOSITORY_URL}#main"], "docker")
 
 
 @pytest.mark.parametrize(
     ("extra", "expected_repos", "expected_provider"),
     [
-        ({}, [f"{PROJECT_REPOSITORY_URL}#main"], "modal"),
-        ({"workspaces": []}, [], "modal"),
-        ({"workspace": None}, [], "modal"),
-        ({"workspaces": None}, [], "modal"),
+        ({}, [f"{PROJECT_REPOSITORY_URL}#main"], "docker"),
+        ({"workspaces": []}, [], "docker"),
+        ({"workspace": None}, [], "docker"),
+        ({"workspaces": None}, [], "docker"),
         ({"sandbox_provider": None}, [f"{PROJECT_REPOSITORY_URL}#main"], None),
         (
-            {"sandbox_provider": "daytona", "workspaces": [OTHER_REPOSITORY_URL]},
+            {"sandbox_provider": "kubernetes", "workspaces": [OTHER_REPOSITORY_URL]},
             [OTHER_REPOSITORY_URL],
-            "daytona",
+            "kubernetes",
         ),
     ],
     ids=[
@@ -948,7 +948,7 @@ async def test_unconfigured_saved_provider_creates_on_the_default_provider(
     assert _launched(managed_project_app) == ([], None)
 
 
-@pytest.mark.parametrize("launchable", [("modal",), ()], ids=["offered", "withdrawn"])
+@pytest.mark.parametrize("launchable", [("docker",), ()], ids=["offered", "withdrawn"])
 async def test_saved_provider_is_inherited_only_while_the_server_offers_it(
     db_uri: str, launchable: tuple[str, ...]
 ) -> None:
@@ -966,7 +966,7 @@ async def test_saved_provider_is_inherited_only_while_the_server_offers_it(
         project_store=project_store,
         launchable_sandbox_providers=launchable,
     )
-    assert resolved.body.sandbox_provider == ("modal" if launchable else None)
+    assert resolved.body.sandbox_provider == ("docker" if launchable else None)
 
 
 async def test_managed_child_inherits_its_parent_instead_of_project_defaults(db_uri: str) -> None:
@@ -1002,13 +1002,13 @@ async def test_legacy_string_repository_is_ignored_without_failing_the_create(db
             f"787b7cb7ac30abf4debfaa578d05{index}ec6",
             f"legacy-repository-{index}",
             ALICE,
-            {"agent_id": CUSTOM_AGENT_ID, "repository": repository, "sandbox_provider": "modal"},
+            {"agent_id": CUSTOM_AGENT_ID, "repository": repository, "sandbox_provider": "docker"},
         )
         resolved = await resolve_project_session_create(
             body=ProjectSessionCreateRequest(project_id=project.id, host_type="managed"),
             user_id=ALICE,
             project_store=project_store,
-            launchable_sandbox_providers=("modal",),
+            launchable_sandbox_providers=("docker",),
         )
         assert resolved.body.workspaces is None
-        assert resolved.body.sandbox_provider == "modal"
+        assert resolved.body.sandbox_provider == "docker"

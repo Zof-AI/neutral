@@ -19,8 +19,7 @@ shape consistent across hosts.
 
 The same Dockerfile also has a `host` target — the prebaked Zof Neutral
 HOST image (`zof-neutral-host`) that remote sandboxes boot from
-(`zof-neutral sandbox create --provider modal`, server-launched managed
-hosts). It is the inverse profile: full zof-neutral install plus git +
+(server-launched managed hosts). It is the inverse profile: full zof-neutral install plus git +
 tmux, no SPA, no psycopg, no server entrypoint. Both images are
 published by the same workflows with the same `:sha-<short>` /
 `:latest` / `:vX.Y.Z` tag scheme. See the "Host image" section in

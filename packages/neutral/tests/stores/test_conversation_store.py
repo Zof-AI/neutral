@@ -7398,7 +7398,7 @@ def test_continuation_fork_and_host_teardown_serialize_on_the_host_row(
         name="continued-sandbox",
         user_id=RESERVED_USER_LOCAL,
         token="launch-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-continued",
         token_expires_at=now_epoch() + 3600,
     )
@@ -9014,7 +9014,7 @@ def test_runner_reassignment_and_its_rollback_reset_the_background_flag(
         name="reassignment-host",
         user_id=RESERVED_USER_LOCAL,
         token="launch-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sandbox",
         token_expires_at=2_000_000_000,
     )
@@ -10537,7 +10537,7 @@ def test_profiled_host_rollback_preserves_prior_and_newer_bindings(
             name="profiled-host",
             user_id=RESERVED_USER_LOCAL,
             token="launch-token",
-            provider="modal",
+            provider="docker",
             sandbox_id="sandbox",
             token_expires_at=2_000_000_000,
         )
@@ -10587,7 +10587,7 @@ def test_host_transfer_rollback_keeps_session_rebindable_after_source_deletion(
         name="previous-host",
         user_id=RESERVED_USER_LOCAL,
         token="launch-token",
-        provider="modal",
+        provider="docker",
         sandbox_id=sandbox_id,
         token_expires_at=2_000_000_000,
     )
