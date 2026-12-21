@@ -30,6 +30,7 @@ GATED = [
     "room_work",
     "undo_work",
     "carry_edits",
+    "import_folder",
 ]
 UNGATED = ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
 
