@@ -18,7 +18,7 @@ import secrets
 import socket
 import stat
 import threading
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -62,12 +62,15 @@ _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, 
 
 @dataclass(frozen=True)
 class Upstream:
-    """One named upstream; ``secret`` is called per request so refreshing sources stay current."""
+    """One named upstream; ``secret`` is called per request so refreshing sources stay current.
+
+    It may be async, so a source that mints tokens over the network never blocks the proxy loop.
+    """
 
     name: str
     base_url: str
     auth: UpstreamAuth
-    secret: Callable[[], str]
+    secret: Callable[[], str | Awaitable[str]]
     username: str | None = None
 
     def __post_init__(self) -> None:
@@ -183,7 +186,8 @@ class CredentialProxyApp:
         if not _safe_path(rest):
             return _refuse(400, "path_invalid")
         try:
-            real = upstream.secret().strip()
+            value = upstream.secret()
+            real = (value if isinstance(value, str) else await value).strip()
         except Exception:  # noqa: BLE001 - any source failure must refuse, not crash
             # The source's message may quote what it read, so only the code goes out.
             logger.warning("credential unavailable for upstream %s", upstream.name)

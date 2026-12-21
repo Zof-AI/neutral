@@ -1,0 +1,178 @@
+"""Where the credential proxy gets git tokens; a sandbox never sees one, only the proxy does."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Final, Literal, Protocol
+
+from zof_neutral.inner.local_credential_proxy import Upstream
+
+GitAccess = Literal["read", "write"]
+
+REPOSITORY: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\Z)[A-Za-z0-9._-]{1,100}\Z")
+GIT_USERNAME: Final = "x-access-token"
+# Mint again this long before expiry, so a long fetch never starts on a dying token.
+_REFRESH_MARGIN_S: Final = 300.0
+_MAX_LIFETIME_S: Final = 3600
+_TOKEN_RE: Final = re.compile(r"[\x21-\x7e]{8,512}\Z")
+# Control Plane refusals worth naming to the session; anything else is "unavailable".
+_KNOWN_CODES: Final = frozenset(
+    {
+        "workspace_not_bound",
+        "repository_not_connected",
+        "installation_not_active",
+        "git_permission_not_granted",
+        "instance_credential_required",
+        "rate_limited",
+    }
+)
+
+Post = Callable[[str, bytes], Awaitable[tuple[int, object, float | None]]]
+
+
+class GitTokenUnavailable(Exception):
+    """No token for this repo; ``code`` is safe to show, the cause is never quoted."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class GitToken:
+    token: str = field(repr=False)
+    expires_at: float
+
+
+class GitTokenSource(Protocol):
+    async def token(self, repository: str) -> GitToken: ...
+
+
+class ControlPlaneGitTokens:
+    """One-repo tokens from the Control Plane broker, cached because the route is rate limited."""
+
+    def __init__(
+        self,
+        post: Post,
+        workspace_id: int,
+        *,
+        access: GitAccess = "read",
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._post = post
+        self._workspace_id = workspace_id
+        self._access = access
+        self._clock = clock
+        self._cache: dict[str, GitToken] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def token(self, repository: str) -> GitToken:
+        key = repository.lower()
+        if REPOSITORY.fullmatch(repository) is None:
+            raise GitTokenUnavailable("repository_invalid")
+        # One mint per repo at a time: git opens several requests at once on a clone.
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            cached = self._cache.get(key)
+            if cached is not None and cached.expires_at - _REFRESH_MARGIN_S > self._clock():
+                return cached
+            minted = await self._mint(repository)
+            self._cache[key] = minted
+            return minted
+
+    async def _mint(self, repository: str) -> GitToken:
+        body = json.dumps(
+            {"repository": repository, "access": self._access}, separators=(",", ":")
+        ).encode()
+        path = f"/internal/neutral/workspaces/{self._workspace_id}/git-tokens"
+        started = self._clock()
+        try:
+            status, payload, _retry_after = await self._post(path, body)
+        except Exception:  # noqa: BLE001 - a transport fault is a refusal, never a crash
+            raise GitTokenUnavailable("unavailable") from None
+        if status != 201:
+            code = payload.get("code") if isinstance(payload, dict) else None
+            raise GitTokenUnavailable(code if code in _KNOWN_CODES else "unavailable")
+        return _parse_minted(payload, repository, started)
+
+
+def _parse_minted(payload: object, repository: str, started: float) -> GitToken:
+    if not isinstance(payload, dict):
+        raise GitTokenUnavailable("unavailable")
+    token, expires_in = payload.get("token"), payload.get("expires_in")
+    answered = payload.get("repository")
+    if (
+        payload.get("schema_version") != 1
+        or payload.get("git_username") != GIT_USERNAME
+        or not isinstance(answered, str)
+        or answered.lower() != repository.lower()
+        or not isinstance(token, str)
+        or _TOKEN_RE.fullmatch(token) is None
+        or type(expires_in) is not int
+        or not 0 < expires_in <= _MAX_LIFETIME_S
+    ):
+        # A token for another repo, or one that lives too long, is never used.
+        raise GitTokenUnavailable("unavailable")
+    # Counted from before the call, so network time only shortens the cached life.
+    return GitToken(token=token, expires_at=started + expires_in)
+
+
+class OwnerGitTokens:
+    """Self-hosted servers: the session owner's own GitHub connection, used only host-side."""
+
+    def __init__(
+        self,
+        resolve: Callable[[], Mapping[str, object] | None],
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._resolve = resolve
+        self._clock = clock
+
+    async def token(self, repository: str) -> GitToken:
+        if REPOSITORY.fullmatch(repository) is None:
+            raise GitTokenUnavailable("repository_invalid")
+        try:
+            payload = await asyncio.to_thread(self._resolve)
+        except Exception:  # noqa: BLE001 - the resolver may quote what it read
+            raise GitTokenUnavailable("unavailable") from None
+        token = payload.get("token") if payload else None
+        if not isinstance(token, str) or _TOKEN_RE.fullmatch(token) is None:
+            raise GitTokenUnavailable("github_not_connected")
+        # Resolved per request, so a short cache life keeps a revoked connection from lingering.
+        return GitToken(token=token, expires_at=self._clock() + 60)
+
+
+def repository_upstream(
+    name: str, repository: str, source: GitTokenSource, *, origin: str = "https://github.com"
+) -> Upstream:
+    """A proxy upstream for one repo: paths outside ``<owner>/<name>.git`` have no route."""
+    if REPOSITORY.fullmatch(repository) is None:
+        raise ValueError("repository must be owner/name")
+
+    async def secret() -> str:
+        return (await source.token(repository)).token
+
+    return Upstream(
+        name=name,
+        base_url=f"{origin.rstrip('/')}/{repository}.git",
+        auth="basic",
+        secret=secret,
+        username=GIT_USERNAME,
+    )
+
+
+__all__ = [
+    "ControlPlaneGitTokens",
+    "GitAccess",
+    "GitToken",
+    "GitTokenSource",
+    "GitTokenUnavailable",
+    "OwnerGitTokens",
+    "repository_upstream",
+]
