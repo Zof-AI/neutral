@@ -115,6 +115,7 @@ from zof_neutral.server.failed_status_diagnostics import (
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
 from zof_neutral.server.neutral_room_folder import RetryLater
+from zof_neutral.server.neutral_room_lanes import stop_all_agents
 from zof_neutral.server.neutral_room_switch import (
     as_ordinary_chat,
     refuse_older_computer,
@@ -131,6 +132,7 @@ from zof_neutral.server.neutral_rooms import (
     room_members,
     split_turns,
     typed_message,
+    untagged_target,
 )
 from zof_neutral.server.room_direct_writes import (
     ROOM_JOINING,
@@ -138,6 +140,7 @@ from zof_neutral.server.room_direct_writes import (
     handed_off,
     handed_off_sentence,
     has_bound_runner_authority,
+    held_until_joined,
     room_closed_sentence,
     room_closed_to_direct_writes,
     room_is_joining,
@@ -164,7 +167,12 @@ from zof_neutral.server.routes._auth_helpers import (
 from zof_neutral.server.routes._auth_helpers import (
     require_user as _require_user,
 )
-from zof_neutral.server.routes._browser_session import needs_browser_session, person_in_browser
+from zof_neutral.server.routes._browser_session import (
+    needs_browser_session,
+    person_in_browser,
+    require_person,
+    session_page,
+)
 from zof_neutral.server.routes._errors import session_not_found as _session_not_found
 from zof_neutral.server.routes._sessions.common import (
     _ACKNOWLEDGED_RELAUNCH_CONNECT_FACTOR,
@@ -461,6 +469,10 @@ _METADATA_OBSERVATION_EVENT_TYPES = frozenset(
 
 # Bounds the side-chat source walk; nested side chats rarely go past a few levels.
 _MAX_SIDE_CHAT_SOURCE_DEPTH = 16
+ROOM_INTERRUPT_OWNER_ONLY = (
+    "Only the room's owner can stop the room's agent. "
+    "Stop an agent you added from the room's member list."
+)
 
 
 def _relaunch_connect_timeout_s(*, acknowledged: bool) -> float:
@@ -1252,7 +1264,8 @@ def register_events_routes(
         main_lane = rooms is not None and rooms.collaboration
         # With rooms off, the chat's own agent takes every message, tags included.
         members = room_members(conv.labels) if main_lane else []
-        default = default_agent(conv, None)
+        # With its main lane, so an untagged message reaches the agent it was switched to.
+        default = default_agent(conv, None, main_lane=main_lane)
         turns = plan_turns(text, default, members, main_lane=main_lane)
         if (
             turns is not None
@@ -1263,6 +1276,15 @@ def register_events_routes(
             return turns
         tagged = split_turns(text, ([default] if default else []) + members)
         return tagged if tagged and tagged[0].kind == "zof" else [Turn("zof", "zof", text)]
+
+    async def _follows_room_mode(conv: Conversation) -> bool:
+        """Whether *conv*'s mode is its room's: a mode its terminal reports is then only a report.
+
+        The room puts the agent back in its mode before its next turn.
+        """
+        from zof_neutral.server.neutral_room_mode import follows_room_mode
+
+        return await asyncio.to_thread(follows_room_mode, conversation_store, conv)
 
     def _room_runner_closed(
         request: Request | _RunnerEventContext | StartupInputContext, conv: Conversation
@@ -1312,11 +1334,11 @@ def register_events_routes(
     def _main_lane_turns(conv: Conversation, body: SessionEventInput) -> list[Turn] | None:
         """What nothing else in the room takes goes to its own agent, as before, now in its copy."""
         typed = typed_message(body.data.get("content"))
-        default = default_agent(conv, None)
+        default = default_agent(conv, None, main_lane=True)
         # Hidden context is the server's to add, so a person's meta message isn't routed.
         if typed is None or default is None or body.data.get("is_meta"):
             return None
-        return [Turn("agent", default.key, typed[0])]
+        return [Turn("agent", untagged_target(default, room_members(conv.labels)), typed[0])]
 
     async def _finish_native_zof_turn(
         conv: Conversation,
@@ -2013,7 +2035,12 @@ def register_events_routes(
         if (
             starts_turn or body.type in _TURN_CONTINUING_EVENT_TYPES or body.type == _CLEAR_TYPE
         ) and _room_joining(request, conv):
-            raise RetryLater(ROOM_JOINING)
+            # A person's message waits for the switch, then goes where the room sends it now.
+            if not (human_input and body.type == "message" and await held_until_joined(conv.id)):
+                raise RetryLater(ROOM_JOINING)
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
+            if _room_joining(request, conv):
+                raise RetryLater(ROOM_JOINING)
         if (
             starts_turn
             or body.type in _TURN_CONTINUING_EVENT_TYPES
@@ -2732,6 +2759,30 @@ def register_events_routes(
             await _require_access(
                 user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
             )
+        if (
+            body.type == _INTERRUPT_TYPE
+            and rooms is not None
+            and rooms.collaboration
+            and has_room_agents(conv.labels)
+            and not _has_bound_runner_authority(request, conv)
+        ):
+            # The room's own agent stops only for its adder, the owner, as the stop route says.
+            owner = await asyncio.to_thread(rooms.owner, conv.id)
+            if owner is not None and user_id != owner:
+                raise ZofNeutralError(ROOM_INTERRUPT_OWNER_ONLY, code=ErrorCode.FORBIDDEN)
+            # The room's agents run in sessions of their own; a dispatched stop lands there.
+            if owner is not None and isinstance(request, Request):
+                # Stop all's own rule: a person in the web app, never an agent or a program.
+                require_person(
+                    request, auth_provider, "stop the room's agents", session_page(conv.id)
+                )
+                stopped, failed = await stop_all_agents(rooms, request.app, conv, owner)
+                if failed:
+                    raise ZofNeutralError(
+                        " ".join(failed.values()), code=ErrorCode.RUNNER_UNAVAILABLE
+                    )
+                if stopped:
+                    return {"queued": False}
         if body.type in (_INTERRUPT_TYPE, _STOP_SESSION_TYPE):
             await _finish_native_zof_turn(conv)
             recoverer = getattr(request.app.state, "host_session_recoverer", None)
@@ -3047,7 +3098,9 @@ def register_events_routes(
             )
             note_browser_answer(request, auth_provider, session_id, verdict)
             _record_approval_answer(session_id, verdict, user_id)
-            await _resolve_elicitation(session_id, verdict, runner_router, conversation_store)
+            await _resolve_elicitation(
+                session_id, verdict, runner_router, conversation_store, answered_by=user_id
+            )
             # Apply any policy writes deferred by the relay tool-call ASK gate
             # (e.g. a cost-budget checkpoint) now that the verdict is in.
             await _apply_pending_policy_ask_writes(
@@ -3885,7 +3938,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TITLE_TYPE:
@@ -3922,7 +3976,8 @@ def register_events_routes(
                 conv,
                 body,
                 conversation_store,
-                unverified=needs_browser_session(request, auth_provider),
+                unverified=needs_browser_session(request, auth_provider)
+                or await _follows_room_mode(conv),
             )
             return {"queued": False}
         if body.type == _EXTERNAL_SESSION_TODOS_TYPE:
@@ -5082,6 +5137,8 @@ def register_events_routes(
                 presence_root_id=conv.root_conversation_id,
                 conversation_store=conversation_store,
                 without_requests=not person_in_browser(request, auth_provider),
+                viewer_id=user_id,
+                permission_store=permission_store,
             ),
             media_type="text/event-stream",
             headers={

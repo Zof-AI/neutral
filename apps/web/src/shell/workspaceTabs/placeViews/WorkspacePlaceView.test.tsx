@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useContext, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyBlock } from "@/lib/blocks";
+import type { RoomWorkView } from "@/shell/RoomWorkView";
 import type { TurnDiffReview } from "@/shell/TurnDiffReview";
 import { useChatStore } from "@/store/chatStore";
 
@@ -108,6 +109,15 @@ vi.mock("@/shell/TurnDiffReview", () => ({
   TurnDiffReview: ({ files, revealPath }: ComponentProps<typeof TurnDiffReview>) => (
     <div data-testid="turn-diff">
       {files.map((file) => file.path).join(",")} at {revealPath}
+    </div>
+  ),
+}));
+const roomCopies = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/hooks/useRoomHasAgentCopies", () => ({ useRoomHasAgentCopies: roomCopies }));
+vi.mock("@/shell/RoomWorkView", () => ({
+  RoomWorkView: ({ room, revealPath }: ComponentProps<typeof RoomWorkView>) => (
+    <div data-testid="room-changes">
+      {room} at {revealPath}
     </div>
   ),
 }));
@@ -548,13 +558,19 @@ describe("Files tab", () => {
 });
 
 describe("pinning the Files tree", () => {
-  // Between the pinned tree's narrowest page and the width that docks it anyway.
+  // Between the tree's narrowest docking page and the width that docks it without a pin.
   const PIN_BAND_WIDTH = 600;
 
   beforeEach(() => {
     sidebarV2.on = true;
     pageWidth.value = PIN_BAND_WIDTH;
   });
+
+  /** The person unpinned the tree before, so it opens as a popover with a Pin button. */
+  function unpinnedBefore() {
+    window.localStorage.setItem("zof-neutral:files-tree-visible:pinned", "false");
+    window.localStorage.setItem("zof-neutral:file-tab-tree-visible:pinned", "false");
+  }
 
   /** A file tab whose tree picks step it, as the tab store does. */
   function renderStepping(path: string) {
@@ -605,6 +621,7 @@ describe("pinning the Files tree", () => {
   };
 
   it("pin docks the tree beside the file and survives a file pick", async () => {
+    unpinnedBefore();
     renderStepping("a.ts");
     expect(screen.queryByTestId("file-tree")).toBeNull();
     await pinFromPopover();
@@ -616,6 +633,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("pin is remembered after reload", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
     await pinFromPopover();
     cleanup();
@@ -625,10 +643,11 @@ describe("pinning the Files tree", () => {
   });
 
   it("narrow page shows the popover even when pinned", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     await pinFromPopover();
     cleanup();
-    pageWidth.value = 400;
+    pageWidth.value = 360;
     renderView({ kind: "files", path: "a.ts" });
     expect(screen.queryByTestId("file-tree")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
@@ -642,6 +661,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("unpin returns to the popover", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     await pinFromPopover();
     await userEvent.click(screen.getByRole("button", { name: "Unpin Files tree" }));
@@ -654,6 +674,7 @@ describe("pinning the Files tree", () => {
   });
 
   it("active file highlighted", async () => {
+    unpinnedBefore();
     renderStepping("a.ts");
     await pinFromPopover();
     expect(captured.tree?.activePath).toBe("a.ts");
@@ -663,10 +684,53 @@ describe("pinning the Files tree", () => {
   });
 
   it("shows a resize handle when pinned", async () => {
+    unpinnedBefore();
     renderView({ kind: "files", path: "a.ts" });
     expect(screen.queryByTestId("workspace-sidebar-resize-handle")).toBeNull();
     await pinFromPopover();
     expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the Files tab", true],
+    ["a file tab", false],
+  ])("docks %s's tree beside the open file with no pin on a page wide enough", (_label, filesTab) => {
+    renderView({ kind: "files", path: "a.ts" }, { filesTab });
+    expect(docked()).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide Files tree" })).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a 1280px window's default rail", 459],
+    ["the narrowest page with room for the tree and the file", 400],
+  ])("docks the tree beside the file on %s", (_label, width) => {
+    pageWidth.value = width;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(docked()).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+  });
+
+  it("opens the tree as a popover with no pin on a page too narrow to dock it", async () => {
+    pageWidth.value = 360;
+    renderView({ kind: "files", path: "a.ts" });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show Files tree" }));
+    const popover = screen.getByRole("dialog", { name: "Workspace files" });
+    expect(within(popover).getByTestId("file-tree")).toBeInTheDocument();
+  });
+
+  it("keeps a tree the person hid hidden, after reload too", async () => {
+    renderView({ kind: "files", path: "a.ts" }, { filesTab: false });
+    expect(docked()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide Files tree" }));
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    cleanup();
+    renderView({ kind: "files", path: "b.ts" }, { filesTab: false });
+    expect(screen.queryByTestId("file-tree")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show Files tree" })).toBeInTheDocument();
   });
 
   it("docks a file tab's tree on a wide page with no click, and remembers hiding it", async () => {
@@ -873,6 +937,20 @@ describe("a turn's changes", () => {
   it("says how to find a turn the chat hasn't loaded", () => {
     renderView({ kind: "changes", turn: "evt_old" });
     expect(screen.getByText(/This turn isn't loaded in the chat/)).toBeInTheDocument();
+  });
+});
+
+describe("a room's changes", () => {
+  afterEach(() => roomCopies.mockReturnValue(false));
+
+  it("shows every agent's work by author, and a linked comparison as before", async () => {
+    roomCopies.mockReturnValue(true);
+    renderView({ kind: "changes", path: "src/app.ts" });
+    expect(await screen.findByTestId("room-changes")).toHaveTextContent("conv_1 at src/app.ts");
+    cleanup();
+    renderView({ kind: "changes", range: { base: "main" } });
+    await waitFor(() => expect(captured.review?.requestedRange?.base).toBe("main"));
+    expect(screen.queryByTestId("room-changes")).toBeNull();
   });
 });
 

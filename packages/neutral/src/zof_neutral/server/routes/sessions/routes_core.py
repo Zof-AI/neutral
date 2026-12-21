@@ -112,10 +112,12 @@ from zof_neutral.server.bundles import (
     copy_agent_bundle,
     validate_agent_bundle,
 )
+from zof_neutral.server.change_contents import history_names_files
 from zof_neutral.server.creation_logging import creation_metadata, creation_stage, session_created
 from zof_neutral.server.failed_status_diagnostics import bound_runner_connection
 from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.host_registry import HostLaunchResult, HostRegistry, RunnerExitReports
+from zof_neutral.server.neutral_room_mode import typing_via_relay
 from zof_neutral.server.openapi_request_bodies import SESSION_CREATE_OPENAPI_EXTRA
 from zof_neutral.server.permissions import check_session_access, project_session_levels
 from zof_neutral.server.proactive_agent import (
@@ -139,7 +141,11 @@ from zof_neutral.server.room_direct_writes import (
     settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
-from zof_neutral.server.routes._auth_helpers import SessionAccess, keep_signed_in
+from zof_neutral.server.routes._auth_helpers import (
+    SessionAccess,
+    keep_signed_in,
+    may_read_workspace_files,
+)
 from zof_neutral.server.routes._auth_helpers import (
     get_permission_level as _get_permission_level,
 )
@@ -269,6 +275,7 @@ from zof_neutral.server.routes._sessions.orchestration import (
     _build_session_list_item,
     _build_session_response,
     _cancel_pending_archive_stop,
+    _child_on_parents_codex_sandboxless_host,
     _create_session_from_bundle,
     _create_session_from_existing_agent,
     _ensure_native_terminal_ready,
@@ -2997,6 +3004,14 @@ def register_core_routes(
 
             # A create that stops before it is seeded leaves nothing it made behind;
             # only a child create stops with its request.
+            sandboxless = await asyncio.to_thread(
+                _child_on_parents_codex_sandboxless_host,
+                getattr(request.app.state, "host_registry", None),
+                parent_conv,
+                conversation_store,
+                child_host_id=parsed_metadata.host_id,
+                child_runner_id=inherited_runner_id,
+            )
             async with _create_undone_on_failure(
                 undo_cancelled=parsed_metadata.parent_session_id is not None
             ) as unreturned:
@@ -3016,6 +3031,7 @@ def register_core_routes(
                         created_by=user_id,
                         agent_store=agent_store,
                         parent=parent_conv,
+                        codex_sandbox_unavailable=sandboxless,
                     )
                 )
                 try:
@@ -3427,6 +3443,9 @@ def register_core_routes(
                 room_may_start_turns, request.app.state, conversation_store, conv.id
             ),
             typing_closed=room_typing_refusal(request.app.state, conv) is not None,
+            typing_via_relay=await asyncio.to_thread(
+                typing_via_relay, request.app.state, conversation_store, conv
+            ),
         )
 
     # ── GET /sessions ───────────────────────────────────────────
@@ -4780,6 +4799,15 @@ def register_core_routes(
         await _require_access(
             user_id, session_id, required_level, permission_store, conversation_store
         )
+        if set_launch_args:
+            from zof_neutral.server.neutral_room_mode import ROOM_MODE_LOCKED, follows_room_mode
+
+            locked = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if locked is None:
+                raise _session_not_found()
+            # Only the room's mode moves a room agent; the room re-reads it before each turn.
+            if await asyncio.to_thread(follows_room_mode, conversation_store, locked):
+                raise ZofNeutralError(ROOM_MODE_LOCKED, code=ErrorCode.FORBIDDEN)
         if body.share_workspace_files:
             require_person(
                 request,
@@ -6136,6 +6164,17 @@ def register_core_routes(
         assert fork is not None
         return fork
 
+    def _hides_file_details(
+        user_id: str | None,
+        source: Conversation,
+        permissions: PermissionStore,
+        store: ConversationStore,
+    ) -> bool:
+        """Whether a copy of *source*'s history would show this person files it hides; blocking."""
+        return not may_read_workspace_files(
+            user_id, source, permissions, store
+        ) and history_names_files(store, source.id)
+
     async def _fork_session(
         request: Request,
         source_id: str,
@@ -6188,6 +6227,18 @@ def register_core_routes(
                     f"Session not found: {source_id!r}",
                     code=ErrorCode.NOT_FOUND,
                 )
+        if (
+            copy_history
+            and permission_store is not None
+            and await asyncio.to_thread(
+                _hides_file_details, user_id, source, permission_store, conversation_store
+            )
+        ):
+            raise ZofNeutralError(
+                "You can't copy this session's history: it shows files the owner hasn't "
+                "shared with you. Ask for edit access, or start a new session.",
+                code=ErrorCode.FORBIDDEN,
+            )
         if body.side_chat and not await asyncio.to_thread(
             _is_session_owner,
             user_id,

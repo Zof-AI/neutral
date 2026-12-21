@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pytest
 import yaml
 
+from tests._helpers.workflows import read_ci_file
 from tests.scripts.test_dependabot_automerge import (
     BASE,
     HEAD,
@@ -417,9 +418,8 @@ def test_multiple_removed_and_added_versions_pair_in_order(evaluate_fixture):
     ],
 )
 def test_manual_package_patterns_require_review(policy_module, expanded_update, name):
-    from tests.scripts.test_dependabot_automerge import ROOT
 
-    policy = json.loads((ROOT / ".github/dependabot-automerge.json").read_text())["npm"]
+    policy = json.loads(read_ci_file(".github/dependabot-automerge.json"))["npm"]
     with pytest.raises(policy_module.NeedsReview, match=f"{name} requires human review"):
         policy_module.require_package(name, policy)
 

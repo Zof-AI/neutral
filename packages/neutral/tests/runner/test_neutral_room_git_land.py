@@ -104,6 +104,27 @@ def test_land_ignores_ignored_files(repo):
     assert asyncio.run(land(repo, repo, commit, head))["landed"] == commit
 
 
+@pytest.mark.parametrize(
+    "junk", ["__pycache__/checkout.cpython-313.pyc", "app/__pycache__/x.pyc", ".mypy_cache/x"]
+)
+def test_land_ignores_untracked_cache_files_without_a_gitignore(repo, junk):
+    head, commit = _checked(repo)
+    (repo / junk).parent.mkdir(parents=True, exist_ok=True)
+    (repo / junk).write_bytes(b"cache")
+
+    assert asyncio.run(land(repo, repo, commit, head))["landed"] == commit
+
+
+def test_land_still_refuses_an_untracked_file_beside_a_cache(repo):
+    head, commit = _checked(repo)
+    (repo / "__pycache__").mkdir()
+    (repo / "__pycache__" / "x.pyc").write_bytes(b"cache")
+    (repo / "notes.py").write_text("x\n")
+
+    with pytest.raises(RoomGitError, match="has changes that aren't landed work"):
+        asyncio.run(land(repo, repo, commit, head))
+
+
 def test_land_refuses_moved_head(repo):
     head, commit = _checked(repo)
     moved = _commit(repo, "readme.md", "moved\n")
@@ -417,3 +438,117 @@ def test_the_runner_refuses_a_deeply_nested_body(repo):
     )
 
     assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+
+
+def _two_commits(folder: Path) -> tuple[str, str]:
+    """Combined work of several commits, as agents' snapshots and merges leave it."""
+    head = _git(folder, "rev-parse", "HEAD")
+    _git(folder, "checkout", "-q", "-b", "combined")
+    _commit(folder, "payments.py", "def charge(order):\n    return order\n")
+    commit = _commit(folder, "refunds.py", "def refund(order):\n    return order\n")
+    _git(folder, "checkout", "-q", "main")
+    return head, commit
+
+
+PERSON = {"name": "Sam Rivera", "email": "sam@example.com"}
+
+
+def test_land_with_a_message_lands_one_commit_by_the_person(repo):
+    head, commit = _two_commits(repo)
+
+    answer = asyncio.run(land(repo, repo, commit, head, message="Add refunds", author=PERSON))
+
+    landed = _git(repo, "rev-parse", "HEAD")
+    assert answer == {"landed": landed, "combined": commit, "branch": "main"}
+    assert _git(repo, "rev-parse", "HEAD~1") == head
+    assert _git(repo, "rev-parse", "HEAD^{tree}") == _git(repo, "rev-parse", f"{commit}^{{tree}}")
+    assert _git(repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B") == (
+        "Sam Rivera <sam@example.com>|Sam Rivera <sam@example.com>|Add refunds"
+    )
+    assert _git(repo, "status", "--porcelain") == ""
+
+
+def test_land_without_a_person_uses_the_folders_own_git_identity(repo):
+    head, commit = _two_commits(repo)
+
+    asyncio.run(land(repo, repo, commit, head, message="Add refunds"))
+
+    assert _git(repo, "log", "-1", "--format=%an <%ae>") == "Dev <dev@example.com>"
+
+
+def test_land_without_any_identity_says_neutral_landed_it(repo, monkeypatch, tmp_path):
+    head, commit = _two_commits(repo)
+    _git(repo, "config", "--unset", "user.name")
+    _git(repo, "config", "--unset", "user.email")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+    asyncio.run(land(repo, repo, commit, head, message="Add refunds"))
+
+    assert _git(repo, "log", "-1", "--format=%an <%ae>") == (
+        "Neutral user <neutral-user@neutral.invalid>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "author"),
+    [
+        ("", PERSON),
+        ("   \n", PERSON),
+        ("x" * 5001, PERSON),
+        ("nul\x00byte", PERSON),
+        ("ok", {"name": "Sam <x>", "email": "sam@example.com"}),
+        ("ok", {"name": "Sam", "email": "not an email"}),
+        ("ok", {"name": "", "email": "sam@example.com"}),
+        ("ok", {"name": "Sam"}),
+        ("ok", "Sam"),
+    ],
+)
+def test_land_refuses_a_bad_message_or_author(repo, message, author):
+    head, commit = _two_commits(repo)
+
+    with pytest.raises(RoomGitError, match=r"Invalid Land (message|author)"):
+        asyncio.run(land(repo, repo, commit, head, message=message, author=author))
+    assert _git(repo, "rev-parse", "HEAD") == head
+
+
+def test_the_runner_lands_one_commit_when_asked(repo):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from zof_neutral.runner.neutral_room_git import register_neutral_room_routes
+
+    head, commit = _two_commits(repo)
+    app = FastAPI()
+
+    async def workspace_for(session_id):
+        return str(repo)
+
+    register_neutral_room_routes(app, workspace_for, features=ROOM_ON)
+    body = {
+        "folder": str(repo),
+        "commit": commit,
+        "expected_head": head,
+        "message": "Add refunds",
+        "author": PERSON,
+    }
+    answer = TestClient(app).post("/v1/sessions/s1/neutral/land", json=body).json()
+
+    assert answer["combined"] == commit and answer["landed"] == _git(repo, "rev-parse", "HEAD")
+    assert _git(repo, "rev-list", "--count", f"{head}..HEAD") == "1"
+
+
+def test_land_keeps_only_the_newest_squash_records(repo, monkeypatch):
+    monkeypatch.setattr(neutral_room_git, "_KEEP_LANDED_FROM", 3)
+    landed = []
+    for index in range(5):
+        head = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "checkout", "-q", "-b", f"combined-{index}")
+        commit = _commit(repo, f"f{index}.py", f"{index}\n")
+        _git(repo, "checkout", "-q", "main")
+        answer = asyncio.run(land(repo, repo, commit, head, message=f"Land {index}"))
+        landed.append(answer["landed"])
+
+    kept = _git(repo, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/neutral/landed-from/")
+    assert sorted(kept.split()) == sorted(landed[-3:])

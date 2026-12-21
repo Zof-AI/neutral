@@ -163,7 +163,7 @@ def build_payload(
 
 
 def ticket_slug(bug_url: str) -> str:
-    """``zof-neutral-6145`` for a Linear ticket, ``issue-1234`` for a GitHub issue, or ``bug``."""
+    """``zn-6145`` for a Linear ticket, ``issue-1234`` for a GitHub issue, or ``bug``."""
     linear = re.search(r"/issue/([A-Za-z][A-Za-z0-9]*-\d+)", bug_url)
     if linear:
         return linear.group(1).lower()

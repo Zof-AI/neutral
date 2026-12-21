@@ -173,12 +173,12 @@ async def test_refresh_updates_name_toolbar_and_metadata_on_switch() -> None:
     # Toolbar got exactly one rename, humanized for display. Empty
     # means the name-change branch didn't fire; a raw slug means
     # _humanize_agent_name was dropped.
-    assert host.model_names == ["claude native ui"]
+    assert host.model_names == ["Claude Code"]
     # A single muted notice line tells the user why the label changed.
     assert len(host.outputs) == 1
     notice = host.outputs[0]
     assert isinstance(notice, Text)
-    assert "Agent switched: nessie → claude native ui" in notice.plain
+    assert "Agent switched: nessie → Claude Code" in notice.plain
     # The rest of the snapshot hydrated too — the context ring resizes
     # from nessie's window to claude-native's 200k.
     assert adapter.context_window == 200_000

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
 from zof_neutral.inner.terminal import TerminalInstance, create_terminal_instance
 from zof_neutral.terminals.shell_inspection import UNKNOWN, ShellInspection, ShellState
@@ -57,9 +58,7 @@ async def bash_terminal(
 
 _SANDBOXED = pytest.param(
     "linux_bwrap",
-    marks=pytest.mark.skipif(
-        sys.platform != "linux" or shutil.which("bwrap") is None, reason="needs bubblewrap"
-    ),
+    marks=pytest.mark.skipif(not bwrap_usable(), reason="needs a working bubblewrap"),
     id="bubblewrap",
 )
 

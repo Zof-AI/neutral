@@ -175,6 +175,38 @@ async def test_load_room_without_me_still_names_others() -> None:
     assert room.author("u_sam") == ("Sam", False)
 
 
+@pytest.mark.asyncio
+async def test_load_room_reads_requests_waiting_for_you_only_with_an_agent_of_yours() -> None:
+    asked = {"id": "req_1", "agent": "a", "agent_name": "Codex", "from_name": "Sam"}
+    asked |= {"created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-02T00:00:00Z"}
+    reads: list[str] = []
+
+    def client(members: dict[str, Any]) -> Any:
+        async def get(url: str, timeout: Any) -> httpx.Response:
+            reads.append(url.removeprefix("http://s"))
+            if url.endswith("/v1/me"):
+                return httpx.Response(200, json={"id": "u_me"})
+            if url.endswith("/requests"):
+                return httpx.Response(200, json={"requests": [asked, {"id": 3}]})
+            if url.endswith("/members"):
+                return httpx.Response(200, json=members)
+            return httpx.Response(404, json={})
+
+        return SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
+
+    mine = {**MEMBERS, "agents": [{**MEMBERS["agents"][0], "session_id": "s_a"}]}
+    mine["agents"] += MEMBERS["agents"][1:]
+    room, ok = await _room.load_room(client(mine), "conv_1")
+    assert ok and room is not None
+    assert [(r.id, r.agent_name, r.from_name) for r in room.requests] == [
+        ("req_1", "Codex", "Sam")
+    ]
+    reads.clear()
+    room, ok = await _room.load_room(client(MEMBERS), "conv_1")
+    assert ok and room is not None and room.requests == ()
+    assert "/v1/sessions/conv_1/requests" not in reads
+
+
 class _Host:
     def __init__(self) -> None:
         self.outputs: list[Any] = []
@@ -261,3 +293,87 @@ def test_every_row_fits_even_stale_with_long_names(columns: int) -> None:
     room = _room.room_from_members(body, "u_me", "T" * 80).marked_stale()
     for row in _plain(_room.agent_rows(room, columns)):
         assert len(row) <= columns - 2, (columns, row)
+
+
+def _waiting_room() -> _room.Room:
+    agents = [dict(a) for a in MEMBERS["agents"]]
+    agents[0]["session_id"] = "conv_codex"
+    return _room.room_from_members({**MEMBERS, "agents": agents}, "u_me", "Checkout retry")
+
+
+def test_an_agent_waiting_for_approval_comes_first_and_says_so() -> None:
+    room = _waiting_room().with_waiting({"codex"})
+    rows = _plain(_room.agent_rows(room, 80))
+    assert rows[1].split()[:5] == ["!", "waiting", "for", "approval", "Codex"]
+    assert all(len(r) <= 78 for r in rows)
+    assert "1 waiting" in _plain(_room.agent_rows(room, 50))[1]
+
+
+def test_an_offline_agent_never_reads_as_waiting() -> None:
+    room = _room_of().with_waiting({"opencode"})
+    assert room.agent("opencode").status == "offline"  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_only_your_own_agents_sessions_are_read_for_approvals() -> None:
+    asked: list[str] = []
+
+    async def get(url: str, timeout: Any) -> httpx.Response:
+        asked.append(url)
+        if url.endswith("/members"):
+            agents = [dict(a) for a in MEMBERS["agents"]]
+            agents[0]["session_id"] = "conv_codex"
+            return httpx.Response(200, json={**MEMBERS, "agents": agents})
+        if url.endswith("/v1/me"):
+            return httpx.Response(200, json={"id": "u_me"})
+        return httpx.Response(200, json={"pending_elicitations_count": 1})
+
+    client = SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s")
+    room, ok = await _room.load_room(client, "conv_1")
+    assert ok and room is not None and room.agent("codex").status == "waiting"  # type: ignore[union-attr]
+    assert [u for u in asked if "conv_codex" in u] == ["http://s/v1/sessions/conv_codex"]
+    assert not any("claude-frontend" in u for u in asked)
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_approval_count_is_not_waiting() -> None:
+    async def get(url: str, timeout: Any) -> httpx.Response:
+        if url.endswith("/members"):
+            return httpx.Response(
+                200,
+                json={
+                    **MEMBERS,
+                    "agents": [
+                        {**MEMBERS["agents"][0], "session_id": "s"},
+                        *MEMBERS["agents"][1:],
+                    ],
+                },
+            )
+        if url.endswith("/v1/me"):
+            return httpx.Response(200, json={"id": "u_me"})
+        raise httpx.ConnectError("down")
+
+    room, _ = await _room.load_room(
+        SimpleNamespace(_http=SimpleNamespace(get=get), _base_url="http://s"), "c"
+    )
+    assert room is not None and room.agent("codex").status == "working"  # type: ignore[union-attr]
+
+
+def test_people_lists_everyone_and_each_agents_state() -> None:
+    body = {
+        **MEMBERS,
+        "agents": [
+            *MEMBERS["agents"],
+            {"key": "old", "name": "Pi", "idle": True, "status": "idle"},
+        ],
+    }
+    lines = _room.who_is_here(_room_of(body))
+    assert lines[0] == "Checkout retry"
+    assert lines[1] == "  People  Ada (you), Sam"
+    assert "gets untagged messages" in lines[2] and "yours" in lines[2]
+    assert "handed off" in lines[-1]
+
+
+def test_stale_keeps_every_field() -> None:
+    room = _waiting_room().marked_stale()
+    assert room.stale and room.agent("codex").session_id == "conv_codex"  # type: ignore[union-attr]

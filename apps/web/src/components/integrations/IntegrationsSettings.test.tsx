@@ -13,8 +13,8 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   authenticatedFetch: vi.fn(),
 }));
 
-const server = vi.hoisted(() => ({ login_url: "/login" as string | null }));
-vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => server }));
+const mockServerInfo = vi.hoisted(() => ({ login_url: "/login" as string | null }));
+vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => mockServerInfo }));
 
 const chatTemplate: ConnectorTemplate = {
   ...notesTemplate,
@@ -255,7 +255,7 @@ describe("Settings > Integrations > Apps", () => {
     );
     expect(server.calls).toContainEqual({
       key: "POST /v1/connectors",
-      body: { template_id: "slack" },
+      body: { template_id: "slack", reuse_existing: true },
     });
     expect(server.calls).toContainEqual({
       key: "POST /v1/connectors/slack/connect",
@@ -613,7 +613,7 @@ describe("Settings > Integrations > apps an admin must set up", () => {
         key: "POST /v1/connectors/oauth-client/check",
         body: { template_id: "slack", client_id: "app-1", client_secret: "s3cret" },
       },
-      { key: "POST /v1/connectors", body: { template_id: "slack" } },
+      { key: "POST /v1/connectors", body: { template_id: "slack", reuse_existing: true } },
       {
         key: "PUT /v1/connectors/slack/oauth-client",
         body: { client_id: "app-1", client_secret: "s3cret" },
@@ -773,7 +773,7 @@ describe("what Ask is worth", () => {
     ["/login", false],
     [null, true],
   ])("with sign-in at %s, warns that Ask is only a reminder: %s", async (loginUrl, warns) => {
-    server.login_url = loginUrl;
+    mockServerInfo.login_url = loginUrl;
     serve({ "GET /v1/connectors": json({ data: [app("notes", "Notes", notesTemplate.id)] }) });
     renderPage(`/settings/integrations?tab=apps&item=${notesTemplate.id}`);
     await screen.findByRole("heading", { name: "What agents can do" });

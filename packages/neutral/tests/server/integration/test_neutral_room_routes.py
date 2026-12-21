@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -88,8 +89,10 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             assert [(a["name"], a["default"], a["removable"]) for a in body["agents"]] == [
                 ("Codex", True, False)
             ]
-            # Every native agent kind the server has registered can join.
-            assert {a["harness"] for a in body["addable"]} >= {
+            # Reading the room offers no agent to add; edit access offers every registered kind.
+            assert body["addable"] == []
+            editor = (await client.get(f"{base}/members", headers=cookies[theo])).json()
+            assert {a["harness"] for a in editor["addable"]} >= {
                 "claude-native",
                 "codex-native",
                 "cursor-native",
@@ -161,6 +164,11 @@ async def test_people_add_tag_and_remove_agents_in_a_room(
             assert removed.status_code == 204
             after = (await client.get(f"{base}/members", headers=cookies[theo])).json()
             assert [a["key"] for a in after["agents"]] == ["codex"]
+            # The room says who removed it, in the server's words.
+            items = (await client.get(f"{base}/items", headers=cookies[reader])).json()["data"]
+            said = [i for i in items if i.get("role") == "assistant" and i.get("model") == "zof"]
+            texts = [block.get("text", "") for i in said for block in i.get("content", [])]
+            assert any(text.endswith(" removed Claude Code.") for text in texts), texts
             gone = await client.delete(f"{base}/agents/claude", headers=cookies[theo])
             assert gone.status_code == 404
 
@@ -1303,6 +1311,50 @@ async def test_input_while_the_first_member_joins_is_retried_later(
     assert runs == [] and native_inputs == []
 
 
+async def _send_during_switch(app, db_uri, monkeypatch, *, lands):
+    """Post a person's message while the room's agent is being switched to Codex."""
+    from zof_neutral.server.neutral_rooms import MAIN_HANDED_LABEL
+    from zof_neutral.server.room_direct_writes import room_joining
+
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        room = base.split("/")[-1]
+        store = SqlAlchemyConversationStore(db_uri)
+        with room_joining(room):
+            sending = asyncio.create_task(
+                client.post(f"{base}/events", headers=cookies[leila], json=message("which agent?"))
+            )
+            await asyncio.sleep(0.5)
+            assert not sending.done(), sending.result().text
+            if lands:
+                # The switch saves its successor before it lets input through.
+                store.set_labels(room, {MAIN_HANDED_LABEL: "codex"})
+            if not lands:
+                return await sending, runs
+        return await sending, runs
+
+
+async def test_a_message_sent_during_a_switch_goes_to_the_new_agent_once(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, runs = await _send_during_switch(accounts_app.app, db_uri, monkeypatch, lands=True)
+    assert sent.status_code == 202, sent.text
+    assert [turns for turns, _ in runs] == [[("agent", "codex")]]
+
+
+async def test_a_message_held_past_a_stuck_switch_is_refused_with_a_reason(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    monkeypatch.setattr("zof_neutral.server.room_direct_writes.ROOM_JOINING_HOLD_S", 1.0)
+    sent, runs = await _send_during_switch(accounts_app.app, db_uri, monkeypatch, lands=False)
+    assert sent.status_code == 503, sent.text
+    assert JOINING in sent.text
+    assert int(sent.headers["Retry-After"]) > 0
+    assert runs == []
+
+
 async def test_the_rooms_bound_runner_is_not_held_while_a_member_joins(
     collaboration, accounts_app, db_uri, monkeypatch
 ):
@@ -1359,8 +1411,8 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
     async def preview(self, app, conv):
         return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1")
 
-    async def start(self, app, conv, actor, confirmed=None):
-        oks.append(confirmed)
+    async def start(self, app, conv, actor, confirmed=None, message=None):
+        oks.append((confirmed, message))
         return LandRun(
             "a" * 32, "2026-12-15T10:00:00Z", asyncio.get_running_loop().create_future()
         )
@@ -1372,7 +1424,13 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
         base, cookies, _ = await _room_with_codex(client, db_uri, monkeypatch, leila)
         shown = await client.post(f"{base}/land/preview", headers=cookies["admin"])
         assert shown.status_code == 200, shown.text
-        assert shown.json() == {"confirm": "ok-1", "running": False, "agents": [agent], **counts}
+        assert shown.json() == {
+            "confirm": "ok-1",
+            "running": False,
+            "agents": [agent],
+            "message": "Land work from Codex",
+            **counts,
+        }
         ok = {"confirm": "ok-1"}
         # An agent can't OK unchecked work with its person's sign-in, nor with the token a
         # runner or command-line tool holds for them, nor can a member.
@@ -1384,9 +1442,15 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
             denied = await client.post(f"{base}/land", headers=headers, json=ok)
             assert denied.status_code == 403, denied.text
         assert oks == []
-        started = await client.post(f"{base}/land", headers=cookies["admin"], json=ok)
+        started = await client.post(
+            f"{base}/land", headers=cookies["admin"], json={**ok, "message": " Add refunds\n"}
+        )
         assert started.status_code == 202, started.text
-    assert oks == ["ok-1"]
+        too_long = {**ok, "message": "x" * 5001}
+        refused = await client.post(f"{base}/land", headers=cookies["admin"], json=too_long)
+        assert refused.status_code == 400, refused.text
+        assert "commit message is too long" in refused.text
+    assert oks == [("ok-1", "Add refunds")]
 
 
 async def test_land_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
@@ -1429,7 +1493,7 @@ async def test_land_answers_202_with_the_run_id(collaboration, accounts_app, db_
 
     leila = "leila@example.test"
 
-    async def start(self, app, conv, actor, confirmed=None):
+    async def start(self, app, conv, actor, confirmed=None, message=None):
         return LandRun(
             "a" * 32, "2026-12-14T10:00:00Z", asyncio.get_running_loop().create_future()
         )
@@ -1516,6 +1580,31 @@ async def test_handoff_stops_a_command_only_when_the_request_says_so(
     assert chosen == [False, True]
 
 
+async def test_handoff_stops_a_turn_only_when_the_request_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    chosen = []
+
+    async def start_handoff(self, *args, stop_turn, **kwargs):
+        chosen.append(stop_turn)
+        raise ZofNeutralError(
+            "Codex is working on a turn. Handing off would stop it.",
+            code=ErrorCode.AGENT_WORKING,
+        )
+
+    monkeypatch.setattr(RoomService, "start_handoff", start_handoff)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/handoff"
+        asked = await client.post(url, headers=cookies[theo], json=HANDOFF)
+        assert asked.status_code == 409, asked.text
+        assert asked.json()["error"]["code"] == "agent_working"
+        await client.post(url, headers=cookies[theo], json={**HANDOFF, "stop_turn": True})
+    assert chosen == [False, True]
+
+
 async def test_handoff_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)
@@ -1563,6 +1652,32 @@ async def test_handoff_route_refuses_an_edited_brief_over_the_cap(
         )
     assert refused.status_code == 400, refused.text
     assert "This brief is 12,001 characters; the limit is 12,000." in refused.text
+
+
+async def test_only_the_room_owner_may_switch_its_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        # The room's own agent is Claude Code; switching it runs and spends as the owner.
+        url = f"{base}/agents/claude/handoff"
+        for who in (leila, theo):
+            denied = await client.post(url, headers=cookies[who], json=HANDOFF)
+            assert denied.status_code == 403, denied.text
+            assert "who owns this room, can switch its agent." in denied.text
+            draft = await client.get(url, headers=cookies[who])
+            assert draft.status_code == 403, draft.text
+        members = await client.get(f"{base}/members", headers=cookies["admin"])
+        own = next(agent for agent in members.json()["agents"] if agent["default"])
+        assert (own["main_lane"], own["idle"], own["handed_to"]) == (False, False, None)
+        models = await client.get(f"{url}/models?harness=codex-native", headers=cookies[theo])
+        assert models.status_code == 403, models.text
+        # The owner passes the check; with no computer connected the switch can't go further.
+        owner = await client.post(url, headers=cookies["admin"], json=HANDOFF)
+        assert owner.status_code in (409, 503), owner.text
+        assert "who owns this room" not in owner.text
 
 
 HANDED_OFF = "This agent handed its work to Codex 2. Tag Codex 2 in the room instead."
@@ -2157,3 +2272,267 @@ async def test_a_closed_rooms_agent_gets_no_new_sub_agent(
     refused = "This room's agents work in their own copies." in made.text
     assert refused is (add and flag), made.text
     assert (made.status_code == 409) is refused
+
+
+async def test_changes_are_for_people_who_may_open_the_files(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo, stranger = "leila@example.test", "theo@example.test", "sam@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        _, others, _ = await _shared_advisory_room(client, db_uri, "claude-native", [stranger])
+        listed = await client.get(f"{base}/changes", headers=cookies[leila])
+        assert listed.status_code == 200, listed.text
+        body = listed.json()
+        assert (body["authors"], body["files"], body["unavailable"]) == ([], [], [])
+        file = f"{base}/changes/file?path=pay.py&author=codex"
+        assert (await client.get(file, headers=cookies[leila])).status_code == 404
+        # Someone who may only view the room sees no file names or excerpts.
+        accounts_app.app.state.permission_store.grant(theo, base.split("/")[-1], LEVEL_READ)
+        for url in (f"{base}/changes", file):
+            viewer = await client.get(url, headers=cookies[theo])
+            assert viewer.status_code == 403, viewer.text
+            refused = await client.get(url, headers=others[stranger])
+            assert refused.status_code in {403, 404}, refused.text
+        feed = await client.get(f"{base}/activity", headers=cookies[theo])
+        assert feed.status_code == 200, feed.text
+        assert (await client.get(f"{base}/activity", headers=others[stranger])).status_code in {
+            403,
+            404,
+        }
+
+
+async def test_the_room_work_routes_are_refused_while_collaboration_is_off(
+    accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        for url in (f"{base}/changes", f"{base}/activity"):
+            assert (await client.get(url, headers=cookies[leila])).status_code == 409
+        undo = {"commit": "a" * 40, "paths": ["pay.py"]}
+        posted = await client.post(f"{base}/agents/codex/undo", headers=cookies[leila], json=undo)
+        assert posted.status_code == 409, posted.text
+
+
+async def test_undo_needs_the_adder_signed_in_in_the_browser(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/agents/codex/undo"
+        body = {"commit": "a" * 40, "paths": ["pay.py"]}
+        # Neither an agent with its person's sign-in, nor a runner's token, nor another member.
+        by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER}, json=body)
+        assert by_agent.status_code == 403, by_agent.text
+        by_runner = await client.post(url, headers=cookies["runner"], json=body)
+        assert by_runner.status_code == 403, by_runner.text
+        by_other = await client.post(url, headers=cookies[theo], json=body)
+        assert by_other.status_code == 403, by_other.text
+        nothing_yet = await client.post(url, headers=cookies[leila], json=body)
+        assert nothing_yet.status_code == 409, nothing_yet.text
+        for bad in ({**body, "paths": []}, {**body, "commit": "HEAD"}):
+            refused = await client.post(url, headers=cookies[leila], json=bad)
+            assert refused.status_code in {400, 422}, refused.text
+        # A viewer's listing never offers undo to a token without a browser session.
+        listed = await client.get(f"{base}/changes", headers=cookies["runner"])
+        assert all(not author["can_undo"] for author in listed.json().get("authors", []))
+
+
+async def test_stop_needs_a_person_who_may(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        one, every = f"{base}/agents/codex/stop", f"{base}/agents/stop"
+        for url in (one, every):
+            by_agent = await client.post(url, headers={**cookies[leila], **AGENT_HEADER})
+            assert by_agent.status_code == 403, by_agent.text
+            by_runner = await client.post(url, headers=cookies["runner"])
+            assert by_runner.status_code == 403, by_runner.text
+        assert (await client.post(one, headers=cookies[theo])).status_code == 403
+        assert (await client.post(every, headers=cookies[leila])).status_code == 403
+        idle = await client.post(one, headers=cookies[leila])
+        assert idle.status_code == 409, idle.text
+
+
+async def test_stop_reaches_a_working_agent_without_managed_sandboxes(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    state = accounts_app.app.state
+    # A local server: no startup queue, only the app's own event handler.
+    assert getattr(state, "startup_inputs", None) is None
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append((context.user_id, session, event.type))
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        monkeypatch.setattr(state, "post_session_event", dispatch)
+        listed = RoomService.room_agents
+        # Codex took a turn, so it has a session of its own on a connected runner.
+        monkeypatch.setattr(
+            RoomService,
+            "room_agents",
+            lambda self, conv: [
+                replace(agent, session_id="codex-session") if agent.key == "codex" else agent
+                for agent in listed(self, conv)
+            ],
+        )
+        monkeypatch.setattr(RoomService, "_genuine", AsyncMock(return_value=True))
+        monkeypatch.setattr(RoomService, "agent_status", lambda _self, _room, _agent: "working")
+        monkeypatch.setattr(RoomService, "_runner", AsyncMock(return_value=object()))
+        stopped = await client.post(f"{base}/agents/codex/stop", headers=cookies[leila])
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["stopped"] == ["codex"]
+    assert sent == [(leila, "codex-session", "interrupt")]
+
+
+async def test_members_name_no_file_to_a_viewer(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        room = base.split("/")[-1]
+        monkeypatch.setattr(
+            "zof_neutral.server.neutral_rooms.fold_paths", lambda *_a, **_k: ["api/pay.py"]
+        )
+        accounts_app.app.state.permission_store.grant(theo, room, LEVEL_READ)
+        seen = await client.get(f"{base}/members", headers=cookies[theo])
+        assert seen.status_code == 200, seen.text
+        assert "pay.py" not in seen.text
+        assert seen.json().get("folder") is None
+        own = await client.get(f"{base}/members", headers=cookies[leila])
+        assert "api/pay.py" in own.text
+
+
+INTERRUPT = {"type": "interrupt", "data": {}}
+
+
+async def test_an_editor_cannot_interrupt_the_rooms_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from zof_neutral.server.routes.sessions.routes_events import ROOM_INTERRUPT_OWNER_ONLY
+
+    sent, runs, native_inputs = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, INTERRUPT
+    )
+    assert sent.status_code == 403, sent.text
+    assert ROOM_INTERRUPT_OWNER_ONLY in sent.text
+    assert runs == [] and native_inputs == []
+
+
+async def test_the_rooms_owner_can_interrupt_its_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent, _, _ = await _send_to_room(
+        accounts_app.app, db_uri, monkeypatch, INTERRUPT, sender="admin"
+    )
+    assert sent.status_code != 403, sent.text
+
+
+async def test_flag_off_an_editor_still_interrupts_as_before(accounts_app, db_uri, monkeypatch):
+    sent, _, _ = await _send_to_room(accounts_app.app, db_uri, monkeypatch, INTERRUPT)
+    assert sent.status_code != 403, sent.text
+
+
+async def _owner_interrupts_working_codex(
+    app, db_uri, monkeypatch, dispatch, *, sender="admin", carried="browser"
+):
+    """The room's owner presses Interrupt while Codex works in a session of its own."""
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        monkeypatch.setattr(app.state, "post_session_event", dispatch)
+        listed = RoomService.room_agents
+        monkeypatch.setattr(
+            RoomService,
+            "room_agents",
+            lambda self, conv: [
+                replace(agent, session_id="codex-session") if agent.key == "codex" else agent
+                for agent in listed(self, conv)
+            ],
+        )
+        monkeypatch.setattr(RoomService, "_genuine", AsyncMock(return_value=True))
+        monkeypatch.setattr(
+            RoomService,
+            "agent_status",
+            lambda _self, _room, agent: "working" if agent.key == "codex" else "idle",
+        )
+        monkeypatch.setattr(RoomService, "_runner", AsyncMock(return_value=object()))
+        headers = cookies[sender]
+        if carried == "agent":
+            headers = {**headers, **AGENT_HEADER}
+        elif carried == "command line":
+            # The owner's own sign-in, as a command-line tool or an agent holds it.
+            login = await client.post(
+                "/auth/login",
+                json={"username": sender, "password": "admin-pw-12345", "issue_refresh": True},
+            )
+            client.cookies.clear()
+            headers = {"Authorization": f"Bearer {login.json()['token']}"}
+        return await client.post(f"{base}/events", headers=headers, json=INTERRUPT)
+
+
+async def test_the_owners_interrupt_stops_the_rooms_working_agents(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append((context.user_id, session, event.type))
+
+    answer = await _owner_interrupts_working_codex(accounts_app.app, db_uri, monkeypatch, dispatch)
+    assert answer.status_code < 300, answer.text
+    assert sent == [("leila@example.test", "codex-session", "interrupt")]
+
+
+async def test_an_interrupt_that_reaches_no_agent_says_so(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    async def dispatch(context, session, event):
+        raise ZofNeutralError("runner gone", code=ErrorCode.RUNNER_UNAVAILABLE)
+
+    answer = await _owner_interrupts_working_codex(accounts_app.app, db_uri, monkeypatch, dispatch)
+    assert answer.status_code == 503, answer.text
+    assert "Couldn't stop Codex" in answer.text
+
+
+async def test_an_editors_interrupt_stops_no_agent(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append(session)
+
+    answer = await _owner_interrupts_working_codex(
+        accounts_app.app, db_uri, monkeypatch, dispatch, sender="leila@example.test"
+    )
+    assert answer.status_code == 403, answer.text
+    assert sent == []
+
+
+@pytest.mark.parametrize("carried", ["agent", "command line"])
+async def test_only_the_owner_in_the_web_app_stops_the_rooms_agents(
+    collaboration, accounts_app, db_uri, monkeypatch, carried
+):
+    sent = []
+
+    async def dispatch(context, session, event):
+        sent.append(session)
+
+    answer = await _owner_interrupts_working_codex(
+        accounts_app.app, db_uri, monkeypatch, dispatch, carried=carried
+    )
+    assert answer.status_code == 403, answer.text
+    assert "web app" in answer.text or "browser" in answer.text
+    assert sent == []

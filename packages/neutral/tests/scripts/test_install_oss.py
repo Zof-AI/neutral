@@ -336,12 +336,17 @@ def test_check_bubblewrap_missing_no_pkg_manager_warns_generically(
 @pytest.mark.parametrize(
     ("args", "target"),
     [
-        ("", "zof-neutral[databricks]"),
-        ("--version 1.2.3", "zof-neutral[databricks]==1.2.3"),
-        ("--repo https://github.com/o/r", "zof-neutral[databricks] @ git+https://github.com/o/r"),
+        # Databricks is opt-in since the PyPI installer (#372).
+        ("", "zof-neutral"),
+        ("--version 1.2.3", "zof-neutral==1.2.3"),
+        ("--repo https://github.com/o/r", "git+https://github.com/o/r"),
+        (
+            "--repo https://github.com/o/r --extra databricks",
+            "zof-neutral[databricks] @ git+https://github.com/o/r",
+        ),
         ("--extra databricks", "zof-neutral[databricks]"),
         ("--extra foo,databricks", "zof-neutral[foo,databricks]"),
-        ("--extra foo,bar --extra baz", "zof-neutral[databricks,foo,bar,baz]"),
+        ("--extra foo,bar --extra baz", "zof-neutral[foo,bar,baz]"),
         ("--no-databricks", "zof-neutral"),
         ("--no-databricks --extra antigravity", "zof-neutral[antigravity]"),
         ("--extra antigravity --no-databricks", "zof-neutral[antigravity]"),
@@ -494,7 +499,7 @@ def test_existing_databricks_cli_is_checked_without_replacement(
     assert (r.returncode == 0) == usable, r.stderr
     if not usable:
         assert "cannot run auth login" in r.stderr
-        assert "--no-databricks" in r.stderr
+        assert "rerun without --extra databricks" in r.stderr
     assert existing.read_text() == contents
     assert not Path(databricks_env["TEST_CURL_LOG"]).exists()
 
@@ -534,7 +539,12 @@ def test_databricks_install_failure_does_not_publish_binary(
 
 @pytest.mark.parametrize(
     ("args", "download_fails"),
-    [("", False), ("", True), ("--no-databricks --extra antigravity", False)],
+    [
+        ("--extra databricks", False),
+        ("--extra databricks", True),
+        ("", False),
+        ("--no-databricks --extra antigravity", False),
+    ],
 )
 def test_main_requires_selected_dependencies_before_reporting_success(
     lib: Path, databricks_env: dict[str, str], args: str, download_fails: bool
@@ -548,7 +558,6 @@ def test_main_requires_selected_dependencies_before_reporting_success(
         "fi\n"
     )
     zof_neutral.chmod(0o755)
-    (bindir / "zof-neutral").symlink_to(zof_neutral)
     fault = "curl() { return 22; }" if download_fails else ""
     r = run(
         lib,
@@ -580,11 +589,11 @@ def test_main_requires_selected_dependencies_before_reporting_success(
     else:
         assert r.returncode == 0, r.stderr
         assert ledger.exists()
-        if "--no-databricks" in args:
+        if "--extra databricks" not in args:
             assert not Path(databricks_env["TEST_CURL_LOG"]).exists()
             assert not (bindir / "databricks").exists()
             assert "Databricks" not in r.stdout
         else:
             assert ledger.read_text().splitlines() == [str(bindir / "databricks"), "zof-neutral"]
-        assert "Zof Neutral installed successfully" in r.stdout
+        assert "Neutral installed successfully." in r.stdout
         assert f'PATH="{bindir}:$PATH"' in r.stdout

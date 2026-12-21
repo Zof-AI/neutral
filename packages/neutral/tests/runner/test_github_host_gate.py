@@ -8,6 +8,7 @@ github.com as signed in, so any ``gh`` call naming that host would send the toke
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -77,6 +78,12 @@ def gh_starts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[GhSta
     config_dir = tmp_path / "gh-config"
     config_dir.mkdir()
     monkeypatch.setenv("GH_CONFIG_DIR", str(config_dir))
+    # The panel asks whether gh is installed before it runs it; ``_run`` below stands in for it.
+    bin_dir = tmp_path / "gh-bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setattr(github_provider, "_hosts_cache", None)
     monkeypatch.setattr(github, "_in_sandbox", lambda: False)
     monkeypatch.setattr(github._config, "github_account_preference", lambda _key: None)

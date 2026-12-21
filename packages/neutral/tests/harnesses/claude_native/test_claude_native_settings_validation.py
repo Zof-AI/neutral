@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import json
 import os
-import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -16,6 +15,7 @@ from unittest.mock import AsyncMock, Mock, call
 import psutil
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.harnesses.claude_native._settings_validation_helpers import (
@@ -525,9 +525,7 @@ async def test_validator_refuses_unavailable_launch_context_without_starting_it(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skipif(
-    sys.platform != "linux" or shutil.which("bwrap") is None, reason="requires Linux and bwrap"
-)
+@pytest.mark.skipif(not bwrap_usable(), reason="requires Linux and a working bwrap")
 @pytest.mark.parametrize("mode", ["plain", "env-chdir", "broad-read"])
 async def test_validator_preserves_real_fork_workspace_and_private_control_denials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str

@@ -310,17 +310,20 @@ import {
   SlashCommandMenu,
 } from "@/components/SlashCommandMenu";
 import { FileMentionMenu } from "@/components/FileMentionMenu";
-import { RoomOverlapWarning, RoomTypingIndicator } from "@/components/RoomMembers";
+import { RoomLanes } from "@/components/RoomLanes";
+import { RoomOverlapWarning } from "@/components/RoomMembers";
 import {
+  anyRoomAgentWorking,
   composerMentionTargets,
   roomTagsOf,
   useRoomMembers,
   useRoomMembersState,
   type RoomAgent,
+  type RoomMembers,
 } from "@/lib/roomMembers";
 import { RoomRecipientLine, RoomUnknownName } from "@/components/composer/RoomRecipientMenu";
 import { unknownOpeningName, type UnknownName } from "@/lib/roomUnknownName";
-import { requestAddRoomAgent } from "@/lib/roomAddAgent";
+import { requestAddRoomAgent, requestHandOffRoomAgent } from "@/lib/roomAddAgent";
 import {
   addressMessage,
   forgetRoomRecipient,
@@ -371,7 +374,7 @@ import {
   retrySpaceComposerQuotes,
   useSpaceComposerQuotes,
 } from "@/lib/spaceComposerQuotes";
-import { readOnlyReasonForSessionLabels } from "@/lib/sessionCapabilities";
+import { isRoomAgentSession, readOnlyReasonForSessionLabels } from "@/lib/sessionCapabilities";
 import { modelPickerKindForConv, type NativeModelPickerKind } from "@/lib/composerCapabilities";
 
 import { isClaudeNativeSession } from "@/lib/claudePermissionMode";
@@ -876,6 +879,8 @@ export function ChatPage() {
   const roomMembers = useRoomMembers(useChatStore((s) => s.conversationId));
   const chatHarness = useChatStore((s) => s.sessionHarness);
   const roomTags = useMemo(() => roomTagsOf(roomMembers, chatHarness), [roomMembers, chatHarness]);
+  // A room goes idle once a message is routed; Interrupt and Esc still stop its working agents.
+  const agentsWorking = anyRoomAgentWorking(roomMembers);
 
   // The open session's derived liveness — the single signal the chat
   // surface switches on to pick the right affordance (normal chat, a
@@ -1160,8 +1165,8 @@ export function ChatPage() {
   );
 
   const onStop = useCallback(() => {
-    useChatStore.getState().stop();
-  }, []);
+    useChatStore.getState().stop({ roomAgentsWorking: agentsWorking });
+  }, [agentsWorking]);
 
   // A client-only conversation has no server session to POST to yet. Keep the
   // composer editable so the user can draft the next message during creation,
@@ -1303,6 +1308,7 @@ export function ChatPage() {
       conversationId={effectiveConvId ?? null}
       status={status}
       isWorking={isWorking}
+      roomAgentsWorking={agentsWorking}
       showsWorking={showsWorking}
       runnerOnline={runnerOnline}
       lastTaskError={failedSessionLastError(activeSession)}
@@ -1323,6 +1329,7 @@ export function ChatPage() {
       permissionLevel={permissionLevel}
       permissionPending={permissionPending}
       readOnlyReason={readOnlyReason}
+      terminalViewOnly={isRoomAgentSession(activeSession)}
       sendDisabledReason={sendDisabledReason}
       effortLevels={effortLevels}
       showEffort={showEffort}
@@ -1461,6 +1468,8 @@ interface MainAgentSurfaceProps {
   /** Local stream OR cross-client `session.status: running`. Gates the
    *  composer's Stop/Interrupt button — the parent's OWN turn only. */
   isWorking: boolean;
+  /** A room's agents work in their own sessions; Interrupt and Esc stop them too. */
+  roomAgentsWorking: boolean;
   /** Display-only main-chat indicator after elicitation/offline gates.
    *  Never includes child-session activity and never gates Stop/Interrupt. */
   showsWorking: boolean;
@@ -1505,6 +1514,8 @@ interface MainAgentSurfaceProps {
   permissionPending?: boolean;
   /** Forces composer read-only with the given placeholder when non-null. See ``ComposerProps.readOnlyReason``. */
   readOnlyReason: string | null;
+  /** A room agent's terminal only shows its work; people write to it in the room. */
+  terminalViewOnly: boolean;
   /** Keeps drafting enabled while temporarily blocking submission. */
   sendDisabledReason: string | null;
   effortLevels: readonly string[];
@@ -1660,6 +1671,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   conversationId,
   status,
   isWorking,
+  roomAgentsWorking,
   showsWorking,
   runnerOnline,
   lastTaskError,
@@ -1680,6 +1692,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   permissionLevel,
   permissionPending,
   readOnlyReason,
+  terminalViewOnly,
   sendDisabledReason,
   effortLevels,
   showEffort,
@@ -1908,7 +1921,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
   // Non-owners attach read-only: a shared PTY can't attribute input
   // per-user, so only the owner may type. They drive the agent via the
   // composer instead. Server enforces this too.
-  const terminalReadOnly = !isOwnerLevel(permissionLevel);
+  const terminalReadOnly = !isOwnerLevel(permissionLevel) || terminalViewOnly;
   const [warmTerminals, setWarmTerminals] = useState<WarmTerminalEntry[]>([]);
   useEffect(() => {
     if (!mountTerminal || !conversationId) return;
@@ -1978,6 +1991,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
     if (dockTarget !== null && showTerminal) terminalFirst?.setView("chat");
   }, [dockTarget, showTerminal, terminalFirst]);
   // Sending from the popover, or sending a skill from it, closes it.
+  const approvalOwner = isOwnerLevel(permissionLevel);
   const sendFromDock = useMemo(() => thenCloseSpaceComposerDock(handleSend), [handleSend]);
   const sendSlashCommandFromDock = useMemo(
     () => handleSendSlashCommand && thenCloseSpaceComposerDock(handleSendSlashCommand),
@@ -2015,7 +2029,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
           alone — this surface's composer and chrome below bail out. */}
           <EditSentMessageContext.Provider value={composerReadOnly ? null : editSentMessage}>
             <ApprovalAnswerableContext.Provider value={canAnswerApprovals}>
-              <ApprovalOwnerContext.Provider value={isOwnerLevel(permissionLevel)}>
+              <ApprovalOwnerContext.Provider value={approvalOwner}>
                 <Transcript
                   setConversationEl={setConversationEl}
                   containerEl={containerEl}
@@ -2057,6 +2071,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
             disabled={disabled}
             status={status}
             isWorking={isWorking}
+            roomAgentsWorking={roomAgentsWorking}
             onSend={dockTarget ? sendFromDock : handleSend}
             onNewSession={onNewSession}
             onSendSlashCommand={dockTarget ? sendSlashCommandFromDock : handleSendSlashCommand}
@@ -2244,6 +2259,8 @@ interface ComposerProps {
   status: "idle" | "streaming";
   /** Local stream OR cross-client `session.status: running`. */
   isWorking: boolean;
+  /** A room's agents work in their own sessions; Interrupt and Esc stop them too. */
+  roomAgentsWorking?: boolean;
   disabled: boolean;
   onSend: (
     text: string,
@@ -2637,6 +2654,7 @@ function ComposerImpl(
   {
     status,
     isWorking,
+    roomAgentsWorking = false,
     disabled,
     onSend,
     onSendSlashCommand,
@@ -2680,6 +2698,7 @@ function ComposerImpl(
   }: ComposerProps,
   ref: ForwardedRef<ComposerHandle>,
 ) {
+  const canInterrupt = isWorking || roomAgentsWorking;
   const composerEngine = useRequestedComposerEngine();
   // On the CodeMirror engine the whole draft is one document; ChatComposer says when it switches.
   const {
@@ -2913,7 +2932,7 @@ function ComposerImpl(
   }, [pendingPicker, harnessSlotOffered, permissionSlotOffered, bumpPicker]);
   useStopResponsePaletteCommand({
     conversationId: composerSessionId,
-    working: isWorking,
+    working: canInterrupt,
     readOnly: isReadOnly,
     stop: onStop,
   });
@@ -3612,21 +3631,30 @@ function ComposerImpl(
     (matchSlashCommandInvocation(fullText.trim(), slashCommandNames) !== null ||
       // Built-in commands run in any case, e.g. "/Goal".
       Object.hasOwn(offeredBuiltinCommands, fullText.trim().split(/\s+/)[0]!.toLowerCase()));
-  const recipientChoice = useMemo(
-    () =>
-      conversationId && recipient && composerRoomMembers
-        ? {
-            agents: composerRoomMembers.agents,
-            recipient,
-            onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
-            onAdd:
-              composerRoomMembers.addable.length > 0
-                ? () => requestAddRoomAgent(conversationId)
-                : undefined,
-          }
-        : undefined,
-    [conversationId, recipient, composerRoomMembers],
-  );
+  const recipientChoice = useMemo(() => {
+    if (!conversationId || !recipient || !composerRoomMembers) return undefined;
+    const own = switchableOwnAgent(composerRoomMembers);
+    return {
+      agents: composerRoomMembers.agents,
+      recipient,
+      onPick: (agent: RoomAgent) => pickRoomRecipient(conversationId, agent),
+      onAdd:
+        composerRoomMembers.addable.length > 0
+          ? () => requestAddRoomAgent(conversationId)
+          : undefined,
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipient, composerRoomMembers]);
+  // A chat with only its own agent: the same menu offers to switch it or add another one.
+  const chatAgent = useMemo(() => {
+    if (!conversationId || recipientChoice || !composerRoomMembers) return undefined;
+    if (composerRoomMembers.addable.length === 0) return undefined;
+    const own = switchableOwnAgent(composerRoomMembers);
+    return {
+      onAdd: () => requestAddRoomAgent(conversationId),
+      onSwitch: own ? () => requestHandOffRoomAgent(conversationId, own) : undefined,
+    };
+  }, [conversationId, recipientChoice, composerRoomMembers]);
   const zofInvite = useZofMentionInvite(conversationId ?? null);
   const roomMentions = composerMentionTargets(
     composerRoomMembers,
@@ -3726,7 +3754,7 @@ function ComposerImpl(
   const hasDraft =
     fullText.trim().length > 0 || files.length > 0 || hasMentions || localReviewComments.length > 0;
   const showInterruptButton =
-    isWorking &&
+    canInterrupt &&
     (!hasDraft ||
       hasPendingElicitation ||
       isTempConvId(conversationId) ||
@@ -5025,7 +5053,7 @@ function ComposerImpl(
     // Esc cancels an in-flight turn. When idle it's a no-op — clearing on
     // Esc destroys typed prompts with no undo (common muscle memory after
     // dismissing autocomplete suggestions).
-    if (e.key === "Escape" && canStopResponse({ working: isWorking, readOnly: isReadOnly })) {
+    if (e.key === "Escape" && canStopResponse({ working: canInterrupt, readOnly: isReadOnly })) {
       e.preventDefault();
       onStop();
       return;
@@ -5262,7 +5290,7 @@ function ComposerImpl(
           bottom corners when the surface below is at least as wide,
           otherwise page background shows and the tray floats detached. */}
       <div className={cn("mx-auto", COMPOSER_COLUMN_WIDTH)}>
-        <RoomTypingIndicator sessionId={conversationId} />
+        <RoomLanes sessionId={conversationId} />
         <RoomOverlapWarning sessionId={conversationId} text={fullText} />
         {held && recipient && (
           <RoomUnknownName
@@ -5711,6 +5739,7 @@ function ComposerImpl(
                     }
                     {...sessionHarnessPicker}
                     room={recipientChoice}
+                    chatAgent={chatAgent}
                   />
                 </div>
               </MobileHeaderControlPortal>
@@ -6275,4 +6304,11 @@ export function shouldShowPollyCodexGoalControl(
     session?.agentName?.toLowerCase() === "polly" &&
     session?.harness === "codex"
   );
+}
+
+/** The room's own agent when the viewer may switch it: its owner, with rooms on. */
+function switchableOwnAgent(members: RoomMembers): RoomAgent | undefined {
+  if (members.addable.length === 0) return undefined;
+  // Follows earlier switches, so the room can be switched again.
+  return members.agents.find((agent) => agent.takesUntagged && agent.canHandOff);
 }

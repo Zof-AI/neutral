@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 # Reuse realistic GitHub trees and release fixtures from the merge-policy scenarios.
 from tests.scripts.test_dependabot_automerge import (
@@ -42,7 +43,7 @@ def _scan(conclusion: str | None, started_at: str = "2026-09-16T00:00:00Z") -> d
 def _run_gate(
     tmp_path: Path, scans_by_poll: list[list[dict]], *, held: bool = False
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     script = next(
         step["run"]
         for step in workflow["jobs"]["gate"]["steps"]
@@ -160,9 +161,7 @@ _ROOT = _WORKFLOW.parents[2]
 
 
 def _steps(workflow: str, job: str) -> list[dict]:
-    return yaml.safe_load((_ROOT / ".github/workflows" / workflow).read_text())["jobs"][job][
-        "steps"
-    ]
+    return yaml.safe_load(read_workflow(workflow))["jobs"][job]["steps"]
 
 
 def _trust_gate(tmp_path: Path, workflow: str, **overrides: str) -> dict[str, str]:

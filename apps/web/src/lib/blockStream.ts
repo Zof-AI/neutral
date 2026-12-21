@@ -1014,6 +1014,7 @@ function* processEvent(
         ...(event.nativeDelivery ? { nativeDelivery: event.nativeDelivery } : {}),
         ...(event.isBlocking === false ? { isBlocking: false as const } : {}),
         targetSessionId: event.targetSessionId,
+        ...(event.roomAgent ? { roomAgent: event.roomAgent } : {}),
         message: event.message,
         phase: event.phase,
         policyName: event.policyName,

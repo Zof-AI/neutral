@@ -42,7 +42,7 @@ import {
 } from "@/lib/composerCapabilities";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useSessionField } from "@/components/composer/sessionPickerInputs";
-import { RoomRecipientMenu } from "@/components/composer/RoomRecipientMenu";
+import { ChatAgentActions, RoomRecipientMenu } from "@/components/composer/RoomRecipientMenu";
 import type { RoomAgent } from "@/lib/roomMembers";
 
 /** A room with several agents: who gets the next message, and who else could. */
@@ -52,6 +52,8 @@ export interface RoomRecipientChoice {
   onPick: (agent: RoomAgent) => void;
   /** Left out where the person can't add an agent. */
   onAdd?: () => void;
+  /** Left out unless the person may switch the room's own agent to another kind. */
+  onSwitch?: () => void;
 }
 
 /** A model row's label, with a quiet note when the harness vendor hosts the model. */
@@ -113,6 +115,7 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   renderIcon,
   paletteSettingsSource,
   room,
+  chatAgent,
 }: {
   appearance?: "composer" | "header";
   busy: boolean;
@@ -146,6 +149,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
   paletteSettingsSource?: string;
   /** Name the recipient on the button and list the room's agents; unset outside such a room. */
   room?: RoomRecipientChoice;
+  /** A chat with only its own agent: switch it or add another; unset where neither can be done. */
+  chatAgent?: { onAdd?: () => void; onSwitch?: () => void };
 }) {
   const isMobile = useIsMobileViewport();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -545,6 +550,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
       />
     </>
   );
+  // The room's own agent handed its work on, so its model no longer reaches anyone.
+  const ownHandedOff = room?.agents.some((agent) => agent.isDefault && agent.handedOff) ?? false;
   const picker = (
     <HarnessPicker
       contentSide={appearance === "header" ? "bottom" : "top"}
@@ -611,7 +618,8 @@ export const SessionHarnessPicker = memo(function SessionHarnessPicker({
       ) : (
         <>
           {room && <RoomRecipientMenu {...room} />}
-          {(!room || (configurable && !disabled)) && (
+          {!room && chatAgent && <ChatAgentActions {...chatAgent} />}
+          {(!room || (configurable && !disabled && !ownHandedOff)) && (
             <HarnessPickerConfigRow
               label={nativeAgent?.displayName ?? harnessLabel ?? "Session"}
               value={routingOn ? SMART_ROUTING_LABEL : (modelSummary ?? "Default")}

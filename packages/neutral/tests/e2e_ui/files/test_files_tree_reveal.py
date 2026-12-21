@@ -22,7 +22,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from tests._helpers.polling import poll_until
-from tests.e2e_ui.files._files_page import open_workspace, run_palette
+from tests.e2e_ui.files._files_page import NARROW_RAIL_PX, open_workspace, run_palette
 from tests.e2e_ui.sessions.test_workspace_sidebar_v2 import _open_app
 
 # Hundreds of folders sort before the target's, so its row starts far below the fold.
@@ -178,7 +178,7 @@ def test_the_palette_opens_a_hidden_tree_to_reveal_the_file_on_a_narrow_page(
     page: Page, large_tree_session: tuple[str, str]
 ) -> None:
     base_url, session_id = large_tree_session
-    sidebar = open_workspace(page, base_url, session_id)
+    sidebar = open_workspace(page, base_url, session_id, rail_width=NARROW_RAIL_PX)
     _open_app(page, sidebar, "Files")
     expect(_row(sidebar, "packages")).to_be_visible(timeout=30_000)
 

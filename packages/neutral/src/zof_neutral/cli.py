@@ -2259,6 +2259,7 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "polly",
         "qwen",
         "resume",
+        "room",
         "run",
         "session",
         "sandbox",
@@ -5369,6 +5370,10 @@ def server(
     from zof_neutral.server.zof_console_connection import build_zof_console_connection
 
     mcp_registry = build_mcp_registry_from_env(db_uri)
+    if mcp_registry is not None:
+        mcp_registry.set_local_connector_base(
+            host, port, os.environ.get("ZOF_NEUTRAL_WEB_BASE_PATH", "")
+        )
     zof_instance_credential.configure(
         zof_instance_credential.build_instance_credential_store(db_uri)
     )
@@ -15915,6 +15920,10 @@ def _run_harness_shorthand(harness: str, run_args: tuple[str, ...]) -> None:
 # zof_neutral.cli_native; register them on the group here, at module bottom, so the
 # shared launch helpers their bodies close over are already defined.
 _register_native_commands(cli)
+
+from zof_neutral.room_cli import room as _room_command  # noqa: E402 — registered beside its peers
+
+cli.add_command(_room_command)
 
 
 if __name__ == "__main__":

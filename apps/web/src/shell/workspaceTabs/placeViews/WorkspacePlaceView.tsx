@@ -18,6 +18,7 @@ import {
 import { type AnyBlock, turnChangesIn } from "@/lib/blocks";
 import { turnScopes } from "@/lib/turnScopes";
 import { cn } from "@/lib/utils";
+import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { shortcutKeys } from "@/lib/shortcuts/registry";
 import { useChatStore } from "@/store/chatStore";
 import { requestFileFinder, useFileFinderAvailable } from "@/store/fileFinder";
@@ -80,6 +81,9 @@ const RoutedPullRequestPlaceView = lazy(() => import("./RoutedPullRequestPlaceVi
 // Loaded only where the Diffs tab setting picks Changes review, with the review it shares.
 const TurnDiffReview = lazy(() =>
   import("@/shell/TurnDiffReview").then((module) => ({ default: module.TurnDiffReview })),
+);
+const RoomWorkView = lazy(() =>
+  import("@/shell/RoomWorkView").then((module) => ({ default: module.RoomWorkView })),
 );
 const ChangesReview = lazy(() =>
   import("@/shell/ChangesReview").then((module) => ({ default: module.ChangesReview })),
@@ -153,7 +157,8 @@ const FILES_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:files-tree-visible";
 /** The same for a file tab, opened on one file, which starts without the tree. */
 const FILE_TAB_TREE_VISIBLE_STORAGE_KEY = "zof-neutral:file-tab-tree-visible";
 
-const FILES_TREE_PIN = { minWidth: FILES_TREE_PINNED_MIN_PAGE_WIDTH };
+// The tree stays beside the open file wherever it fits; unpinning or hiding it is remembered.
+const FILES_TREE_PIN = { minWidth: FILES_TREE_PINNED_MIN_PAGE_WIDTH, pinnedByDefault: true };
 const PIN_FILES_TREE_LABEL = "Pin Files tree";
 const UNPIN_FILES_TREE_LABEL = "Unpin Files tree";
 
@@ -384,9 +389,12 @@ function FilesPlaceView({
   );
 }
 
-/** The Changes tab: one turn's changes, or every changed file of the session. */
+/** The Changes tab: one turn's changes, a room's work, or every changed file of the session. */
 function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace }) {
-  const { place, onNavigate } = props;
+  const { place, onNavigate, conversationId, active } = props;
+  const room = useRoomHasAgentCopies(conversationId);
+  // A link to a comparison still shows it, of the room's own folder.
+  const roomWork = room && !place.range && !place.comparison;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-changes-place">
       <ChangesScopeBar
@@ -395,7 +403,13 @@ function ChangesPlaceView(props: WorkspacePlaceViewProps & { place: ChangesPlace
         onNavigate={onNavigate}
       />
       {place.turn === undefined ? (
-        <SessionChangesPlaceView {...props} />
+        roomWork ? (
+          <Suspense fallback={null}>
+            <RoomWorkView room={conversationId} revealPath={place.path} active={active} />
+          </Suspense>
+        ) : (
+          <SessionChangesPlaceView {...props} />
+        )
       ) : (
         <TurnChangesPlaceView {...props} turn={place.turn} />
       )}

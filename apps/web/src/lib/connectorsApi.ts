@@ -192,7 +192,7 @@ export async function listTemplates(): Promise<ConnectorTemplate[]> {
 }
 
 export function createFromTemplate(templateId: string): Promise<ConnectorView> {
-  return connectorsRequest("", jsonInit("POST", { template_id: templateId }));
+  return connectorsRequest("", jsonInit("POST", { template_id: templateId, reuse_existing: true }));
 }
 
 export function createFromUrl(input: {

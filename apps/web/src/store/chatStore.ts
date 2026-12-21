@@ -122,7 +122,8 @@ import {
   SERVER_UNREACHABLE_RETRY,
 } from "@/lib/sendFailure";
 import { zofCheckItemKey } from "@/lib/zofVerification";
-import { applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
+import { invalidateRoomChanges, refreshRoomAfterActivity } from "@/lib/roomChanges";
+import { applyRoomAgentActivity, applyRoomAgentStatus, roomMembersKey } from "@/lib/roomMembers";
 import { recordRoomLandEnd, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
 import {
   recordRoomRequestDecision,
@@ -1570,7 +1571,8 @@ export interface ChatActions {
     agentId: string,
     opts?: SendOptions,
   ) => Promise<void>;
-  stop: () => void;
+  /** *roomAgentsWorking*: the room is idle but its agents work, so a refusal still shows. */
+  stop: (options?: { roomAgentsWorking?: boolean }) => void;
   switchTo: (conversationId: string | null) => Promise<void>;
   submitApproval: (
     elicitationId: string,
@@ -2123,6 +2125,7 @@ function enterSendChain(conversationId: string | null): {
 }
 let flashTimer: ReturnType<typeof setTimeout> | null = null;
 const workspaceInvalidationTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const workspaceDirectoryRefetchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // Background-flush throttle, kept OUT of store state so it can't re-trigger the
 // queue effect. A conversation currently mid-POST (inFlight) or in its
@@ -2290,6 +2293,7 @@ export async function uploadFileBlocks(
 // Must match the message-highlight animation duration in index.css.
 const FLASH_DURATION_MS = 1500;
 const WORKSPACE_INVALIDATION_DEBOUNCE_MS = 750;
+const WORKSPACE_DIRECTORY_REFETCH_MS = 5_000;
 
 export const ACTIVE_SESSION_STATUS_RECONCILE_INTERVAL_MS = 60_000;
 // A session snapshot or items read still unanswered after this counts as failed,
@@ -2356,10 +2360,14 @@ export function bindConversationForTest(
  */
 export function initChatStore(client: QueryClient): void {
   unsubscribeSettingsMutations?.();
-  for (const timer of workspaceInvalidationTimers.values()) {
+  for (const timer of [
+    ...workspaceInvalidationTimers.values(),
+    ...workspaceDirectoryRefetchTimers.values(),
+  ]) {
     clearTimeout(timer);
   }
   workspaceInvalidationTimers.clear();
+  workspaceDirectoryRefetchTimers.clear();
   backgroundFlushInFlight.clear();
   backgroundFlushCooldownUntil.clear();
   // Drop every live conversation: their streams must not outlive the app (or,
@@ -2385,7 +2393,22 @@ export function initChatStore(client: QueryClient): void {
   });
 }
 
+// Open folders refetch on a slower beat than the changed-files list, so a busy agent
+// can't turn every visible folder into a request per flush, yet deletions still show.
+function scheduleWorkspaceDirectoryRefetch(sessionId: string): void {
+  if (workspaceDirectoryRefetchTimers.has(sessionId)) return;
+  const timer = setTimeout(() => {
+    workspaceDirectoryRefetchTimers.delete(sessionId);
+    queryClient?.invalidateQueries({
+      queryKey: ["workspace-dir", sessionId],
+      refetchType: "active",
+    });
+  }, WORKSPACE_DIRECTORY_REFETCH_MS);
+  workspaceDirectoryRefetchTimers.set(sessionId, timer);
+}
+
 function scheduleWorkspaceFilesystemInvalidation(sessionId: string): void {
+  scheduleWorkspaceDirectoryRefetch(sessionId);
   if (workspaceInvalidationTimers.has(sessionId)) return;
   const timer = setTimeout(() => {
     workspaceInvalidationTimers.delete(sessionId);
@@ -4040,7 +4063,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     }
   },
 
-  stop: () => {
+  stop: (options) => {
     const state = get();
     const sessionId = state.conversationId;
     if (!sessionId) return;
@@ -4084,7 +4107,15 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     const wasWorking = stopped.sessionStatus === "running" || stopped.sessionStatus === "waiting";
     const statusesBefore = streamStatusRevisions.get(sessionId) ?? 0;
     void interruptSession(sessionId).catch((err: unknown) => {
-      if (!wasWorking) return;
+      if (!wasWorking) {
+        // Only the room's agents were working: nothing local to put back, but say why.
+        if (options?.roomAgentsWorking) {
+          setterFor(sessionId)((s) => ({
+            blocks: [...s.blocks, makeClientErrorBlock(stopFailure(err), STOP_FAILED_CODE)],
+          }));
+        }
+        return;
+      }
       const heardSince = (streamStatusRevisions.get(sessionId) ?? 0) !== statusesBefore;
       const now = setterForState(sessionId);
       // The turn ended by itself while the stop was tried, so nothing is left to stop.
@@ -4094,15 +4125,7 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
       const restore = !heardSince && now?.sendLatchedAt === state.sendLatchedAt;
       setterFor(sessionId)((s) => ({
         ...(restore ? stopped : {}),
-        blocks: [
-          ...s.blocks,
-          makeClientErrorBlock(
-            err instanceof ApiError
-              ? err.message
-              : "Couldn't reach the server, so the agent may still be working. Please try again.",
-            STOP_FAILED_CODE,
-          ),
-        ],
+        blocks: [...s.blocks, makeClientErrorBlock(stopFailure(err), STOP_FAILED_CODE)],
       }));
       if (restore) patchConversationStatusInCache(sessionId, "running");
     });
@@ -4290,10 +4313,12 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     // ``content`` rides through the response field so multi-choice
     // cards (AskUserQuestion) can render the selected label rather
     // than a generic "Approved" pill.
+    const answerer = getCurrentAuthorId();
     const responseValue: ElicitationBlock["response"] = {
       action,
       ...(content === undefined ? {} : { content }),
       ...(meta === undefined ? {} : { _meta: meta }),
+      ...(answerer === null ? {} : { by: answerer }),
     };
     write((s) => ({
       blocks: s.blocks.map((b) =>
@@ -10169,20 +10194,41 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       );
       return;
     case "room_agent_status":
-      if (event.conversationId === sourceConversationId && queryClient)
+      if (event.conversationId === sourceConversationId && queryClient) {
         applyRoomAgentStatus(queryClient, event.conversationId, event.agentKey, event.status);
+        invalidateRoomChanges(queryClient, event.conversationId);
+      }
+      return;
+    case "room_agent_activity":
+      if (event.conversationId === sourceConversationId && queryClient) {
+        const client = queryClient;
+        const room = event.conversationId;
+        refreshRoomAfterActivity(client, room, event.agentKey, () =>
+          applyRoomAgentActivity(client, room, event.agentKey, {
+            activity: event.activity,
+            startedAt: event.startedAt,
+            waiting: event.waiting,
+          }),
+        );
+        // The live event names no file; the members list names it to those who may open it.
+        if (event.activity?.endsWith(" a file"))
+          void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
+      }
       return;
     case "room_land_ended": {
       const room = event.conversationId ?? sourceConversationId;
       if (room) recordRoomLandEnd(room, event);
+      if (room && queryClient) invalidateRoomChanges(queryClient, room);
       return;
     }
     case "room_request_decided":
       recordRoomRequestDecision(event.decision);
       return;
     case "room_members_changed":
-      if (event.conversationId === sourceConversationId && queryClient)
+      if (event.conversationId === sourceConversationId && queryClient) {
         void queryClient.invalidateQueries({ queryKey: roomMembersKey(event.conversationId) });
+        invalidateRoomChanges(queryClient, event.conversationId);
+      }
       return;
     case "session_presence":
       // Full-state replacement — every presence event carries the
@@ -10936,8 +10982,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       return;
     case "session_changed_files_invalidated":
       // Coarse "something changed" signal. Coalesce bursts into one
-      // changed-files/root refresh, and mark expanded directory caches
-      // stale without immediately refetching every visible folder.
+      // changed-files/root refresh; open folders refetch on a slower beat.
       scheduleWorkspaceFilesystemInvalidation(event.sessionId);
       return;
     case "session_terminal_activity":
@@ -10992,6 +11037,7 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
           response: {
             action: event.action ?? "auto_resolved",
             ...(event.reason ? { reason: event.reason } : {}),
+            ...(event.resolvedBy ? { by: event.resolvedBy } : {}),
           },
         };
         return {
@@ -11371,6 +11417,12 @@ function failUnavailableStream(
       ],
     };
   });
+}
+
+function stopFailure(err: unknown): string {
+  return err instanceof ApiError
+    ? err.message
+    : "Couldn't reach the server, so the agent may still be working. Please try again.";
 }
 
 /**

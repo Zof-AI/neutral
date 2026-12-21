@@ -5,6 +5,7 @@ import type {
   RoomReplyAgent,
   RoomAgentChanges,
   TerminalCommandSubmission,
+  RoomAgentActivity,
 } from "./conversationItems";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";
 import type { JournalEntry } from "./sessionJournal";
@@ -32,6 +33,12 @@ import type {
 } from "./types";
 
 /** Provider-native tool item types. */
+/** A room's agent as an approval card names it: its key in the room, and its name. */
+export interface RoomAgentRef {
+  key: string;
+  name: string;
+}
+
 export const NATIVE_TOOL_TYPES = new Set<string>([
   "web_search_call",
   "file_search_call",
@@ -202,6 +209,8 @@ export interface ElicitationRequest {
    * a sub-agent prompt into its parent chat.
    */
   targetSessionId?: string | null;
+  /** The room agent that asked, when the server mirrored its prompt into a room. */
+  roomAgent?: RoomAgentRef;
   message: string;
   /** A restricted subset of JSON Schema. Empty `{}` for binary approve/reject. */
   requestedSchema: Record<string, unknown>;
@@ -340,6 +349,8 @@ export interface ElicitationResolved {
    * is gone rather than decided. Never present alongside `action`.
    */
   reason?: "unanswered";
+  /** Who gave the verdict, e.g. ``"editor@example.test"``; only with ``action``. */
+  resolvedBy?: string;
 }
 
 /** A provider-native tool output (web_search, mcp, etc.). */
@@ -1023,6 +1034,13 @@ export interface RoomAgentStatusEvent {
   status: "working" | "idle";
 }
 
+/** `room.agent_activity` — what a room's agent is doing, or how many messages wait for it. */
+export interface RoomAgentActivityEvent extends RoomAgentActivity {
+  type: "room_agent_activity";
+  conversationId: string;
+  agentKey: string;
+}
+
 /** `room.land_ended` — a Land run in a room ended: it landed, or Zof said why not. */
 export interface RoomLandEndedEvent {
   type: "room_land_ended";
@@ -1169,6 +1187,7 @@ export type StreamEvent =
   | SessionModelOptionsEvent
   | SessionPresenceEvent
   | RoomAgentStatusEvent
+  | RoomAgentActivityEvent
   | RoomMembersChangedEvent
   | RoomLandEndedEvent
   | SessionBtwSidechatEvent

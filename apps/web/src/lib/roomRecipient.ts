@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { getCurrentUserId } from "./identity";
 import type { ReplyDraft } from "./replyDraft";
-import type { RoomAgent, useRoomMembersState } from "./roomMembers";
+import { roomMainAgent, type RoomAgent, type useRoomMembersState } from "./roomMembers";
 import { openingRoomTag, routedTagSpans, type RoomTags } from "./roomTags";
 
 const STORAGE_KEY = "zof-neutral:room-recipients";
@@ -104,7 +104,7 @@ export function useRoomRecipient(
           : null;
       return { recipient: null, lost, pending: snapshot !== "" && state === "loading" };
     }
-    const main = members.agents.find((agent) => agent.isDefault) ?? null;
+    const main = roomMainAgent(members.agents);
     const choice = snapshot ? (JSON.parse(snapshot) as Choice) : null;
     const picked =
       choice &&
@@ -146,7 +146,7 @@ export function addressMessage(
   if (asTyped) return inFront(recipient, draft, plainText);
   if (draft.quotes.length === 0) {
     const typed = openingRoomTag(plainText, tags.agents) || routedTagSpans(plainText, tags).length;
-    return typed || recipient.isDefault ? unchanged : inFront(recipient, draft, plainText);
+    return typed || takesUntagged(recipient) ? unchanged : inFront(recipient, draft, plainText);
   }
   // A reply is sent with its quote first, so a tag typed below the quote moves above it.
   const typed = [...draft.quotes.map((quote) => quote.before), draft.text];
@@ -158,10 +158,15 @@ export function addressMessage(
     const quotes = draft.quotes.map((quote, index) => ({ ...quote, before: typed[index]! }));
     return { draft: { ...draft, quotes, text: typed.at(-1)! }, plainText };
   }
-  if (tag || recipient.isDefault || routedTagSpans(typed.join("\n\n"), tags).length > 0) {
+  if (tag || takesUntagged(recipient) || routedTagSpans(typed.join("\n\n"), tags).length > 0) {
     return unchanged;
   }
   return inFront(recipient, draft, plainText);
+}
+
+// Sent untagged, the room routes it to whoever holds the work when it arrives, even mid-hand-off.
+function takesUntagged(agent: RoomAgent): boolean {
+  return agent.takesUntagged ?? (agent.isDefault && !agent.handedOff);
 }
 
 function inFront(

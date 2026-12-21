@@ -64,7 +64,8 @@ print(json.dumps(sorted(sys.modules)))
 def _is_allowed(name: str) -> bool:
     top = name.split(".", 1)[0]
     if top == "zof_neutral":
-        return name in {"zof_neutral", "zof_neutral.inner"} or any(
+        # The package __init__ installs the stdlib-only moved-module aliases.
+        return name in {"zof_neutral", "zof_neutral._moved_modules", "zof_neutral.inner"} or any(
             name == own or name.startswith(own + ".") for own in _ALLOWED_OWN
         )
     return (

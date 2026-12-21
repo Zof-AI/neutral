@@ -19,12 +19,12 @@ from scripts.dev.feature import build_payload, ticket_key
 @pytest.mark.parametrize(
     ("url", "key"),
     [
-        ("https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234", "zof-neutral-1234"),
+        ("https://linear.app/zof_neutral/issue/ZN-1234", "zn-1234"),
         (
-            "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/add-session-rename",
-            "zof-neutral-1234",
+            "https://linear.app/zof_neutral/issue/ZN-1234/add-session-rename",
+            "zn-1234",
         ),
-        ("  https://linear.app/zof_neutral/issue/zof-neutral-7/  ", "zof-neutral-7"),
+        ("  https://linear.app/zof_neutral/issue/zn-7/  ", "zn-7"),
     ],
 )
 def test_ticket_key_from_linear_issue_url(url: str, key: str) -> None:
@@ -35,12 +35,12 @@ def test_ticket_key_from_linear_issue_url(url: str, key: str) -> None:
     "url",
     [
         "",
-        "ZOF_NEUTRAL-1234",
+        "ZN-1234",
         "https://github.com/Zof-AI/zof-neutral/issues/1234",
-        "https://linear.app/zof_neutral/project/ZOF_NEUTRAL-1234",
-        "http://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234",
-        "https://evil.example.com/linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234",
-        "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug/extra",
+        "https://linear.app/zof_neutral/project/ZN-1234",
+        "http://linear.app/zof_neutral/issue/ZN-1234",
+        "https://evil.example.com/linear.app/zof_neutral/issue/ZN-1234",
+        "https://linear.app/zof_neutral/issue/ZN-1234/slug/extra",
     ],
 )
 def test_ticket_key_rejects_non_linear_issue_urls(url: str) -> None:
@@ -49,7 +49,7 @@ def test_ticket_key_rejects_non_linear_issue_urls(url: str) -> None:
 
 
 def test_payload_carries_the_ticket_and_only_enabled_flags() -> None:
-    url = "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug"
+    url = "https://linear.app/zof_neutral/issue/ZN-1234/slug"
     assert json.loads(build_payload(f" {url} ")) == {"feature_url": url}
     assert json.loads(build_payload(url, skip_push=True, public=True)) == {
         "feature_url": url,
@@ -60,7 +60,7 @@ def test_payload_carries_the_ticket_and_only_enabled_flags() -> None:
         build_payload("https://github.com/Zof-AI/zof-neutral/issues/1")
 
 
-URL = "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1234/slug"
+URL = "https://linear.app/zof_neutral/issue/ZN-1234/slug"
 
 
 @pytest.fixture
@@ -106,10 +106,10 @@ def test_main_runs_the_agent_in_a_feat_worktree(
         feature.main()
 
     assert exit_info.value.code == 3
-    assert launch["branch"] == ("zof-neutral-1234", "feat")
+    assert launch["branch"] == ("zn-1234", "feat")
     assert launch["worktree"] == {
         "repo_path": str(feature._REPO_ROOT),
-        "branch_name": "feat/zof-neutral-1234",
+        "branch_name": "feat/zn-1234",
         "base_branch": "a" * 40,
     }
     cmd, cwd, env = launch["run"]

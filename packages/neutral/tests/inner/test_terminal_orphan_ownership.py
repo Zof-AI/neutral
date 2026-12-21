@@ -129,3 +129,32 @@ def test_sweep_only_kills_real_tmux_with_proven_dead_owner(
         assert (result.returncode == 0) is (ownership != "dead_local")
     finally:
         subprocess.run([*base, "kill-server"], check=False, capture_output=True, timeout=10)
+
+
+def test_hard_exit_kills_only_this_process_terminals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner about to hard-exit kills its own tmux servers and leaves others alone."""
+    mine = tmp_path / "zof-neutral-terminal-mine"
+    mine.mkdir()
+    (mine / "tmux.sock").touch()
+    owner_claim.write_owner_claim(mine)
+    other = tmp_path / "zof-neutral-terminal-other"
+    other.mkdir()
+    (other / "tmux.sock").touch()
+    namespace = owner_claim.current_pid_namespace() or ""
+    (other / owner_claim.OWNER_PID_FILENAME).write_text(f"{os.getpid() + 1}\npid_ns={namespace}\n")
+    monkeypatch.setattr(terminal_mod, "_terminals_tmp_root", lambda: tmp_path)
+    monkeypatch.setattr(terminal_mod, "_tmux_available", lambda: True)
+    killed: list[str] = []
+
+    def run(argv: list[str], **kwargs: object) -> SimpleNamespace:
+        killed.append(" ".join(argv))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(terminal_mod.subprocess, "run", run)
+
+    assert terminal_mod.kill_terminals_owned_by_this_process() == 1
+    assert len(killed) == 1 and str(mine) in killed[0] and "kill-server" in killed[0]
+    assert not mine.exists()
+    assert other.exists()

@@ -310,6 +310,26 @@ export function parseRoomLandEnd(
   };
 }
 
+/** What a room's agent is doing, shared by the member list and its live event. */
+export interface RoomAgentActivity {
+  /** What its running turn is doing, e.g. "editing web/pay.ts"; null when unknown or idle. */
+  activity: string | null;
+  /** When its turn began, Unix seconds; null when no turn runs. */
+  startedAt: number | null;
+  /** Messages waiting for it. */
+  waiting: number;
+}
+
+export function parseRoomAgentActivity(raw: Record<string, unknown>): RoomAgentActivity {
+  const whole = (value: unknown) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+  return {
+    activity: typeof raw.activity === "string" && raw.activity ? raw.activity : null,
+    startedAt: whole(raw.started_at),
+    waiting: whole(raw.waiting) ?? 0,
+  };
+}
+
 /** A stored `neutral.room.land_ended` item, from the live stream or fetched room items. */
 export function roomLandEndedItem(
   item: Record<string, unknown>,
@@ -364,6 +384,8 @@ export interface RoomAgentFileChange {
 export interface RoomAgentChanges {
   agentName: string | null;
   files: RoomAgentFileChange[];
+  /** Only counts, when the server keeps names and diffs from someone who may not open the files. */
+  withheld?: { fileCount: number; added: number; removed: number } | null;
 }
 
 const lineCount = (value: unknown) =>
@@ -398,11 +420,22 @@ export function roomAgentChanges(item: Record<string, unknown>): RoomAgentChange
       },
     ];
   });
-  if (files.length === 0) return null;
   const agentName =
     "agent_name" in resource && typeof resource.agent_name === "string" && resource.agent_name
       ? resource.agent_name
       : null;
+  if ("contents_withheld" in resource && resource.contents_withheld === true) {
+    const counts = resource as Record<string, unknown>;
+    const fileCount = lineCount(counts.file_count);
+    if (fileCount === 0) return null;
+    const withheld = {
+      fileCount,
+      added: lineCount(counts.added),
+      removed: lineCount(counts.removed),
+    };
+    return { agentName, files: [], withheld };
+  }
+  if (files.length === 0) return null;
   return { agentName, files };
 }
 

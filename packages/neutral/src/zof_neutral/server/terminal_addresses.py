@@ -8,8 +8,10 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from zof_neutral.server.neutral_room_mode import follows_room_mode
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, ROOM_SUB_AGENT_LABEL
 from zof_neutral.server.room_direct_writes import (
+    ROOM_AGENT_TERMINAL_CLOSED,
     ROOM_TERMINAL_CLOSED,
     collaboration_on,
     has_bound_runner_authority,
@@ -102,6 +104,9 @@ def _closed_note(
         return None, {"typing_closed": ROOM_TERMINAL_CLOSED}
     conv = settled_sub_agent(app_state, store, conv)
     reason = room_typing_refusal(app_state, conv)
+    if reason is None and follows_room_mode(store, conv):
+        # Keys typed there would skip the room's approvals, so launchers open it to view.
+        reason = ROOM_AGENT_TERMINAL_CLOSED
     if reason is None or has_bound_runner_authority(headers, conv):
         return conv, {}
     labels = conv.labels

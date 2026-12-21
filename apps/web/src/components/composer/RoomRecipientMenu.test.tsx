@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { RoomAgent } from "@/lib/roomMembers";
-import { RoomRecipientLine, RoomRecipientMenu } from "./RoomRecipientMenu";
+import { ChatAgentActions, RoomRecipientLine, RoomRecipientMenu } from "./RoomRecipientMenu";
 
 const agent = (key: string, name: string, extra: Partial<RoomAgent> = {}): RoomAgent => ({
   key,
@@ -85,6 +85,16 @@ describe("RoomRecipientMenu", () => {
     expect(onPick).toHaveBeenCalledTimes(1);
   });
 
+  it("offers Switch agent only to who may switch the room's own agent", () => {
+    const onSwitch = vi.fn();
+    open({ onSwitch });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Switch agent…" }));
+    expect(onSwitch).toHaveBeenCalledOnce();
+    cleanup();
+    open();
+    expect(screen.queryByRole("menuitem", { name: "Switch agent…" })).toBeNull();
+  });
+
   it("offers Add agent only where the person can add one", () => {
     const { onAdd } = open();
     fireEvent.click(screen.getByRole("menuitem", { name: "Add agent…" }));
@@ -92,5 +102,35 @@ describe("RoomRecipientMenu", () => {
     cleanup();
     open({ onAdd: undefined });
     expect(screen.queryByRole("menuitem", { name: "Add agent…" })).toBeNull();
+  });
+});
+
+describe("ChatAgentActions", () => {
+  const show = (props: Parameters<typeof ChatAgentActions>[0]) =>
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <ChatAgentActions {...props} />
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+  it("offers a plain chat's owner both Switch and Add to this chat", () => {
+    const onAdd = vi.fn();
+    const onSwitch = vi.fn();
+    show({ onAdd, onSwitch });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Switch agent…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add an agent to this chat…" }));
+    expect(onSwitch).toHaveBeenCalledOnce();
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("offers others only what they may do, and nothing when they may do neither", () => {
+    show({ onAdd: vi.fn() });
+    expect(screen.queryByRole("menuitem", { name: "Switch agent…" })).toBeNull();
+    cleanup();
+    const view = show({});
+    expect(view.queryAllByRole("menuitem")).toEqual([]);
   });
 });

@@ -20,6 +20,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.polling import poll_until_async
 from tests._helpers.repo_paths import REPO_ROOT
 from tests.runner.helpers import make_test_terminal_instance
@@ -149,7 +150,9 @@ def _claude_osc_spec(
         pytest.param(
             "darwin_seatbelt" if sys.platform == "darwin" else "linux_bwrap",
             marks=pytest.mark.skipif(
-                shutil.which("sandbox-exec" if sys.platform == "darwin" else "bwrap") is None,
+                shutil.which("sandbox-exec") is None
+                if sys.platform == "darwin"
+                else not bwrap_usable(),
                 reason="native sandbox unavailable",
             ),
         ),

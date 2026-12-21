@@ -53,7 +53,7 @@ def test_parse_session_ref_rejects_empty() -> None:
     [
         (
             "https://github.com/Zof-AI/zof-neutral-internal/actions/runs/30974269184",
-            {"org": "zof-ai", "repo": "zof-neutral-internal", "run_id": "30974269184"},
+            {"org": "Zof-AI", "repo": "zof-neutral-internal", "run_id": "30974269184"},
         ),
         (
             "https://github.com/o/r/actions/runs/123/job/456",
@@ -151,12 +151,12 @@ def test_build_payload_ticket_only_and_target_repo() -> None:
         build_payload(
             session=None,
             ci_link=None,
-            bug_url="https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+            bug_url="https://linear.app/zof_neutral/issue/ZN-6145/x",
             target_repo="Zof-AI/zof-neutral-internal",
         )
     )
     assert payload == {
-        "bug_url": "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+        "bug_url": "https://linear.app/zof_neutral/issue/ZN-6145/x",
         "target_repo": "Zof-AI/zof-neutral-internal",
     }
     assert "target_repo" not in json.loads(
@@ -172,25 +172,22 @@ def test_build_payload_rejects_both_pointers_and_no_pointer() -> None:
 
 
 def test_branch_slug_ticket_only() -> None:
-    assert (
-        ticket_slug("https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/slug")
-        == "zof-neutral-6145"
-    )
+    assert ticket_slug("https://linear.app/zof_neutral/issue/ZN-6145/slug") == "zn-6145"
     assert ticket_slug("https://github.com/Zof-AI/zof-neutral/issues/1234") == "issue-1234"
     assert ticket_slug("https://example.com/") == "bug"
     assert (
         branch_slug(
             session=None,
             ci_link=None,
-            bug_url="https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-6145/x",
+            bug_url="https://linear.app/zof_neutral/issue/ZN-6145/x",
         )
-        == "zof-neutral-6145"
+        == "zn-6145"
     )
     assert (
         branch_slug(
             session="dc59e331-abcd",
             ci_link=None,
-            bug_url="https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-1/x",
+            bug_url="https://linear.app/zof_neutral/issue/ZN-1/x",
         )
         == "dc59e331"
     )
@@ -212,12 +209,12 @@ def test_unique_branch_skips_local_branches_under_each_prefix(tmp_path: Path) ->
         "-m",
         "base",
     )
-    for branch in ("fix/zof-neutral-1", "feat/zof-neutral-1", "feat/zof-neutral-1-2"):
+    for branch in ("fix/zn-1", "feat/zn-1", "feat/zn-1-2"):
         git("branch", branch)
 
-    assert _unique_branch("zof-neutral-1", tmp_path) == "fix/zof-neutral-1-2"
-    assert _unique_branch("zof-neutral-1", tmp_path, prefix="feat") == "feat/zof-neutral-1-3"
-    assert _unique_branch("zof-neutral-2", tmp_path, prefix="feat") == "feat/zof-neutral-2"
+    assert _unique_branch("zn-1", tmp_path) == "fix/zn-1-2"
+    assert _unique_branch("zn-1", tmp_path, prefix="feat") == "feat/zn-1-3"
+    assert _unique_branch("zn-2", tmp_path, prefix="feat") == "feat/zn-2"
 
 
 def test_ticket_only_launch_forwards_the_linear_key_to_the_runner(
@@ -246,7 +243,7 @@ def test_ticket_only_launch_forwards_the_linear_key_to_the_runner(
         [
             "scripts/dev/resolve.py",
             "--bug-url",
-            "https://linear.app/zof_neutral/issue/ZOF_NEUTRAL-7",
+            "https://linear.app/zof_neutral/issue/ZN-7",
             "--server",
             "s",
         ],

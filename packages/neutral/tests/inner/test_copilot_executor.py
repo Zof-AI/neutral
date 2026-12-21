@@ -16,6 +16,7 @@ import asyncio
 import inspect
 import json
 import os
+import shutil
 import sys
 import types
 from typing import Any
@@ -1607,6 +1608,7 @@ async def test_gateway_without_model_fails_with_guidance(
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the token helper needs jq")
 async def test_gateway_token_command_failure_is_reported_without_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

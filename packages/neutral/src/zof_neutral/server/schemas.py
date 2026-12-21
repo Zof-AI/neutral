@@ -440,6 +440,9 @@ class AgentObject(BaseModel):
         a user-registered template is superseded by a newer
         same-named upload. Always ``False`` for session-scoped
         agents.
+    :param asking_harnesses: Harnesses whose new session from this agent asks the
+        person before a tool runs, e.g. ``["claude-sdk"]``. The new-session dialog shows the
+        mode from it and only picks an agent automatically when it asks.
     """
 
     id: str
@@ -458,6 +461,7 @@ class AgentObject(BaseModel):
     skills: list[SkillSummary] = Field(default_factory=list)
     terminals: list[str] = Field(default_factory=list)
     builtin: bool = False
+    asking_harnesses: list[str] = Field(default_factory=list)
 
 
 class AgentDetailObject(AgentObject):
@@ -2233,12 +2237,16 @@ class SessionLabelsResponse(BaseModel):
         turns only from its room; ``None`` when that can't be told yet.
     :param typing_closed: Whether the session takes input only from its
         room, so its runner keeps its terminals closed to typing.
+    :param typing_via_relay: Whether typing into the session's terminals must pass the
+        server's room checks, so the runner's loopback listener takes none. Added in 0.25;
+        a runner treats its absence as ``True``.
     """
 
     id: str
     labels: dict[str, str] = Field(default_factory=dict)
     starts_turns: bool | None = True
     typing_closed: bool = False
+    typing_via_relay: bool = True
 
 
 # Stages of a managed-sandbox launch, in pipeline order: the sandbox
@@ -5651,6 +5659,26 @@ class RoomAgentStatusEvent(_SSEEventBase):
     status: Literal["working", "idle"]
 
 
+class RoomAgentActivityEvent(_SSEEventBase):
+    """
+    What a coding agent in a shared room is doing changed, or how many messages wait for it.
+
+    :param type: Always ``"room.agent_activity"``.
+    :param conversation_id: The room, e.g. ``"conv_abc123"``.
+    :param agent_key: The agent's key in the room, e.g. ``"claude"``.
+    :param activity: A short line, e.g. ``"editing web/pay.ts"``; ``None`` when unknown.
+    :param started_at: When its turn began, Unix seconds; ``None`` when no turn runs.
+    :param waiting: Messages waiting for it.
+    """
+
+    type: Literal["room.agent_activity"]
+    conversation_id: str
+    agent_key: str
+    activity: str | None = None
+    started_at: int | None = None
+    waiting: int = 0
+
+
 class RoomMembersChangedEvent(_SSEEventBase):
     """
     An agent joined or left a shared room; clients read its members again.
@@ -5886,12 +5914,14 @@ class ElicitationResolvedEvent(_SSEEventBase):
         answered, so the prompt is gone rather than decided and the
         UI can say so instead of implying it was resolved elsewhere.
         ``None`` when a verdict is present or the reason is unknown.
+    :param resolved_by: User id of the person who gave the verdict, when known.
     """
 
     type: Literal["response.elicitation_resolved"]
     elicitation_id: str
     action: Literal["accept", "decline", "cancel"] | None = None
     reason: Literal["unanswered"] | None = None
+    resolved_by: str | None = None
 
 
 class PolicyDeniedEvent(_SSEEventBase):
@@ -6443,6 +6473,7 @@ ServerStreamEvent = Annotated[
     | SessionBtwSidechatEvent
     | SessionPresenceEvent
     | RoomAgentStatusEvent
+    | RoomAgentActivityEvent
     | RoomMembersChangedEvent
     | RoomConflictsEvent
     | RoomLandEndedEvent

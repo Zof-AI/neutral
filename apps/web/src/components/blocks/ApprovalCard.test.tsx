@@ -323,6 +323,30 @@ describe("ApprovalCard — binary approve/reject", () => {
     expect(screen.getByRole("button", { name: /reject/i })).toBeDefined();
   });
 
+  it("names a cut Codex command once, without the raw markdown title", () => {
+    const command = "/bin/zsh -lc \"python3 -c 'print(1)\nprint(2)'\"";
+    render(
+      <ApprovalCard
+        elicitationId="elic_cut"
+        message={`Codex wants to run **${command}**`}
+        phase="codex_command_approval"
+        policyName="codex_native_command_approval"
+        contentPreview={JSON.stringify({ command })}
+        requestedSchema={{}}
+        status="pending"
+        response={null}
+        requestShortened
+        requestDigest="cut"
+        codexCommand={{ command, cwd: null, reason: null, execPolicyAmendment: null }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Show full request" })).toBeVisible();
+    expect(screen.getByText("Codex wants to run this command.")).toBeDefined();
+    expect(screen.queryByText(/\*\*/)).toBeNull();
+    expect(screen.getAllByText((_, node) => node?.textContent === command)).toHaveLength(1);
+  });
+
   it("shows the exact Codex rule prefix and binds the remember choice to this request", () => {
     const submitSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ submitApproval: submitSpy } as Partial<
@@ -668,6 +692,28 @@ describe("ApprovalCard — answers only the owner may give", () => {
     expect(screen.queryByRole("button", { name: /allow all edits/i })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
+  });
+
+  it("says why a room refused a wider grant", () => {
+    render(
+      <ApprovalCard
+        {...base}
+        allowAutoMode
+        onSubmit={vi.fn()}
+        sendFailure={{
+          reason: "owner",
+          detail: "In a room, an approval covers this one request.",
+          action: "accept",
+          content: { allow_auto_mode: true },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. In a room, an approval covers this one request.",
+    );
+    expect(screen.queryByRole("button", { name: /auto mode/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 });
 
@@ -2739,6 +2785,48 @@ describe("ElicitationCard — prompts mirrored from a sub-agent", () => {
     expect(screen.getByTestId("approval-card-requester")).toHaveTextContent(
       "Requested by sub-agent Review the auth change",
     );
+  });
+
+  it("names the room agent that asked instead of a sub-agent", () => {
+    renderCard(
+      elicitationItem({
+        targetSessionId: "conv_codex",
+        roomAgent: { key: "codex-2", name: "Codex 2" },
+      }),
+      {},
+    );
+    expect(screen.getByTestId("approval-card-requester")).toHaveTextContent("Requested by Codex 2");
+    // The header names the same agent, not the kind it runs as.
+    expect(screen.getByText("· Codex 2")).toBeDefined();
+    expect(screen.queryByText("· Claude Code")).toBeNull();
+  });
+
+  it("names who answered a room agent's request", () => {
+    viewer.id = "owner@example.test";
+    try {
+      const { unmount } = renderCard(
+        elicitationItem({
+          targetSessionId: "conv_codex",
+          roomAgent: { key: "codex-2", name: "Codex 2" },
+          status: "responded",
+          response: { action: "decline", by: "editor@example.test" },
+        }),
+        {},
+      );
+      expect(screen.getByText("Rejected by Editor")).toBeDefined();
+      expect(screen.getByText("· Codex 2")).toBeDefined();
+      unmount();
+      renderCard(
+        elicitationItem({
+          status: "responded",
+          response: { action: "accept", by: "owner@example.test" },
+        }),
+        {},
+      );
+      expect(screen.getByText("Approved by you")).toBeDefined();
+    } finally {
+      viewer.id = null;
+    }
   });
 
   it("finds a deeper descendant in the cached tree", () => {

@@ -154,6 +154,7 @@ from zof_neutral.server.bundles import (
     uploaded_agent_for,
     validate_agent_bundle,
 )
+from zof_neutral.server.change_contents import for_reader, names_files
 from zof_neutral.server.creation_logging import creation_metadata, creation_stage, session_created
 from zof_neutral.server.factory_turn_cap import enabled as _forwarded_caps_enabled
 from zof_neutral.server.failed_status_diagnostics import failed_status_intake_attributes
@@ -174,6 +175,7 @@ from zof_neutral.server.managed_hosts import (
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
+    may_read_workspace_files,
     require_access_and_level_sync,
     workspace_files_shared,
 )
@@ -280,6 +282,7 @@ from zof_neutral.server.routes._sessions.helpers import (
     _blocked_on_for,
     _build_new_item,
     _build_policy_engine_from_spec,
+    _cards_for_viewer,
     _child_session_summary_from_conversation,
     _codex_side_chat_resume_supported,
     _codex_subagent_labels_from_body,
@@ -3009,6 +3012,8 @@ async def _resolve_elicitation(
     data: dict[str, Any],
     runner_router: RunnerRouter | None,
     conversation_store: ConversationStore | None = None,
+    *,
+    answered_by: str | None = None,
 ) -> None:
     """
     Resolve one outstanding elicitation from an approval payload.
@@ -3053,6 +3058,7 @@ async def _resolve_elicitation(
     :param conversation_store: Optional store used to mirror the
         resolved signal into ancestor streams when ``session_id`` is
         a child session. ``None`` keeps the signal scoped locally.
+    :param answered_by: User id of the person who answered, named on every viewer's card.
     """
     # Empty-string default is intentional, NOT a fail-loud miss: the
     # resolve-URL caller always supplies the id (it comes from the URL
@@ -3193,7 +3199,9 @@ async def _resolve_elicitation(
     # The verdict rides along so the parent-side resolution notice
     # states how the gate was answered instead of a bare "resolved".
     if isinstance(elicitation_id, str) and elicitation_id:
-        _publish_elicitation_resolved(session_id, elicitation_id, action=data.get("action"))
+        _publish_elicitation_resolved(
+            session_id, elicitation_id, action=data.get("action"), resolved_by=answered_by
+        )
         if conversation_store is not None:
             await asyncio.to_thread(
                 _publish_elicitation_resolved_to_ancestors,
@@ -3201,6 +3209,8 @@ async def _resolve_elicitation(
                 session_id,
                 elicitation_id,
                 data.get("action"),
+                None,
+                answered_by,
             )
     # Runner-side elicitations (policy approvals, scaffold dispatch)
     # resolve when the canonical approval event reaches the runner.
@@ -13749,13 +13759,92 @@ _SPEC_PERMISSION_MODE_KEYS = ("permission_mode", "yolo", "exec_mode")
 
 
 def _asking_parent_overrides_headless(
-    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+    parent: Conversation | None,
+    spec: AgentSpec | None,
+    args: list[str] | None,
+    *,
+    codex_sandbox_unavailable: bool = False,
 ) -> list[str] | None:
     """*args* for a Codex child, capped to its parent's mode: never looser than the parent.
 
     A spec that chooses nothing starts in the cap. A spec that chooses a looser mode than a
-    parent's known mode is refused, so the person changes the parent's mode instead.
+    parent's known mode is refused, so the person changes the parent's mode instead. Where
+    Codex's own sandbox can't start, see :func:`_codex_child_args_without_sandbox`.
     """
+    capped = _codex_child_args_capped_to_parent(parent, spec, args)
+    if not codex_sandbox_unavailable or spec is None or _spec_harness(spec) != "codex-native":
+        return capped
+    return _codex_child_args_without_sandbox(parent, spec, args, capped)
+
+
+# Codex modes that run commands inside Codex's own Linux sandbox (bubblewrap).
+_CODEX_SANDBOXED_MODES = frozenset({"read-only", "ask-for-approval", "approve-for-me"})
+
+
+def _codex_child_args_without_sandbox(
+    parent: Conversation | None,
+    spec: AgentSpec,
+    spec_args: list[str] | None,
+    capped: list[str] | None,
+) -> list[str] | None:
+    """*capped* for a host where Codex's sandbox can't start, never looser than the parent.
+
+    A read-only cap would fail every command there, so a child that would otherwise run as
+    its Codex Default parent does gets exactly that Default (the same host's Codex config).
+    Any other child that needs the sandbox is refused with the reason.
+    """
+    from zof_neutral.server.neutral_room_mode import room_mode
+
+    mode = _codex_mode_of_args(capped)
+    if mode not in _CODEX_SANDBOXED_MODES:
+        return capped
+    spec_keeps_default = _spec_leaves_permission_mode_open(spec) or (
+        _codex_mode_of_args(spec_args) is None
+    )
+    if (
+        spec_keeps_default
+        and parent is not None
+        and room_mode(parent) == ("codex-native", "default")
+    ):
+        return []
+    raise ZofNeutralError(
+        f"This Codex sub-agent would start in Codex {mode!r}, but Codex's sandbox can't start "
+        "on this host (it allows no user namespaces, e.g. inside gVisor), so every command "
+        "would fail. Put the parent in Codex Default or Full Access, or remove the sub-agent's "
+        "own permission setting.",
+        code=ErrorCode.RUNNER_CAPABILITY_MISMATCH,
+    )
+
+
+def _child_on_parents_codex_sandboxless_host(
+    host_registry: HostRegistry | None,
+    parent: Conversation | None,
+    conversation_store: ConversationStore,
+    *,
+    child_host_id: str | None,
+    child_runner_id: str | None,
+) -> bool:
+    """Whether a child runs on its parent's host, and that connected host reported that
+    Codex's sandbox can't start there. Unknown is ``False``, which keeps the stricter cap."""
+    from zof_neutral.host.frames import CAP_CODEX_SANDBOX_UNAVAILABLE
+    from zof_neutral.runner import routing
+
+    if parent is None or host_registry is None:
+        return False
+    parent_host_id = routing.routing_host_id(parent, conversation_store)
+    if parent_host_id is None:
+        return False
+    on_parents_runner = child_runner_id is not None and child_runner_id == parent.runner_id
+    if child_host_id != parent_host_id and not (child_host_id is None and on_parents_runner):
+        return False
+    conn = host_registry.get(parent_host_id)
+    return conn is not None and CAP_CODEX_SANDBOX_UNAVAILABLE in conn.hello.capabilities
+
+
+def _codex_child_args_capped_to_parent(
+    parent: Conversation | None, spec: AgentSpec | None, args: list[str] | None
+) -> list[str] | None:
+    """*args* for a Codex child, capped to its parent's mode; see the caller."""
     from zof_neutral.native.permission_modes import (
         PERMISSION_LAUNCH_ARGS,
         loosens_permission_mode,
@@ -14677,8 +14766,19 @@ async def _create_session_from_existing_agent(
                 code=ErrorCode.INVALID_INPUT,
             ) from exc
         if inherits_modes and sub_spec is not None and _spec_harness(sub_spec) == selected_harness:
+            sandboxless = await asyncio.to_thread(
+                _child_on_parents_codex_sandboxless_host,
+                getattr(request.app.state, "host_registry", None),
+                _parent_for_routing,
+                conversation_store,
+                child_host_id=body.host_id,
+                child_runner_id=inherited_runner_id,
+            )
             validated_launch_args = _asking_parent_overrides_headless(
-                _parent_for_routing, sub_spec, validated_launch_args
+                _parent_for_routing,
+                sub_spec,
+                validated_launch_args,
+                codex_sandbox_unavailable=sandboxless,
             )
     elif body.permission_mode is not None:
         validated_launch_args = permission_launch_args
@@ -15386,6 +15486,7 @@ def _create_session_from_bundle(
     created_by: str | None = None,
     agent_store: AgentStore | None = None,
     parent: Conversation | None = None,
+    codex_sandbox_unavailable: bool = False,
 ) -> CreatedSessionResponse:
     """
     Validate, store, and persist a bundled session request.
@@ -15418,6 +15519,8 @@ def _create_session_from_bundle(
         gives every upload its own row.
     :param parent: The authorized parent session row of a child upload. A
         child whose spec sets no launch args starts in its current mode.
+    :param codex_sandbox_unavailable: The child runs on its parent's host, where Codex's
+        own sandbox can't start.
     :returns: Response with the new session id.
     :raises ZofNeutralError: If bundle validation or agent insert
         integrity checks fail, or the parent session vanished
@@ -15473,7 +15576,7 @@ def _create_session_from_bundle(
                 parent, _spec_harness(spec), spec
             )
         terminal_launch_args = _asking_parent_overrides_headless(
-            parent, spec, terminal_launch_args
+            parent, spec, terminal_launch_args, codex_sandbox_unavailable=codex_sandbox_unavailable
         )
         metadata = metadata.model_copy(update={"terminal_launch_args": terminal_launch_args})
     elif metadata.terminal_launch_args is None:
@@ -16993,7 +17096,13 @@ async def _get_session_snapshot(
             if host_store is not None and sandbox_config is not None and conv.host_id is not None
             else None
         )
-        pending = _pending_elicitation_snapshot_for_session(conv_store, conv)
+        pending = _cards_for_viewer(
+            _pending_elicitation_snapshot_for_session(conv_store, conv),
+            conv,
+            viewer_id,
+            permission_store,
+            conv_store,
+        )
         families = None
         if request is not None:
             from zof_neutral.server.session_families import project_families
@@ -17079,6 +17188,11 @@ async def _get_session_snapshot(
         response.items = await hide_closed_item_addresses(
             request.app.state, conv_store, session_id, response.items, headers=request.headers
         )
+    if names_files(response.items):
+        files = await asyncio.to_thread(
+            may_read_workspace_files, viewer_id, conv, permission_store, conv_store
+        )
+        response.items = for_reader(response.items, files=files)
     response.inference_configured = inference_configured
     response.inference_error = inference_error
     response.usage_included = include_usage
@@ -17169,6 +17283,7 @@ __all__ = [
     "_build_session_response",
     "_cancel_pending_archive_stop",
     "_cancel_runner_relays",
+    "_child_on_parents_codex_sandboxless_host",
     "_child_session_summaries_from_conversations",
     "_create_session_from_bundle",
     "_create_session_from_existing_agent",

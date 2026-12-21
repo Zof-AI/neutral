@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { ArrowRightLeftIcon, PlusIcon } from "lucide-react";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
 import { Button } from "@/components/ui/button";
 import { PickerSectionHeader } from "@/components/composer/HarnessMenuRow";
@@ -90,12 +90,15 @@ export function RoomRecipientMenu({
   recipient,
   onPick,
   onAdd,
+  onSwitch,
 }: {
   agents: readonly RoomAgent[];
   recipient: RoomAgent;
   onPick: (agent: RoomAgent) => void;
   /** Left out where the person can't add an agent. */
   onAdd?: () => void;
+  /** Left out unless the person may switch the room's own agent to another kind. */
+  onSwitch?: () => void;
 }) {
   return (
     <>
@@ -121,6 +124,15 @@ export function RoomRecipientMenu({
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
+      {onSwitch && (
+        <DropdownMenuItem
+          onSelect={onSwitch}
+          className="mobile-touch-target min-h-8 items-center gap-2 rounded-lg text-13"
+        >
+          <ArrowRightLeftIcon className="size-4" aria-hidden />
+          Switch agent…
+        </DropdownMenuItem>
+      )}
       {onAdd && (
         <DropdownMenuItem
           onSelect={onAdd}
@@ -128,6 +140,40 @@ export function RoomRecipientMenu({
         >
           <PlusIcon className="size-4" aria-hidden />
           Add agent…
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
+/** A chat with only its own agent: switch that agent, or add another; each only where allowed. */
+export function ChatAgentActions({
+  onAdd,
+  onSwitch,
+}: {
+  onAdd?: () => void;
+  onSwitch?: () => void;
+}) {
+  if (!onAdd && !onSwitch) return null;
+  return (
+    <>
+      {onSwitch && (
+        <DropdownMenuItem
+          onSelect={onSwitch}
+          className="mobile-touch-target min-h-8 items-center gap-2 rounded-lg text-13"
+        >
+          <ArrowRightLeftIcon className="size-4" aria-hidden />
+          Switch agent…
+        </DropdownMenuItem>
+      )}
+      {onAdd && (
+        <DropdownMenuItem
+          onSelect={onAdd}
+          className="mobile-touch-target min-h-8 items-center gap-2 rounded-lg text-13"
+        >
+          <PlusIcon className="size-4" aria-hidden />
+          Add an agent to this chat…
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />

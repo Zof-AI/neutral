@@ -27,7 +27,7 @@ def typing_stopped(room: str) -> str:
     """The line someone typing is left with: why it stopped, and where to write instead."""
     return (
         "Typing here has stopped: other agents joined, so this terminal only follows the room. "
-        f"Write in the room instead: zof-neutral attach {room}"
+        f"Write in the room instead: zof-neutral room {room}"
     )
 
 

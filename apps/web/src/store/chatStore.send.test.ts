@@ -2544,7 +2544,10 @@ describe("chatStore — stop", () => {
     useChatStore.getState().stop();
     await tick();
     expect(calls()).toBe(1);
-    handleSessionEvent({ type: "session_interrupted", requestedAt: 1, responseId: "resp_1" }, "conv_abc");
+    handleSessionEvent(
+      { type: "session_interrupted", requestedAt: 1, responseId: "resp_1" },
+      "conv_abc",
+    );
     handleSessionEvent({
       type: "session_status",
       conversationId: "conv_abc",
@@ -2609,6 +2612,39 @@ describe("chatStore — stop", () => {
       state: "completed",
       error: null,
     });
+    expect(readConversationRows()[0]?.status).toBe("idle");
+  });
+
+  it("says why a room's stop was refused while only the room's agents work", async () => {
+    // The room itself is idle; its agents work in sessions of their own.
+    useChatStore.setState({
+      conversationId: "conv_abc",
+      abortController: new AbortController(),
+      activeResponse: null,
+      status: "idle",
+      sessionStatus: "idle",
+    });
+    seedConversationsCache([conv("conv_abc", "idle")]);
+    fetchMock.mockImplementation(async () =>
+      mockResponse(
+        { error: { message: "Only the room's owner can stop the room's agent." } },
+        { ok: false, status: 403 },
+      ),
+    );
+
+    useChatStore.getState().stop({ roomAgentsWorking: true });
+    await tick();
+    await tick();
+
+    const state = useChatStore.getState();
+    expect(state.sessionStatus).toBe("idle");
+    expect(state.blocks).toEqual([
+      expect.objectContaining({
+        type: "error",
+        code: "stop_failed",
+        message: "Only the room's owner can stop the room's agent.",
+      }),
+    ]);
     expect(readConversationRows()[0]?.status).toBe("idle");
   });
 

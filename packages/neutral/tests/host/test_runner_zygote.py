@@ -1443,6 +1443,11 @@ def test_fork_refused_after_source_change_with_stale_build_info(
         sources=_source_file_stamps([source]),
     )
     source.write_text("new = True\n")
+    # Same size and inode, so only the mtime shows the change; Linux file times
+    # are tick-coarse, so a rewrite this fast can keep the old mtime.
+    assert graph_stamp.sources is not None
+    before = graph_stamp.sources[0].modified_ns
+    os.utime(source, ns=(before + 1_000_000_000, before + 1_000_000_000))
 
     daemon, daemon_peer = socket.socketpair()
     conn, peer = socket.socketpair()
@@ -1735,6 +1740,10 @@ def child_sink(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, objec
     monkeypatch.setattr(sys, "excepthook", sys.__excepthook__)
     monkeypatch.setattr(_zygote.os, "_exit", _raise_child_exited)
     runner_logger = logging.getLogger("zof_neutral.runner._entry")
+    # A child logs at INFO; don't depend on another test having set that up.
+    previous_level = runner_logger.level
+    runner_logger.setLevel(logging.INFO)
+    monkeypatch.setattr(runner_logger, "disabled", False)
     dl.attach_debug_log_sink([runner_logger], source="runner", level=logging.INFO, send=_slow_send)
     sink = dl._active_sink
     assert sink is not None
@@ -1745,6 +1754,7 @@ def child_sink(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, objec
         sink.close()
         for name in ("zof_neutral.runner._entry", dl.SSE_LOGGER_NAME, dl.AUDIT_LOGGER_NAME):
             logging.getLogger(name).removeHandler(sink)
+        runner_logger.setLevel(previous_level)
 
 
 def _raise_child_exited(code: int) -> None:

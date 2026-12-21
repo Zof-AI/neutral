@@ -45,6 +45,7 @@ def _cli_fallback_dirs() -> tuple[Path, ...]:
         Path("/usr/local/bin"),
         Path("/opt/homebrew/bin"),
         home / ".npm-global" / "bin",
+        home / ".opencode" / "bin",
     ]
     # nvm keeps global bins per Node version; newest first so a current install
     # wins over a stale one. Sort by parsed numeric version (so v10 > v9, not
@@ -114,6 +115,18 @@ def resolve_cli_binary(
     on_path = which(name)
     if on_path is not None:
         return on_path
+    if IS_WINDOWS and Path(name).name == name:
+        # Desktop may predate a CLI installer updating the user's PATH.
+        home = Path.home()
+        roaming = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+        for directory in (home / ".local" / "bin", roaming / "npm", home / ".opencode" / "bin"):
+            if not directory.is_absolute():
+                continue
+            for suffix in (".exe", ".cmd", ".bat"):
+                candidate = directory / (name + suffix)
+                if candidate.is_file():
+                    return str(candidate)
+        return None
     for directory in _cli_fallback_dirs():
         candidate = directory / name
         if candidate.is_file() and os.access(candidate, os.X_OK):

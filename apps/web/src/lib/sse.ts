@@ -18,6 +18,7 @@ import {
   terminalCommandSubmission,
   workspaceAnswerReference,
   zofCheckMarker,
+  parseRoomAgentActivity,
   parseRoomLandEnd,
   roomLandEndedItem,
 } from "./conversationItems";
@@ -59,6 +60,7 @@ import type {
   SessionInputConsumedEvent,
   SessionInterruptedEvent,
   SessionPresenceEvent,
+  RoomAgentActivityEvent,
   RoomAgentStatusEvent,
   RoomLandEndedEvent,
   RoomMembersChangedEvent,
@@ -91,6 +93,7 @@ import type {
   ToolCall,
   ToolOutputDelta,
   ToolResult,
+  RoomAgentRef,
 } from "./events";
 import { NATIVE_TOOL_TYPES } from "./events";
 import { fileEditRequestFromWire } from "./toolEditDiff";
@@ -1060,6 +1063,17 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       status,
     } satisfies RoomAgentStatusEvent;
   }
+  if (eventType === "room.agent_activity") {
+    const { conversation_id: conversationId, agent_key: agentKey } = data;
+    if (typeof conversationId !== "string" || !conversationId) return null;
+    if (typeof agentKey !== "string" || !agentKey) return null;
+    return {
+      type: "room_agent_activity",
+      conversationId,
+      agentKey,
+      ...parseRoomAgentActivity(data),
+    } satisfies RoomAgentActivityEvent;
+  }
   if (eventType === "room.land_ended") {
     const conversationId = data.conversation_id;
     const end = parseRoomLandEnd(data);
@@ -1197,6 +1211,7 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       elicitationId,
       targetSessionId:
         typeof targetSessionId === "string" && targetSessionId ? targetSessionId : null,
+      ...parseRoomAgentRef(p.room_agent),
       message: String(p.message ?? ""),
       requestedSchema:
         requestedSchema && typeof requestedSchema === "object" && !Array.isArray(requestedSchema)
@@ -1266,6 +1281,9 @@ export function parseEvent(rawType: string, data: Record<string, unknown>): Stre
       // Keep the verdict when present so the card can show it instead
       // of the ambiguous "Resolved elsewhere" pill.
       ...(hasVerdict ? { action } : {}),
+      ...(hasVerdict && typeof data.resolved_by === "string" && data.resolved_by
+        ? { resolvedBy: data.resolved_by }
+        : {}),
       // Only a verdict-less clear may say why: "unanswered" means the
       // prompt expired, so the card can tell the user what to do next.
       ...(!hasVerdict && data.reason === "unanswered" ? { reason: data.reason } : {}),
@@ -1588,4 +1606,12 @@ function parseErrorInfo(raw: unknown): ErrorInfo {
     return info;
   }
   return { code: "", message: String(raw ?? "") };
+}
+
+function parseRoomAgentRef(raw: unknown): { roomAgent?: RoomAgentRef } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const { key, name } = raw as Record<string, unknown>;
+  return typeof key === "string" && key && typeof name === "string" && name
+    ? { roomAgent: { key, name } }
+    : {};
 }

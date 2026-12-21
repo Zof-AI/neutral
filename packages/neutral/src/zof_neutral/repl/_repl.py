@@ -724,7 +724,24 @@ def _humanize_agent_name(agent_name: str) -> str:
     :returns: The display form, e.g. ``"resume test"`` or
         ``"my agent"``.
     """
+    from zof_neutral.native.native_coding_agents import native_coding_agent_for_agent_name
+
+    native = native_coding_agent_for_agent_name(agent_name)
+    if native is not None:
+        # A native agent's wire name (``claude-native-ui``) is internal; show the room's name.
+        from zof_neutral.server.neutral_rooms import room_agent_title
+
+        return room_agent_title(native.harness)
     return agent_name.replace("-", " ").replace("_", " ")
+
+
+def _resume_hint(resume_parts: list[str], conv_id: str) -> str:
+    """The exit hint; a command that already names the chat (``zof-neutral room ID``) is whole."""
+    import shlex
+
+    return shlex.join(
+        resume_parts if conv_id in resume_parts else [*resume_parts, "--resume", conv_id]
+    )
 
 
 class TimedFormatter(RichBlockFormatter):  # type: ignore[misc]
@@ -3299,6 +3316,114 @@ def _render_room_reply(
     return True
 
 
+# How long a message typed before start waits for the room's first answer; then the room's
+# "not loaded" refusal shows instead of the message going without its rules.
+_ROOM_FIRST_ANSWER_WAIT_S = 30.0
+
+
+async def _send_when_room_known(
+    known: Callable[[], bool],
+    answered: asyncio.Event,
+    send: Callable[[], Awaitable[None]],
+    timeout: float | None = None,
+) -> None:
+    """Send once the chat's room is known; the send path then applies or refuses its rules."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + (_ROOM_FIRST_ANSWER_WAIT_S if timeout is None else timeout)
+    while not known():
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            break
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(answered.wait(), remaining)
+        answered.clear()
+    await send()
+
+
+def _room_escape_hint(room: Any, room_url: str | None) -> str | None:
+    """What idle Esc says in a room while an agent works: the server stops them only on the web."""
+    if room is None or room_url is None or not any(a.status == "working" for a in room.agents):
+        return None
+    return f"Stopping a room's agents needs the web app: open {room_url}"
+
+
+async def _stop_turn(
+    room_closed: bool, session: Any, host: TerminalHost, room_url: str | None = None
+) -> None:
+    """After Esc: stop the reply on the server, except in a room or one not loaded yet."""
+    from rich.text import Text as _Text
+
+    if room_closed:
+        # The server stops a room's agents only for its owner in the web app, so Esc says where.
+        if room_url is not None:
+            host.output(_Text(f"\n  Stopping a room's agents needs the web app: open {room_url}"))
+        host.output(_Text("\n  Stopped following this reply here; the agent keeps working."))
+        return
+    # Best-effort — server may already have finished.
+    with contextlib.suppress(Exception):
+        await asyncio.shield(session.cancel())
+
+
+def _overview_attach(
+    room_closed: Callable[[], bool], open_terminal: Callable[..., Awaitable[None]]
+) -> Callable[[OverlayTarget], Awaitable[None]]:
+    """Ctrl+O's writable attach; read-only in a room, or before the chat's room is known."""
+
+    async def attach(target: OverlayTarget) -> None:
+        await open_terminal(target, read_only=room_closed())
+
+    return attach
+
+
+def _render_room_notice(
+    item: dict[str, object],
+    room: Any,
+    session: Any,
+    client: Any,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> bool:
+    """Print a room's request, decision or Land result; ``False`` if the item isn't one."""
+    from zof_neutral.repl import _room_actions
+
+    shown = getattr(session, "_room_shown", None)
+    if room is None or shown is None or not session.session_id:
+        return False
+    lines = _room_actions.notice(item, room, client, session.session_id, shown)
+    if lines is None:
+        return False
+    _print_room_lines(host, fmt, lines)
+    return True
+
+
+def _announce_room_requests(
+    room: Any, session: Any, client: Any, host: TerminalHost, fmt: RichBlockFormatter
+) -> None:
+    """Print teammates' requests to your agents that a refresh found and nothing printed yet.
+
+    The live stream leaves requests out for anything but a signed-in browser, so the refresh is
+    how this terminal learns of them.
+    """
+    from zof_neutral.repl import _room_actions
+
+    shown = getattr(session, "_room_shown", None)
+    if room is None or shown is None or not session.session_id:
+        return
+    lines = _room_actions.arrived(room, client, session.session_id, shown)
+    if lines:
+        _print_room_lines(host, fmt, lines)
+
+
+def _print_room_lines(host: TerminalHost, fmt: RichBlockFormatter, lines: list[str]) -> None:
+    """Room output in the shared grid: a mark in column 1, text from column 3."""
+    from rich.text import Text as _Text
+
+    host.output(_Text(""))
+    for line in lines:
+        style = fmt.warning if line.startswith("! ") else ""
+        host.output(_Text(line if line.startswith(("! ", "  ")) else "  " + line, style=style))
+
+
 def _plan_output_item_render(
     item_type: str | None,
     role: str | None,
@@ -3662,16 +3787,49 @@ async def run_repl(
     from zof_neutral.repl import _room
 
     room_now: list[_room.Room | None] = [None]
+    # The session whose room question the server last answered; until then room rules apply.
+    room_loaded_for: list[str | None] = [None]
+
+    # Set each time the server answers the room question, so a held first message can go.
+    room_answered = asyncio.Event()
+
+    def _room_known() -> bool:
+        sid = session.session_id
+        return sid is None or room_loaded_for[0] == sid
+
+    def _room_closed() -> bool:
+        return _room.closed(room_now[0], _room_known())
+
+    def _room_url() -> str | None:
+        if room_now[0] is None or not session.session_id:
+            return None
+        from zof_neutral.conversation_browser import conversation_url
+
+        return conversation_url(client._base_url, session.session_id)
+
+    def _on_idle_escape() -> None:
+        # A room's agent works on, and the terminal can't stop it, so Esc says where to.
+        hint = _room_escape_hint(room_now[0], _room_url())
+        if hint is not None:
+            host.output(Text("\n  " + hint))
+
+    host.on_idle_escape = _on_idle_escape
 
     def _room_recipient(text: str) -> tuple[str, str, int] | None:
         room = room_now[0]
         if room is None:
             return None
+        if _room.leads_with_zof(text):
+            return "Zof", "", 1
         agent, note = room.recipient(text)
         target = agent or room.default_agent()
         if target is None:
             return None
-        detail = note or ("offline" if target.status == "offline" else "")
+        detail = (
+            note
+            or ("offline" if target.status == "offline" else "")
+            or _room.waits_for_ok(room, target)
+        )
         return target.name, detail, target.slot
 
     host.pinned_rows_getter = lambda width: (
@@ -3747,6 +3905,11 @@ async def run_repl(
     # /logs without broadening the slash-command dispatch signature.
     session._server_log_path = server_log_path  # type: ignore[attr-defined]
     session._runner_log_path = runner_log_path  # type: ignore[attr-defined]
+    # The open room, for room commands, the same way.
+    session._room_now = room_now  # type: ignore[attr-defined]
+    from zof_neutral.repl._room_actions import Shown as _RoomShown
+
+    session._room_shown = _RoomShown()  # type: ignore[attr-defined]
 
     # True once any TextDelta has been rendered for the current
     # turn. Used to suppress the duplicate full-text that arrives
@@ -4177,6 +4340,10 @@ async def run_repl(
                             str(args_str),
                         )
                 item_type = item.get("type")
+                if _render_room_notice(item, room_now[0], session, client, host, fmt):
+                    if tape_entry is not None:
+                        _maybe_log_tape_entry(tape_entry)
+                    return
                 if _render_room_reply(item, room_now[0], host, fmt):
                     # A room agent replies from its own session, whole: print it with its name.
                     if tape_entry is not None:
@@ -4495,6 +4662,16 @@ async def run_repl(
             approval_state.resolve_verdict(verdict)
             return
 
+        # In a room, typed text follows the room's rules, as on the web.
+        sid_now = session.session_id
+        refusal = _room.gate_refusal(
+            room_now[0], sid_now is None or room_loaded_for[0] == sid_now, text
+        )
+        if refusal is not None:
+            host.output(Text(""))
+            host.output(Text("! " + refusal, style=fmt.warning))
+            return
+
         # A line starting with "!" runs a shell command (Claude Code parity);
         # its output is buffered and folded into the next agent turn. "!!"
         # escapes — it sends a literal leading "!" as an ordinary prompt.
@@ -4634,9 +4811,9 @@ async def run_repl(
             # that will never come.
             approval_state.cancel()
             field_input_state.cancel()
-            # Best-effort — server may already have finished.
-            with contextlib.suppress(Exception):
-                await asyncio.shield(session.cancel())
+            await _stop_turn(_room_closed(), session, host, _room_url())
+            if _room_closed():
+                raise
             from rich.text import Text as RText
 
             host.output(RText.from_markup(f"\n  [{fmt.muted}]cancelled[/{fmt.muted}]"))
@@ -4734,8 +4911,7 @@ async def run_repl(
             read_only=read_only,
         )
 
-    async def _attach_read_write(target: OverlayTarget) -> None:
-        await _attach_handler(target, read_only=False)
+    _attach_read_write = _overview_attach(_room_closed, _attach_handler)
 
     async def _attach_read_only(target: OverlayTarget) -> None:
         await _attach_handler(target, read_only=True)
@@ -4880,6 +5056,7 @@ async def run_repl(
                 if sid != seen:
                     # Another chat or room: forget the last one's name and agents at once.
                     title, seen, room_now[0] = "", sid, None
+                    room_loaded_for[0] = None
                 if sid:
                     if not title:
                         with contextlib.suppress(Exception):
@@ -4888,6 +5065,9 @@ async def run_repl(
                     if sid == session.session_id:
                         if reachable:
                             room_now[0] = fresh
+                            room_loaded_for[0] = sid
+                            room_answered.set()
+                            _announce_room_requests(fresh, session, client, host, fmt)
                         elif room_now[0] is not None:
                             room_now[0] = room_now[0].marked_stale()
             except asyncio.CancelledError:
@@ -5194,7 +5374,12 @@ async def run_repl(
         auto_send_task: asyncio.Task[None] | None = None
         if initial_message:
             # Auto-send the initial message (e.g. onboarding greeting).
-            auto_send_task = asyncio.create_task(on_input(initial_message))
+            # It waits for the first room answer, so a resumed room's rules apply to it too.
+            auto_send_task = asyncio.create_task(
+                _send_when_room_known(
+                    _room_known, room_answered, lambda: on_input(initial_message)
+                )
+            )
         # Background poll that keeps the sub-agent tree (badge + ↓ menu)
         # current at nested depths for the lifetime of ``host.run``.
         subagent_poll_task = asyncio.create_task(_subagent_poll_loop())
@@ -5245,9 +5430,7 @@ async def run_repl(
     # form. ``resume_parts`` already carries --server etc.
     resume_hint: str | None = None
     if conv_id is not None and not ephemeral and resume_parts is not None:
-        import shlex
-
-        resume_hint = shlex.join([*resume_parts, "--resume", conv_id])
+        resume_hint = _resume_hint(resume_parts, conv_id)
     host.output(fmt.goodbye(resume_hint=resume_hint))
     unregister_skill_commands(_registered_skill_cmds)
     return conv_id
@@ -5380,6 +5563,139 @@ async def _cmd_changes(
     host.open_overlay(CHANGES_TRIGGER)
 
 
+def _open_room(session: _ReplSession) -> Any:
+    """The room this chat screen shows, or ``None`` for a one-agent chat."""
+    holder = getattr(session, "_room_now", None)
+    return holder[0] if holder else None
+
+
+@_cmd("/people", "Who is in this room, and what each agent is doing")
+async def _cmd_people(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,
+    client: ZofNeutralClient,  # noqa: ARG001
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from rich.text import Text
+
+    from zof_neutral.repl import _room
+
+    room = _open_room(session)
+    if room is None:
+        host.output(
+            Text("  This chat has one agent and you; /people lists a room's.", style=fmt.muted)
+        )
+        return
+    host.output(Text(""))
+    for line in _room.who_is_here(room):
+        host.output(Text("  " + line))
+
+
+async def _room_action(
+    session: _ReplSession,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+    run: Any,
+) -> None:
+    """Run one room action and print its lines; outside a room, say where it works."""
+    room = _open_room(session)
+    shown = getattr(session, "_room_shown", None)
+    session_id = getattr(session, "session_id", None)
+    if room is None or shown is None or not session_id:
+        _print_room_lines(host, fmt, ["This works in a room. Open one with zof-neutral room."])
+        return
+    _print_room_lines(host, fmt, await run(room, shown, session_id))
+
+
+@_cmd("/land", "Land the agents' work in the room's folder (owner and managers)")
+async def _cmd_land(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.land(client, rid, room, shown, arg.strip()),
+    )
+
+
+@_cmd("/handoff", "Hand an agent's work to the next agent (the person who added it)")
+async def _cmd_handoff(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.hand_off(client, rid, room, shown, arg),
+    )
+
+
+@_cmd("/approve", "Where to approve a teammate's request to your agent")
+async def _cmd_approve(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.decide(client, rid, room, shown, arg),
+    )
+
+
+@_cmd("/decline", "Where to decline a teammate's request to your agent")
+async def _cmd_decline(
+    arg: str,
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    await _room_action(
+        session,
+        host,
+        fmt,
+        lambda room, shown, rid: _room_actions.decide(client, rid, room, shown, arg),
+    )
+
+
+@_cmd("/waiting", "Approvals and teammates' requests waiting for you, and where to answer")
+async def _cmd_waiting(
+    arg: str,  # noqa: ARG001 — dispatch-contract params
+    session: _ReplSession,
+    client: ZofNeutralClient,
+    host: TerminalHost,
+    fmt: RichBlockFormatter,
+) -> None:
+    from zof_neutral.repl import _room_actions
+
+    async def run(room: Any, _shown: Any, rid: str) -> list[str]:
+        return _room_actions.waiting(client, room, rid)
+
+    await _room_action(session, host, fmt, run)
+
+
 @_cmd("/help", "Show this help")
 async def _cmd_help(
     arg: str,  # noqa: ARG001 — dispatch-contract params (see COMMANDS docstring)
@@ -5395,6 +5711,7 @@ async def _cmd_help(
     # newly registered command is never silently hidden from /help.
     groups: list[tuple[str, list[str]]] = [
         ("Chat", ["/new", "/clear", "/switch", "/fork", "/history", "/cancel"]),
+        ("Room", ["/people", "/waiting", "/handoff", "/land", "/approve", "/decline"]),
         ("Context", ["/compact", "/context", "/model", "/effort"]),
         ("Display", ["/theme"]),
         ("Diagnostics", ["/logs", "/report"]),

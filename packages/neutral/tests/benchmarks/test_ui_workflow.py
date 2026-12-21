@@ -12,9 +12,10 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 _ROOT = REPO_ROOT
-_WORKFLOW = yaml.safe_load((_ROOT / ".github/workflows/benchmark-ui.yml").read_text())
+_WORKFLOW = yaml.safe_load(read_workflow("benchmark-ui.yml"))
 _DETECT = next(
     step["run"] for step in _WORKFLOW["jobs"]["detect"]["steps"] if step.get("id") == "changes"
 )

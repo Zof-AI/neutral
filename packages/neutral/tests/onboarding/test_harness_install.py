@@ -1671,8 +1671,8 @@ def test_harness_cli_logged_in_agy_uses_exit_code(
 
 
 def test_harness_cli_logged_in_false_when_binary_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No CLI binary on PATH → False without spawning a status check."""
-    monkeypatch.setattr(hi.shutil, "which", lambda name: None)
+    """No CLI binary in any install location → False without a status check."""
+    monkeypatch.setattr(hi, "resolve_cli_binary", lambda name, **kwargs: None)
 
     def _explode(*a: object, **k: object) -> None:
         raise AssertionError("status spawned despite missing binary")

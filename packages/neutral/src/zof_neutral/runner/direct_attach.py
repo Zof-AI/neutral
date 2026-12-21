@@ -46,6 +46,7 @@ from fastapi import FastAPI, Query, WebSocket
 from starlette import status
 
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
+from zof_neutral.terminals.ws_common import WS_CLOSE_TERMINAL_DETACHED
 
 _logger = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ _STARTUP_TIMEOUT_S: Final[float] = 5.0
 _STARTUP_POLL_S: Final[float] = 0.01
 
 _SHUTDOWN_TIMEOUT_S: Final[float] = 2.0
+# How often an open writable attach asks again whether its session joined a room.
+TYPING_RECHECK_S: float = 2.0
 
 # The attach handler contract shared with ``runner/app.py``'s
 # ``terminal_resource_attach_ws`` route.
@@ -144,6 +147,7 @@ def create_direct_attach_app(
     *,
     token: str,
     allowed_origins: frozenset[str],
+    typing_refused: Callable[[str], Awaitable[str | None]] | None = None,
 ) -> FastAPI:
     """Build the minimal ASGI app served on the loopback listener.
 
@@ -162,6 +166,8 @@ def create_direct_attach_app(
         (``app.state.terminal_attach_handler``).
     :param token: Bearer token required on every handshake.
     :param allowed_origins: Browser origins allowed to connect.
+    :param typing_refused: Why typing into a session must go through the server's room
+        checks instead, or ``None``; this listener has none of its own.
     :returns: The FastAPI app for :func:`start_direct_attach_listener`.
     """
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
@@ -195,15 +201,44 @@ def create_direct_attach_app(
         if not _authorized(websocket):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
-        await attach_handler(
-            websocket,
-            session_id,
-            terminal_id,
-            read_only=read_only,
-            await_launch=await_launch,
-        )
+        if read_only or typing_refused is None:
+            await attach_handler(
+                websocket, session_id, terminal_id, read_only=read_only, await_launch=await_launch
+            )
+            return
+        refused = await typing_refused(session_id)
+        if refused is not None:
+            await websocket.accept()
+            await websocket.send_bytes(f"\r\n{refused}\r\n".encode())
+            await websocket.close(code=WS_CLOSE_TERMINAL_DETACHED, reason=refused[:120])
+            return
+        # Asked again while open: a session's room labels are saved after it starts.
+        ended: list[str] = []
+        watch = asyncio.create_task(_watch_typing(session_id, typing_refused, ended))
+        try:
+            await attach_handler(
+                websocket,
+                session_id,
+                terminal_id,
+                read_only=False,
+                await_launch=await_launch,
+                typing_ended=lambda: ended[0] if ended else None,
+            )
+        finally:
+            watch.cancel()
 
     return app
+
+
+async def _watch_typing(
+    session_id: str, typing_refused: Callable[[str], Awaitable[str | None]], ended: list[str]
+) -> None:
+    """Note in *ended* why typing stopped, once *typing_refused* gives a reason."""
+    while not ended:
+        await asyncio.sleep(TYPING_RECHECK_S)
+        refused = await typing_refused(session_id)
+        if refused is not None:
+            ended.append(refused)
 
 
 async def _await_quietly(task: asyncio.Task[None]) -> None:

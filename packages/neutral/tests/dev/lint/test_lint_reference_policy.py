@@ -12,6 +12,7 @@ import yaml
 from scripts.dev.lint import lint_reference_policy as policy
 from scripts.dev.lint.lint_reference_policy import check, git, violates
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 
 @pytest.fixture
@@ -421,7 +422,7 @@ def test_cli_uses_push_range_and_does_not_echo_values(
 def test_hook_and_ci_enforce_policy(repository: Path, prohibited_name: str, base: str) -> None:
     root = REPO_ROOT
     hook = (root / ".pre-commit-config.yaml").read_text()
-    workflow = (root / ".github/workflows/lint.yml").read_text()
+    workflow = read_workflow("lint.yml")
     assert "entry: python3 scripts/dev/lint/lint_reference_policy.py" in hook
     hooks = {
         item["id"]: item

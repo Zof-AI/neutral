@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
+from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF, MAX_PATHS
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
     LEVEL_MANAGE,
@@ -18,13 +18,26 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
+from zof_neutral.server.neutral_room_changes import (
+    RoomChanges,
+    RoomChangesReader,
+    RoomFileChange,
+)
+from zof_neutral.server.neutral_room_feed import RoomFeed, room_feed
 from zof_neutral.server.neutral_room_handoff import (
     HandoffTarget,
     handoff_draft,
+    handoff_models,
 )
-from zof_neutral.server.neutral_room_land import RoomLand
-from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests
-from zof_neutral.server.neutral_room_switch import as_ordinary_chat
+from zof_neutral.server.neutral_room_land import (
+    LAND_MESSAGE_TOO_LONG,
+    MAX_LAND_MESSAGE,
+    RoomLand,
+)
+from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
+from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests, waiting_for
+from zof_neutral.server.neutral_room_switch import as_ordinary_chat, requests_expired_before
+from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import (
@@ -32,10 +45,29 @@ from zof_neutral.server.routes._auth_helpers import (
     require_access,
     require_workspace_files,
 )
-from zof_neutral.server.routes._browser_session import require_person, session_page
+from zof_neutral.server.routes._browser_session import needs_person, require_person, session_page
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
+
+
+class AgentsStopped(BaseModel):
+    """The agents told to stop, by key, and those that couldn't be reached."""
+
+    stopped: list[str]
+    failed: list[str] = []
+    # Why each failed agent wasn't stopped, by key, so the person sees the real reason.
+    reasons: dict[str, str] = {}
+
+
+class UndoAgentWork(BaseModel):
+    """The files to put back, and the work (from ``/changes``) the person was shown."""
+
+    model_config = ConfigDict(extra="forbid")
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    paths: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(
+        min_length=1, max_length=MAX_PATHS
+    )
 
 
 class AddRoomAgent(BaseModel):
@@ -60,6 +92,8 @@ class LandPress(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     confirm: str | None = Field(default=None, min_length=1, max_length=64)
+    # The Land commit's message as the person edited it; the default when left out.
+    message: str | None = Field(default=None, min_length=1, max_length=100_000)
 
 
 class LandingAgent(BaseModel):
@@ -83,6 +117,8 @@ class LandPreview(BaseModel):
     files: int = 0
     added: int = 0
     removed: int = 0
+    # The Land commit message the dialog starts from; empty while a Land runs.
+    message: str = ""
 
 
 class HandoffDraft(BaseModel):
@@ -91,6 +127,17 @@ class HandoffDraft(BaseModel):
     brief: str
     chars: int
     tokens: int
+
+
+class HandoffModel(BaseModel):
+    id: str
+    name: str
+
+
+class HandoffModels(BaseModel):
+    """Models the room's computer confirms for the next agent; the default needs none."""
+
+    models: list[HandoffModel]
 
 
 class DecideRequest(BaseModel):
@@ -107,6 +154,22 @@ class RequestDecided(BaseModel):
     status: Literal["approved", "declined"]
 
 
+class WaitingRequest(BaseModel):
+    id: str
+    agent: str
+    agent_name: str
+    from_name: str
+    created_at: str
+    expires_at: str
+
+
+class WaitingRequests(BaseModel):
+    """Requests waiting for the caller's OK; only a signed-in browser shows their text or decides."""
+
+    requests: list[WaitingRequest]
+    decide_in_browser: bool = True
+
+
 class StartHandoff(BaseModel):
     """A person's Start: the next agent and the brief they reviewed."""
 
@@ -121,6 +184,8 @@ class StartHandoff(BaseModel):
     with_diff: bool = False
     # The person's choice to end a background command; without it such a hand-off is refused.
     stop_background: bool = False
+    # The person's choice to end the agent's running turn; without it such a hand-off is refused.
+    stop_turn: bool = False
 
 
 class RoomSettingsPatch(BaseModel):
@@ -142,6 +207,7 @@ def register_room_routes(
 ) -> None:
     router.add_event_handler("shutdown", rooms.shutdown)
     land = RoomLand(rooms)
+    changes = RoomChangesReader(rooms)
 
     async def room_for(request: Request, session_id: str, level: int) -> tuple[Any, str | None]:
         room = parse_uuid(session_id)
@@ -169,6 +235,22 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to hand off an agent's work.", code=ErrorCode.FORBIDDEN)
         return conv, user_id
 
+    async def person_acting(request: Request, session_id: str, action: str) -> tuple[Any, str]:
+        """A signed-in person with edit access, never an agent's or a program's token."""
+        conv, user_id = await room_for(request, session_id, LEVEL_EDIT)
+        person_decides(request, session_id, action)
+        if user_id is None:
+            raise ZofNeutralError(f"Sign in to {action}.", code=ErrorCode.FORBIDDEN)
+        require_rooms()
+        return conv, user_id
+
+    async def files_allowed(user_id: str | None, conv: Any) -> bool:
+        try:
+            await asyncio.to_thread(require_workspace_files, user_id, conv, permissions, store)
+        except ZofNeutralError:
+            return False
+        return True
+
     async def person_in_browser(request: Request, session_id: str) -> tuple[Any, str]:
         """The signed-in person, proven by their browser's own sign-in.
 
@@ -179,6 +261,7 @@ def register_room_routes(
         if (
             is_agent_connection(request)
             or not isinstance(auth, UnifiedAuthProvider)
+            or user_id is None
             or not auth.has_browser_session(request, user_id)
         ):
             raise ZofNeutralError(APPROVE_IN_BROWSER, code=ErrorCode.FORBIDDEN)
@@ -196,6 +279,7 @@ def register_room_routes(
             user_id,
             agent_store=getattr(request.app.state, "agent_store", None),
             host_store=getattr(request.app.state, "host_store", None),
+            files=await files_allowed(user_id, conv),
         )
         # No agent can join while rooms are off, and there is no agents' work to share.
         return members if on else {**members, "addable": [], "can_manage": False}
@@ -228,7 +312,7 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to remove an agent.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "remove an agent from this room")
         require_rooms()
-        await rooms.remove(request.app, conv, user_id, key)
+        await rooms.remove(request.app, conv, user_id, key, announce=True)
         return Response(status_code=204)
 
     @router.get("/sessions/{session_id}/room-settings")
@@ -264,6 +348,71 @@ def register_room_routes(
         conflicts = await asyncio.to_thread(rooms.conflicts, conv.id)
         return {"paths": rooms.changed_paths(conv.id), "conflicts": conflicts}
 
+    @router.get("/sessions/{session_id}/changes")
+    async def room_changes(request: Request, session_id: str) -> RoomChanges:
+        """The room's work that hasn't landed, by file, with the agents that changed each."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        require_rooms()
+        # Someone who may view the room but not open its files sees no file names either.
+        if not await files_allowed(user_id, conv):
+            raise ZofNeutralError(
+                "You need edit access, or the owner's file sharing, to see this room's files.",
+                code=ErrorCode.FORBIDDEN,
+            )
+        # Undo needs a signed-in person in the browser, as Land does; a token only reads.
+        refusal = "Undo in the browser, signed in." if needs_person(request, auth) else None
+        return await changes.changes(conv, user_id, refusal=refusal)
+
+    @router.get("/sessions/{session_id}/changes/file")
+    async def room_changed_file(
+        request: Request,
+        session_id: str,
+        path: Annotated[str, Query(min_length=1, max_length=4096)],
+        author: Annotated[str, Query(min_length=1, max_length=80)],
+    ) -> RoomFileChange:
+        """One agent's version of a file beside the version its work started from."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        require_rooms()
+        await asyncio.to_thread(require_workspace_files, user_id, conv, permissions, store)
+        return await changes.file(conv, path, author)
+
+    @router.get("/sessions/{session_id}/activity")
+    async def room_activity(
+        request: Request,
+        session_id: str,
+        after: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+    ) -> RoomFeed:
+        """Who changed, landed or handed off what, newest first; *after* reads older entries."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        require_rooms()
+        files = await files_allowed(user_id, conv)
+        return await asyncio.to_thread(room_feed, rooms, conv, after, files=files)
+
+    @router.post("/sessions/{session_id}/agents/stop")
+    async def stop_room_agents(request: Request, session_id: str) -> AgentsStopped:
+        """Stop every working agent; the room's owner only."""
+        conv, user_id = await person_acting(request, session_id, "stop agents")
+        stopped, failed = await stop_all_agents(rooms, request.app, conv, user_id)
+        return AgentsStopped(stopped=stopped, failed=list(failed), reasons=failed)
+
+    @router.post("/sessions/{session_id}/agents/{key}/stop")
+    async def stop_room_agent(request: Request, session_id: str, key: str) -> AgentsStopped:
+        """Stop this agent's turn; it stays in the room with its work so far."""
+        conv, user_id = await person_acting(request, session_id, "stop an agent")
+        await stop_agent(rooms, request.app, conv, key, user_id)
+        return AgentsStopped(stopped=[key])
+
+    @router.post("/sessions/{session_id}/agents/{key}/undo")
+    async def undo_room_agent_work(
+        request: Request, session_id: str, key: str, body: UndoAgentWork
+    ) -> RoomUndo:
+        """Put files in this agent's copy back; the person who added it only."""
+        conv, user_id = await person_acting(request, session_id, "undo an agent's work")
+        paths = list(dict.fromkeys(body.paths))
+        result = await undo_agent_work(rooms, request.app, conv, key, user_id, body.commit, paths)
+        changes.forget(conv.id)
+        return result
+
     @router.post("/sessions/{session_id}/land/preview")
     async def preview_land(request: Request, session_id: str) -> LandPreview:
         """What would land without Zof's check, for a person to confirm; writes nothing."""
@@ -271,11 +420,14 @@ def register_room_routes(
         if user_id is None:
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         work = await land.preview(request.app, conv)
-        if isinstance(work, str):
-            return LandPreview(running=work == "running")
+        if work == "running":
+            return LandPreview(running=True)
+        if work == "checked":
+            return LandPreview(message=await land.default_message(conv))
         return LandPreview(
             confirm=work.confirm,
             agents=[LandingAgent(**agent) for agent in work.agents],
+            message=await land.default_message(conv, work.names),
             **work.total,
         )
 
@@ -292,8 +444,25 @@ def register_room_routes(
             raise ZofNeutralError("Sign in to land work.", code=ErrorCode.FORBIDDEN)
         person_decides(request, session_id, "land this room's work")
         confirm = body.confirm if body is not None else None
-        run = await land.start(request.app, conv, user_id, confirm)
+        message = body.message.strip() or None if body is not None and body.message else None
+        if message is not None and len(message) > MAX_LAND_MESSAGE:
+            raise ZofNeutralError(LAND_MESSAGE_TOO_LONG, code=ErrorCode.INVALID_INPUT)
+        run = await land.start(request.app, conv, user_id, confirm, message)
         return LandStarted(land_id=run.land_id, started_at=run.started_at)
+
+    @router.get("/sessions/{session_id}/requests")
+    async def room_waiting_requests(request: Request, session_id: str) -> WaitingRequests:
+        """Requests waiting for the caller, who added the agent asked; never an agent's read."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        if is_agent_connection(request):
+            raise ZofNeutralError(
+                "An agent can't read a room's waiting requests.", code=ErrorCode.FORBIDDEN
+            )
+        if user_id is None or not rooms.collaboration:
+            return WaitingRequests(requests=[])
+        expired_before = await asyncio.to_thread(requests_expired_before, store)
+        waiting = await asyncio.to_thread(waiting_for, store, conv.id, user_id, expired_before)
+        return WaitingRequests(requests=[WaitingRequest(**asked) for asked in waiting])
 
     @router.post("/sessions/{session_id}/requests/{request_id}")
     async def decide_room_request(
@@ -318,6 +487,18 @@ def register_room_routes(
         draft = await handoff_draft(rooms, request.app, conv, key, user_id, with_diff=with_diff)
         return HandoffDraft(**draft)
 
+    @router.get("/sessions/{session_id}/agents/{key}/handoff/models")
+    async def room_agent_handoff_models(
+        request: Request,
+        session_id: str,
+        key: str,
+        harness: str = Query(min_length=1, max_length=64),
+    ) -> HandoffModels:
+        """The models the next agent may use, as the room's computer confirms them."""
+        conv, user_id = await person_in_room(request, session_id)
+        models = await handoff_models(rooms, request.app, conv, key, user_id, harness)
+        return HandoffModels(models=[HandoffModel(**model) for model in models])
+
     @router.post("/sessions/{session_id}/agents/{key}/handoff", status_code=201)
     async def start_room_agent_handoff(
         request: Request, session_id: str, key: str, body: StartHandoff
@@ -335,7 +516,14 @@ def register_room_routes(
             brief = str(draft["brief"])
         target = HandoffTarget(body.harness, body.name, body.model, body.host_id)
         agent = await rooms.start_handoff(
-            request, conv, key, target, brief, user_id, stop_background=body.stop_background
+            request,
+            conv,
+            key,
+            target,
+            brief,
+            user_id,
+            stop_background=body.stop_background,
+            stop_turn=body.stop_turn,
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)

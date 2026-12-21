@@ -158,11 +158,11 @@ export function HarnessFixDialog(props: HarnessFixDialogProps) {
   // Entry phase for a fix mode. ``startsUpdate`` is false when a readiness
   // change, not the user, lands on "update": show the Update button instead.
   const phaseForMode = useCallback(
-    (fixMode: HarnessFixMode, startsUpdate = true): Phase => {
+    (fixMode: HarnessFixMode, shouldStartUpdate = true): Phase => {
       if (fixMode === "switch") return "confirm";
       if (fixMode === "tmux") return "tmux";
       if (!installable && (fixMode === "install" || fixMode === "update")) return "setup";
-      if (fixMode === "update") return startsUpdate ? "progress" : "install";
+      if (fixMode === "update") return shouldStartUpdate ? "progress" : "install";
       if (fixMode === "install" && !hasCredentialCards) return "install";
       return credentialChoicePhase;
     },

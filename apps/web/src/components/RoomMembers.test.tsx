@@ -10,6 +10,8 @@ import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent, initChatStore } from "@/store/chatStore";
 import { RoomMembersButton, RoomOverlapWarning, RoomTypingIndicator } from "./RoomMembers";
 
+vi.mock("@/shell/RoomWorkView", () => ({ RoomWorkView: () => null }));
+
 const ROOM = "conv_room";
 const collaborationOn = { features: { room_collaboration: true } } as unknown as ServerInfo;
 const collaborationOff = { features: { room_collaboration: false } } as unknown as ServerInfo;
@@ -75,6 +77,11 @@ function renderButton(props: { compact?: boolean } = {}, info = collaborationOn)
 async function openPanel() {
   fireEvent.click(await screen.findByTestId("room-members-trigger"));
   return screen.findByTestId("room-members-panel");
+}
+
+/** The member list, opened again only if a dialog closed it. */
+async function shownPanel() {
+  return screen.queryByTestId("room-members-panel") ?? openPanel();
 }
 
 describe("RoomMembersButton", () => {
@@ -166,6 +173,19 @@ describe("RoomMembersButton", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("gives way in a narrow header, the summary first, so Land beside it stays visible", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(members));
+    renderButton();
+    const trigger = await screen.findByTestId("room-members-trigger");
+    expect(trigger).toHaveClass("min-w-0", "shrink");
+    expect(trigger).not.toHaveClass("shrink-0");
+    expect(await screen.findByText("2 people · 3 agents")).toHaveClass(
+      "hidden",
+      "truncate",
+      "@[44rem]/chat-header:inline",
+    );
+  });
+
   it("counts people and agents, Zof included, and lists each member", async () => {
     vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(members));
     renderButton();
@@ -182,10 +202,34 @@ describe("RoomMembersButton", () => {
         .map((row) => row.textContent),
     ).toEqual([
       "Zof",
-      "Claude CodedefaultIdle · added by Leila Arden",
+      // Its owner sees its session, so may switch it.
+      "Claude CodedefaultIdle · added by Leila ArdenSwitch",
       "CodexWorking · added by Theo ValeRemove",
     ]);
     expect(within(panel).getAllByRole("button", { name: /^Remove/ })).toHaveLength(1);
+  });
+
+  it("moves the default badge and the Switch control to the agent the room switched to", async () => {
+    const [own, codex] = members.agents;
+    const switched = {
+      ...members,
+      agents: [
+        { ...own, idle: true, handed_to: "codex" },
+        { ...codex, status: "idle", added_by: "u1", session_id: "s_codex" },
+      ],
+    };
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(switched));
+    renderButton();
+    const panel = await openPanel();
+    expect(
+      within(panel)
+        .getAllByTestId("room-agent")
+        .map((row) => row.textContent),
+    ).toEqual([
+      "Zof",
+      "Claude CodeHanded off · added by Leila Arden",
+      "CodexdefaultIdle · added by Theo ValeSwitchRemove",
+    ]);
   });
 
   it("adds and removes agents, then reads the members again", async () => {
@@ -200,12 +244,25 @@ describe("RoomMembersButton", () => {
       );
     renderButton();
     const panel = await openPanel();
+    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+    // Removing asks first; Cancel changes nothing.
     fireEvent.click(within(panel).getByRole("button", { name: "Remove Codex" }));
+    let confirm = await screen.findByRole("dialog", { name: "Remove Codex?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deletes()).toHaveLength(0);
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Remove Codex" }));
+    confirm = await screen.findByRole("dialog", { name: "Remove Codex?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(`/v1/sessions/${ROOM}/agents/codex`, { method: "DELETE" }),
     );
-    fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
-    fireEvent.click(within(panel).getByRole("button", { name: "Codex" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const reads = () =>
+      fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`).length;
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Add agent" }));
+    const beforeAdd = reads();
+    fireEvent.click(within(await shownPanel()).getByRole("button", { name: "Codex" }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(`/v1/sessions/${ROOM}/agents`, {
         method: "POST",
@@ -213,11 +270,8 @@ describe("RoomMembersButton", () => {
         body: JSON.stringify({ harness: "codex-native" }),
       }),
     );
-    await waitFor(() =>
-      expect(
-        fetch.mock.calls.filter(([path]) => path === `/v1/sessions/${ROOM}/members`),
-      ).toHaveLength(4),
-    );
+    // The list is read again once the agent is added.
+    await waitFor(() => expect(reads()).toBeGreaterThan(beforeAdd));
   });
 
   it("shows the server's reason when adding fails", async () => {
@@ -504,5 +558,17 @@ describe("RoomTypingIndicator", () => {
     const event = parseEvent("room.members_changed", { conversation_id: ROOM });
     act(() => handleSessionEvent(event!, ROOM));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the room's work on phones and tablets", () => {
+  const managed = { ...members, settings: { push: false, base: null }, can_manage: true };
+
+  it("opens the room's changes and activity over the screen", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockResolvedValue(Response.json(managed));
+    renderButton({ compact: true });
+    const panel = await openPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Changes and activity" }));
+    expect(await screen.findByRole("dialog", { name: "Changes and activity" })).toBeInTheDocument();
   });
 });

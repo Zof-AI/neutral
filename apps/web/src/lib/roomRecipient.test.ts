@@ -65,6 +65,12 @@ describe("addressMessage", () => {
     expect(address("add a test", main).plainText).toBe("add a test");
   });
 
+  it("leaves a message to the agent the room's own agent was switched to as typed", () => {
+    // Untagged, the room sends it to whoever holds the work when it arrives, even mid-hand-off.
+    const successor = { ...finisher, takesUntagged: true };
+    expect(address("add a test", successor).plainText).toBe("add a test");
+  });
+
   it.each([
     "@Codex, review this",
     "@Menu finisher, go",
@@ -200,6 +206,19 @@ describe("useRoomRecipient", () => {
     );
     expect(state("failed").pending).toBe(false);
     expect(state("none")).toEqual({ recipient: null, lost: null, pending: false });
+  });
+
+  it("sends to the agent the room's own agent was switched to", () => {
+    const switched = { ...main, handedOff: true, handedTo: "menu-finisher" };
+    expect(read("r1", room(switched, finisher))).toEqual({
+      recipient: finisher,
+      lost: null,
+      pending: false,
+    });
+    pickRoomRecipient("r1", main);
+    expect(read("r1", room(switched, finisher)).lost).toBe(
+      "Codex handed off its work. Your messages go to Claude Code · Menu finisher now.",
+    );
   });
 
   it("doesn't hand the choice to a later agent that got the same key", () => {

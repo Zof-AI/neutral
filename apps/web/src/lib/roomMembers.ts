@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { authenticatedFetch } from "./identity";
 import { apiErrorFromResponse } from "./sessionsApi";
+import { parseRoomAgentActivity, type RoomAgentActivity } from "./conversationItems";
 import { nativeCodingAgentForHarness } from "./nativeCodingAgents";
 import { zofRoutesAt, type RoomTags } from "./roomTags";
 import type { ThirdEyeSituation } from "./zofThirdEye";
@@ -13,7 +14,7 @@ export interface RoomPerson {
   role: string | null;
 }
 
-export interface RoomAgent {
+export interface RoomAgent extends Partial<RoomAgentActivity> {
   key: string;
   name: string;
   harness: string;
@@ -21,12 +22,21 @@ export interface RoomAgent {
   isDefault: boolean;
   addedByName: string | null;
   removable: boolean;
-  /** The viewer added this agent and it has work to pass on, so they may hand it off. */
+  /**
+   * The viewer added this agent and it has work to pass on, so they may hand it off. For the
+   * room's own agent that is its owner switching it.
+   */
   canHandOff: boolean;
   /** It handed its work to another agent and takes no more turns. */
   handedOff: boolean;
+  /** The key of the agent that took its work, when known. */
+  handedTo?: string;
+  /** Untagged messages reach it: the room's own agent, or whoever it was switched or handed to. */
+  takesUntagged?: boolean;
   /** The agent's own session, sent only to the person who can open it. */
   sessionId?: string;
+  /** The viewer added it or owns the room, so may stop its turn. */
+  stoppable?: boolean;
 }
 
 export interface RoomAgentChoice {
@@ -53,8 +63,12 @@ export interface RoomMembers {
   zof: boolean;
   addable: RoomAgentChoice[];
   settings?: RoomSettings;
+  /** The room's folder on its computer, once an agent has needed a copy of it. */
+  folder?: string | null;
   /** The viewer owns or manages the room, so may change its settings. */
   canManage?: boolean;
+  /** The viewer owns the room, so may stop every agent at once. */
+  canStopAll?: boolean;
   /** Waiting requests asked before this (epoch ms) expired when rooms were turned off. */
   requestsExpiredBefore?: number | null;
 }
@@ -78,8 +92,12 @@ export function parseRoomAgent(raw: unknown): RoomAgent | null {
     addedByName: nonEmpty(agent.added_by_name) ? agent.added_by_name : null,
     removable: agent.removable === true,
     // The server shows the session only to the agent's adder, the one person who may hand off.
-    canHandOff: agent.default !== true && agent.idle !== true && nonEmpty(agent.session_id),
+    // For the room's own agent that person is its owner, who may switch it; the server checks.
+    canHandOff: agent.idle !== true && nonEmpty(agent.session_id),
+    ...parseRoomAgentActivity(agent),
+    stoppable: agent.stoppable === true,
     handedOff: agent.idle === true,
+    ...(agent.idle === true && nonEmpty(agent.handed_to) && { handedTo: agent.handed_to }),
     ...(nonEmpty(agent.session_id) && { sessionId: agent.session_id }),
   };
 }
@@ -91,6 +109,24 @@ function listOf<T>(value: unknown, parse: (raw: unknown) => T | null): T[] {
 function parseRoomSettings(raw: unknown): RoomSettings {
   const body = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return { push: body.push === true, base: nonEmpty(body.base) ? body.base : null };
+}
+
+/** Who untagged messages reach: the room's own agent, or the agent it was switched to. */
+export function roomMainAgent(agents: readonly RoomAgent[]): RoomAgent | null {
+  let main = agents.find((agent) => agent.isDefault) ?? null;
+  const seen = new Set<string>();
+  while (main?.handedOff && main.handedTo && !seen.has(main.key)) {
+    seen.add(main.key);
+    const next: string = main.handedTo;
+    main = agents.find((agent) => agent.key === next) ?? main;
+  }
+  return main;
+}
+
+function withUntaggedTarget(agents: RoomAgent[]): RoomAgent[] {
+  const main = roomMainAgent(agents);
+  if (!main || main.handedOff) return agents;
+  return agents.map((agent) => (agent === main ? { ...agent, takesUntagged: true } : agent));
 }
 
 export function parseRoomMembers(raw: unknown): RoomMembers | null {
@@ -105,7 +141,7 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
         ? { id, name, role: nonEmpty(role) ? role : null }
         : null;
     }),
-    agents: listOf(body.agents, parseRoomAgent),
+    agents: withUntaggedTarget(listOf(body.agents, parseRoomAgent)),
     zof: body.zof === true,
     addable: listOf(body.addable, (choice) => {
       if (choice === null || typeof choice !== "object") return null;
@@ -115,7 +151,9 @@ export function parseRoomMembers(raw: unknown): RoomMembers | null {
         : null;
     }),
     settings: parseRoomSettings(body.settings),
+    folder: nonEmpty(body.folder) ? body.folder : null,
     canManage: body.can_manage === true,
+    canStopAll: body.can_stop_all === true,
     requestsExpiredBefore:
       typeof body.requests_expired_before === "string"
         ? Date.parse(body.requests_expired_before)
@@ -162,6 +200,38 @@ export async function removeRoomAgent(sessionId: string, key: string): Promise<v
   if (!response.ok) throw await apiErrorFromResponse(response);
 }
 
+/** Stop an agent's turn; it stays in the room with its work so far. */
+export async function stopRoomAgent(sessionId: string, key: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${membersPath(sessionId)}/agents/${encodeURIComponent(key)}/stop`,
+    { method: "POST" },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
+/** Stop every working agent; throws naming any that couldn't be reached. */
+export async function stopAllRoomAgents(
+  sessionId: string,
+  agents: readonly RoomAgent[],
+): Promise<void> {
+  const response = await authenticatedFetch(`${membersPath(sessionId)}/agents/stop`, {
+    method: "POST",
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body = (await response.json()) as { failed?: unknown; reasons?: unknown };
+  const failed = Array.isArray(body.failed) ? body.failed : [];
+  if (failed.length === 0) return;
+  // Older servers send no reasons; then only the names are known.
+  const reasons =
+    body.reasons !== null && typeof body.reasons === "object"
+      ? (body.reasons as Record<string, unknown>)
+      : {};
+  const said = failed.map((key) => reasons[String(key)]).filter(nonEmpty);
+  if (said.length === failed.length) throw new Error(said.join(" "));
+  const names = failed.map((key) => agents.find((agent) => agent.key === key)?.name ?? String(key));
+  throw new Error(`Couldn't stop ${names.join(" and ")}. Try again.`);
+}
+
 /** Change the room's settings; only its owner or managers may. */
 export async function patchRoomSettings(
   sessionId: string,
@@ -194,12 +264,14 @@ export interface RoomLandingAgent {
 
 /** Work a person must OK before it lands without Zof's check. */
 export interface RoomLandPreview {
-  /** Sent back with Land, so only the work shown here can land. */
-  confirm: string;
+  /** Sent back with Land, so only the work shown here can land; null when Zof checks it. */
+  confirm: string | null;
   agents: RoomLandingAgent[];
   files: number;
   added: number;
   removed: number;
+  /** The Land commit's message the person starts from. */
+  message: string;
 }
 
 const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
@@ -218,7 +290,7 @@ function parseLandingAgent(raw: unknown): RoomLandingAgent | null {
   };
 }
 
-/** What a press of Land meets: work to OK, a Land already running, or Zof's check. */
+/** What a press of Land meets: a message (and unchecked work) to OK, a running Land, or Zof's check. */
 export type RoomLandStart = RoomLandPreview | "running" | "checked";
 
 /** Ask what Land would do; nothing is written. Work comes back only where Zof isn't connected. */
@@ -230,9 +302,13 @@ export async function previewRoomLand(sessionId: string): Promise<RoomLandStart>
   if (response.status === 404) return "checked";
   if (!response.ok) throw await apiErrorFromResponse(response);
   const body = (await response.json()) as Record<string, unknown>;
-  if (!nonEmpty(body.confirm)) return body.running === true ? "running" : "checked";
+  if (body.running === true) return "running";
+  const message = typeof body.message === "string" ? body.message : "";
+  // A server without one-commit Land sends no message, so Zof's check starts at once.
+  if (!nonEmpty(body.confirm) && !message.trim()) return "checked";
   return {
-    confirm: body.confirm,
+    confirm: nonEmpty(body.confirm) ? body.confirm : null,
+    message,
     agents: listOf(body.agents, parseLandingAgent),
     files: countOf(body.files),
     added: countOf(body.added),
@@ -243,14 +319,23 @@ export async function previewRoomLand(sessionId: string): Promise<RoomLandStart>
 /**
  * Start Land: Zof checks the agents' combined work, then it lands in the room's folder.
  * With *confirm*, the person OKed that preview and it lands without Zof's check.
+ * *message* is the one Land commit's message; the server writes its default without one.
  * Null when the server didn't name the run, so its end can't be followed.
  */
-export async function landRoom(sessionId: string, confirm?: string): Promise<RoomLandRun | null> {
+export async function landRoom(
+  sessionId: string,
+  confirm?: string,
+  message?: string,
+): Promise<RoomLandRun | null> {
+  const press = {
+    ...(confirm && { confirm }),
+    ...(message?.trim() && { message: message.trim() }),
+  };
   const response = await authenticatedFetch(`${membersPath(sessionId)}/land`, {
     method: "POST",
-    ...(confirm && {
+    ...(Object.keys(press).length > 0 && {
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm }),
+      body: JSON.stringify(press),
     }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
@@ -262,6 +347,8 @@ export async function landRoom(sessionId: string, confirm?: string): Promise<Roo
 
 /** The server's code for a hand-off that would stop a background command. */
 export const BACKGROUND_WORK_RUNNING = "background_work_running";
+/** The server refused because the hand-off would end the agent's running turn. */
+export const AGENT_WORKING = "agent_working";
 
 /** The server's own cap on a hand-off brief; an edited brief over it is refused. */
 export const HANDOFF_BRIEF_CAP = 12_000;
@@ -313,12 +400,43 @@ export async function fetchHandoffBrief(
   return { brief, chars, tokens };
 }
 
+export interface HandoffModel {
+  id: string;
+  name: string;
+}
+
+/** The models the room's computer confirms *harness* offers; the server checks again on Start. */
+export async function fetchHandoffModels(
+  sessionId: string,
+  key: string,
+  harness: string,
+  signal?: AbortSignal,
+): Promise<HandoffModel[]> {
+  const response = await authenticatedFetch(
+    `${handoffPath(sessionId, key)}/models?harness=${encodeURIComponent(harness)}`,
+    { signal },
+  );
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body: unknown = await response.json().catch(() => null);
+  const models = (body as { models?: unknown } | null)?.models;
+  return Array.isArray(models)
+    ? models.flatMap((row: unknown) => {
+        const { id, name } = (row ?? {}) as Record<string, unknown>;
+        return nonEmpty(id) && nonEmpty(name) ? [{ id, name }] : [];
+      })
+    : [];
+}
+
 export interface HandoffStart {
   harness: string;
+  /** One the room's computer confirmed; left out keeps the agent's default model. */
+  model?: string;
   brief: string;
   withDiff: boolean;
   /** The person chose to end a command the agent still runs in the background. */
   stopBackground?: boolean;
+  /** The person chose to end the agent's running turn. */
+  stopTurn?: boolean;
 }
 
 /** The person's Start: checkpoint the agent's work and start the next agent on it. */
@@ -334,7 +452,9 @@ export async function postHandoff(
       harness: start.harness,
       brief: start.brief,
       with_diff: start.withDiff,
+      ...(start.model && { model: start.model }),
       ...(start.stopBackground && { stop_background: true }),
+      ...(start.stopTurn && { stop_turn: true }),
     }),
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
@@ -438,9 +558,39 @@ export function applyRoomAgentStatus(
   }
   const next: RoomMembers = {
     ...members,
-    agents: members.agents.map((agent) => (agent.key === agentKey ? { ...agent, status } : agent)),
+    agents: members.agents.map((agent) =>
+      agent.key !== agentKey
+        ? agent
+        : status === "working"
+          ? { ...agent, status }
+          : { ...agent, status, activity: null, startedAt: null },
+    ),
   };
   client.setQueryData(key, next);
+}
+
+/** Apply a live activity to the cached members; an agent it doesn't know changes nothing. */
+export function applyRoomAgentActivity(
+  client: QueryClient,
+  sessionId: string,
+  agentKey: string,
+  activity: RoomAgentActivity,
+): void {
+  client.setQueryData<RoomMembers | null>(roomMembersKey(sessionId), (members) =>
+    members?.agents.some((agent) => agent.key === agentKey)
+      ? {
+          ...members,
+          agents: members.agents.map((agent) =>
+            agent.key === agentKey ? { ...agent, ...activity } : agent,
+          ),
+        }
+      : members,
+  );
+}
+
+/** An agent in the room is working; its turn runs in its own session, not the room's. */
+export function anyRoomAgentWorking(members: RoomMembers | null | undefined): boolean {
+  return members?.agents.some((agent) => agent.status === "working") ?? false;
 }
 
 /** "Codex is typing…" for the room's working agents, or ``null`` when none is. */

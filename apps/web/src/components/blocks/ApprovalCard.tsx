@@ -33,7 +33,7 @@
 //   3. rolls back to "pending" on network error.
 
 import { getCurrentAuthorId } from "@/lib/identity";
-import { personName } from "@/projectHome/factoryTicketLabels";
+import { personLabel, personName } from "@/projectHome/factoryTicketLabels";
 import type { ApprovalSendFailure } from "@/lib/approvalSendFailure";
 import type { NativePermissionDelivery } from "@/lib/nativePermissionDelivery";
 import {
@@ -195,6 +195,8 @@ export interface SubagentRequester {
   sessionId: string;
   /** Session whose view shows the mirrored card, e.g. ``"conv_root"``. */
   ancestorSessionId: string;
+  /** The room agent that asked, when the card is mirrored into a room. */
+  roomAgentName?: string;
 }
 
 /**
@@ -275,9 +277,17 @@ function CommandPrefixButton({
   );
 }
 
-function SubagentRequesterLine({ sessionId, ancestorSessionId }: SubagentRequester) {
+function SubagentRequesterLine({ sessionId, ancestorSessionId, roomAgentName }: SubagentRequester) {
   const child = useDescendantSession(ancestorSessionId, sessionId);
   const search = sessionNavigationSearch(useLocation().search);
+  if (roomAgentName) {
+    // A room agent runs in its own session, outside the room's tree; the server names it.
+    return (
+      <span data-testid="approval-card-requester" className="text-sm">
+        Requested by <span className="font-medium text-foreground">{roomAgentName}</span>
+      </span>
+    );
+  }
   const label = (child && childPrimaryLabel(child)) || null;
   const link = (
     <Link
@@ -486,6 +496,8 @@ interface ApprovalCardProps {
     reason?: "unanswered";
     content?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
+    /** The user id of whoever gave the verdict, when known. */
+    by?: string;
   } | null;
   /**
    * Structured AskUserQuestion payload — set when the server-side
@@ -766,9 +778,10 @@ export function ApprovalCard({
   // that asked — and show nothing when the stamp names no vendor. A real policy
   // name renders verbatim so users can tell which of their policies asked.
   const isNativePolicy = isNativePolicyName(policyName);
-  const policyLabel = isNativePolicy
-    ? (nativeCodingAgentForPolicyName(policyName)?.displayName ?? "")
-    : policyName;
+  // In a room the header names the agent that asked, as "Requested by" does.
+  const policyLabel =
+    requester?.roomAgentName ??
+    (isNativePolicy ? (nativeCodingAgentForPolicyName(policyName)?.displayName ?? "") : policyName);
   // Native prompts also stamp a constant, internal-sounding phase
   // ("pre_tool_use", "codex_command_approval", ...). It carries no
   // information the card doesn't already show, so hide it for them.
@@ -1011,7 +1024,7 @@ export function ApprovalCard({
     : sendFailure?.reason === "offline"
       ? "Not sent. You're offline."
       : ownerOnlyRefused
-        ? "Not sent. Only the owner can allow more than this one request."
+        ? `Not sent. ${sendFailure.detail ?? "Only the owner can allow more than this one request."}`
         : "Not sent. Couldn't send.";
   const sendFailureNotice =
     sendFailure && !readOnly ? (
@@ -1178,6 +1191,10 @@ export function ApprovalCard({
       icon = <CheckIcon className="size-4 text-success" />;
       label = isExitPlanMode ? "Plan approved" : "Approved";
     }
+    // Only a real decision names who made it.
+    if (response.by && !autoResolved && response.action !== "cancel") {
+      label = `${label} by ${personLabel(response.by, viewerId)}`;
+    }
 
     // The gating message ("Claude wants to call **AskUserQuestion**") is
     // written in pending tense. On a question or plan card the ask has
@@ -1316,7 +1333,17 @@ export function ApprovalCard({
         )}
         {mustOpen ? (
           <>
-            <ElicitationMessage message={message} className="whitespace-pre-line" />
+            {isCodexCommandApproval ? (
+              // Codex's title repeats the whole command in markdown that breaks across lines.
+              <>
+                <span>Codex wants to run this command.</span>
+                {codexCommand.reason && (
+                  <span className="text-foreground">{codexCommand.reason}</span>
+                )}
+              </>
+            ) : (
+              <ElicitationMessage message={message} className="whitespace-pre-line" />
+            )}
             <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words">
               {isCodexCommandApproval ? codexCommand.command : contentPreview}
             </pre>
@@ -1482,7 +1509,11 @@ export function ElicitationCard({
   const conversationId = useScopedConversationId();
   const requester =
     item.targetSessionId && conversationId && item.targetSessionId !== conversationId
-      ? { sessionId: item.targetSessionId, ancestorSessionId: conversationId }
+      ? {
+          sessionId: item.targetSessionId,
+          ancestorSessionId: conversationId,
+          ...(item.roomAgent && { roomAgentName: item.roomAgent.name }),
+        }
       : null;
   return (
     <ApprovalCard

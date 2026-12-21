@@ -71,6 +71,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Final
@@ -182,12 +183,18 @@ def create_terminal_attach_router(
             conversation_store=conversation_store,
         )
         typing_gate = None
+        keystrokes = None
         if not read_only:
             refused = await _room_typing_closed(websocket, session_id, conversation_store)
             if refused is not None:
                 await _end_closed_attach(websocket, refused)
                 return
-            typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
+            view_only, keystrokes = await _room_input(websocket, session_id, conversation_store)
+            if view_only:
+                # The runner drops typing on a read-only attach too; this keeps it off the tunnel.
+                read_only, keystrokes = True, _no_keys
+            else:
+                typing_gate = _room_typing_gate(websocket, session_id, conversation_store)
         # WebSockets bypass the HTTP middleware that attributes debug-log rows
         # to the request's user; this handler task is per-connection.
         set_current_user_id(user_id)
@@ -274,6 +281,7 @@ def create_terminal_attach_router(
                                 session_id, terminal_id, attach_started_at
                             ),
                             may_type=typing_gate,
+                            keystrokes=keystrokes,
                         )
             except _RunnerWSClosed as closed:
                 code = (
@@ -337,6 +345,7 @@ def create_terminal_attach_router(
                 socket_path=str(entry.instance.socket_path),
                 tmux_target=entry.instance.tmux_target,
                 read_only=read_only,
+                keystrokes=keystrokes,
             )
 
     return router
@@ -509,8 +518,10 @@ def _room_typing_gate(
     are re-read at most every :data:`_ROOM_RECHECK_SECONDS`, for a change made since or elsewhere.
     """
     from zof_neutral.server.feature_flags import Feature, FeatureFlags
+    from zof_neutral.server.neutral_room_mode import follows_room_mode
     from zof_neutral.server.neutral_rooms import HANDED_OFF_LABEL
     from zof_neutral.server.room_direct_writes import (
+        ROOM_AGENT_TERMINAL_CLOSED,
         handed_off_here,
         handed_off_sentence,
     )
@@ -531,9 +542,87 @@ def _room_typing_gate(
         if successor is not None:
             return _fits_close_reason(handed_off_sentence({HANDED_OFF_LABEL: successor}))
         conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
-        return _room_typing_refusal(websocket.app.state, conv)
+        closed = _room_typing_refusal(websocket.app.state, conv)
+        if closed is None and conv is not None and conversation_store is not None:
+            # It joined a room since it opened: its room labels are saved after it starts.
+            if await asyncio.to_thread(follows_room_mode, conversation_store, conv):
+                return ROOM_AGENT_TERMINAL_CLOSED
+        return closed
 
     return refusal
+
+
+# The keys that cycle an agent's mode: Shift+Tab as xterm, kitty and modifyOtherKeys send it,
+# and Alt+M, Claude Code's other binding for it.
+_MODE_CYCLE = re.compile(
+    rb"\x1b\[Z|\x1b\[9;2(?::\d+)?u|\x1b\[27;2;9~|\x1b[mM]|\x1b\[(?:109|77);3(?::\d+)?u"
+)
+# Longer than any sequence above, so one split across frames is still seen whole.
+_MODE_CYCLE_TAIL = 16
+
+
+def without_mode_cycle(data: bytes) -> bytes:
+    """*data* without the mode-cycle keys, so typing can't move an agent out of the room's mode."""
+    return _MODE_CYCLE.sub(b"", data)
+
+
+def _no_keys(data: bytes) -> bytes:
+    del data
+    return b""
+
+
+class ModeCycleFilter:
+    """:func:`without_mode_cycle` across frames: a key split over two frames is dropped too.
+
+    It remembers the last bytes it let through, so the end of a split key is dropped
+    without holding back a lone Esc.
+    """
+
+    def __init__(self) -> None:
+        self._sent = b""
+
+    def __call__(self, data: bytes) -> bytes:
+        seen = self._sent + data
+        start = len(self._sent)
+        kept = bytearray()
+        at = start
+        for match in _MODE_CYCLE.finditer(seen):
+            if match.end() <= start:
+                continue
+            kept += seen[at : max(at, match.start())]
+            at = max(at, match.end())
+        kept += seen[at:]
+        self._sent = (self._sent + bytes(kept))[-_MODE_CYCLE_TAIL:]
+        return bytes(kept)
+
+
+async def _room_input(
+    websocket: WebSocket, session_id: str, conversation_store: ConversationStore | None
+) -> tuple[bool, Callable[[bytes], bytes] | None]:
+    """Whether typing into *session_id* only views it, and the filter for what is typed.
+
+    A room agent follows its room, so its terminal takes no keys: a prompt, ``!`` command or
+    ``/permissions`` typed there would skip the room's approvals. Unsure counts as a room agent.
+    """
+    from zof_neutral.server.neutral_room_mode import follows_room_mode, in_room
+
+    if conversation_store is None:
+        return False, ModeCycleFilter()
+    conv = await _read_room_state(websocket.app.state, session_id, conversation_store)
+    if conv is None:
+        return True, None
+    try:
+        agent, room = await asyncio.to_thread(
+            lambda: (
+                follows_room_mode(conversation_store, conv),
+                in_room(conversation_store, conv),
+            )
+        )
+    except Exception:  # noqa: BLE001 - unsure keeps the room's mode
+        return True, None
+    if agent:
+        return True, None
+    return False, ModeCycleFilter() if room else None
 
 
 def _log_attach_first_output(session_id: str, terminal_id: str, started_at: float) -> None:
@@ -582,6 +671,7 @@ async def _shuttle_ws_frames(
     runner_ws: object,
     on_first_output: Callable[[], None] | None = None,
     may_type: Callable[[], Awaitable[str | None]] | None = None,
+    keystrokes: Callable[[bytes], bytes] | None = None,
 ) -> None:
     """
     Forward frames between *browser_ws* (FastAPI) and *runner_ws*
@@ -605,6 +695,7 @@ async def _shuttle_ws_frames(
         reaches the browser.
     :param may_type: Before each browser frame, the reason to refuse it; a reason closes
         the attach with it.
+    :param keystrokes: Rewrites each typed frame before it reaches the terminal.
     """
     from websockets.exceptions import ConnectionClosed
 
@@ -622,6 +713,10 @@ async def _shuttle_ws_frames(
                 if text is not None:
                     await runner_ws.send(text)  # type: ignore[attr-defined]
                 elif data is not None:
+                    if keystrokes is not None:
+                        data = keystrokes(data)
+                        if not data:
+                            continue
                     await runner_ws.send(data)  # type: ignore[attr-defined]
         except WebSocketDisconnect:
             return

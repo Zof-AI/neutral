@@ -44,6 +44,28 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "Zof Neutral",
     "GIT_COMMITTER_EMAIL": "neutral@zof.invalid",
 }
+# Caches tools write beside the code are never anyone's work, even without a .gitignore.
+_NOT_CACHES = tuple(
+    f":(exclude,glob)**/{pattern}"
+    for pattern in (
+        "__pycache__/**",
+        "*.py[co]",
+        ".pytest_cache/**",
+        ".mypy_cache/**",
+        ".ruff_cache/**",
+        ".DS_Store",
+    )
+)
+_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES]
+_FOLDER_STATUS = [
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--ignore-submodules=all",
+    "--",
+    ".",
+    *_NOT_CACHES,
+]
 # No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
     "-c",
@@ -167,6 +189,9 @@ COLLABORATION_STEPS = frozenset(
         "combine_local",
         "file_at",
         "rooms_ready",
+        "room_work",
+        "undo_work",
+        "carry_edits",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -385,7 +410,7 @@ async def snapshot(workspace: Path, ref: str, author: object = None) -> dict[str
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
         await _git(["read-tree", head], top, env=index)
-        await _git(["add", "--all", "--", "."], top, env=index)
+        await _git(_ADD_WORK, top, env=index)
         tree = (await _git(["write-tree"], top, env=index)).strip()
     head_tree = (await _git(["rev-parse", f"{head}^{{tree}}"], top)).strip()
     commit = head
@@ -670,7 +695,7 @@ async def checkpoint(workspace: Path, message: str = "handoff checkpoint") -> di
     if branch.code != 0:
         raise RoomGitError("The agent's copy is not on a branch, so its work can't be saved.")
     unsaved = "Zof couldn't save the agent's work as a commit. Try again."
-    added = await asyncio.to_thread(_git_sync, ["add", "--all", "--", "."], top)
+    added = await asyncio.to_thread(_git_sync, _ADD_WORK, top)
     if added.code != 0:
         raise RoomGitError(unsaved)
     staged = await asyncio.to_thread(_git_sync, ["diff", "--cached", "--quiet"], top)
@@ -935,9 +960,7 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
     ):
         raise RoomGitError("Invalid agent name or revision.")
     top = await asyncio.to_thread(_land_folder, workspace, folder)
-    status = await _git(
-        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
-    )
+    status = await _git(_FOLDER_STATUS, top)
     if status.strip():
         raise RoomGitError(
             "The room folder has changes that aren't landed work. Commit or clear them first."
@@ -1012,6 +1035,154 @@ async def changed_paths(workspace: Path, before: str, after: str) -> list[str]:
     top = await _top_level(workspace)
     names = await _git(["diff", "--name-only", "--no-renames", before, after, "--"], top)
     return [line for line in names.splitlines() if line][:MAX_PATHS]
+
+
+MAX_WORK_FILES = 500
+_STATUS_WORDS = {"A": "added", "D": "deleted"}
+
+
+def _parse_work(output: str) -> list[dict[str, Any]]:
+    """``git diff --raw --numstat -z``: every file's status, then its line counts."""
+    tokens = output.split("\x00")
+    files: dict[str, dict[str, Any]] = {}
+    index = 0
+    while index < len(tokens) - 1:
+        token = tokens[index]
+        if token.startswith(":"):
+            path = tokens[index + 1]
+            if path:
+                fields = token.split(" ")
+                files[path] = {
+                    "path": path,
+                    "change": _STATUS_WORDS.get(fields[-1], "modified"),
+                    # The file's new content id, so a reader reloads only files that changed.
+                    "version": fields[3] if len(fields) == 5 else "",
+                    "additions": None,
+                    "deletions": None,
+                }
+            index += 2
+            continue
+        added, _, rest = token.partition("\t")
+        removed, _, path = rest.partition("\t")
+        if path in files:
+            # Binary files keep no line counts.
+            files[path]["additions"] = int(added) if added.isdigit() else None
+            files[path]["deletions"] = int(removed) if removed.isdigit() else None
+        index += 1
+    return list(files.values())
+
+
+def _work_start_sync(
+    top: Path, commit: str, room_head: str | None, starts: list[str], last_turn: str | None
+) -> str | None:
+    """Where the agent's unlanded work starts: its newest fork, or its last landed turn."""
+    nearest: tuple[int, str] | None = None
+    for start in [*([room_head] if room_head else []), *starts]:
+        fork = _git_sync(["merge-base", commit, start], top)
+        base = fork.stdout.strip()
+        if fork.code != 0 or not _SHA.fullmatch(base):
+            continue
+        ahead = _git_sync(["rev-list", "--count", f"{base}..{commit}"], top).stdout.strip()
+        if ahead.isdigit() and (nearest is None or int(ahead) < nearest[0]):
+            nearest = (int(ahead), base)
+    if nearest is None:
+        return None
+    base = nearest[1]
+    if room_head is None or last_turn is None:
+        return base
+    # Landed, but the agent's branch isn't moved onto it until its next turn.
+    if _git_sync(
+        ["merge-base", "--is-ancestor", last_turn, base], top
+    ).code == 1 and _landed_already(top, base, last_turn, room_head):
+        return last_turn
+    return base
+
+
+async def _room_head(folder: object) -> str | None:
+    """The commit the room's folder is on; only Land moves it."""
+    if not isinstance(folder, str) or not folder:
+        return None
+    path = _resolved(Path(folder), "The room's folder is not available on its host.")
+    return (await _git(["rev-parse", "--verify", "HEAD^{commit}"], await _top_level(path))).strip()
+
+
+async def _work_start(
+    top: Path, room: str, key: str, commit: str, room_head: str | None, base: str
+) -> str | None:
+    if not _room_name(room, _AGENT_KEY):
+        raise RoomGitError("Invalid room name.")
+    if base and (not _BASE.fullmatch(base) or base.startswith("-")):
+        raise RoomGitError("Invalid base branch.")
+    ref = await asyncio.to_thread(
+        _git_sync,
+        ["rev-parse", "--verify", "--quiet", f"refs/neutral/{room}/{key}^{{commit}}"],
+        top,
+    )
+    last_turn = ref.stdout.strip() if ref.code == 0 else ""
+    return await asyncio.to_thread(
+        _work_start_sync,
+        top,
+        commit,
+        room_head,
+        [base, f"origin/{base}"] if base else [],
+        last_turn if _SHA.fullmatch(last_turn) else None,
+    )
+
+
+async def room_work(
+    workspace: Path, room: str, commits: object, folder: object = None, base: str = ""
+) -> dict[str, Any]:
+    """What each agent's commit changes that hasn't landed in the room's folder yet."""
+    if (
+        not isinstance(commits, dict)
+        or not commits
+        or len(commits) > MAX_TRIAL_AGENTS
+        or not all(
+            isinstance(key, str)
+            and _AGENT_KEY.fullmatch(key)
+            and isinstance(commit, str)
+            and _SHA.fullmatch(commit)
+            for key, commit in commits.items()
+        )
+    ):
+        raise RoomGitError("Invalid revision.")
+    top = await _top_level(workspace)
+    room_head = await _room_head(folder)
+    work: dict[str, Any] = {}
+    for key, commit in commits.items():
+        start = await _work_start(top, room, key, commit, room_head, base)
+        if start is None:
+            # Never guess: an unknown start would blame the agent for the whole repository.
+            work[key] = {"error": "Git couldn't tell where this agent's work starts."}
+            continue
+        changed = await asyncio.to_thread(
+            _git_sync,
+            [
+                "diff",
+                "--raw",
+                "--no-abbrev",
+                "--numstat",
+                "-z",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                start,
+                commit,
+                "--",
+            ],
+            top,
+        )
+        if changed.code != 0:
+            work[key] = {"error": "Git couldn't read this agent's changes."}
+            continue
+        files = _parse_work(changed.stdout)
+        work[key] = {
+            "commit": commit,
+            "base": start,
+            "files": files[:MAX_WORK_FILES],
+            "more": max(0, len(files) - MAX_WORK_FILES),
+        }
+    return {"work": work}
 
 
 MAX_FILE_BYTES = 1024 * 1024
@@ -1178,14 +1349,100 @@ def _checked_land_folder(workspace: Path, folder: Path) -> Path:
     raise RoomGitError("The folder to land into must be the room's folder.")
 
 
-def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
+_MAX_LAND_MESSAGE = 5000
+_LAND_EMAIL = re.compile(r"[^\s<>@]{1,64}@[^\s<>@]{1,190}")
+_DEFAULT_LANDER = ("Neutral user", "neutral-user@neutral.invalid")
+# Which combined commit each one-commit Land squashed, so agents see their work landed.
+_LANDED_FROM = "refs/neutral/landed-from/"
+# Only recent Lands matter to an agent catching up; older records are pruned.
+_KEEP_LANDED_FROM = 20
+
+
+def _land_message(message: object) -> str:
+    if (
+        not isinstance(message, str)
+        or not message.strip()
+        or len(message) > _MAX_LAND_MESSAGE
+        or "\x00" in message
+    ):
+        raise RoomGitError("Invalid Land message.")
+    return message.strip() + "\n"
+
+
+def _lander(top: Path, author: object) -> tuple[str, str]:
+    """Who the Land commit names: the person who landed, else the folder's git identity."""
+    if author is not None:
+        name = author.get("name") if isinstance(author, dict) else None
+        email = author.get("email") if isinstance(author, dict) else None
+        if (
+            not isinstance(name, str)
+            or not isinstance(email, str)
+            or not name.strip()
+            or len(name) > 120
+            or not name.isprintable()
+            or "<" in name
+            or ">" in name
+            or not _LAND_EMAIL.fullmatch(email)
+        ):
+            raise RoomGitError("Invalid Land author.")
+        return name.strip(), email
+    found = [_git_sync(["config", "--get", key], top) for key in ("user.name", "user.email")]
+    name, email = (result.stdout.strip() for result in found)
+    if all(result.code == 0 for result in found) and name and _LAND_EMAIL.fullmatch(email):
+        return name, email
+    return _DEFAULT_LANDER
+
+
+def _squash(top: Path, commit: str, expected_head: str, message: str, author: object) -> str:
+    """One commit on *expected_head* with *commit*'s files, by the person who landed."""
+    name, email = _lander(top, author)
+    identity = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+    made = _git_sync(
+        ["commit-tree", f"{commit}^{{tree}}", "-p", expected_head, "-m", message],
+        top,
+        env=identity,
+    )
+    squashed = made.stdout.strip()
+    if made.code != 0 or not _SHA.fullmatch(squashed):
+        raise RoomGitError("Git couldn't land the work in the room folder.")
+    # Kept only so catch-up knows the agents' snapshots landed; failure loses nothing else.
+    _git_sync(["update-ref", f"{_LANDED_FROM}{squashed}", commit], top)
+    _prune_landed_from(top, squashed)
+    return squashed
+
+
+def _prune_landed_from(top: Path, newest: str) -> None:
+    """Keep the records of the newest Lands on *newest*'s history; drop the rest."""
+    listed = _git_sync(["for-each-ref", "--format=%(refname:lstrip=3)", _LANDED_FROM], top)
+    history = _git_sync(["rev-list", "--first-parent", "-n", "5000", newest], top)
+    if listed.code != 0 or history.code != 0:
+        return
+    recorded = set(listed.stdout.split())
+    kept = [sha for sha in history.stdout.split() if sha in recorded][:_KEEP_LANDED_FROM]
+    for sha in recorded.difference(kept):
+        if _SHA.fullmatch(sha):
+            _git_sync(["update-ref", "-d", f"{_LANDED_FROM}{sha}"], top)
+
+
+def _land_sync(
+    workspace: Path,
+    folder: Path,
+    commit: str,
+    expected_head: str,
+    message: object = None,
+    author: object = None,
+) -> dict[str, str]:
     if not (_SHA.fullmatch(commit) and _SHA.fullmatch(expected_head)):
         raise RoomGitError("Invalid revision.")
+    text = None if message is None else _land_message(message)
     top = _land_folder(workspace, folder)
     unreadable = RoomGitError("Git couldn't read the room folder.")
-    status = _git_sync(
-        ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"], top
-    )
+    status = _git_sync(_FOLDER_STATUS, top)
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
@@ -1210,16 +1467,32 @@ def _land_sync(workspace: Path, folder: Path, commit: str, expected_head: str) -
         )
     if descends.code != 0:
         raise unreadable
-    merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", commit], top)
+    target = commit if text is None else _squash(top, commit, expected_head, text, author)
+    merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", target], top)
     landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
-    if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != commit:
+    if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != target:
         raise RoomGitError("Git couldn't land the work in the room folder.")
-    return {"landed": commit, "branch": name}
+    if text is None:
+        return {"landed": commit, "branch": name}
+    return {"landed": target, "combined": commit, "branch": name}
 
 
-async def land(workspace: Path, folder: Path, commit: str, expected_head: str) -> dict[str, str]:
-    """Fast-forward the room folder's branch to *commit* if nothing moved since *expected_head*."""
-    return await asyncio.to_thread(_land_sync, workspace, folder, commit, expected_head)
+async def land(
+    workspace: Path,
+    folder: Path,
+    commit: str,
+    expected_head: str,
+    *,
+    message: object = None,
+    author: object = None,
+) -> dict[str, str]:
+    """Land *commit* on the room folder's branch if nothing moved since *expected_head*.
+
+    With *message*, its files land as one commit by *author*; without, the branch fast-forwards.
+    """
+    return await asyncio.to_thread(
+        _land_sync, workspace, folder, commit, expected_head, message, author
+    )
 
 
 _MAX_NAME_BYTES = 255
@@ -1294,7 +1567,7 @@ def _sort_restore_path(
         missing.append(path)
 
 
-def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
+def _restore_sync(workspace: Path, paths: list[str], source: str = "HEAD") -> dict[str, list[str]]:
     if not workspace.is_dir():
         raise RoomGitError("The agent's workspace is not available on its host.")
     top_result = _git_sync(["rev-parse", "--show-toplevel"], workspace)
@@ -1314,7 +1587,7 @@ def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
                 found[name] = meta.split()[1]
         return found
 
-    in_head = names(["ls-tree", "-z", "HEAD"])
+    in_head = names(["ls-tree", "-z", source])
     in_index = names(["ls-files", "-z", "--stage"])
     tracked: list[str] = []
     untracked: list[Path] = []
@@ -1327,7 +1600,7 @@ def _restore_sync(workspace: Path, paths: list[str]) -> dict[str, list[str]]:
             raise RoomGitError("A chosen file can't be read in the agent's copy.") from exc
     if tracked:
         result = _git_sync(
-            ["restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked],
+            ["restore", f"--source={source}", "--staged", "--worktree", "--", *tracked],
             top,
             env=_LITERAL,
         )
@@ -1345,6 +1618,70 @@ async def restore(workspace: Path, paths: object) -> dict[str, list[str]]:
     """Put the named files back as the last commit has them; new files are removed."""
     chosen = _restore_paths(paths)
     return await asyncio.to_thread(_restore_sync, workspace, chosen)
+
+
+_WORK_MOVED = "This agent's files changed since you looked, so nothing was undone. Look again."
+
+
+def _undo_sync(
+    top: Path, paths: list[str], source: str, expected: str, head: str
+) -> dict[str, Any]:
+    if _rebase_in_progress(top):
+        raise RoomGitError("Git is in the middle of a rebase in this agent's copy. Try later.")
+
+    def changed(before: str, after: str) -> set[str]:
+        found = _git_sync(
+            ["diff", "--name-only", "-z", "--no-renames", before, after, "--", *paths],
+            top,
+            env=_LITERAL,
+        )
+        if found.code != 0:
+            raise RoomGitError("Git couldn't compare this agent's files.")
+        return {path for path in found.stdout.split("\x00") if path}
+
+    # Only files listed as this agent's work: never an ignored file such as local settings.
+    if changed(source, expected) != set(paths) or changed(expected, _tree_now(top, head)):
+        raise RoomGitError(_WORK_MOVED)
+    # Keeps the undone version in the repository, so nothing is lost for good.
+    kept = _git_sync(["update-ref", f"refs/neutral/undone/{expected}", expected], top)
+    if kept.code != 0:
+        raise RoomGitError("Git couldn't save this agent's files first, so nothing was undone.")
+    before = _tree_now(top, head)
+    try:
+        done = _restore_sync(top, paths, source)
+    except RoomGitError as exc:
+        if _tree_now(top, head) != before:
+            raise RoomGitError(
+                "Git stopped partway, so only some files went back. Check the list first."
+            ) from exc
+        raise
+    # Landed work the agent isn't moved onto yet: its last turn must stay the landed one.
+    landed = _git_sync(["merge-base", "--is-ancestor", source, head], top).code != 0
+    return {"undone": done["restored"], "landed": landed}
+
+
+async def undo_work(
+    workspace: Path, room: str, key: str, commit: str, paths: object, folder: object, base: str
+) -> dict[str, Any]:
+    """Put *paths* in an agent's copy back to before its unlanded work, if nothing moved.
+
+    *commit* is the work a person was shown; the room's own folder is always refused.
+    """
+    chosen = _restore_paths(paths)
+    if not _SHA.fullmatch(commit) or not _AGENT_KEY.fullmatch(key):
+        raise RoomGitError("Invalid revision.")
+    top = (await _top_level(workspace)).resolve()
+    room_head = await _room_head(folder)
+    if room_head is None or top == (await _top_level(Path(str(folder)))).resolve():
+        raise RoomGitError("The room's folder changes only through Land.")
+    known = await asyncio.to_thread(_git_sync, ["cat-file", "-e", f"{commit}^{{commit}}"], top)
+    if known.code != 0:
+        raise RoomGitError(_WORK_MOVED)
+    start = await _work_start(top, room, key, commit, room_head, base)
+    if start is None:
+        raise RoomGitError("Git couldn't tell where this agent's work starts.")
+    head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
+    return await asyncio.to_thread(_undo_sync, top, chosen, start, commit, head)
 
 
 async def _json_body(request: Request) -> dict[str, Any]:
@@ -1377,6 +1714,9 @@ def register_neutral_room_routes(
         return request.headers.get(ROOMS_ON_HEADER) == "on" or local
 
     _register_ask_tree_routes(app, workspace_for, collaboration)
+    from zof_neutral.runner.neutral_room_carry import register_carry_route
+
+    register_carry_route(app, workspace_for, collaboration)
 
     @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
     async def neutral_rooms_ready(request: Request) -> JSONResponse:
@@ -1563,6 +1903,42 @@ def register_neutral_room_routes(
             return failed(exc)
         return JSONResponse({"paths": paths})
 
+    @app.post("/v1/sessions/{session_id}/neutral/room_work")
+    async def neutral_room_work(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration(request):
+            return _collaboration_off()
+        data = await body(request)
+        try:
+            result = await room_work(
+                await workspace(session_id),
+                str(data.get("room", "")),
+                data.get("commits"),
+                data.get("folder"),
+                str(data.get("base") or ""),
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
+    @app.post("/v1/sessions/{session_id}/neutral/undo_work")
+    async def neutral_undo_work(session_id: str, request: Request) -> JSONResponse:
+        if not collaboration(request):
+            return _collaboration_off()
+        data = await body(request)
+        try:
+            result = await undo_work(
+                await workspace(session_id),
+                str(data.get("room", "")),
+                str(data.get("key", "")),
+                str(data.get("commit", "")),
+                data.get("paths"),
+                data.get("folder"),
+                str(data.get("base") or ""),
+            )
+        except RoomGitError as exc:
+            return failed(exc)
+        return JSONResponse(result)
+
     @app.post("/v1/sessions/{session_id}/neutral/file_at")
     async def neutral_file_at(session_id: str, request: Request) -> JSONResponse:
         if not collaboration(request):
@@ -1614,7 +1990,14 @@ def register_neutral_room_routes(
                 raise RoomGitError("The folder to land into must be the room's folder.")
             if not (isinstance(commit, str) and isinstance(head, str)):
                 raise RoomGitError("Invalid revision.")
-            result = await land(await workspace(session_id), Path(folder), commit, head)
+            result = await land(
+                await workspace(session_id),
+                Path(folder),
+                commit,
+                head,
+                message=data.get("message"),
+                author=data.get("author"),
+            )
         except RoomGitError as exc:
             return failed(exc)
         return JSONResponse(result)
@@ -1880,16 +2263,37 @@ def _folded(name: bytes) -> bytes:
     return name.lower()
 
 
+def _holds(top: Path, head: str, work: str, target: str) -> tuple[bool, list[str]]:
+    """Whether *target* descends from *work* or a commit with its tree, and what it added."""
+    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+        return True, []
+    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
+    added = _git_sync(["log", "--format=%H %T", "-n", "1000", f"{head}..{target}"], top)
+    if added.code != 0:
+        return False, []
+    pairs = [line.split(" ", 1) for line in added.stdout.splitlines() if " " in line]
+    return bool(tree) and any(found == tree for _, found in pairs), [sha for sha, _ in pairs]
+
+
 def _landed_already(top: Path, head: str, work: str, target: str) -> bool:
     """Whether *target* holds *work*: it descends from it, or from a commit with its tree.
 
     Land combines snapshots, and a later snapshot of the same tree is a new commit.
     """
-    if _git_sync(["merge-base", "--is-ancestor", work, target], top).code == 0:
+    held, added = _holds(top, head, work, target)
+    if held:
         return True
-    tree = _git_sync(["rev-parse", f"{work}^{{tree}}"], top).stdout.strip()
-    trees = _git_sync(["log", "--format=%T", "-n", "1000", f"{head}..{target}"], top)
-    return trees.code == 0 and bool(tree) and tree in trees.stdout.split()
+    # A one-commit Land squashed a combined commit; the work landed if that held it.
+    sources = _git_sync(
+        ["for-each-ref", "--format=%(refname:lstrip=3) %(objectname)", _LANDED_FROM], top
+    )
+    landed = set(added)
+    for line in sources.stdout.splitlines() if sources.code == 0 else []:
+        squashed, _, combined = line.partition(" ")
+        if squashed in landed and _SHA.fullmatch(combined):
+            if _holds(top, head, work, combined)[0]:
+                return True
+    return False
 
 
 def _rebase_onto_sync(
@@ -1953,7 +2357,7 @@ def _tree_now(top: Path, head: str) -> str:
     """The working tree as :func:`snapshot` would record it, without touching the index."""
     with tempfile.TemporaryDirectory(prefix="neutral-index-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+        for args in (["read-tree", head], _ADD_WORK):
             if _git_sync(args, top, env=index).code != 0:
                 raise RoomGitError("Git couldn't read the agent's files.")
         return _git_sync(["write-tree"], top, env=index).stdout.strip()

@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 _WORKFLOW = REPO_ROOT / ".github/workflows/release.yml"
 _BASE_SHA = "a" * 40
@@ -28,7 +29,7 @@ def _run_gate(
     *,
     fail_api: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    workflow = yaml.safe_load(read_workflow(_WORKFLOW.name))
     script = next(
         step["run"]
         for step in workflow["jobs"]["plan"]["steps"]

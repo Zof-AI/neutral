@@ -113,3 +113,41 @@ it.each([
   expect(itemsToBlocks([record])).toEqual([]);
   expect(parseEvent("response.output_item.done", { item: record })).toBeNull();
 });
+
+const withheld = {
+  ...changes,
+  resource: {
+    agent_key: "codex",
+    agent_name: "Codex",
+    files: [],
+    file_count: 2,
+    added: 2,
+    removed: 1,
+    contents_withheld: true,
+  },
+};
+
+it.each(["history", "live"] as const)(
+  "counts the files from %s without offering their diff when the server withholds it",
+  (from) => {
+    const blocks =
+      from === "history"
+        ? itemsToBlocks([reply, withheld])
+        : new BlockStream().reduceSync(
+            [reply, withheld].flatMap(
+              (item) => parseEvent("response.output_item.done", { item }) ?? [],
+            ),
+          );
+    const bubble = buildBubbles(blocks, null)[1]!;
+    const viewer = viewerWith(vi.fn());
+    render(
+      <FileViewerContext.Provider value={viewer}>
+        <BubbleView bubble={bubble} />
+      </FileViewerContext.Provider>,
+    );
+    const card = screen.getByRole("group", { name: "Codex edited 2 files" });
+    expect(card).toHaveTextContent("+2 −1");
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(within(card).queryAllByRole("listitem")).toEqual([]);
+  },
+);

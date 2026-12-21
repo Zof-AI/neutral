@@ -21,6 +21,7 @@ import logging
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -59,7 +60,6 @@ from zof_neutral.host.daemon_lifecycle import DaemonLifecycleLock
 from zof_neutral.host.frames import (
     DISK_STATUS_MAX_VOLUMES,
     HARNESS_NOT_CONFIGURED_ERROR_CODE,
-    HOST_CAPABILITIES,
     LAUNCH_HANDLER_FAILED_ERROR_CODE,
     RUNNER_LOG_TAIL_HEADING,
     SERVER_CAP_DISK_STATUS,
@@ -205,7 +205,6 @@ from zof_neutral.runner.identity import (
     RUNNER_AUTH_REJECTED_EXIT_CODE,
     RUNNER_CONNECT_MARKER_ENV_VAR,
     RUNNER_DELEGATED_AUTH_ENV_VAR,
-    RUNNER_FINISH_WORK_SIGNAL,
     RUNNER_HOST_OWNS_GLOBAL_CLEANUP_ENV_VAR,
     RUNNER_ID_ENV_VAR,
     RUNNER_INITIAL_AUTH_TOKEN_ENV_VAR,
@@ -445,6 +444,11 @@ def _connect_marker_path(log_path: Path) -> Path:
 # Collect adopted children every two seconds. Process discovery runs off-loop;
 # exit-status collection uses nonblocking waits.
 _ORPHAN_REAP_INTERVAL_S = 2.0
+# Runners close their terminals and transcripts on SIGTERM; one shared budget
+# keeps Ctrl-C bounded however many runners are live.
+_RUNNER_SHUTDOWN_GRACE_S = 10.0
+# What a runner started gets this long after its runner exits, before SIGKILL.
+_RUNNER_CHILD_SHUTDOWN_GRACE_S = 2.0
 
 
 def _install_child_subreaper() -> bool:
@@ -1701,20 +1705,19 @@ class HostProcess:
         )
         return pids
 
-    def signal_runners_finish_work(self, kill: Callable[[int, int], None] = os.kill) -> None:
-        """Tell live runners to finish in-flight work once this host exits.
+    def signal_runners_stop(self, kill: Callable[[int, int], None] = os.kill) -> None:
+        """Ask live runners to stop because this host is exiting on a stop signal.
 
-        Runs on the hangup signal-exit thread, so it only reads process state
-        and sends signals; the zygote is not a runner and is never signalled.
-        A direct child is filtered by a non-blocking poll(), which keeps its
-        PID reserved while the host remains its parent. A zygote-forked runner,
+        Runs on the signal-exit thread, so it only reads process state and
+        sends SIGTERM; closing the terminal window must not leave agents
+        running. The zygote is not a runner and is never signalled. A direct
+        child is filtered by a non-blocking poll(), which keeps its PID
+        reserved while the host remains its parent. A zygote-forked runner,
         which the host does not reap, is validated against the start identity
         recorded at launch so a reused PID is never signalled.
 
         :param kill: Signal sender, defaults to :func:`os.kill`; injectable for tests.
         """
-        if RUNNER_FINISH_WORK_SIGNAL is None:
-            return
         zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
         for handle in list(self._runners.values()):
             proc = handle.proc
@@ -1727,7 +1730,7 @@ class HostProcess:
             ):
                 continue
             with contextlib.suppress(OSError):
-                kill(pid, RUNNER_FINISH_WORK_SIGNAL)
+                kill(pid, signal.SIGTERM)
 
     @staticmethod
     def _orphan_child_pids() -> list[int]:
@@ -2820,6 +2823,11 @@ class HostProcess:
                     "Stopped superseded runner %s for session %s",
                     runner_id,
                     session_id,
+                )
+                _print_host_status(
+                    f"  ↓ Runner stopped: {runner_id} (replaced)",
+                    runner_id=runner_id,
+                    session_id=handle.session_id,
                 )
             except Exception:  # must never die unobserved
                 _logger.warning(
@@ -5973,21 +5981,79 @@ class HostProcess:
             with contextlib.suppress(Exception):
                 transport.abort()
 
-    def _cleanup_runners(self) -> None:
-        """Terminate all live runners on shutdown.
+    def _cleanup_runners(self, grace_s: float = _RUNNER_SHUTDOWN_GRACE_S) -> None:
+        """Terminate all live runners on shutdown, sharing one grace period.
 
+        What the runners (and the zygote) started is snapshotted first, so a child in its
+        own session that outlives its runner is still stopped, by SIGKILL if it must be.
+
+        :param grace_s: Seconds all runners together get to close before a kill.
         :returns: None.
         """
+        tree = self._snapshot_runner_trees()
         for runner_id, handle in self._runners.items():
             if handle.proc.poll() is None:
                 _logger.info("Terminating runner %s on shutdown", runner_id)
                 handle.proc.terminate()
-        for handle in self._runners.values():
+        deadline = time.monotonic() + grace_s
+        killed = False
+        stop_now: KeyboardInterrupt | None = None
+        for runner_id, handle in self._runners.items():
             try:
-                handle.proc.wait(timeout=5.0)
+                if stop_now is None:
+                    handle.proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+                late = handle.proc.poll() is None
             except subprocess.TimeoutExpired:
+                late = True
+            except KeyboardInterrupt as interrupt:
+                # Another Ctrl-C ends the grace early; it must never leave runners running.
+                stop_now = interrupt
+                late = handle.proc.poll() is None
+            if late:
                 handle.proc.kill()
+                killed = True
+                # Reaped, so the terminal sweep below sees its owner as gone.
+                with contextlib.suppress(subprocess.TimeoutExpired, KeyboardInterrupt):
+                    handle.proc.wait(timeout=2.0)
+            # Pair each start line, or the foreground terminal reads as runners left running.
+            _print_host_status(
+                f"  ↓ Runner stopped: {runner_id}",
+                runner_id=runner_id,
+                session_id=handle.session_id,
+            )
         self._runners.clear()
+        left = _proc.stop_process_identities(
+            tree, grace=0.0 if stop_now is not None else _RUNNER_CHILD_SHUTDOWN_GRACE_S
+        )
+        if left:
+            _logger.warning("Killed %d process(es) the runners left running", left)
+        if killed or left:
+            # A killed runner never closed its detached tmux servers.
+            from zof_neutral.inner.terminal import reap_orphaned_terminals
+
+            with contextlib.suppress(Exception):
+                reap_orphaned_terminals()
+        if stop_now is not None:
+            raise stop_now
+
+    def _snapshot_runner_trees(self) -> dict[int, float]:
+        """Every live process under this host's runners and zygote, never the zygote itself."""
+        roots = [
+            handle.proc.pid for handle in self._runners.values() if handle.proc.poll() is None
+        ]
+        zygote_pid = getattr(self._zygote, "unreaped_pid", None)
+        if isinstance(zygote_pid, int):
+            roots.append(zygote_pid)
+        else:
+            zygote_pid = None
+        tree: dict[int, float] = {}
+        for pid in roots:
+            with contextlib.suppress(Exception):
+                tree.update(_proc.snapshot_process_tree(pid))
+        if zygote_pid is not None:
+            # Stopped last, by its own control socket.
+            tree.pop(zygote_pid, None)
+        return tree
 
     async def _connect_and_serve(self) -> None:
         """Single connection attempt: connect, hello, serve.
@@ -6356,6 +6422,10 @@ class HostProcess:
             pass
         # A server that no longer sends the setting must not inherit the last one's.
         self._chrome_profile_setup_json = None
+        from zof_neutral.host.codex_sandbox_probe import host_capabilities
+
+        # Probed once per process; the first hello pays a short subprocess.
+        capabilities = await asyncio.to_thread(host_capabilities)
         hello = HostHelloFrame(
             version=VERSION,
             frame_protocol_version=1,
@@ -6367,7 +6437,7 @@ class HostProcess:
             interactive_shells=self._interactive_shells,
             telemetry_opt_out=_tel_opt_out,
             installation_id=_tel_install_id,
-            capabilities=list(HOST_CAPABILITIES),
+            capabilities=capabilities,
             connection_id=connection_id,
             workspace_socket=str(binding.path) if (binding := self._workspace_binding) else None,
             workspace_token_key=binding.token_key if binding else None,
@@ -7275,8 +7345,6 @@ def _serve_host_until_exit(
         _print_host_status(f"✗ Chrome browser: {exc}", stderr=True)
     if chrome_browser_host is not None:
         _print_host_status(f"Chrome browser: host-owned Chrome on {chrome_browser_host.cdp_url}")
-        # A stop signal ends the host without its async teardown; stop Chrome then too.
-        crash_reporting.set_signal_exit_callback(chrome_browser_host.stop_for_signal_exit)
 
     if lifecycle_lock is None and daemon_target is not None:
         lifecycle_lock = DaemonLifecycleLock.for_target(daemon_target)
@@ -7288,7 +7356,15 @@ def _serve_host_until_exit(
         server_still_ours=server_still_ours,
         chrome_browser=chrome_browser_host,
     )
-    crash_reporting.set_hangup_callback(host.signal_runners_finish_work)
+
+    def _stop_on_signal_exit() -> None:
+        # A stop signal (SIGTERM, or SIGHUP when the terminal closes) skips the
+        # async teardown, so stop what the host started here.
+        host.signal_runners_stop()
+        if chrome_browser_host is not None:
+            chrome_browser_host.stop_for_signal_exit()
+
+    crash_reporting.set_signal_exit_callback(_stop_on_signal_exit)
     try:
         asyncio.run(host.run())
     except HostConnectError as exc:
@@ -7306,8 +7382,7 @@ def _serve_host_until_exit(
         )
         raise SystemExit(HOST_FATAL_EXIT_CODE) from exc
     finally:
-        # Serving is over: drop the callback so a hangup during the exit-drain
+        # Serving is over: drop the callback so a signal during the exit-drain
         # window cannot signal runners through a torn-down host.
-        crash_reporting.set_hangup_callback(None)
         crash_reporting.set_signal_exit_callback(None)
     return host.lifecycle_lost

@@ -1,160 +1,17 @@
 #!/usr/bin/env node
-// Build the desktop app icons from the Zof mark in web/public/favicon.svg.
-//
-//   node scripts/build-icons.js          write icons/ (icon.png/.ico/.icns/.svg,
-//                                        zof-mark.svg, zof-mark-dark.svg)
-//   node scripts/build-icons.js --check  exit 1 if a checked-in icon is stale
-//
-// Pure Node (zlib only): it rasterizes the mark's polygons itself and writes
-// PNG, ICO (PNG entries) and ICNS (PNG entries), so no image tools or
-// downloads are needed on any OS.
-
+// Generate the desktop and web icons from Zip's original head and small tab mark.
+// Use --check in CI. Both renderers use local WASM so no OS image tools are required.
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
+const { initWasm, Resvg } = require("@resvg/resvg-wasm");
 
-const SOURCE_SVG = path.join(__dirname, "..", "..", "web", "public", "favicon.svg");
 const ICONS_DIR = path.join(__dirname, "..", "icons");
+const WEB = path.join(__dirname, "../../web");
+const AZURE = path.join(__dirname, "../../../deploy/azure/branding-assets");
 
-const PLATE = [15, 15, 15]; // #0f0f0f, the mark colour in light mode
-const MARK = [255, 255, 255];
-const PLATE_LIGHT_FILL = "#0f0f0f";
-
-// ---------------------------------------------------------------------------
-// Source: the mark's polygons (the eyes are the mascot, not the mark).
-// ---------------------------------------------------------------------------
-
-/** @returns {{ viewBox: number, polygons: number[][][] }} */
-function readMark(svgText) {
-  const viewBox = Number(/viewBox="0 0 (\d+(?:\.\d+)?) \1"/.exec(svgText)?.[1]);
-  if (!Number.isFinite(viewBox)) throw new Error("favicon.svg needs a square viewBox");
-  const polygons = [];
-  for (const m of svgText.matchAll(/<polygon\s+class="mark"\s+points="([^"]+)"/g)) {
-    const nums = m[1]
-      .trim()
-      .split(/[\s,]+/)
-      .map(Number);
-    const pts = [];
-    for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
-    polygons.push(pts);
-  }
-  if (polygons.length === 0) throw new Error('favicon.svg has no <polygon class="mark">');
-  return { viewBox, polygons };
-}
-
-/** Bounding box of the mark polygons. */
-function bounds(polygons) {
-  let x0 = Infinity,
-    y0 = Infinity,
-    x1 = -Infinity,
-    y1 = -Infinity;
-  for (const poly of polygons)
-    for (const [x, y] of poly) {
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
-    }
-  return { x0, y0, x1, y1 };
-}
-
-// ---------------------------------------------------------------------------
-// Layout (in a unit square): a dark rounded plate with the white mark.
-// macOS keeps Apple's grid margin (824/1024 plate); Windows/Linux fill more.
-// ---------------------------------------------------------------------------
-
-function roundedRect(x, y, w, h, r, steps = 24) {
-  const pts = [];
-  const corners = [
-    [x + w - r, y + r, -Math.PI / 2],
-    [x + w - r, y + h - r, 0],
-    [x + r, y + h - r, Math.PI / 2],
-    [x + r, y + r, Math.PI],
-  ];
-  for (const [cx, cy, start] of corners)
-    for (let i = 0; i <= steps; i++) {
-      const a = start + (i / steps) * (Math.PI / 2);
-      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
-    }
-  return pts;
-}
-
-/**
- * @param {{ polygons: number[][][] }} mark
- * @param {"mac" | "square"} variant
- * @returns {{ plate: number[][], marks: number[][][] }} shapes in [0,1] units
- */
-function layout(mark, variant) {
-  const inset = variant === "mac" ? 100 / 1024 : 32 / 1024;
-  const size = 1 - 2 * inset;
-  const radius = size * 0.225;
-  const plate = roundedRect(inset, inset, size, size, radius);
-  const b = bounds(mark.polygons);
-  const markWidth = size * 0.62;
-  const scale = markWidth / (b.x1 - b.x0);
-  const ox = 0.5 - ((b.x0 + b.x1) / 2) * scale;
-  const oy = 0.5 - ((b.y0 + b.y1) / 2) * scale;
-  const marks = mark.polygons.map((poly) => poly.map(([x, y]) => [ox + x * scale, oy + y * scale]));
-  return { plate, marks };
-}
-
-// ---------------------------------------------------------------------------
-// Rasterizer: even-odd scanline fill with 4x4 supersampling.
-// ---------------------------------------------------------------------------
-
-const SS = 4;
-
-/** Coverage in [0,1] per pixel for a set of polygons (union via even-odd per polygon). */
-function coverage(polygons, px) {
-  const sub = px * SS;
-  const cov = new Float32Array(px * px);
-  const w = 1 / (SS * SS);
-  for (let sy = 0; sy < sub; sy++) {
-    const y = (sy + 0.5) / sub;
-    const row = Math.floor(sy / SS) * px;
-    for (const poly of polygons) {
-      const xs = [];
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, yi] = poly[i];
-        const [xj, yj] = poly[j];
-        if (yi > y !== yj > y) xs.push(xi + ((y - yi) / (yj - yi)) * (xj - xi));
-      }
-      xs.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < xs.length; k += 2) {
-        const a = Math.max(0, Math.ceil(xs[k] * sub - 0.5));
-        const b = Math.min(sub - 1, Math.floor(xs[k + 1] * sub - 0.5));
-        for (let sx = a; sx <= b; sx++) cov[row + Math.floor(sx / SS)] += w;
-      }
-    }
-  }
-  for (let i = 0; i < cov.length; i++) cov[i] = Math.min(1, cov[i]);
-  return cov;
-}
-
-/** RGBA pixels (straight alpha) for one icon size. */
-function render(shapes, px) {
-  const plate = coverage([shapes.plate], px);
-  const mark = coverage(shapes.marks, px);
-  const out = Buffer.alloc(px * px * 4);
-  for (let i = 0; i < px * px; i++) {
-    const a = plate[i];
-    const m = Math.min(mark[i], a);
-    // Mark composited over the plate; the plate's own edge sets alpha.
-    for (let c = 0; c < 3; c++) {
-      const v = a === 0 ? 0 : (PLATE[c] * (a - m) + MARK[c] * m) / a;
-      out[i * 4 + c] = Math.round(v);
-    }
-    out[i * 4 + 3] = Math.round(a * 255);
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------------------
-// Encoders
-// ---------------------------------------------------------------------------
-
+const zlib = require("node:zlib");
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -238,46 +95,6 @@ function encodeIcns(entries) {
   return Buffer.concat([h, body]);
 }
 
-// ---------------------------------------------------------------------------
-// SVG outputs
-// ---------------------------------------------------------------------------
-
-function fmt(n) {
-  return Number(n.toFixed(2)).toString();
-}
-
-function pathOf(poly, scale) {
-  return `M${poly.map(([x, y]) => `${fmt(x * scale)} ${fmt(y * scale)}`).join("L")}Z`;
-}
-
-function appIconSvg(shapes) {
-  const s = 1024;
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">\n` +
-    `  <path fill="${PLATE_LIGHT_FILL}" d="${pathOf(shapes.plate, s)}"/>\n` +
-    `  <path fill="#ffffff" d="${shapes.marks.map((p) => pathOf(p, s)).join("")}"/>\n` +
-    `</svg>\n`
-  );
-}
-
-function markSvg(mark, fill) {
-  const b = bounds(mark.polygons);
-  const w = b.x1 - b.x0;
-  const h = b.y1 - b.y0;
-  const d = mark.polygons
-    .map((p) => `M${p.map(([x, y]) => `${fmt(x - b.x0)} ${fmt(y - b.y0)}`).join("L")}Z`)
-    .join("");
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(w)}" height="${fmt(h)}" viewBox="0 0 ${fmt(w)} ${fmt(h)}">\n` +
-    `  <path fill="${fill}" d="${d}"/>\n` +
-    `</svg>\n`
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Build
-// ---------------------------------------------------------------------------
-
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 // PNG-capable ICNS types: [type, pixel size].
 const ICNS_TYPES = [
@@ -291,59 +108,87 @@ const ICNS_TYPES = [
   ["ic10", 1024],
 ];
 
-/** @returns {Record<string, Buffer>} file name -> contents */
-function buildIcons(svgText) {
-  const mark = readMark(svgText);
-  const mac = layout(mark, "mac");
-  const square = layout(mark, "square");
-  const pngCache = new Map();
-  const png = (shapes, key, px) => {
-    const k = `${key}:${px}`;
-    if (!pngCache.has(k)) pngCache.set(k, encodePng(render(shapes, px), px, px));
-    return pngCache.get(k);
-  };
-  return {
-    "icon.png": png(square, "square", 1024),
-    "icon.ico": encodeIco(ICO_SIZES.map((size) => ({ size, png: png(square, "square", size) }))),
-    "icon.icns": encodeIcns(ICNS_TYPES.map(([type, px]) => ({ type, png: png(mac, "mac", px) }))),
-    "icon.svg": Buffer.from(appIconSvg(square)),
-    "zof-mark.svg": Buffer.from(markSvg(mark, "#0f0f0f")),
-    "zof-mark-dark.svg": Buffer.from(markSvg(mark, "#ffffff")),
-  };
+let init;
+async function headPng() {
+  const { default: decode, init: initDecoder } = await import("@jsquash/webp/decode.js");
+  init ??= Promise.all([
+    initWasm(fs.readFileSync(require.resolve("@resvg/resvg-wasm/index_bg.wasm"))),
+    initDecoder(
+      new WebAssembly.Module(
+        fs.readFileSync(require.resolve("@jsquash/webp/codec/dec/webp_dec.wasm")),
+      ),
+    ),
+  ]);
+  await init;
+  const head = await decode(fs.readFileSync(path.join(WEB, "src/components/zip/art/head.webp")));
+  return encodePng(Buffer.from(head.data), head.width, head.height);
 }
 
-function main(argv) {
-  const check = argv.includes("--check");
-  const files = buildIcons(fs.readFileSync(SOURCE_SVG, "utf8"));
-  const stale = [];
-  for (const [name, data] of Object.entries(files)) {
-    const target = path.join(ICONS_DIR, name);
+function raster(svg, width) {
+  const renderer = new Resvg(svg, { fitTo: { mode: "width", value: width } });
+  const image = renderer.render();
+  try {
+    return Buffer.from(image.asPng());
+  } finally {
+    image.free();
+    renderer.free();
+  }
+}
+
+async function buildIcons() {
+  const head = await headPng();
+  const template = fs.readFileSync(path.join(__dirname, "zip-icon.svg"), "utf8");
+  const artwork = template.replace("ZIP_HEAD", head.toString("base64"));
+  const tab = fs.readFileSync(path.join(WEB, "public/favicon.svg"), "utf8");
+  const cache = new Map();
+  function app(size, mac = false) {
+    const key = size + (mac ? "-mac" : "");
+    if (!cache.has(key)) {
+      // Reserve Apple's 100px grid margin. Leave a smaller margin on other desktops.
+      const inset = mac ? 100 : 32;
+      const scale = (1024 - inset * 2) / 1024;
+      const svg = artwork
+        .replace("APP_GRID", `translate(${inset} ${inset}) scale(${scale})`)
+        .replace("PLATE_RADIUS", "230");
+      cache.set(key, raster(svg, size));
+    }
+    return cache.get(key);
+  }
+  const favicon = raster(tab, 64);
+  return new Map([
+    [path.join(ICONS_DIR, "icon.png"), app(1024)],
+    [
+      path.join(ICONS_DIR, "icon.ico"),
+      encodeIco(ICO_SIZES.map((size) => ({ size, png: app(size) }))),
+    ],
+    [
+      path.join(ICONS_DIR, "icon.icns"),
+      encodeIcns(ICNS_TYPES.map(([type, px]) => ({ type, png: app(px, true) }))),
+    ],
+    [
+      path.join(WEB, "public/apple-touch-icon.png"),
+      raster(artwork.replace("APP_GRID", "scale(1)").replace("PLATE_RADIUS", "0"), 180),
+    ],
+    [path.join(WEB, "public/zip-tab.png"), favicon],
+    [path.join(AZURE, "zip-tab.png"), favicon],
+  ]);
+}
+
+async function main() {
+  const check = process.argv.includes("--check");
+  for (const [target, data] of await buildIcons()) {
+    const name = path.relative(process.cwd(), target);
     if (check) {
-      if (!fs.existsSync(target) || !fs.readFileSync(target).equals(data)) stale.push(name);
+      if (!fs.existsSync(target) || !fs.readFileSync(target).equals(data)) {
+        console.error("Stale icon: " + name + ". Run node scripts/build-icons.js");
+        process.exitCode = 1;
+      }
     } else {
       fs.writeFileSync(target, data);
-      console.log(`wrote icons/${name} (${data.length} bytes)`);
+      console.log("Wrote " + name + " (" + data.length + " bytes)");
     }
   }
-  if (check && stale.length > 0) {
-    console.error(`Stale icons: ${stale.join(", ")}. Run: node scripts/build-icons.js`);
-    return 1;
-  }
-  return 0;
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
-
-module.exports = {
-  SOURCE_SVG,
-  ICONS_DIR,
-  ICO_SIZES,
-  ICNS_TYPES,
-  readMark,
-  layout,
-  render,
-  encodePng,
-  encodeIco,
-  encodeIcns,
-  buildIcons,
-};
+if (require.main === module) void main();
+module.exports = { ICO_SIZES, ICNS_TYPES, buildIcons, encodePng };

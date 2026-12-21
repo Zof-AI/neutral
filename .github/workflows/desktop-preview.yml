@@ -1,8 +1,9 @@
-# Unsigned desktop preview, by hand only. It builds installers that carry no
-# signature, with SHA256SUMS.txt, as a run artifact; when asked, it also puts
-# them on a DRAFT GitHub pre-release that a person publishes. Nothing here reaches the update feed; signed
-# releases are desktop-release.yml. Steps: apps/desktop/RELEASING.md.
-name: Desktop unsigned preview
+# Desktop preview, by hand only. It builds a signed Windows installer and
+# unsigned macOS and Linux ones, with SHA256SUMS.txt, as a run artifact; when
+# asked, it also puts them on a DRAFT GitHub pre-release that a person publishes.
+# Nothing here reaches the update feed; releases are desktop-release.yml.
+# Steps: apps/desktop/RELEASING.md.
+name: Desktop preview
 
 on:
   workflow_dispatch:
@@ -11,6 +12,10 @@ on:
         description: Also put the installers on a draft pre-release
         type: boolean
         default: false
+      preview_number:
+        description: Preview number (blank uses the run number)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -19,7 +24,11 @@ concurrency:
   group: desktop-preview
   cancel-in-progress: false
 
+env:
+  PREVIEW_NUMBER: ${{ inputs.preview_number || github.run_number }}
+
 jobs:
+  # macOS and Linux: unsigned, with no OIDC token.
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -31,10 +40,6 @@ jobs:
             os: macos-15
             platform: mac
             install_flags: --cpu x64 --cpu arm64
-          - name: Windows
-            os: windows-2025
-            platform: win
-            install_flags: ""
           - name: Linux
             os: ubuntu-24.04
             platform: linux
@@ -42,7 +47,6 @@ jobs:
     env:
       ELECTRON_BUILDER_PUBLISH: never
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      PREVIEW_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,10 +92,103 @@ jobs:
           retention-days: 14
           path: apps/desktop/dist/*-unsigned.*
 
+  # Windows is signed over OIDC, so this job alone can mint a token; install
+  # scripts are off and the login comes just before the build.
+  build-windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    environment: desktop-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ELECTRON_BUILDER_PUBLISH: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No dependency cache in signing jobs: a restored cache could be poisoned.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # electron-builder downloads its own Electron, so no install script is needed.
+      - name: Install dependencies (lockfile only, no install scripts)
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter ./apps/web --filter ./apps/desktop
+
+      - name: Release config tests
+        working-directory: apps/desktop
+        run: node --test test/release_config.test.js test/preview_release.test.js test/branding.test.js test/shipped_hosts.test.js
+
+      - name: Build overlays from the web app
+        working-directory: apps/desktop
+        run: pnpm run build:overlay
+
+      # A preview never ships an unsigned Windows installer.
+      - name: Check signing (names only)
+        shell: bash
+        run: node apps/desktop/scripts/release-preflight.js --platform win --ref "$GITHUB_REF" --require-signing
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+          AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ vars.AZURE_TRUSTED_SIGNING_PUBLISHER }}
+
+      - name: Sign in to Azure for Trusted Signing (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build the signed installer
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+          AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ vars.AZURE_TRUSTED_SIGNING_PUBLISHER }}
+        run: pnpm exec electron-builder --win --config build/preview.config.js --publish never
+
+      - name: Sign out of Azure
+        if: always()
+        shell: bash
+        run: az logout || true
+
+      - name: Verify the Windows signature
+        working-directory: apps/desktop/dist
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path *.exe, win-unpacked/*.exe)
+          if ($files.Count -eq 0) { throw "No Windows executables were built." }
+          foreach ($file in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($sig.Status -ne 'Valid') { throw "$($file.Name) is not validly signed ($($sig.Status))." }
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-preview-win
+          if-no-files-found: error
+          retention-days: 14
+          path: apps/desktop/dist/Zof-Neutral-Setup-*.exe
+
   # Read-only: collects the installers and writes their checksums.
   checksums:
     name: Checksums
-    needs: build
+    needs: [build, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -109,7 +206,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          version="$(node -p 'require("./apps/desktop/package.json").version')-preview.$PREVIEW_NUMBER"
           node apps/desktop/scripts/stage-preview.js builds preview "$version"
           cat preview/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -145,9 +242,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION="$(node -p 'require("./apps/desktop/package.json").version')-preview.$GITHUB_RUN_NUMBER"
+          VERSION="$(node -p 'require("./apps/desktop/package.json").version')-preview.$PREVIEW_NUMBER"
           gh release create "desktop-preview-v$VERSION" preview/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false \
-            --title "Neutral desktop $VERSION (unsigned preview)" \
+            --title "Neutral desktop $VERSION (preview)" \
             --notes-file docs/desktop-preview.md

@@ -845,10 +845,12 @@ async def test_a_long_lived_branch_still_compares_with_the_branch_it_started_fro
     _push_upstream(root, "fork", "feature")
     reflog = root / ".git" / "logs" / "refs" / "heads" / "feature"
     created = reflog.read_text().splitlines()[0]
-    identity = created.split("\t", 1)[0]
+    _old, new, identity = created.split("\t", 1)[0].split(" ", 2)
     subject = "Keep the session list's scroll position when a row above it updates"
+    # Each later entry starts from a commit, as real ones do; Git before 2.40 reads
+    # ``@{n}`` from the newer entry's old side and can't resolve it past an all-zero one.
     entries = "".join(
-        f"{identity}\tcommit (amend): {subject} ({index})\n" for index in range(1000)
+        f"{new} {new} {identity}\tcommit (amend): {subject} ({index})\n" for index in range(1000)
     )
     reflog.write_text(reflog.read_text() + entries)
     # Every entry's message together is more than the runner reads from one command.

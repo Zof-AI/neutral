@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   effortLevelsForFamily,
+  isRoomAgentSession,
   SANDBOX_SWITCH_HOST_UNSUPPORTED,
   sessionActionRestrictions,
   supportsEffortControl,
@@ -108,4 +109,20 @@ describe("supportsEffortControl with a declared effort family", () => {
     ).toBe(false);
     expect(supportsEffortControl(null, "anthropic")).toBe(false);
   });
+});
+
+describe("room agent sessions", () => {
+  it.each<Record<string, string>>([
+    { "neutral.room": "room1" },
+    { "neutral.room.sub_agent": "room1" },
+  ])("opens the terminal of a room agent %o to view only", (labels) => {
+    expect(isRoomAgentSession({ labels })).toBe(true);
+  });
+
+  it.each([null, undefined, { labels: null }, { labels: { "neutral.room.shared": "1" } }])(
+    "leaves other sessions' terminals to their permission level (%o)",
+    (session) => {
+      expect(isRoomAgentSession(session)).toBe(false);
+    },
+  );
 });

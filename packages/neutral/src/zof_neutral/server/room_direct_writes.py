@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -33,6 +34,7 @@ _logger = logging.getLogger(__name__)
 ROOM_LABEL_PREFIX = "neutral."
 ROOM_FILES_CLOSED = "This room's files change only through Land. Edit in your own copy."
 ROOM_TERMINAL_CLOSED = "Type in the room; the agent works in its copy."
+ROOM_AGENT_TERMINAL_CLOSED = "This agent follows its room's mode. Write to it in the room."
 ROOM_SETTINGS_CLOSED = "Change an agent's settings in its own session, not in the room."
 ROOM_AUTOMATION_CLOSED = "Automations can't continue a room; target the room's agent instead."
 ROOM_AUTOMATION_COPY_CLOSED = (
@@ -44,6 +46,9 @@ ROOM_SUB_AGENT_STOPPED = (
 )
 ROOM_CLOSED_ERROR_CODE = "room_closed_to_direct_writes"
 ROOM_JOINING = "An agent is joining this room. Send it again in a moment."
+# How long a person's message waits for a joining or switching agent before it is refused.
+ROOM_JOINING_HOLD_S = 45.0
+_JOINING_POLL_S = 0.2
 # Longer than any agent's name, so a longer value is damaged.
 _NAME_CHARS = 64
 
@@ -88,6 +93,16 @@ def handed_off_here(session: str) -> str | None:
 def room_is_joining(room: str) -> bool:
     """Whether *room*'s first member is joining, so its runner takes nothing new."""
     return _joining.get(room, 0) > 0
+
+
+async def held_until_joined(room: str) -> bool:
+    """Wait while *room*'s agent joins or is switched; ``False`` if it still is after the hold."""
+    deadline = time.monotonic() + ROOM_JOINING_HOLD_S
+    while room_is_joining(room):
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(_JOINING_POLL_S)
+    return True
 
 
 def collaboration_on(app_state: object) -> bool:

@@ -727,3 +727,33 @@ def test_mcp_executor_factory_activation(monkeypatch, raw, expected):
     with patch.object(codex_harness, "CodexExecutor") as executor:
         codex_harness._build_codex_executor()
     assert executor.call_args.kwargs["active_harnesses"] == expected
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, ("never", None)),
+        (
+            {
+                "HARNESS_CODEX_APPROVAL_POLICY": "on-request",
+                "HARNESS_CODEX_SANDBOX_MODE": "read-only",
+            },
+            ("on-request", "read-only"),
+        ),
+    ],
+)
+def test_executor_factory_reads_the_approval_policy(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str], expected: tuple[str, str | None]
+) -> None:
+    for name in ("HARNESS_CODEX_APPROVAL_POLICY", "HARNESS_CODEX_SANDBOX_MODE"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    captured: dict[str, Any] = {}
+
+    def _fake_init(self: Any, **kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    with patch("zof_neutral.inner.codex_harness.CodexExecutor.__init__", _fake_init):
+        codex_harness._build_codex_executor()
+    assert (captured["approval_policy"], captured["sandbox_mode"]) == expected

@@ -73,6 +73,8 @@ export interface WorkspaceSidebarState {
 export interface WorkspaceSidebarPin {
   /** The narrowest page a pinned sidebar docks on; narrower ones open it as a popover. */
   minWidth: number;
+  /** Starts pinned, so it docks beside the page until the person unpins or hides it. */
+  pinnedByDefault?: boolean;
 }
 
 /** A docked sidebar's chosen width and its resize handle, from ``useWorkspaceSidebarWidth``. */
@@ -97,7 +99,9 @@ export function useWorkspaceSidebar(
   const measuredWide = width === null || width === 0 || width >= WIDE_REVIEW_MIN_WIDTH;
   const fills = !measuredWide && alwaysShown;
   const pinStorageKey = `${storageKey}:pinned`;
-  const [pinned, setPinned] = useState(() => readSidebarVisible(pinStorageKey, false));
+  const [pinned, setPinned] = useState(() =>
+    readSidebarVisible(pinStorageKey, pinOption?.pinnedByDefault ?? false),
+  );
   // Narrower than the pin's minimum, a pinned sidebar opens as a popover but stays pinned.
   const pinFits =
     pinOption !== undefined && !alwaysShown && !measuredWide && (width ?? 0) >= pinOption.minWidth;

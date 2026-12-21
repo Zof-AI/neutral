@@ -10,6 +10,7 @@ import logging
 import os
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -115,6 +116,7 @@ from zof_neutral.host.identity import HostIdentity
 from zof_neutral.host.maintenance import HostMaintenanceJanitor
 from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc, ZygoteUnavailable
 from zof_neutral.host.session_env import session_env_handoff
+from zof_neutral.inner import _proc
 from zof_neutral.onboarding import harness_install
 from zof_neutral.onboarding.harness_install import READINESS_CLI_PROBE_TIMEOUT_S
 from zof_neutral.onboarding.harness_login import CodexDeviceLogin
@@ -5364,12 +5366,15 @@ async def test_alive_runner_ids_preserves_exit_reporting(tmp_path: Path, forked:
         alive_proc.wait()
 
 
-def test_cleanup_runners_terminates_all(tmp_path: Path) -> None:
+def test_cleanup_runners_terminates_all(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """
     Verify that _cleanup_runners terminates every tracked runner.
 
     This is the graceful shutdown path (Ctrl-C / finally block).
-    If any runner survives, the host leaves orphaned processes.
+    If any runner survives, the host leaves orphaned processes. The terminal
+    says so per runner, or its start lines read as runners left running.
     """
     host = _make_host_process()
     procs = []
@@ -5389,6 +5394,139 @@ def test_cleanup_runners_terminates_all(tmp_path: Path) -> None:
         assert proc.poll() is not None, f"Runner pid={proc.pid} should be dead after cleanup"
     # Tracking dict should be empty.
     assert host._runners == {}
+    output = capsys.readouterr().out
+    for name in ("runner_a", "runner_b", "runner_c"):
+        assert f"↓ Runner stopped: {name}" in output
+
+
+def test_cleanup_runners_shares_one_grace_and_sweeps_killed_runners_terminals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Slow runners share one grace, then a kill is followed by a terminal sweep.
+
+    Waiting the full grace per runner let Ctrl-C kill a runner mid-close and
+    leave its detached tmux server running.
+    """
+    import zof_neutral.inner.terminal as terminal_mod
+
+    swept: list[bool] = []
+    monkeypatch.setattr(terminal_mod, "reap_orphaned_terminals", lambda: swept.append(True) or 0)
+    host = _make_host_process()
+    procs = []
+    for name in ("slow_a", "slow_b"):
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+                "print('ready',flush=True);time.sleep(60)",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        assert proc.stdout is not None
+        proc.stdout.readline()
+        host._runners[name] = _RunnerHandle(proc=proc, log_path=tmp_path / f"{name}.log")
+        procs.append(proc)
+
+    started = time.monotonic()
+    host._cleanup_runners(grace_s=1.0)
+
+    assert time.monotonic() - started < 1.9
+    for proc in procs:
+        assert proc.poll() is not None
+        if proc.stdout is not None:
+            proc.stdout.close()
+    assert swept == [True]
+
+
+_RUNNER_WITH_STUBBORN_CHILD = (
+    "import subprocess,sys,time\n"
+    "child = subprocess.Popen([sys.executable, '-c', "
+    "'import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)'], "
+    "start_new_session=True)\n"
+    "print(child.pid, flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
+def _runner_with_stubborn_child() -> tuple[subprocess.Popen[bytes], int]:
+    """A runner that exits on SIGTERM, with a child in its own session that ignores it."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _RUNNER_WITH_STUBBORN_CHILD],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert proc.stdout is not None
+    child_pid = int(proc.stdout.readline())
+    # The child's ignore must be in place before the host signals it.
+    time.sleep(0.3)
+    return proc, child_pid
+
+
+def _kill_if_alive(pid: int) -> None:
+    with contextlib.suppress(OSError):
+        os.kill(pid, signal.SIGKILL)
+    # On a subreaper the orphan is now ours: reap it, or a later reaper test collects it.
+    with contextlib.suppress(ChildProcessError):
+        deadline = time.monotonic() + 2.0
+        while os.waitpid(pid, os.WNOHANG) == (0, 0) and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")
+def test_cleanup_runners_stops_what_its_runners_started(tmp_path: Path) -> None:
+    """A runner's own child that ignores SIGTERM must not outlive the host's Ctrl-C."""
+    host = _make_host_process()
+    proc, child_pid = _runner_with_stubborn_child()
+    host._runners["runner_a"] = _RunnerHandle(proc=proc, log_path=tmp_path / "runner_a.log")
+    try:
+        host._cleanup_runners(grace_s=1.0)
+
+        assert proc.poll() is not None
+        assert not _proc.process_alive(child_pid)
+    finally:
+        _kill_if_alive(child_pid)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+
+def test_a_second_ctrl_c_during_cleanup_still_kills_the_runners(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pressing Ctrl-C again skips the rest of the grace; it never leaves runners running."""
+    host = _make_host_process()
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+            "print('ready',flush=True);time.sleep(60)",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert proc.stdout is not None
+    proc.stdout.readline()
+    real_wait = proc.wait
+    interrupted: list[bool] = []
+
+    def wait(timeout: float | None = None) -> int:
+        if not interrupted:
+            interrupted.append(True)
+            raise KeyboardInterrupt
+        return real_wait(timeout)
+
+    monkeypatch.setattr(proc, "wait", wait)
+    host._runners["stubborn"] = _RunnerHandle(proc=proc, log_path=tmp_path / "stubborn.log")
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            host._cleanup_runners(grace_s=30.0)
+        assert proc.poll() is not None
+        assert host._runners == {}
+    finally:
+        _kill_if_alive(proc.pid)
+        proc.stdout.close()
 
 
 def test_reap_orphans_reaps_orphaned_children(tmp_path: Path) -> None:
@@ -11507,6 +11645,7 @@ async def test_fatal_upgrade_error_bodyless_4xx_falls_back_to_generic() -> None:
 @_FORWARDS_SESSION_ENV
 async def test_handle_launch_supersedes_previous_runner_for_same_session(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A relaunch for a session tears down that session's previous runner.
 
@@ -11577,6 +11716,7 @@ async def test_handle_launch_supersedes_previous_runner_for_same_session(
         await asyncio.sleep(0.01)
     assert maintenance_reasons == ["runner_superseded"]
     assert second.runner_id in host._runners
+    assert f"↓ Runner stopped: {first.runner_id}" in capsys.readouterr().out
     first_env, replacement_env = spawned_envs
     assert first_env["ARCATERM_CAPABILITY"] == "capability-for-pane-1"
     assert (

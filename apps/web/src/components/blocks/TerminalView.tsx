@@ -56,7 +56,9 @@ import { useFileViewer, useWorkspacePaths } from "@/shell/FileViewerContext";
 import { CLAUDE_TERMINAL_ID, registerClaudeDraftTerminal } from "@/lib/claudeTerminalDraft";
 import { ShellCommandDraftContext } from "@/shell/ShellCommandContext";
 import {
+  DIRECT_ATTACH_REFUSED_CODE,
   isTerminalLaunching,
+  refuseDirectAttach,
   resolveInitialAttachUrl,
   subscribeTerminalLaunches,
   terminalLaunchMode,
@@ -719,7 +721,20 @@ export function TerminalView({
           url,
           // A session given up for a later attach, or this view unmounting, reports nothing more.
           (next) => {
-            if (!superseded()) notifyState(next);
+            if (superseded()) return;
+            if (
+              directUrl !== undefined &&
+              url === directUrl &&
+              next.kind === "closed" &&
+              next.code === DIRECT_ATTACH_REFUSED_CODE
+            ) {
+              // The loopback listener sends typing for a room's session through the relay.
+              refuseDirectAttach(directUrl);
+              disposeActiveSession();
+              setConnectAttempt((attempt) => attempt + 1);
+              return;
+            }
+            notifyState(next);
           },
           isDarkRef.current,
           notifyActivity,

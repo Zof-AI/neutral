@@ -11,9 +11,10 @@ from pathlib import Path
 import yaml
 
 from tests._helpers.repo_paths import REPO_ROOT
+from tests._helpers.workflows import read_workflow
 
 ROOT = REPO_ROOT
-WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/open-code-review.yml").read_text())
+WORKFLOW = yaml.safe_load(read_workflow("open-code-review.yml"))
 AUTHORIZE = WORKFLOW["jobs"]["request"]["steps"][0]["with"]["script"]
 ACKNOWLEDGE = WORKFLOW["jobs"]["request"]["steps"][1]
 RESOLVE = WORKFLOW["jobs"]["review"]["steps"][0]["with"]["script"]
@@ -213,7 +214,7 @@ class OpenCodeReviewWorkflowTest(unittest.TestCase):
     def test_automatic_reviews_match_polly_lifecycle_events_from_trusted_base(self):
         # PyYAML's YAML 1.1 loader reads the workflow's `on` key as True.
         triggers = WORKFLOW[True]
-        polly = yaml.safe_load((ROOT / ".github/workflows/polly-review.yml").read_text())
+        polly = yaml.safe_load(read_workflow("polly-review.yml"))
         self.assertEqual(triggers["pull_request_target"], polly[True]["pull_request_target"])
         self.assertNotIn("pull_request", triggers)
         self.assertNotIn("synchronize", triggers["pull_request_target"]["types"])

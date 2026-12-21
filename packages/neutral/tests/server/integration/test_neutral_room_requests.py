@@ -257,6 +257,41 @@ async def test_two_approvals_at_once_run_once(collaboration, room):
     assert len(room.runs) == 1
 
 
+async def _waiting(room, headers):
+    listed = await room.client.get(f"{room.base}/requests", headers=headers)
+    assert listed.status_code == 200, listed.text
+    return listed.json()
+
+
+async def test_the_adder_lists_whats_waiting_for_them_without_its_text(collaboration, room):
+    await room.say(THEO, ASKED)
+    ident = (await room.request())["id"]
+    token = await _adders_token(room.client)
+    # A command-line token may see that a request waits; deciding still needs the browser.
+    listed = await _waiting(room, {"Authorization": f"Bearer {token}"})
+    assert [(r["id"], r["agent_name"], r["from_name"]) for r in listed["requests"]] == [
+        (ident, "Codex", "Theo")
+    ]
+    assert listed["decide_in_browser"] is True
+    assert ASKED not in str(listed) and "request_digest" not in str(listed)
+    for other in (THEO, "admin"):
+        assert (await _waiting(room, room.cookies[other]))["requests"] == []
+    agent = await room.client.get(
+        f"{room.base}/requests", headers={"Authorization": f"Bearer {token}", **AGENT_HEADER}
+    )
+    assert agent.status_code == 403
+    assert (await room.decide(LEILA, ident, "decline")).status_code == 200
+    assert (await _waiting(room, room.cookies[LEILA]))["requests"] == []
+
+
+async def test_an_expired_request_isnt_listed_as_waiting(collaboration, room, monkeypatch):
+    await room.say(THEO, ASKED)
+    assert len((await _waiting(room, room.cookies[LEILA]))["requests"]) == 1
+    later = datetime.now(UTC) + timedelta(hours=24, seconds=1)
+    monkeypatch.setattr(neutral_room_requests, "_now", lambda: later)
+    assert (await _waiting(room, room.cookies[LEILA]))["requests"] == []
+
+
 async def test_a_declined_request_never_runs(collaboration, room):
     await room.say(THEO, ASKED)
     ident = (await room.request())["id"]

@@ -1,3 +1,4 @@
+import type { RoomAgentRef } from "./events";
 import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
@@ -664,6 +665,8 @@ export interface ElicitationBlock {
    * ancestor chat; null/undefined means use the active session.
    */
   targetSessionId?: string | null;
+  /** The room agent that asked, when mirrored into a room. */
+  roomAgent?: RoomAgentRef;
   /** Human-readable message describing what's being gated. */
   message: string;
   /** "input" | "tool_call" | "tool_result" | "output". */
@@ -706,6 +709,8 @@ export interface ElicitationBlock {
     reason?: "unanswered";
     content?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
+    /** The user id of whoever gave the verdict, when known. */
+    by?: string;
   } | null;
   /** The last verdict the server didn't take, kept for Retry; null once a send starts. */
   sendFailure?: ApprovalSendFailure | null;
@@ -879,6 +884,16 @@ export function pendingWorkflowQuestions(
     const step = workflowQuestionStep(block, sessionId);
     return step === null ? [] : [[step, block.elicitationId]];
   });
+}
+
+/** Keys of the room agents whose approval cards still wait, as the server named them. */
+export function roomAgentsAwaitingApproval(blocks: readonly AnyBlock[]): string[] {
+  const keys = blocks.flatMap((b) =>
+    b.type === "elicitation" && isPendingBlockingElicitation(b) && b.roomAgent
+      ? [b.roomAgent.key]
+      : [],
+  );
+  return [...new Set(keys)].sort();
 }
 
 /** Whether a pending blocking card answers `sessionId`'s own prompt, not a mirrored sub-agent's. */

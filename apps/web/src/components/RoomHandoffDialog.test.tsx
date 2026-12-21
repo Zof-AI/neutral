@@ -37,11 +37,13 @@ function serve(
   post: () => Response = () => Response.json(codex, { status: 201 }),
   draft: (withDiff: boolean) => Response = (withDiff) =>
     Response.json({ brief: withDiff ? "Goal\nDiff" : "Goal", chars: 4, tokens: 1 }),
+  models: (url: string) => Response = () => Response.json({ models: [] }),
 ) {
   return vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path, init) => {
     const url = String(path);
 
     if (init?.method === "POST") return post();
+    if (url.startsWith(`${DRAFT_PATH}/models`)) return models(url);
     if (url.startsWith(DRAFT_PATH)) return draft(url.endsWith("with_diff=true"));
     return new Response(null, { status: 404 });
   });
@@ -160,6 +162,76 @@ describe("RoomHandoffDialog", () => {
     expect(screen.getByText(/Codex stays listed but takes no more work/)).toBeInTheDocument();
   });
 
+  it("switches the room's own agent through the same Start, and says what changes", async () => {
+    const own: RoomAgent = { ...codex, isDefault: true, removable: false };
+    const fetch = serve();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RoomHandoffDialog
+          open
+          onOpenChange={vi.fn()}
+          sessionId={ROOM}
+          agent={own}
+          addable={addable}
+        />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Switch Codex to another agent/ }),
+    ).toBeVisible();
+    expect(screen.getByText(/Untagged messages go to Claude Code from now on/)).toBeInTheDocument();
+    fireEvent.change(await brief(), { target: { value: "Edited goal" } });
+    fireEvent.click(start());
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(DRAFT_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ harness: "claude-native", brief: "Edited goal", with_diff: false }),
+      }),
+    );
+  });
+
+  it("offers only the models the room's computer confirms, and starts with the one picked", async () => {
+    const asked: string[] = [];
+    const fetch = serve(undefined, undefined, (url) => {
+      asked.push(url);
+      return Response.json({ models: [{ id: "opus-x", name: "Opus X" }] });
+    });
+    renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    expect(asked).toEqual([`${DRAFT_PATH}/models?harness=claude-native`]);
+    const picker = await screen.findByRole("combobox", { name: "Model" });
+    expect(picker).toHaveTextContent("Default model");
+    fireEvent.keyDown(picker, { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "Opus X" }), { key: "Enter" });
+    await waitFor(() => expect(picker).toHaveTextContent("Opus X"));
+    fireEvent.click(start());
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(DRAFT_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          harness: "claude-native",
+          brief: "Goal",
+          with_diff: false,
+          model: "opus-x",
+        }),
+      }),
+    );
+  });
+
+  it("keeps the default model, and says why, when the computer can't list its models", async () => {
+    serve(undefined, undefined, () => refusal("This room's computer is offline."));
+    renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    expect(
+      await screen.findByText("Only the default model: This room's computer is offline."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull();
+    expect(start()).toBeEnabled();
+  });
+
   it("shows why the draft was refused and offers no Start", async () => {
     serve(undefined, () =>
       refusal("Only Theo Vale, who added this agent, can hand off its work.", 403),
@@ -275,14 +347,48 @@ describe("RoomHandoffDialog", () => {
     });
   });
 
-  it("keeps the dialog open with the server's reason when Start is refused", async () => {
-    serve(() => refusal("Codex is working. Hand off when its turn ends."));
+  it("offers Wait or Stop while the agent is mid-turn, and stops the turn only when chosen", async () => {
+    const sentence = "Codex is working on a turn. Handing off would stop it.";
+    let tries = 0;
+    const fetch = serve(() =>
+      ++tries === 1
+        ? Response.json({ error: { code: "agent_working", message: sentence } }, { status: 409 })
+        : Response.json(codex, { status: 201 }),
+    );
     const onOpenChange = renderDialog();
     expect(await brief()).toHaveValue("Goal");
     fireEvent.click(start());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Codex is working. Hand off when its turn ends.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+    const wait = screen.getByRole("button", { name: "Wait" });
+    await waitFor(() => expect(wait).toHaveFocus());
+    const stop = await screen.findByRole("button", { name: "Stop its turn and hand off" });
+    await waitFor(() => expect(stop).toBeEnabled(), { timeout: 5000 });
+    fireEvent.click(stop);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    const bodies = fetch.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+    expect(bodies[0]).not.toHaveProperty("stop_turn");
+    expect(bodies[1]).toMatchObject({ stop_turn: true });
+    expect(bodies[1]).not.toHaveProperty("stop_background");
+  });
+
+  it("keeps Start and Cancel outside the scrolling body, so they stay in view", async () => {
+    serve();
+    renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    const body = screen.getByTestId("room-handoff-body");
+    expect(body).toHaveClass("overflow-y-auto");
+    expect(body).not.toContainElement(start());
+    expect(body).not.toContainElement(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("keeps the dialog open with the server's reason when Start is refused", async () => {
+    serve(() => refusal("Codex has a message waiting."));
+    const onOpenChange = renderDialog();
+    expect(await brief()).toHaveValue("Goal");
+    fireEvent.click(start());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Codex has a message waiting.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(start()).toBeEnabled();
   });

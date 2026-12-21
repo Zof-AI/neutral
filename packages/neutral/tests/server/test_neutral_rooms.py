@@ -115,6 +115,35 @@ def test_split_turns_needs_a_leading_tag():
     assert split_turns("Thanks. @Codex, go.", [CODEX]) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@Claude Code @Codex each write an essay.",
+        "@Codex @Claude Code each write an essay.",
+        "@Claude Code, @Codex: each write an essay.",
+        "@Claude Code and @Codex each write an essay.",
+    ],
+)
+def test_one_message_tagging_two_agents_starts_both_together(text):
+    turns = plan_turns(text, CODEX, [CLAUDE])
+    assert turns is not None
+    assert {turn.target for turn in turns} == {"claude", "codex"}
+    # Each gets the whole ask, and they start together rather than one after the other.
+    assert all(turn.text == text for turn in turns)
+    assert len({turn.group for turn in turns}) == 1 and turns[0].group
+
+
+def test_tagging_one_agent_twice_runs_it_once():
+    turns = plan_turns("@Claude Code @claude-code go.", CODEX, [CLAUDE])
+    assert turns == [Turn("agent", "claude", "@Claude Code @claude-code go.")]
+
+
+def test_a_tag_group_then_a_later_sentence_keeps_the_order():
+    turns = plan_turns("@Claude Code @Codex draft it. @Zof, retest.", CODEX, [CLAUDE])
+    assert turns is not None
+    assert [(t.target, t.group) for t in turns] == [("claude", 1), ("codex", 1), ("zof", 0)]
+
+
 def test_members_round_trip_through_labels_in_added_order():
     later = RoomAgent("claude-2", "claude-native", "theo", "s2", added_at=20)
     earlier = RoomAgent("claude", "claude-native", "leila", None, added_at=10)
@@ -211,6 +240,33 @@ def test_room_context_joins_a_member_message_only_on_delivery(store):
     assert again is body
 
 
+def test_room_context_leaves_out_a_message_still_waiting_for_its_own_turn(store):
+    room = store.create_conversation(title="Payment retries").id
+    _say(store, room, "assistant", "Receipt change is ready.", agent="codex-native-ui")
+    member = store.create_conversation(title="Claude Code in Payment retries")
+    store.set_labels(member.id, {MEMBER_ROOM_LABEL: room, MEMBER_KEY_LABEL: "claude"})
+    listed = RoomAgent("claude", "claude-native", "theo", member.id)
+    store.set_labels(room, {member_label("claude"): encode_member(listed)})
+    member = store.get_conversation(member.id)
+    later = _say(store, room, "user", "Which agent are you?", by="theo")
+    service = RoomService(store, None)
+    service._queue_turn_sources(room, [Turn("agent", "claude", "Which agent are you?")], later.id)
+
+    def delivered() -> str:
+        text = [{"type": "input_text", "text": "Pick up the work."}]
+        body = SessionEventInput(type="message", data={"role": "user", "content": text})
+        sent = asyncio.run(service.with_room_context(member, body))
+        block = take_room_context(member.id, sent.data.get("stable_id"))
+        return block["source_metadata"]["room_context"] if block else ""
+
+    # An earlier turn answering it too would post the same reply twice.
+    first = delivered()
+    assert "Receipt change is ready." in first
+    assert "Which agent are you?" not in first
+    service._release_turn_source(room, "claude", later.id)
+    assert "Which agent are you?" in delivered()
+
+
 def test_a_room_without_members_gets_no_context(store):
     room = store.create_conversation(title="Solo").id
     _say(store, room, "user", "hi", by="leila")
@@ -261,6 +317,90 @@ def test_turns_run_in_order_and_zof_waits_for_the_agent(store):
     asyncio.run(scenario())
     assert service.events[:3] == ["start claude", "end claude", "zof check claude,codex"]
     assert service.events[3] == "zof: " + absent_agent_notice("Cursor")
+
+
+def test_two_agents_tagged_together_both_start_before_either_finishes(store):
+    room = store.create_conversation(title="Payment retries").id
+    service = _Recorder(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Claude Code @Codex each write an essay. @Zof, retest.", CODEX, [claude])
+    assert turns is not None
+
+    async def scenario():
+        run = asyncio.create_task(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+        async with asyncio.timeout(2):
+            while len(service.events) < 2:
+                await asyncio.sleep(0.01)
+        assert sorted(service.events) == ["start claude", "start codex"]
+        service.release.set()
+        await run
+
+    asyncio.run(scenario())
+    assert sorted(service.events[2:4]) == ["end claude", "end codex"]
+    assert service.events[4] == "zof check claude,codex"
+
+
+def test_a_stopped_agent_in_a_tag_group_skips_only_the_later_steps(store):
+    room = store.create_conversation(title="Payment retries").id
+
+    class _Stops(_Recorder):
+        async def agent_turn(self, app, room, agent, text, actor, files=None):
+            self.events.append(f"ran {agent.key}")
+            return "it was stopped" if agent.key == "claude" else None
+
+    service = _Stops(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Claude Code @Codex draft it. @Zof, retest.", CODEX, [claude])
+    assert turns is not None
+    asyncio.run(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+    assert {"ran claude", "ran codex"} <= set(service.events)
+    assert not any(event.startswith("zof check") for event in service.events)
+    assert [e for e in service.events if e.startswith("zof: ")] == [
+        "zof: Zof's retest didn't run because it was stopped."
+    ]
+
+
+def test_zof_tagged_with_an_agent_checks_only_after_the_agent_is_done(store):
+    room = store.create_conversation(title="Payment retries").id
+    service = _Recorder(store)
+    claude = RoomAgent("claude", "claude-native", "theo", "member")
+    turns = plan_turns("@Zof @Claude Code retest the retries.", CODEX, [claude])
+    assert turns is not None and {t.kind for t in turns} == {"zof", "agent"}
+
+    async def scenario():
+        run = asyncio.create_task(service._run(None, room, turns, "leila", "src", CODEX, [claude]))
+        async with asyncio.timeout(2):
+            while not service.events:
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)  # custom-lint: disable=sleep-then-assert -- proves Zof waits
+        assert service.events == ["start claude"]
+        service.release.set()
+        await run
+
+    asyncio.run(scenario())
+    assert service.events == ["start claude", "end claude", "zof check claude,codex"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@Claude Code @Codex draft it. @Zof, retest.",
+        "@Codex @Claude Code draft it. @Zof, retest.",
+    ],
+)
+def test_only_the_agent_that_needs_an_ok_waits_in_its_tag_group(store, monkeypatch, text):
+    monkeypatch.setattr(RoomService, "collaboration", property(lambda self: True))
+    conv = store.create_conversation(title="Payment retries")
+    # Leila added Codex; Claude Code is Theo's, so Leila's ask for it waits for his OK.
+    codex = RoomAgent("codex", "codex-native", "leila", "c")
+    claude = RoomAgent("claude", "claude-native", "theo", "m")
+    service = RoomService(store, cast(PermissionStore, SimpleNamespace()))
+    turns = plan_turns(text, None, [codex, claude])
+    assert turns is not None
+    runnable, held, rest = service._hold(conv, "leila", [codex, claude], turns, "leila")
+    assert [t.target for t in runnable] == ["codex"]
+    assert held is not None and held[0].key == "claude"
+    assert [t.target for t in rest] == ["zof"]
 
 
 def test_turns_stop_when_the_sender_loses_access(store, monkeypatch):
@@ -1872,6 +2012,22 @@ def test_addable_lists_every_registered_native_agent(store):
     ]
     # Without the agent list, nothing can be offered.
     assert service.members(room, "leila", agent_store=None)["addable"] == []
+
+
+def test_addable_is_empty_for_a_viewer_who_cannot_add(store, tmp_path):
+    from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
+    from zof_neutral.stores.permission_store.sqlalchemy_store import SqlAlchemyPermissionStore
+
+    room = _codex_room(store)
+    permissions = SqlAlchemyPermissionStore(f"sqlite:///{tmp_path / 'perms.db'}")
+    permissions.grant("theo", room.id, LEVEL_EDIT)
+    permissions.grant("reader", room.id, LEVEL_READ)
+    service = RoomService(store, permissions)
+    agent_store = _registered("claude-native")
+    # Adding needs edit access; a reader is never offered a list that refuses every pick.
+    assert service.members(room, "theo", agent_store=agent_store)["addable"] != []
+    assert service.members(room, "reader", agent_store=agent_store)["addable"] == []
+    assert service.members(room, None, agent_store=agent_store)["addable"] == []
 
 
 @pytest.mark.parametrize(
@@ -4106,3 +4262,27 @@ def test_an_agent_someone_else_adds_keeps_its_own_apps(store, tmp_path):
     assert created.session_id is not None
     labels = store.get_conversation(created.session_id).labels
     assert MCP_SELECTION_PREFIX + "linear" not in labels
+
+
+def test_a_catch_up_conflict_names_its_files_only_for_people_who_may_open_them():
+    from zof_neutral.server.neutral_rooms import _catch_up_refusal
+
+    answer = {"conflicts": ["app/menu.py", "app/order.py"]}
+    text, without_files = _catch_up_refusal("Codex", "main", answer)
+    assert "app/menu.py, app/order.py" in text
+    assert without_files is not None and "menu.py" not in without_files
+    assert "its work conflicts with the landed work in 2 files." in without_files
+    assert _catch_up_refusal("Codex", "main", None)[1] is None
+
+
+def test_zof_advice_hears_the_file_free_sentence(store):
+    from zof_neutral.server.zof_speaker import _room_transcript
+
+    room = store.create_conversation(title="Payment retries").id
+    asyncio.run(
+        RoomService(store, None).post_zof(
+            room, "Codex undid changes to app/menu.py.", without_files="Codex undid 1 file."
+        )
+    )
+    heard = [message["text"] for message in _room_transcript(store, room, "question")]
+    assert heard == ["Codex undid 1 file."]

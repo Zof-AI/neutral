@@ -15,6 +15,7 @@ import subprocess
 
 import pytest
 
+from tests._helpers.bwrap import bwrap_usable
 from zof_neutral.inner.bwrap_sandbox import _dotfile_and_symlink_mask_args
 from zof_neutral.inner.sandbox import SandboxPolicy
 
@@ -59,7 +60,7 @@ def test_no_mask_targets_a_symlink(tmp_path: pathlib.Path) -> None:
     assert not offenders, f"mask targets a symlink, which aborts bwrap: {offenders}"
 
 
-@pytest.mark.skipif(_BWRAP is None, reason="bwrap not installed")
+@pytest.mark.skipif(not bwrap_usable(), reason="needs a working bubblewrap")
 def test_skipping_symlink_masks_does_not_leak_the_target(tmp_path: pathlib.Path) -> None:
     """Skipping the symlink mask must not expose a masked target's content."""
     secret = tmp_path / ".env"
@@ -95,7 +96,7 @@ def test_skipping_symlink_masks_does_not_leak_the_target(tmp_path: pathlib.Path)
     assert "AWSKEY" not in done.stdout
 
 
-@pytest.mark.skipif(_BWRAP is None, reason="bwrap not installed")
+@pytest.mark.skipif(not bwrap_usable(), reason="needs a working bubblewrap")
 def test_bwrap_rejects_a_bind_onto_a_symlink(tmp_path: pathlib.Path) -> None:
     """Pin the bwrap behavior the emitter has to respect."""
     plain = tmp_path / "plain"
