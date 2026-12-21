@@ -89,6 +89,7 @@ from zof_neutral.spec.types import SkillSpec
 if TYPE_CHECKING:
     from zof_neutral_client._tool_handler import ToolCallInfo
 
+    from zof_neutral.repl._room import Room
     from zof_neutral.server.schemas import SessionStatusEvent
 
 _log = logging.getLogger(__name__)
@@ -6593,12 +6594,20 @@ async def _attach_to_conversation(
     # ``call_id``, never ``name`` / ``arguments``) can be rendered
     # by the same pretty tool renderers as the live stream.
     call_id_to_tool_metadata = _build_call_id_to_tool_metadata_lookup(items)
+    from zof_neutral.repl import _room
+
+    # Read here, since the room list's own refresh may not have answered yet; without it the
+    # history still renders, as before.
+    room: Room | None = None
+    with contextlib.suppress(Exception):
+        room, _reachable = await _room.load_room(client, conversation_id)
     for item in items:
         _render_history_item(
             item,
             host,
             fmt,
             call_id_to_tool_metadata=call_id_to_tool_metadata,
+            room=room,
         )
 
     # Seed the toolbar ring immediately on resume so it reflects the
@@ -9192,6 +9201,7 @@ def _render_message_history_item(
     item: dict[str, object],
     host: TerminalHost,
     fmt: RichBlockFormatter,
+    room: Room | None = None,
 ) -> None:
     """
     Render a ``type="message"`` item.
@@ -9228,8 +9238,14 @@ def _render_message_history_item(
         clock = fmt.clock
         if when is not None:
             fmt.clock = lambda: when
+        author = None
+        if room is not None:
+            # Named as the live stream names it: only your own messages read "You".
+            created_by = item.get("created_by")
+            name, is_you = room.author(created_by if isinstance(created_by, str) else None)
+            author = None if is_you else name
         try:
-            host.output(fmt.user_message(text))
+            host.output(fmt.user_message(text, author=author))
         finally:
             fmt.clock = clock
         return
@@ -9447,6 +9463,7 @@ def _render_history_item(
     *,
     call_id_to_name: dict[str, str] | None = None,
     call_id_to_tool_metadata: dict[str, tuple[str, dict[str, object]]] | None = None,
+    room: Room | None = None,
 ) -> None:
     """
     Render a single conversation history item using the same
@@ -9490,7 +9507,7 @@ def _render_history_item(
         }
     itype = item.get("type", "")
     if itype == "message":
-        _render_message_history_item(item, host, fmt)
+        _render_message_history_item(item, host, fmt, room)
     elif itype == "function_call":
         _render_function_call_history_item(item, host, fmt)
     elif itype == "function_call_output":
