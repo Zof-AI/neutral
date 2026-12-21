@@ -82,6 +82,7 @@ class _Window:
     land_id: str
     ref: str
     olds: frozenset[str]
+    new: str
     expires_at: float
     token: str = field(repr=False)
     used: bool = False
@@ -109,9 +110,12 @@ class GitWriteGate:
         self._window: _Window | None = None
 
     async def open(
-        self, land_id: str, ref: str, lease: str | None, *, ttl: float = WINDOW_TTL_S
+        self, land_id: str, ref: str, lease: str | None, new: str, *, ttl: float = WINDOW_TTL_S
     ) -> None:
-        """Allow one push of *ref* from *lease* (or a new branch) until *ttl* seconds pass.
+        """Allow one push of *ref* from *lease* (or a new branch) to exactly *new*, for *ttl* s.
+
+        *new* is the commit the runner reported and checked for secrets, so content an agent
+        pushes in the window is refused.
 
         :raises GitTokenUnavailable: ``push_window_busy`` while another Land's window is open,
             or the token source's refusal, such as ``push_not_available``.
@@ -120,6 +124,8 @@ class GitWriteGate:
             raise ValueError("invalid ref")
         if lease is not None and _SHA.fullmatch(lease) is None:
             raise ValueError("invalid lease")
+        if _SHA.fullmatch(new) is None or new == ZERO_SHA:
+            raise ValueError("invalid commit")
         with self._lock:
             if self._live() is not None:
                 self._audit("refused", land_id, ref, "push_window_busy")
@@ -138,8 +144,8 @@ class GitWriteGate:
             if self._live() is not None:
                 self._audit("refused", land_id, ref, "push_window_busy")
                 raise GitTokenUnavailable("push_window_busy")
-            self._window = _Window(land_id, ref, olds, self._clock() + ttl, token)
-        self._audit("opened", land_id, ref, f"ttl={int(ttl)}s")
+            self._window = _Window(land_id, ref, olds, new, self._clock() + ttl, token)
+        self._audit("opened", land_id, ref, f"commit={new} ttl={int(ttl)}s")
 
     def close(self, land_id: str) -> None:
         with self._lock:
@@ -214,6 +220,8 @@ class GitWriteGate:
             return "other_lease"
         if command.new == ZERO_SHA:
             return "delete"
+        if command.new != window.new:
+            return "other_commit"
         return None
 
     def _audit(self, event: str, land_id: str, ref: str, detail: str = "") -> None:
