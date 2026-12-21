@@ -20,7 +20,11 @@ from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
+from zof_neutral.runner.neutral_room_git import (
+    COLLABORATION_OFF,
+    UNLANDED_CHANGES,
+    UNLANDED_HOW,
+)
 from zof_neutral.runner.neutral_room_secrets import looks_secret
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
@@ -329,6 +333,10 @@ class RoomLand:
         )
         if answer is None:
             raise RetryLater(LAND_OFFLINE)
+        error = answer.get("error")
+        if isinstance(error, str) and error.startswith(UNLANDED_CHANGES):
+            # Already says what blocks Land and what to do; a prefix would only bury it.
+            raise ZofNeutralError(error, code=ErrorCode.CONFLICT)
         if answer.get("checked") is not True:
             raise ZofNeutralError(
                 "Couldn't check the agents' work for conflicts: "
@@ -401,7 +409,7 @@ class RoomLand:
             raise ZofNeutralError(LAND_OFFLINE, code=ErrorCode.CONFLICT)
         if seen.get("commit") != head:
             raise ZofNeutralError(
-                "The room folder has changes that aren't landed work. Commit or clear them first.",
+                f"{UNLANDED_CHANGES}. {UNLANDED_HOW}",
                 code=ErrorCode.CONFLICT,
             )
         return agents, folder, head

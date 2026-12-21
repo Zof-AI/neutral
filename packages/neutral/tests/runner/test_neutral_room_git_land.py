@@ -90,7 +90,7 @@ def test_land_refuses_dirty_folder(repo, change):
         (repo / "drafts").mkdir()
         (repo / "drafts" / "notes.py").write_text("x\n")
 
-    with pytest.raises(RoomGitError, match="has changes that aren't landed work"):
+    with pytest.raises(RoomGitError, match="uncommitted changes no agent in the room made"):
         asyncio.run(land(repo, repo, commit, head))
     assert _git(repo, "rev-parse", "HEAD") == head
 
@@ -115,13 +115,24 @@ def test_land_ignores_untracked_cache_files_without_a_gitignore(repo, junk):
     assert asyncio.run(land(repo, repo, commit, head))["landed"] == commit
 
 
+def test_a_blocked_land_names_the_changes_and_how_to_set_them_aside(repo):
+    head, commit = _checked(repo)
+    for name in ("a.py", "b.py", "c.py", "d.py"):
+        (repo / name).write_text("mine\n")
+
+    with pytest.raises(RoomGitError) as raised:
+        asyncio.run(land(repo, repo, commit, head))
+    said = str(raised.value)
+    assert "(a.py, b.py, c.py and 1 more)" in said and "git stash -u" in said
+
+
 def test_land_still_refuses_an_untracked_file_beside_a_cache(repo):
     head, commit = _checked(repo)
     (repo / "__pycache__").mkdir()
     (repo / "__pycache__" / "x.pyc").write_bytes(b"cache")
     (repo / "notes.py").write_text("x\n")
 
-    with pytest.raises(RoomGitError, match="has changes that aren't landed work"):
+    with pytest.raises(RoomGitError, match="uncommitted changes no agent in the room made"):
         asyncio.run(land(repo, repo, commit, head))
 
 

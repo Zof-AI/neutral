@@ -1440,6 +1440,33 @@ def test_a_branch_someone_else_moved_is_said_and_not_overwritten(store):
     assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {PUSHED_LABEL: "c" * 40}
 
 
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (
+            {
+                "error": "The room's origin isn't a network remote; Zof only pushes to https, "
+                "ssh or git remotes. Point origin at one, then try again.",
+                "refused": True,
+            },
+            "Couldn't share Claude Code's work. The room's origin isn't a network remote; Zof "
+            "only pushes to https, ssh or git remotes. Point origin at one, then try again.",
+        ),
+        (None, "Couldn't share Claude Code's work: its computer didn't answer."),
+    ],
+)
+def test_a_refused_share_says_the_computers_reason(store, answer, said):
+    room, member = _room_with_members(store, push=True)
+    runner = _merge_runner()
+
+    def refusing(session, step, payload):
+        return answer if step == "publish" else runner(session, step, payload)
+
+    service = _ShareRoom(store, refusing)
+    asyncio.run(service._share(room, member, SNAP))
+    assert _room_texts(store, room) == [said]
+
+
 def test_an_already_shared_turn_is_not_pushed_again(store):
     from zof_neutral.server.neutral_rooms import PUSHED_LABEL
 

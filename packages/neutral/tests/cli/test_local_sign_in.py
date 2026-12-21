@@ -188,13 +188,21 @@ def test_first_run_with_no_open_names_the_address_and_waits(
     assert _LOCAL in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("non_interactive", "tty"), [(True, True), (False, False)])
-def test_first_run_without_a_person_says_what_to_do(
-    monkeypatch: pytest.MonkeyPatch, non_interactive: bool, tty: bool
+def test_first_run_without_a_terminal_still_waits_for_the_browser(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _info, opened = _first_run(monkeypatch, [True], tty=tty)
+    # The admin is made in the browser, so a shell without a terminal (a coding agent's,
+    # or `start --no-open` piped to a log) carries on once it's done, as the README says.
+    _info, opened = _first_run(monkeypatch, [True, True, False], tty=False)
+    assert cli._await_first_admin(_LOCAL, non_interactive=False, no_open=True) is False
+    assert opened == []
+    assert _LOCAL in capsys.readouterr().out
+
+
+def test_first_run_non_interactive_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    _info, opened = _first_run(monkeypatch, [True])
     with pytest.raises(cli.click.ClickException, match="create the admin") as raised:
-        cli._await_first_admin(_LOCAL, non_interactive=non_interactive, no_open=False)
+        cli._await_first_admin(_LOCAL, non_interactive=True, no_open=False)
     assert _LOCAL in raised.value.message
     assert suppresses_recovery_hint(raised.value)
     assert opened == []

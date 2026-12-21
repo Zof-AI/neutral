@@ -168,9 +168,17 @@ def bring_in_lines(items: Sequence[dict[str, Any]], person: str, kind: str) -> l
 
 
 def bring_in_brief(
-    items: Sequence[dict[str, Any]], person: str, kind: str, files: Sequence[dict[str, Any]]
+    items: Sequence[dict[str, Any]],
+    person: str,
+    kind: str,
+    files: Sequence[dict[str, Any]],
+    *,
+    files_come: bool = True,
 ) -> str:
-    """The brief from the session's own messages; secrets in them are masked."""
+    """The brief from the session's own messages; secrets in them are masked.
+
+    Without *files_come* only the brief comes in, so it neither lists files nor points to them.
+    """
     stats = [
         FileStat(
             str(item["path"]),
@@ -183,7 +191,7 @@ def bring_in_brief(
     brief = build_brief(
         bring_in_lines(items, person, kind), agent=_LOCAL, files=stats, last_check=None
     )
-    return mask_secrets(render_brief(brief, header=BRING_IN_HEADER))
+    return mask_secrets(render_brief(brief, header=BRING_IN_HEADER, files_came=files_come))
 
 
 def mask_secrets(text: str) -> str:
@@ -264,8 +272,12 @@ async def bring_in_preview(
     host_id: str,
     source: str,
     session_id: str,
+    brief_only: bool = False,
 ) -> dict[str, Any]:
-    """The brief a person reviews before Start, and whether the folder can come too."""
+    """The brief a person reviews before Start, and whether the folder can come too.
+
+    With *brief_only* the person sends the brief alone, so the folder isn't read at all.
+    """
     _require_collaboration(rooms)
     # First, so nothing about another person's computer is asked or told.
     _check_host(app, host_id, viewer)
@@ -274,7 +286,7 @@ async def bring_in_preview(
     files: list[dict[str, Any]] = []
     withheld: list[str] = []
     tree: str | None = None
-    if reason is None:
+    if reason is None and not brief_only:
         assert session.workspace is not None
         checked = await _import(rooms, app, conv, session.workspace)
         tree = checked.get("tree") if isinstance(checked.get("tree"), str) else None
@@ -288,16 +300,23 @@ async def bring_in_preview(
             raise ZofNeutralError(OLDER_COMPUTER, code=ErrorCode.CONFLICT)
         else:
             reason = OTHER_REPO
-    text = bring_in_brief(session.items, await _person(rooms, viewer), source_name(source), files)
+    files_come = reason is None and not brief_only
+    text = bring_in_brief(
+        session.items,
+        await _person(rooms, viewer),
+        source_name(source),
+        files,
+        files_come=files_come,
+    )
     return {
         "brief": text,
         "chars": len(text),
         "tokens": estimate_tokens(text),
         "workspace": session.workspace,
-        "same_repo": reason is None,
+        "same_repo": files_come,
         "brief_only_reason": reason,
         "withheld": withheld,
-        "tree": tree if reason is None else None,
+        "tree": tree if files_come else None,
         "files": files,
     }
 

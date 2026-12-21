@@ -6,6 +6,7 @@ import pytest
 
 from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import UNLANDED_CHANGES
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
@@ -191,7 +192,8 @@ def test_land_refuses_a_room_folder_with_changes(store, monkeypatch):
     service = _LandRoom(store, _runner(room, room_commit="9" * 40), [])
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, room)
-    assert "room folder has changes" in str(refused.value)
+    assert "uncommitted changes no agent in the room made" in str(refused.value)
+    assert "git stash -u" in str(refused.value)
     assert _land_calls(service) == []
 
 
@@ -921,6 +923,10 @@ CONFLICT = {
         (
             {"error": "The room folder has changes.", "refused": True},
             "the room folder has changes.",
+        ),
+        (
+            {"error": f"{UNLANDED_CHANGES} (calc.py). Commit it.", "refused": True},
+            f"{UNLANDED_CHANGES} (calc.py). Commit it.",
         ),
         (None, LAND_OFFLINE),
     ],

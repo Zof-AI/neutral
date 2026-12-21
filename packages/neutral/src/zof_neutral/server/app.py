@@ -3502,6 +3502,15 @@ def create_app(
             if _provider.owner_identity_resolver is not None
             and getattr(app.state, f"{_provider.name}_store", None) is not None
         }
+        if getattr(app.state, "github_store", None) is not None:
+            from zof_neutral.server.github_identity import resolve_github_credential
+
+            # Self-hosted git token source: the proxy uses the owner's token host-side only.
+            _owner_credentials["github"] = blocking_owner_resolver(
+                resolve_github_credential,
+                store=app.state.github_store,
+                client=getattr(app.state, "github_client", None),
+            )
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
         app.state.sandbox_config = sandbox_config
@@ -6684,6 +6693,17 @@ def create_app(
 
     app.include_router(
         create_zof_connect_router(auth_provider, permission_store), tags=["integrations"]
+    )
+
+    from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
+
+    app.include_router(
+        create_zof_live_view_router(
+            auth_provider,
+            permission_store=permission_store,
+            conversation_store=conversation_store,
+        ),
+        tags=["integrations"],
     )
 
     # Mount the auth router that matches the active provider. OIDC and

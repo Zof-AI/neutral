@@ -11,6 +11,11 @@ from zof_neutral.stores.entities.conversation import ConversationItem
 BRIEF_CAP = 12_000
 CUT = "(cut)"
 CLOSING_LINE = "Read files in your copy for detail; ask in the room if something is unclear."
+# Brought in as a brief alone: the person's files stayed on their computer.
+BRIEF_ONLY_CLOSING_LINE = (
+    "Only this brief came in; the session's files stayed on the person's computer, so your "
+    "copy doesn't have them. Ask in the room if something is unclear."
+)
 # Fixed text first and no timestamps, so harnesses that cache prompt prefixes reuse it.
 _HEADER = (
     "Hand-off brief\n"
@@ -91,13 +96,19 @@ def render_brief(
     with_diff: bool = False,
     diff_files: Sequence[FileDiff] | None = None,
     header: str = _HEADER,
+    files_came: bool = True,
 ) -> str:
-    """Render the brief within ``BRIEF_CAP``; full patches only when the person asks for them."""
+    """Render the brief within ``BRIEF_CAP``; full patches only when the person asks for them.
+
+    Without *files_came* no files came with the brief, so it lists none and says so.
+    """
+    closing = CLOSING_LINE if files_came else BRIEF_ONLY_CLOSING_LINE
+    files = [_section("Files changed", _file_lines(brief.files), _FILES_CHARS)]
     sections = [
         _section("Goal", _goal_lines(brief.goal), _GOAL_CHARS),
         _section("Decisions", _decision_lines(brief.decisions), _DECISION_CHARS),
         _section("Open items", _open_lines(brief.decisions), _OPEN_CHARS, tail=True),
-        _section("Files changed", _file_lines(brief.files), _FILES_CHARS),
+        *(files if files_came else []),
         _section(
             "Last check",
             _quoted(brief.last_check)
@@ -106,10 +117,10 @@ def render_brief(
             _CHECK_CHARS,
         ),
     ]
-    if with_diff:
-        used = len("\n\n".join([header, *sections, CLOSING_LINE])) + 2
+    if with_diff and files_came:
+        used = len("\n\n".join([header, *sections, closing])) + 2
         sections.append(_section("Full diff", _diff_lines(diff_files), BRIEF_CAP - used))
-    return "\n\n".join([header, *sections, CLOSING_LINE])
+    return "\n\n".join([header, *sections, closing])
 
 
 def estimate_tokens(text: str) -> int:
@@ -175,12 +186,17 @@ def _goal_lines(goal: tuple[BriefLine, ...]) -> list[str]:
 
 
 def _decision_lines(decisions: tuple[str, ...]) -> list[str]:
+    # The latest reply is quoted once, under Open items; this section holds the ones before it.
     if not decisions:
         return ["No replies yet."]
+    earlier = decisions[:-1]
+    if not earlier:
+        return ["Only one reply so far; it is under Open items."]
     out: list[str] = []
-    for number, reply in enumerate(decisions, 1):
+    for number, reply in enumerate(earlier, 1):
         out.append(f"Reply {number} of {len(decisions)}:")
         out.extend(_fit(_quoted(reply.strip()), _REPLY_CHARS))
+    out.append(f"Reply {len(decisions)} of {len(decisions)} is under Open items.")
     return out
 
 

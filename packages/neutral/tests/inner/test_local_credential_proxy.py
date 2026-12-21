@@ -451,3 +451,14 @@ def test_serves_over_a_unix_socket(socket_path: Path) -> None:
         server.shutdown()
     assert response.status_code == 200
     assert _RecordingHandler.seen == [f"Bearer {REAL}"]
+
+
+def test_an_upstream_over_a_unix_socket_may_name_a_plain_http_origin() -> None:
+    upstream = Upstream(
+        name="model-1",
+        base_url="http://model-relay/v1",
+        auth="bearer",
+        secret=_static(REAL),
+        unix_socket="/run/zof-relay/data.sock",
+    )
+    assert upstream.unix_socket == "/run/zof-relay/data.sock"

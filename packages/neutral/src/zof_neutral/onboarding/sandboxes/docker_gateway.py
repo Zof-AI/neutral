@@ -310,6 +310,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gateway")
     parser.add_argument("--relay-port", type=int, required=True)
     parser.add_argument("--relay-target", required=True, help="host:port of the server")
+    parser.add_argument(
+        "--extra-relay",
+        action="append",
+        default=[],
+        help="port=host:port, another fixed relay (the server's credential proxy)",
+    )
     parser.add_argument("--proxy-port", type=int, default=0)
     parser.add_argument("--deny", action="append", default=[], help="address or CIDR to refuse")
     parser.add_argument(
@@ -321,6 +327,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     target_host, _, target_port = args.relay_target.rpartition(":")
     servers = [make_relay_server("0.0.0.0", args.relay_port, (target_host, int(target_port)))]
+    for relay in args.extra_relay:
+        port, _, target = relay.partition("=")
+        extra_host, _, extra_port = target.rpartition(":")
+        servers.append(make_relay_server("0.0.0.0", int(port), (extra_host, int(extra_port))))
     if args.proxy_port:
         deny = parse_networks([*args.deny, *host_addresses()])
         allow = make_allow(

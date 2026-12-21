@@ -1764,6 +1764,9 @@ def register_core_routes(
             HostLaunchRunnerFrame,
             encode_host_frame,
         )
+        from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+            box_runtime_config,
+        )
         from zof_neutral.runner.identity import token_bound_runner_id
         from zof_neutral.server.routes._host_launch import (
             LAUNCH_TIMEOUT_ENV_VAR,
@@ -1789,6 +1792,13 @@ def register_core_routes(
         binding_token = secrets.token_urlsafe(32)
         runner_id = token_bound_runner_id(binding_token)
         # Atomic bind (WHERE runner_id IS NULL) closes the TOCTOU.
+        # Before the bind, so a refusal leaves the session unbound.
+        inference_config = box_runtime_config(
+            host_id,
+            target.conv.inference_snapshot["runtime_config"]
+            if target.conv.inference_snapshot
+            else None,
+        )
         bound = await asyncio.to_thread(
             conversation_store.set_runner_id,
             session_id,
@@ -1843,11 +1853,7 @@ def register_core_routes(
                 # host-side check.
                 harness=harness,
                 mcp_disabled_servers_active_harnesses=host_registry.mcp_disabled_servers_active_harnesses(),
-                inference_config=(
-                    target.conv.inference_snapshot["runtime_config"]
-                    if target.conv.inference_snapshot
-                    else None
-                ),
+                inference_config=inference_config,
                 # The session had no runner bound, so nothing is superseded.
                 superseded_runner_ids=(),
             )

@@ -54,10 +54,14 @@ Neutral lets you:
   and watch them work live, co-drive on your machine, or fork the
   conversation to continue on their own.
 
-- **☁️ Run agents away from your laptop.** Run the server on your own machine, or
-  anywhere with one `docker compose up`, and run each session in its own
-  [Docker sandbox](#run-each-session-in-a-docker-sandbox) on one machine or on
-  [Kubernetes](https://kubernetes.io) across a cluster.
+- **☁️ Run agents away from your laptop, in our free sandbox.** Run the server on
+  your own machine, or anywhere with one `docker compose up`, and each session
+  gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
+  built into Neutral: free, no sandbox vendor or cloud account to sign up for,
+  and no model keys or git tokens inside the box. Scale out on
+  [Kubernetes](https://kubernetes.io) (it doesn't have this key protection yet),
+  or [plug in another provider](#add-your-own-sandbox-provider) if you prefer.
+  You are never locked in.
 
 - **🛡️ Govern your agents.** Create
   [policies](#govern-your-agents-with-policies) to pause for your approval
@@ -123,7 +127,7 @@ ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start
 $env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral start
 ```
 
-`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have. To stop everything, run `zof-neutral stop`.
+`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have, also with `--no-open` or without a terminal. With `--non-interactive` it stops instead and says what to do. To stop everything, run `zof-neutral stop`.
 
 The command prints the server's address, like `server: http://127.0.0.1:6767`. Port 6767 is used when it is free; otherwise the command picks another, and a restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins. Add `--no-open` to skip opening the browser, for example over SSH.
 
@@ -247,13 +251,32 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 `zof-neutral room` lists the rooms you can open; `--json` prints them for scripts. `zof-neutral room "Checkout retry"` (a name or an ID) opens one in the chat screen: messages with who wrote them, the agents and what each is doing (working, idle, offline, or waiting for your approval), and who gets what you type. A message goes to the room's own agent unless it starts with an agent's name, like `@Codex`. `/people` lists everyone in the room. The server applies the same rules as in the browser.
 
-`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring --browser` opens the bring-in review in your browser instead of asking here, for shells without a terminal such as a coding agent's.
+`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring` brings your own Claude Code or Codex work into a room (see [Bring your work into a room](#bring-your-work-into-a-room)); in a shell without a terminal, such as a coding agent's, the review opens in your browser.
 
 From Claude Code, install the `neutral` plugin (`/plugin marketplace add Zof-AI/claude-plugins`, then `/plugin install neutral@zof`) to get `/neutral:rooms`, `/neutral:status` and `/neutral:bring "Checkout retry"`, plus a one-line note when something waits for you. Codex gets the same skill from the same repository.
 
 In a room, `/land` shows whose work would land and `/land yes` lands it (owner and managers). `/handoff codex` shows the brief, and `/handoff codex to claude` starts the next agent (the person who added it). A teammate's request to your agent shows its full text, and `/waiting` lists your agents waiting for approval with a link to each. On a server with sign-in, landing, handing off and answering requests need your signed-in browser: the terminal then says so and prints the page to open.
 
 Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
+
+### Bring your work into a room
+
+Work you started in Claude Code or Codex on your own computer can join a room as a new agent. From the project folder where you worked, run:
+
+```bash
+zof-neutral room "Checkout retry" --bring
+```
+
+Neutral picks your most recent Claude Code or Codex session in that folder. It skips the sessions Neutral runs itself, such as a room's own agents, and prints the other sessions it found as `--from … --session …` options. For Codex it finds interactive sessions and `codex exec` runs, but not Codex's sub-agent threads. It then shows a brief of the work: what was asked, the replies, and the files that changed.
+
+Your files come too only when the folder is a git checkout of the room's repository on the room's computer. Files that look like secrets, such as `.env` or key files, are left out and listed. You read the brief and answer yes. If there's no terminal to answer in, as with `!zof-neutral room "Checkout retry" --bring` inside Claude Code, or on a server with sign-in, the room opens in your browser instead: check the brief there and press **Start**. Nothing starts until you do.
+
+A new agent joins the room as Claude Code or Codex, with its own copy of the work. Your folder's files, its current branch and your session are not changed. Neutral does add to the repository, as it does for every room agent: a branch `neutral/<room>/…` and refs under `refs/neutral/` for each agent's copy, and a `<project>-worktrees` folder next to your project that holds the copies.
+
+- `--from claude` or `--from codex` picks which agent's session to bring.
+- `--session <id>` picks one session; use it with `--from`.
+- `--brief-only` sends only the brief, without the folder's files; the brief then lists no files. Use it when the folder is not the room's repository, or is on another computer.
+- `--browser` opens the review in your browser even at a terminal.
 
 ### Take a room's work home
 
@@ -269,7 +292,6 @@ Neutral shows the room's landed work as one commit on a commit you already have,
 
 - Agents that run on each person's own computer.
 - Asking you before a teammate's message reaches the room's first agent, while it is the only agent.
-- Adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
 
 ## Connectors on your machine
 
@@ -820,7 +842,8 @@ a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
-server can also provision a cloud sandbox per session (*managed hosts*), so no
+server can also run each session in its own
+[Docker sandbox](#run-each-session-in-a-docker-sandbox) or Kubernetes pod, so no
 laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
@@ -844,8 +867,9 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 ### Run each session in a Docker sandbox
 
 If you self-host with Docker, the server can start every managed session in
-its own disposable container on the same machine, free and with no cloud
-account. Each sandbox:
+its own disposable container on the same machine. It is built into Neutral:
+free, with no sandbox vendor or cloud account, and you can switch providers at
+any time. Each sandbox:
 
 - runs under gVisor, rootless Docker or user namespaces (plain rootful Docker
   is refused unless you accept it);
@@ -854,7 +878,9 @@ account. Each sandbox:
 - mounts only its own workspace volumes, never the Docker socket or host paths;
 - sits on an internal network whose only way out is a gateway that relays the
   server port and, if you allow it, proxies public addresses or an allow-list;
-- gets no model keys or tokens through env;
+- reaches models and git only through a proxy that the server runs for that
+  session, so no model key or git token ever enters the box. This includes
+  providers served by the [model relay](deploy/relay/README.md#docker-sandboxes);
 - is removed when the session ends, or within a minute of its 24-hour lifetime;
 - counts toward a per-machine cap (4 running sandboxes by default).
 
@@ -872,6 +898,20 @@ On Docker Desktop or another daemon without gVisor, rootless Docker or user
 namespaces, `docker-check` says so. On a machine only you use, add
 `ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1` to the `up` command to accept the
 shared kernel.
+
+Not yet supported from a sandbox:
+
+- `git push`, because the proxy is read-only.
+- `gh` and opening pull requests, because the box holds no GitHub token.
+- Landing a room's work. Support for this is coming.
+
+These rules apply to sandboxes that use the proxy, meaning those with a GitHub
+repo or a keyed or relay model:
+
+- After a server restart, these sandboxes are ended cleanly, and the session's
+  next message starts a fresh one.
+- Give each server its own data folder: two servers that share one end each
+  other's sandboxes that use the proxy.
 
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)

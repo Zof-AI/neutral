@@ -150,6 +150,21 @@ describe("RoomBringInDialog", () => {
     expect(sent[1]?.body).toMatchObject({ brief_only: true, tree: null });
   });
 
+  it("asks for a brief that lists no files when the command asked for the brief alone", async () => {
+    const { sent } = serve([draft({ same_repo: false, tree: null, files: [], withheld: [] })], []);
+    const { onStarted } = renderDialog(true);
+    await screen.findByRole("textbox", { name: "Brief for the new agent" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send the brief" }));
+
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    expect(sent[0]).toEqual({
+      path: PREVIEW,
+      body: { host_id: "host_mine", source: "codex", session_id: "c-1", brief_only: true },
+    });
+    expect(sent[1]?.body).toMatchObject({ brief_only: true, tree: null });
+  });
+
   it("shows the server's refusal and starts nothing", async () => {
     serve(
       [],

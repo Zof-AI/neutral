@@ -1116,6 +1116,169 @@
         "title": "BrandingLogosInfo",
         "type": "object"
       },
+      "BringInDraft": {
+        "description": "The brief, its size, and whether the session's folder can come in with it.",
+        "properties": {
+          "brief": {
+            "title": "Brief",
+            "type": "string"
+          },
+          "brief_only_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief Only Reason"
+          },
+          "chars": {
+            "format": "int64",
+            "title": "Chars",
+            "type": "integer"
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BringInFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "same_repo": {
+            "title": "Same Repo",
+            "type": "boolean"
+          },
+          "tokens": {
+            "format": "int64",
+            "title": "Tokens",
+            "type": "integer"
+          },
+          "tree": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tree"
+          },
+          "withheld": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Withheld",
+            "type": "array"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          }
+        },
+        "required": [
+          "brief",
+          "chars",
+          "tokens",
+          "workspace",
+          "same_repo",
+          "brief_only_reason"
+        ],
+        "title": "BringInDraft",
+        "type": "object"
+      },
+      "BringInFile": {
+        "description": "One file the folder's work changes; counts are null for a binary file.",
+        "properties": {
+          "added": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "removed": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "BringInFile",
+        "type": "object"
+      },
+      "BringInSource": {
+        "additionalProperties": false,
+        "description": "A session on one of the caller's own computers, as its local import lists it.",
+        "properties": {
+          "brief_only": {
+            "default": false,
+            "title": "Brief Only",
+            "type": "boolean"
+          },
+          "host_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Host Id",
+            "type": "string"
+          },
+          "session_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "claude",
+              "codex",
+              "kimi",
+              "kiro",
+              "opencode",
+              "pi",
+              "qwen"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_id",
+          "source",
+          "session_id"
+        ],
+        "title": "BringInSource",
+        "type": "object"
+      },
       "BrowserActionRequestEvent": {
         "description": "Request that the desktop renderer perform one browser action.\n\nEmitted by the server `POST /v1/sessions/{id}/browser/action_request`\nroute when a runner-side `browser_*` tool dispatch needs the\nZof Neutral desktop app's embedded browser to act. The event fans out\non the session stream to every subscribed renderer; each renderer\nfirst POSTs `/browser/action_claim/{action_id}` and only the\nwinning claimant executes the action and POSTs the result back to\n`/browser/action_result/{action_id}`. The claim lease prevents\ndouble execution when more than one renderer is subscribed.",
         "properties": {
@@ -5651,6 +5814,13 @@
             "default": false,
             "title": "Running",
             "type": "boolean"
+          },
+          "withheld": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Withheld",
+            "type": "array"
           }
         },
         "title": "LandPreview",
@@ -5766,6 +5936,25 @@
           "workspace"
         ],
         "title": "LaunchRunnerRequest",
+        "type": "object"
+      },
+      "LeaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "title": "LeaseRequest",
         "type": "object"
       },
       "LedgerEntry": {
@@ -17795,6 +17984,101 @@
         "title": "SpacePermissionObject",
         "type": "object"
       },
+      "StartBringIn": {
+        "additionalProperties": false,
+        "description": "A person's Start: the agent that takes the work on, and the brief they reviewed.",
+        "properties": {
+          "brief": {
+            "maxLength": 48000,
+            "minLength": 1,
+            "title": "Brief",
+            "type": "string"
+          },
+          "brief_only": {
+            "default": false,
+            "title": "Brief Only",
+            "type": "boolean"
+          },
+          "harness": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Harness",
+            "type": "string"
+          },
+          "host_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Host Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "session_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "claude",
+              "codex",
+              "kimi",
+              "kiro",
+              "opencode",
+              "pi",
+              "qwen"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "tree": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tree"
+          }
+        },
+        "required": [
+          "host_id",
+          "source",
+          "session_id",
+          "harness",
+          "brief"
+        ],
+        "title": "StartBringIn",
+        "type": "object"
+      },
       "StartHandoff": {
         "additionalProperties": false,
         "description": "A person's Start: the next agent and the brief they reviewed.",
@@ -18039,6 +18323,153 @@
           "kind"
         ],
         "title": "StoreHarnessCredentialRequest",
+        "type": "object"
+      },
+      "TakeWork": {
+        "additionalProperties": false,
+        "description": "What to take home, and the commits the caller's checkout already has.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "have": {
+            "items": {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Have",
+            "type": "array"
+          }
+        },
+        "required": [
+          "have"
+        ],
+        "title": "TakeWork",
+        "type": "object"
+      },
+      "TakenFile": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "title": "TakenFile",
+        "type": "object"
+      },
+      "TakenWork": {
+        "description": "One commit on `base`, as a base64 git bundle; `commit` is null when nothing is new.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "bundle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bundle"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TakenFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "more": {
+            "default": 0,
+            "format": "int64",
+            "title": "More",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "what": {
+            "enum": [
+              "landed",
+              "agent"
+            ],
+            "title": "What",
+            "type": "string"
+          },
+          "withheld": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Withheld",
+            "type": "array"
+          }
+        },
+        "required": [
+          "what",
+          "commit",
+          "base",
+          "files"
+        ],
+        "title": "TakenWork",
         "type": "object"
       },
       "TerminalCommandData": {
@@ -27461,6 +27892,114 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/bring-in": {
+      "post": {
+        "description": "The person's Start: a new room agent begins on a copy of the session's work.",
+        "operationId": "start_room_bring_in_v1_sessions__session_id__bring_in_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBringIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Room Bring In V1 Sessions  Session Id  Bring In Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Room Bring In",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/bring-in/preview": {
+      "post": {
+        "description": "The brief from a session on the caller's own computer; nothing is stored.",
+        "operationId": "preview_bring_in_v1_sessions__session_id__bring_in_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BringInSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BringInDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Bring In",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/changes": {
       "get": {
         "description": "The room's work that hasn't landed, by file, with the agents that changed each.",
@@ -33236,6 +33775,59 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/take": {
+      "post": {
+        "description": "One commit of the room's landed work, or an agent's, for the caller's own checkout.",
+        "operationId": "take_room_work_v1_sessions__session_id__take_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeWork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenWork"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Room Work",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/ui/open-file": {
       "post": {
         "description": "Ask current viewers to open a workspace-relative file.\n\nRequires session edit access. Requests are transient and never replayed.\nThe subscriber count measures stream delivery, not successful display:\nbackground subscribers may ignore the request, and the viewer retains\nits normal filesystem permissions, error handling and unsaved-edit guard.",
@@ -36434,6 +37026,177 @@
           }
         },
         "summary": "Cancel",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/runs/{run_id}/live": {
+      "delete": {
+        "operationId": "end_v1_zof_runs__run_id__live_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "put": {
+        "operationId": "lease_v1_zof_runs__run_id__live_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LeaseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lease",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/runs/{run_id}/live/frame": {
+      "get": {
+        "operationId": "frame_v1_zof_runs__run_id__live_frame_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Frame",
         "tags": [
           "integrations"
         ]

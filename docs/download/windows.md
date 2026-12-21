@@ -4,15 +4,15 @@ The Windows installer is signed by Zof AI Inc. It runs on Windows 10 and 11.
 
 ## Download
 
-- [Zof-Neutral-Setup-0.25.0-preview.8.exe](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.8/Zof-Neutral-Setup-0.25.0-preview.8.exe)
-- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.8/SHA256SUMS.txt)
+- [Zof-Neutral-Setup-0.25.0-preview.9.exe](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/Zof-Neutral-Setup-0.25.0-preview.9.exe)
+- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/SHA256SUMS.txt)
 
 ## Check the download
 
 In PowerShell, in your downloads folder:
 
 ```powershell
-Get-FileHash .\Zof-Neutral-Setup-0.25.0-preview.8.exe -Algorithm SHA256
+Get-FileHash .\Zof-Neutral-Setup-0.25.0-preview.9.exe -Algorithm SHA256
 ```
 
 The hash must match the line for the file in `SHA256SUMS.txt` (PowerShell prints it in

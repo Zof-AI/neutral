@@ -514,16 +514,20 @@ const pickBody = (pick: BringInPick) => ({
   session_id: pick.sessionId,
 });
 
-/** The brief and file listing the server builds from the session; nothing is stored. */
+/**
+ * The brief and file listing the server builds from the session; nothing is stored. With
+ * `briefOnly` the brief neither lists the files nor points to them, since none come.
+ */
 export async function fetchBringInPreview(
   sessionId: string,
   pick: BringInPick,
   signal?: AbortSignal,
+  briefOnly = false,
 ): Promise<BringInDraft> {
   const response = await authenticatedFetch(`${bringInPath(sessionId)}/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(pickBody(pick)),
+    body: JSON.stringify({ ...pickBody(pick), ...(briefOnly ? { brief_only: true } : {}) }),
     signal,
   });
   if (!response.ok) throw await apiErrorFromResponse(response);
