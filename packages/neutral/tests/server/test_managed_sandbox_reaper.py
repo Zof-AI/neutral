@@ -943,7 +943,7 @@ class _MaintainedLauncher(_RecordingLauncher):
 async def test_provider_maintenance_runs_on_its_interval_without_launches() -> None:
     """A provider with a maintenance interval (docker expiry) runs it on a timer."""
     docker = _MaintainedLauncher("docker", fail_first=True)
-    deployment = _deployment([docker, _RecordingLauncher("modal")])
+    deployment = _deployment([docker, _RecordingLauncher("kubernetes")])
     deployment = replace(
         deployment,
         configs=(replace(deployment.configs[0], maintenance_interval_s=60), deployment.configs[1]),
@@ -966,16 +966,16 @@ async def test_provider_maintenance_runs_on_its_interval_without_launches() -> N
 
 
 async def test_no_maintenance_task_without_an_interval() -> None:
-    modal = _MaintainedLauncher("modal")
+    kubernetes = _MaintainedLauncher("kubernetes")
     sleep = _ParkedSleep()
     reaper = ManagedSandboxReaper(
         host_store=_FakeHostStore({}),  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([kubernetes]),
         sleep=_ParkedSleep(),
         maintenance_sleep=sleep,
     )
     await reaper.start()
     await asyncio.sleep(0)
     assert sleep.delays == []
-    assert modal.factory_calls == 0
+    assert kubernetes.factory_calls == 0
     await reaper.shutdown()
