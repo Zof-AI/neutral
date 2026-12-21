@@ -176,3 +176,17 @@ def test_parse_docker_rejects_bad_egress_allow_hosts(section: dict[str, object])
         parse_sandbox_config(
             {"provider": "docker", "server_url": "http://zof-neutral:8000", "docker": section}
         )
+
+
+def test_parse_docker_empty_allow_list_means_deny_all() -> None:
+    cfg = parse_sandbox_config(
+        {
+            "provider": "docker",
+            "server_url": "http://zof-neutral:8000",
+            "docker": {"network": "egress", "egress_allow_hosts": []},
+        }
+    )
+    assert cfg is not None
+    launcher = cfg.default.launcher_factory()
+    assert isinstance(launcher, DockerSandboxLauncher)
+    assert launcher._egress_allow_hosts == ()

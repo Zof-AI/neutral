@@ -3228,7 +3228,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
     allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
     deny_addresses = _parse_provider_string_list(raw, "docker", "deny_addresses")
     egress_allow_hosts = _parse_provider_string_list(raw, "docker", "egress_allow_hosts")
-    if egress_allow_hosts:
+    if egress_allow_hosts is not None:
         from zof_neutral.onboarding.sandboxes.docker import (
             DockerSandboxError,
             DockerSandboxLauncher,

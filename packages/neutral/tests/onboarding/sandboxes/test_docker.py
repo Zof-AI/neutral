@@ -1513,7 +1513,7 @@ def test_egress_allow_list_reaches_the_gateway() -> None:
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
     cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
-    assert "--allow-host github.com --allow-host '*.pypi.org'" in cmd
+    assert "--restrict-hosts --allow-host github.com --allow-host '*.pypi.org'" in cmd
 
 
 def test_no_allow_list_passes_no_allow_flag() -> None:
@@ -1522,11 +1522,35 @@ def test_no_allow_list_passes_no_allow_flag() -> None:
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
     cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
-    assert "--allow-host" not in cmd.rpartition("--relay-port")[2]
+    args = cmd.rpartition("--relay-port")[2]
+    assert "--allow-host" not in args and "--restrict-hosts" not in args
+
+
+def test_empty_allow_list_restricts_to_nothing() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress", egress_allow_hosts=[])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    args = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1].rpartition("--relay-port")[2]
+    assert "--restrict-hosts" in args and "--allow-host" not in args
 
 
 @pytest.mark.parametrize(
-    "pattern", ["", "*", "*.", "http://github.com", "git hub.com", "a/b", "**.x.org", "x.*.org"]
+    "pattern",
+    [
+        "",
+        "*",
+        "*.",
+        "http://github.com",
+        "git hub.com",
+        "a/b",
+        "**.x.org",
+        "x.*.org",
+        "1.1.1.1",
+        "*.0.0.1",
+        "*.10",
+        "::1",
+    ],
 )
 def test_bad_allow_list_entry_is_a_config_error(pattern: str) -> None:
     with pytest.raises(DockerSandboxError) as excinfo:

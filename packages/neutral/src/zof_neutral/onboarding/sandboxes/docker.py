@@ -706,7 +706,7 @@ def build_gateway_spec(
     proxy: bool,
     runtime: str | None = None,
     deny: Sequence[str] = (),
-    allow_hosts: Sequence[str] = (),
+    allow_hosts: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """The sandbox's gateway: same lockdown and runtime, our own code, no volume, small limits."""
     command = (
@@ -714,7 +714,8 @@ def build_gateway_spec(
         f"--relay-port {relay_port} --relay-target {shlex.quote(relay_target)}"
         + (f" --proxy-port {_PROXY_PORT}" if proxy else "")
         + "".join(f" --deny {shlex.quote(item)}" for item in deny)
-        + "".join(f" --allow-host {shlex.quote(item)}" for item in allow_hosts)
+        + (" --restrict-hosts" if allow_hosts is not None else "")
+        + "".join(f" --allow-host {shlex.quote(item)}" for item in allow_hosts or ())
     )
     spec = build_container_spec(
         image=image,
@@ -914,18 +915,22 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 REASON_CREDENTIAL_ENV_REFUSED, credential_env_message(refused)
             )
         for item in egress_allow_hosts or ():
-            if not _ALLOW_HOST_RE.fullmatch(item):
+            # A numeric last label could only match an address literal: no TLD is numeric.
+            if not _ALLOW_HOST_RE.fullmatch(item) or item.rsplit(".", 1)[-1].isdigit():
                 raise DockerSandboxError(
                     REASON_CONFIG_INVALID,
                     f"sandbox.docker.egress_allow_hosts entry '{item}' is not a host name or "
                     "*.domain",
                 )
-        if egress_allow_hosts and network != "egress":
+        if egress_allow_hosts is not None and network != "egress":
             raise DockerSandboxError(
                 REASON_CONFIG_INVALID,
                 "sandbox.docker.egress_allow_hosts applies only with network: egress",
             )
-        self._egress_allow_hosts = tuple(egress_allow_hosts or ())
+        # None: any public host. Empty: no external host at all.
+        self._egress_allow_hosts = (
+            tuple(egress_allow_hosts) if egress_allow_hosts is not None else None
+        )
         self._deny_addresses = tuple(deny_addresses or ())
         self._image = image
         self._env_names = tuple(env) if env is not None else None
@@ -1290,7 +1295,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 proxy=egress,
                 runtime=runtime,
                 deny=self._host_denylist(engine, gateway_network) if egress else (),
-                allow_hosts=self._egress_allow_hosts if egress else (),
+                allow_hosts=self._egress_allow_hosts if egress else None,
             )
             engine.create_volume(volume, labels)
             engine.create_volume(state_volume, labels)
