@@ -6,6 +6,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -391,3 +392,108 @@ def test_accounts_flag_overrides_env_off_without_asking(
     enabled, output = _start(monkeypatch, "--accounts")
     assert enabled == "1"
     assert "WARNING" not in output
+
+
+def _refused(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> str:
+    """Invoke *args* with no terminal; assert nothing started and return the output."""
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    started: list[object] = []
+    for name in ("_run_background_host", "_dispatch_run"):
+        monkeypatch.setattr(f"zof_neutral.cli.{name}", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(
+        "zof_neutral.host.connect.run_host_process", lambda *a, **k: started.append(a)
+    )
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code != 0, result.output
+    assert "--yes" in result.output
+    assert started == []
+    return result.output
+
+
+@pytest.mark.parametrize("provider", ["header", "something-else"])
+def test_provider_without_sign_in_on_a_folder_with_accounts_is_guarded(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    """The local server always marks itself single-user, so header there means no sign-in."""
+    _accounts_dir(data_dir, accounts=2)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", provider)
+    output = _refused(monkeypatch, ["start"])
+    assert "2 accounts" in output
+    assert f"ZOF_NEUTRAL_AUTH_PROVIDER={provider}" in output
+
+
+@pytest.mark.parametrize("provider", ["accounts", "oidc", "ACCOUNTS"])
+def test_provider_with_sign_in_is_not_guarded(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", provider)
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    _, output = _start(monkeypatch)
+    assert "WARNING" not in output
+
+
+def test_header_provider_with_yes_runs(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", "header")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    _, output = _start(monkeypatch, "--yes")
+    assert "1 account" in output
+
+
+def test_accounts_flag_conflicts_with_a_provider_without_sign_in(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_PROVIDER", "header")
+    result = CliRunner().invoke(cli, ["start", "--accounts"])
+    assert result.exit_code == 2
+    assert "ZOF_NEUTRAL_AUTH_PROVIDER=header" in result.output
+
+
+@pytest.mark.parametrize("command", [["run"], ["host"], ["host", "--background"]])
+@pytest.mark.parametrize(
+    ("env", "value"),
+    [("ZOF_NEUTRAL_AUTH_ENABLED", "0"), ("ZOF_NEUTRAL_AUTH_PROVIDER", "header")],
+)
+def test_run_and_host_guard_turning_accounts_off(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, command: list[str], env: str, value: str
+) -> None:
+    _accounts_dir(data_dir, accounts=4)
+    monkeypatch.setenv(env, value)
+    output = _refused(monkeypatch, command)
+    assert "4 accounts" in output
+    assert f"{env}={value}" in output
+
+
+@pytest.mark.parametrize("command", [["run"], ["host"]])
+def test_run_and_host_leave_a_single_user_folder_alone(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    _single_user_dir(data_dir)
+    monkeypatch.setenv(_ENABLED, "0")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    monkeypatch.setattr("zof_neutral.cli._dispatch_run", lambda *a, **k: None)
+    monkeypatch.setattr("zof_neutral.cli._resolve_first_run_plan", lambda: None)
+    monkeypatch.setattr("zof_neutral.host.connect.run_host_process", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "zof_neutral.cli.ensure_local_zof_neutral_server",
+        lambda **k: (_ for _ in ()).throw(click.ClickException("stop here")),
+        raising=False,
+    )
+    result = CliRunner().invoke(cli, command)
+    assert "WARNING" not in result.output
+    assert "Refusing" not in result.output
+
+
+def test_host_background_yes_passes_the_guard(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setenv(_ENABLED, "0")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    started: list[object] = []
+    monkeypatch.setattr("zof_neutral.cli._run_background_host", lambda *a, **k: started.append(a))
+    result = CliRunner().invoke(cli, ["host", "--background", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "1 account" in result.output
+    assert len(started) == 1
