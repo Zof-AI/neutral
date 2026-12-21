@@ -641,7 +641,8 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
 **What each sandbox gets:**
 
 - its own container that runs as the image's non-root `sandbox` user. The
-  container has a read-only root filesystem and tmpfs `/tmp` and `/var/tmp`.
+  container has a read-only root filesystem and `noexec` tmpfs `/tmp` and
+  `/var/tmp` (code runs from `HOME`, not from temp dirs).
   It drops every capability, sets `no-new-privileges` and keeps Docker's
   default seccomp and AppArmor profiles. It has pids, memory and CPU limits
   and no privileged mode, host network, host namespaces, bind mounts or
@@ -661,8 +662,18 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
   server share one network per server instance (`zof-neutral-gw-<instance>`);
 - isolation from the Docker host's kernel (see below);
 - a maximum lifetime, `max_lifetime_s` (default 24 hours, at most 30 days).
-  The sandbox ends itself at that age and the server removes it, with any
-  work that wasn't pushed.
+  The server checks every minute and removes a sandbox past it, with any work
+  that wasn't pushed, whether or not new sessions start. A timeout inside the
+  box also stops the host at that age, but the server's check is the one the
+  agent can't interfere with.
+
+**Capacity.** `max_concurrent` (default 4) caps the sandboxes running on one
+Docker host, counted across every session and every server instance on that
+daemon. A launch over the cap stops with `sandbox_at_capacity` ("try again
+shortly"); the session shows that message and can be retried when another
+session ends. `0` refuses every launch. Two server processes sharing a daemon
+can each pass the check at the same instant, so the cap can be exceeded by one
+per extra process.
 
 **Isolation** (`sandbox.docker.runtime`). A container shares the host's
 kernel, and the server next to it holds the Docker socket, so the server
@@ -683,6 +694,8 @@ reach past it (for example `dockremap:100000:1000700000`).
 Without any of these, launches stop with `isolation_unavailable`. On a machine
 only you use (for example Docker Desktop on your laptop), accept the shared
 kernel with `allow_shared_kernel: true` or `ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1`.
+The server then logs a warning on each start and launch, and `docker-check`
+marks the line `WARNING`.
 The server's start line and `docker-check` name the isolation in use.
 
 To install gVisor on Linux:
@@ -710,7 +723,18 @@ docker:
 
 An entry is an exact name or `*.` and a domain for its subdomains. Other hosts
 get `403` before any DNS lookup, and private and host addresses stay refused
-even when listed. Tools that ignore the proxy variables still get nothing.
+even when listed. An empty list (`[]`) refuses every external host; leaving
+the key out allows any public address. Entries are host names only: an IP
+address, or a pattern ending in a number, is a config error, and a request
+for an address literal never matches a list. Tools that ignore the proxy
+variables still get nothing.
+
+The list checks the host name the client asks the proxy for (the `CONNECT`
+target, or the URL host of a plain-HTTP request). The proxy doesn't read TLS,
+so it can't check the SNI or `Host` header sent inside the tunnel. Behind a
+CDN that routes on those (domain fronting), an allowed host can carry traffic
+to another site on the same CDN. Prefer hosts that aren't shared CDN front
+ends, and use `none` when nothing may leave.
 
 What stays possible in `egress`, and what to do about it:
 
@@ -739,11 +763,21 @@ concurrent sessions add smaller
 
 **Credentials.** No key or token enters a sandbox through env: the agent
 inside could read it. `sandbox.docker.env` lists server env var *names* for
-plain settings only (e.g. `[TZ, PIP_INDEX_URL]`); a name that looks like a
-credential (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*PASSWORD*`, `*_PAT`, ...)
-fails config load with `credential_env_refused`. Keep model keys on the
-server and give harnesses a model endpoint that needs no key inside the
-sandbox.
+plain settings only (e.g. `[TZ, LANG]`); a name that looks like a
+credential fails config load with `credential_env_refused`. A name is refused
+when it contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` or
+`CREDENTIAL`, ends in `PAT`, `PASS` or `PWD`, or has a part such as `AUTH`,
+`BEARER`, `COOKIE`, `PRIVATE` or `SESSION`. At launch, a value holding a URL
+with a user or password (`scheme://user:pass@host`, `https://token@host`) is
+refused too, and the value is never shown. Nothing else from the server's
+environment reaches a sandbox: its env is only the names you list and the
+host's own identity.
+
+These checks are a safety net, not a guarantee. They can't recognise a secret
+under a harmless name (`REGION=<a key>`), an encoded value, or a credential in
+a value that isn't a URL. Only list variables you know are not secret. Keep
+model keys on the server and give harnesses a model endpoint that needs no
+key inside the sandbox.
 
 What remains in the sandbox: the per-launch token the host uses to dial back
 to the server. Git uses it to ask the server for the session owner's GitHub
@@ -755,8 +789,8 @@ repository-scoped git tokens. Error messages mask the token in the log lines
 they quote.
 
 **Cleanup.** Ending a session removes its container, gateway, network and
-volumes. Anything already removed counts as done. A sandbox past
-`max_lifetime_s` ends itself and is removed on the next sweep. The server's
+volumes. Anything already removed counts as done. The server removes
+sandboxes past `max_lifetime_s` within a minute (see above). The server's
 sandbox reaper (`sandbox.reaper`, on in `sandbox-docker.yaml`) retries failed
 teardowns and removes sandboxes whose host has been offline for
 `terminate_after_offline_days`. Every object carries the `neutral.zof.ai/instance`
@@ -780,7 +814,8 @@ docker ps -a --filter label=neutral.zof.ai/instance=$(docker compose exec zof-ne
 | `image_pull_failed` | The host image could not be pulled. |
 | `runtime_unavailable` | `runtime: runsc` is set but gVisor isn't installed. |
 | `isolation_unavailable` | The daemon is plain rootful Docker without gVisor; install gVisor, use rootless Docker or `userns-remap`, or set `allow_shared_kernel`. |
-| `credential_env_refused` | `sandbox.docker.env` names a key or token; remove it. |
+| `credential_env_refused` | `sandbox.docker.env` names a key or token, or a value holds URL credentials; remove it. |
+| `sandbox_at_capacity` | This Docker host already runs `max_concurrent` sandboxes; try again shortly. |
 | `server_container_not_found` | The configured or detected server container isn't on this daemon; set `server_container`. |
 | `server_url_unreachable` | `server_url` points at loopback, which inside a sandbox is the sandbox itself. |
 | `config_invalid` | A setting is wrong, e.g. an `env` name that isn't set on the server. |

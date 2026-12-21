@@ -844,7 +844,8 @@ account. Each sandbox:
 - sits on an internal network whose only way out is a gateway that relays the
   server port and, if you allow it, proxies public addresses or an allow-list;
 - gets no model keys or tokens through env;
-- is removed when the session ends, and ends itself after 24 hours.
+- is removed when the session ends, or within a minute of its 24-hour lifetime;
+- counts toward a per-machine cap (4 running sandboxes by default).
 
 Build the host image, then start the stack with the overlay:
 

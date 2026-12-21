@@ -16,7 +16,8 @@ sandbox:
     # private, link-local (cloud metadata) and loopback addresses. Agents
     # that call a model provider directly need this.
     network: none
-    # With network: egress, only these hosts (exact, or *.domain).
+    # With network: egress, only these hosts (exact, or *.domain); [] allows
+    # none, and leaving it out allows any public address.
     # egress_allow_hosts: [github.com, "*.github.com", pypi.org, registry.npmjs.org]
     # auto uses gVisor (runsc), else rootless Docker, else user namespaces;
     # runsc requires gVisor; default skips gVisor. Plain rootful Docker is
@@ -27,9 +28,13 @@ sandbox:
     # Seconds a sandbox may live before it ends and is removed.
     # Default 86400 (24 h), at most 30 days.
     # max_lifetime_s: 86400
+    # Sandboxes running at once on this Docker host, all servers included;
+    # 0 refuses new launches.
+    # max_concurrent: 4
     # Server env var NAMES whose values each sandbox receives. Plain settings
     # only: names that look like keys or tokens are refused.
-    # env: [TZ, PIP_INDEX_URL]
+    # Values that are URLs with a user or password are refused at launch.
+    # env: [TZ, LANG]
     # image: ghcr.io/zof-ai/zof-neutral-host:latest
     # cpus: 2
     # memory_mb: 4096
