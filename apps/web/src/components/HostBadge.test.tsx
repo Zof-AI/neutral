@@ -57,10 +57,10 @@ describe("resolveHostBadge", () => {
     expect(
       resolveHostBadge({
         hostId: "host_sb",
-        host: host({ host_id: "host_sb", name: "managed-abc123", sandbox_provider: "lakebox" }),
+        host: host({ host_id: "host_sb", name: "managed-abc123", sandbox_provider: "acme" }),
         online: true,
       }),
-    ).toEqual({ label: "Databricks Sandbox", status: "online" });
+    ).toEqual({ label: "Acme Sandbox", status: "online" });
   });
 
   it("falls back to the raw host_id when the host record is unresolved", () => {
@@ -160,7 +160,7 @@ describe("HostBadge", () => {
   it.each([
     ["managed snapshot", null],
     ["Arclet host", "arclet"],
-    ["Databricks Sandbox host", "lakebox"],
+    ["Acme Sandbox host", "acme"],
   ])(
     "explains disabled host switching for %s, including keyboard selection",
     async (source, provider) => {
@@ -211,7 +211,7 @@ describe("HostBadge", () => {
     expect(screen.queryByTestId("switch-host-dialog")).not.toBeInTheDocument();
   });
 
-  it.each(["arclet", "lakebox"])(
+  it.each(["arclet", "acme"])(
     "explains disabled switching on the default %s badge with a keyboard-focusable target",
     async (provider) => {
       useHostsMock.mockReturnValue({ data: [host({ sandbox_provider: provider })] });
@@ -301,7 +301,7 @@ describe("HostBadge", () => {
     },
   );
 
-  it.each(["ordinary", "arclet", "lakebox", "loading", "failed"])(
+  it.each(["ordinary", "arclet", "acme", "loading", "failed"])(
     "hides switch host in read-only %s sessions",
     (state) => {
       useHostsMock.mockReturnValue(
@@ -388,12 +388,12 @@ describe("HostBadge", () => {
 
   it("keeps another sandbox's managed-* name out of the composer tooltip", async () => {
     useHostsMock.mockReturnValue({
-      data: [host({ name: "managed-abc123", sandbox_provider: "lakebox" })],
+      data: [host({ name: "managed-abc123", sandbox_provider: "acme" })],
     });
     render(<HostBadge sessionId="conv_1" appearance="composer" />);
     fireEvent.focus(screen.getByTestId("composer-host-select"));
     const tooltip = await screen.findByTestId("composer-host-tooltip");
-    expect(tooltip).toHaveTextContent("Host: Databricks Sandbox");
+    expect(tooltip).toHaveTextContent("Host: Acme Sandbox");
     expect(tooltip).not.toHaveTextContent("Name:");
     expect(tooltip).not.toHaveTextContent("managed-abc123");
   });
@@ -480,12 +480,12 @@ describe("HostBadge", () => {
           name: "managed-abc123",
           owner: "alice",
           status: "online",
-          sandbox_provider: "lakebox",
+          sandbox_provider: "acme",
         },
       ],
     });
     render(<HostBadge sessionId="conv_1" />);
-    expect(screen.getByTestId("host-badge").textContent).toContain("Databricks Sandbox");
+    expect(screen.getByTestId("host-badge").textContent).toContain("Acme Sandbox");
     // The badge must opt into sandbox hosts — the default filtered call
     // would drop this host and the label would regress to the raw id.
     expect(useHostsMock).toHaveBeenCalledWith(expect.objectContaining({ includeSandbox: true }));
@@ -808,7 +808,7 @@ describe("HostBadge", () => {
           name: "managed-abc123",
           owner: "alice",
           status: "online",
-          sandbox_provider: "lakebox",
+          sandbox_provider: "acme",
         },
       ],
     });
@@ -920,19 +920,19 @@ describe("HostBadge during a sandbox launch", () => {
   });
 
   it("names the launching provider until the bound sandbox's host record loads", () => {
-    launch("connecting", "host_sb", "modal");
+    launch("connecting", "host_sb", "docker");
     useHostsMock.mockReturnValue({ data: [] });
     useSessionHostOnlineMock.mockReturnValue(false);
     const { rerender } = render(<HostBadge sessionId="conv_1" appearance="composer" />);
     const trigger = screen.getByTestId("composer-host-select");
-    expect(trigger).toHaveAccessibleName("Host Modal Sandbox, Starting agent");
+    expect(trigger).toHaveAccessibleName("Host Docker Sandbox, Starting agent");
 
     useHostsMock.mockReturnValue({
-      data: [host({ host_id: "host_sb", name: "managed-sb", sandbox_provider: "modal" })],
+      data: [host({ host_id: "host_sb", name: "managed-sb", sandbox_provider: "docker" })],
     });
     useSessionHostOnlineMock.mockReturnValue(true);
     rerender(<HostBadge sessionId="conv_1" appearance="composer" />);
-    expect(trigger).toHaveAccessibleName("Host Modal Sandbox, online");
+    expect(trigger).toHaveAccessibleName("Host Docker Sandbox, online");
     expect(screen.getByTestId("composer-host-icon")).toHaveClass("lucide-monitor-cloud");
     expect(screen.getByTestId("composer-host-status")).toBeInTheDocument();
   });

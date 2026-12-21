@@ -422,7 +422,7 @@ def test_host_badge_labels_sandbox_session_by_provider(
             "name": "managed-cd8f66d0",
             "owner": "e2e",
             "status": "online",
-            "sandbox_provider": "databricks-lakebox",
+            "sandbox_provider": "acme-cloud",
         },
         host_online=True,
     )
@@ -432,9 +432,7 @@ def test_host_badge_labels_sandbox_session_by_provider(
     badge = page.get_by_test_id("composer-host-select")
     expect(badge).to_be_visible(timeout=15_000)
     # The managed-<hex> host name is collapsed to the provider label.
-    expect(badge).to_have_attribute(
-        "aria-label", re.compile(re.escape("Databricks-lakebox Sandbox"))
-    )
+    expect(badge).to_have_attribute("aria-label", re.compile(re.escape("Acme-cloud Sandbox")))
     expect(badge).not_to_have_attribute("aria-label", re.compile(re.escape("managed-cd8f66d0")))
 
 

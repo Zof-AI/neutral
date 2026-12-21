@@ -227,7 +227,7 @@ class FakeSandboxLauncher(SandboxLauncher):
         provisions immediately.
     """
 
-    provider: ClassVar[str] = "modal"
+    provider: ClassVar[str] = "docker"
 
     def __init__(
         self,
@@ -454,9 +454,28 @@ def install_fake_modal_launcher(
         """Stand-in constructor recording the construction wiring."""
         fake.image = image
         fake.secrets = secrets
+        fake.provider = "modal"  # type: ignore[misc]  # shadow the ClassVar per-instance
         return fake
 
     monkeypatch.setattr(modal_mod, "ModalSandboxLauncher", _ctor)
+
+
+def install_fake_docker_launcher(
+    monkeypatch: Any,  # pytest.MonkeyPatch — Any avoids importing pytest in a helpers module
+    fake: FakeSandboxLauncher,
+) -> None:
+    """Substitute the fake for ``DockerSandboxLauncher``, recording its image and env."""
+    import zof_neutral.onboarding.sandboxes.docker as docker_mod
+
+    def _ctor(
+        *, image: str | None = None, env: list[str] | None = None, **_: Any
+    ) -> FakeSandboxLauncher:
+        """Stand-in constructor recording the construction wiring."""
+        fake.image = image
+        fake.env = env
+        return fake
+
+    monkeypatch.setattr(docker_mod, "DockerSandboxLauncher", _ctor)
 
 
 def install_fake_daytona_launcher(
@@ -673,7 +692,7 @@ def install_fake_e2b_launcher(
         fake.env = env
         # Report the e2b provider so managed-host teardown's provider match
         # (launcher.provider vs host.sandbox_provider) exercises the real path
-        # instead of the FakeSandboxLauncher default ("modal").
+        # instead of the FakeSandboxLauncher default ("docker").
         fake.provider = "e2b"  # type: ignore[misc]  # shadow the ClassVar per-instance
         return fake
 
@@ -812,7 +831,7 @@ def install_fake_lambda_microvm_launcher(
         fake.egress_network_connectors = egress_network_connectors
         # Report the lambda_microvm provider so managed-host teardown's provider
         # match (launcher.provider vs host.sandbox_provider) exercises the real
-        # path instead of the FakeSandboxLauncher default ("modal").
+        # path instead of the FakeSandboxLauncher default ("docker").
         fake.provider = "lambda_microvm"  # type: ignore[misc]  # shadow ClassVar per-instance
         return fake
 

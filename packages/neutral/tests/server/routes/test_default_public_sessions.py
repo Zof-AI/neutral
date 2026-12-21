@@ -30,7 +30,7 @@ from tests.server.helpers import (
     FakeSandboxLauncher,
     build_agent_bundle,
     create_test_agent,
-    install_fake_modal_launcher,
+    install_fake_docker_launcher,
 )
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server import sharing_settings
@@ -89,9 +89,9 @@ def _build_app(
         extra["host_store"] = HostStore(db_uri)
         extra["sandbox_config"] = parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed-test.example.com",
-                "modal": {"image": "docker.io/test/zof-neutral-host:latest"},
+                "docker": {"image": "docker.io/test/zof-neutral-host:latest"},
             }
         )
     app = create_app(
@@ -466,7 +466,7 @@ async def test_managed_create_follows_policy(
 ) -> None:
     """A ``host_type="managed"`` (cloud sandbox) session is public under ``sandbox``,
     while a local session on the same server stays private."""
-    install_fake_modal_launcher(monkeypatch, FakeSandboxLauncher())
+    install_fake_docker_launcher(monkeypatch, FakeSandboxLauncher())
     # Keep the background launch from outliving the test.
     monkeypatch.setattr("zof_neutral.server.managed_hosts.MANAGED_HOST_ONLINE_TIMEOUT_S", 0.1)
     write_default_public_sessions_override(DefaultPublicSessions(policy))

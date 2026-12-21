@@ -4499,8 +4499,8 @@ describe("automation trigger type", () => {
             automation_trigger_poll_minutes: 30,
             features: { automations_v2: true, session_orchestration: true },
             managed_sandboxes_enabled: true,
-            sandbox_provider: "modal",
-            sandbox_provider_capabilities: { modal: { default_models: true } },
+            sandbox_provider: "docker",
+            sandbox_provider_capabilities: { docker: { default_models: true } },
           }}
         >
           <CreateScheduledTaskDialog
@@ -4825,7 +4825,7 @@ describe("CreateScheduledTaskDialog trigger template", () => {
 
   it.each([
     ["arclet", true],
-    ["modal", false],
+    ["docker", false],
   ])("on a %s sandbox, hides the tools warning: %s", (provider, hidden) => {
     renderTrigger("jira", {
       managed_sandboxes_enabled: true,
@@ -5062,8 +5062,8 @@ describe("CreateScheduledTaskDialog trigger template", () => {
           scheduled_task_trigger_headers: true,
           session_message_max_chars: 32_000,
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
-          sandbox_provider_capabilities: { modal: { default_models: true } },
+          sandbox_provider: "docker",
+          sandbox_provider_capabilities: { docker: { default_models: true } },
         }}
       >
         <CreateScheduledTaskDialog
@@ -5130,8 +5130,8 @@ describe("CreateScheduledTaskDialog trigger template", () => {
           scheduled_task_trigger_headers: true,
           session_message_max_chars: 32_000,
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
-          sandbox_provider_capabilities: { modal: { default_models: true } },
+          sandbox_provider: "docker",
+          sandbox_provider_capabilities: { docker: { default_models: true } },
         }}
       >
         <CreateScheduledTaskDialog open onOpenChange={vi.fn()} editingTask={task} />
@@ -6142,8 +6142,8 @@ describe("editing template prompts", () => {
             ...SERVER_INFO_OFFLINE_FALLBACK,
             features: { automations_v2: true },
             managed_sandboxes_enabled: true,
-            sandbox_provider: "modal",
-            sandbox_provider_capabilities: { modal: { default_models: true } },
+            sandbox_provider: "docker",
+            sandbox_provider_capabilities: { docker: { default_models: true } },
           }}
         >
           <CreateScheduledTaskDialog
@@ -6211,8 +6211,8 @@ describe("editing template prompts", () => {
           ...SERVER_INFO_OFFLINE_FALLBACK,
           features: { automations_v2: true },
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
-          sandbox_provider_capabilities: { modal: { default_models: true } },
+          sandbox_provider: "docker",
+          sandbox_provider_capabilities: { docker: { default_models: true } },
         }}
       >
         <CreateScheduledTaskDialog

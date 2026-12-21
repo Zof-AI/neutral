@@ -302,14 +302,14 @@ describe("projectPrefill sandbox project", () => {
         managedSandboxesEnabled: true,
         config: {
           hostId: SANDBOX_HOST_CHOICE,
-          sandboxProvider: "daytona",
+          sandboxProvider: "acme",
           repository: { url, branch: "dev" },
         },
       }),
     );
     expect(writes).toMatchObject({
       selectSandbox: true,
-      sandboxProvider: "daytona",
+      sandboxProvider: "acme",
       sandboxRepos: [{ url, branch: "dev" }],
     });
   });

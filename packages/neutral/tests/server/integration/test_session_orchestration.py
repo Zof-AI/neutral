@@ -2369,7 +2369,7 @@ async def test_independent_creation_rejects_child_or_bundle_shape(auth_client, p
     assert expected in response.text
 
 
-@pytest.mark.parametrize("provider", ["modal", "daytona", "embedding"])
+@pytest.mark.parametrize("provider", ["docker", "kubernetes", "embedding"])
 async def test_managed_creation_uses_default_provider_and_saves_private_first_task(
     auth_client, auth_app, peers, db_uri, monkeypatch, provider
 ):
@@ -2385,8 +2385,7 @@ async def test_managed_creation_uses_default_provider_and_saves_private_first_ta
         {
             "server_url": "https://managed-test.example.com",
             "providers": [
-                {"provider": "lakebox"},
-                {"provider": "modal" if provider == "embedding" else provider},
+                {"provider": "docker" if provider == "embedding" else provider},
             ],
         }
     )
@@ -2738,7 +2737,7 @@ async def test_managed_worker_starts_with_the_source_mcp_services(
         store.set_labels(source["id"], {"deployment.mcp_services": json.dumps(source_services)})
     # The worker runs in a new sandbox of a provider that records MCP services its own way.
     deployment = parse_sandbox_config(
-        {"server_url": "https://managed-test.example.com", "providers": [{"provider": "modal"}]}
+        {"server_url": "https://managed-test.example.com", "providers": [{"provider": "docker"}]}
     )
     auth_app.state.sandbox_config = replace(
         deployment, configs=(replace(deployment.default, mcp_selection=_ListLabelSelection()),)
@@ -2982,7 +2981,7 @@ async def test_sub_agent_requests_are_keyed_by_its_host_across_replicas(
     _bind_runner(db_uri, sub_agent["id"])
     host_id = uuid4().hex
     _register_online_host(stack.tunnel_replica, host_id, "alice")
-    HostStore(db_uri).bind_sandbox(host_id, provider="modal", sandbox_id="sandbox-b")
+    HostStore(db_uri).bind_sandbox(host_id, provider="kubernetes", sandbox_id="sandbox-b")
     stack.conv_store.set_host_id(sub_agent["id"], host_id, workspace="/worker")
     if keyed:
         # A create that requested this host id keys it: the refusal then names the host.
@@ -3559,7 +3558,7 @@ async def test_siblings_are_private_roots_and_owner_only_in_lists(
         name="Other sandbox",
         user_id="alice",
         token="test-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="other-sandbox",
         token_expires_at=2_000_000_000,
     )

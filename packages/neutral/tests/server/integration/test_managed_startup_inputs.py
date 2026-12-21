@@ -118,9 +118,9 @@ def auth_app(
         host_store=HostStore(db_uri),
         sandbox_config=parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed-test.example.com",
-                "modal": {"image": "docker.io/test/zof-neutral-host:latest"},
+                "docker": {"image": "docker.io/test/zof-neutral-host:latest"},
             }
         ),
     )
@@ -1002,7 +1002,7 @@ async def test_multipart_input_keeps_attachment_in_session_namespace(
     monkeypatch.setattr(
         type(env.app.state.sandbox_config),
         "provider_ui_capabilities",
-        lambda _: {"modal": {"multi_repo": True}},
+        lambda _: {"docker": {"multi_repo": True}},
     )
     metadata = {"host_type": "managed", "initial_input": _INPUT, "workspaces": repositories}
     launches = []

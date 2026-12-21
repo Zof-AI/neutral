@@ -431,10 +431,10 @@ function renderHostless(
 const SANDBOX_SERVER: Partial<ServerInfo> = {
   managed_sandboxes_enabled: true,
   move_to_managed_sandbox: true,
-  sandbox_provider: "modal",
-  sandbox_providers: ["modal"],
+  sandbox_provider: "docker",
+  sandbox_providers: ["docker"],
   // A provider that manages profiles still attaches to a session with no host.
-  sandbox_provider_capabilities: { modal: { accepts_session_move: false } },
+  sandbox_provider_capabilities: { docker: { accepts_session_move: false } },
 };
 
 describe("ResumeWithDirectoryDialog (host-less session)", () => {
@@ -522,12 +522,12 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
 
       renderHostless({ workspace: "/home/previous/project" }, SANDBOX_SERVER);
 
-      expect(await screen.findByTestId("resume-dir-sandbox-option-modal")).toHaveTextContent(
-        "Modal Sandbox",
+      expect(await screen.findByTestId("resume-dir-sandbox-option-docker")).toHaveTextContent(
+        "Docker Sandbox",
       );
       expect(screen.queryByTestId("resume-dir-no-hosts")).toBeNull();
       // Selected by default, and says the files stay behind.
-      expect(screen.getByTestId("mock-host-select")).toHaveValue("__sandbox__:modal");
+      expect(screen.getByTestId("mock-host-select")).toHaveValue("__sandbox__:docker");
       expect(screen.getByTestId("resume-dir-sandbox-warning")).toHaveTextContent(
         "The conversation carries over, but files don't",
       );
@@ -555,7 +555,7 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
         </QueryClientProvider>,
       );
 
-      await screen.findByTestId("resume-dir-sandbox-option-modal");
+      await screen.findByTestId("resume-dir-sandbox-option-docker");
       fireEvent.change(screen.getByTestId("resume-dir-sandbox-repo-input"), {
         target: { value: "https://github.com/example/repo" },
       });
@@ -566,7 +566,7 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
 
       await waitFor(() => expect(launchManagedHostMock).toHaveBeenCalledTimes(1));
       expect(launchManagedHostMock).toHaveBeenCalledWith("conv_imported", {
-        provider: "modal",
+        provider: "docker",
         workspace: "https://github.com/example/repo#feature/login",
       });
       expect(launchRunnerMock).not.toHaveBeenCalled();
@@ -590,7 +590,7 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
 
       renderHostless({ workspace: "/repo" }, SANDBOX_SERVER);
 
-      expect(await screen.findByTestId("resume-dir-sandbox-option-modal")).toBeInTheDocument();
+      expect(await screen.findByTestId("resume-dir-sandbox-option-docker")).toBeInTheDocument();
       // The machine stays the default; a sandbox is a deliberate choice.
       expect(screen.getByTestId("mock-host-select")).toHaveValue("host_a");
       expect(screen.getByTestId("mock-workspace-input")).toBeInTheDocument();
@@ -606,13 +606,13 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
         ),
       );
       renderHostless({ workspace: "/repo" }, SANDBOX_SERVER);
-      await screen.findByTestId("resume-dir-sandbox-option-modal");
+      await screen.findByTestId("resume-dir-sandbox-option-docker");
       fireEvent.click(screen.getByTestId("resume-dir-bind-button"));
 
       expect(await screen.findByTestId("resume-dir-legacy-server")).toHaveTextContent(
         "needs an upgrade",
       );
-      expect(screen.queryByTestId("resume-dir-sandbox-option-modal")).toBeNull();
+      expect(screen.queryByTestId("resume-dir-sandbox-option-docker")).toBeNull();
       expect(updateSessionMock).not.toHaveBeenCalled();
     });
 
@@ -620,13 +620,13 @@ describe("ResumeWithDirectoryDialog (host-less session)", () => {
       useHostsMock.mockReturnValue({ data: [] } as unknown as ReturnType<typeof useHosts>);
       useChatStore.setState({
         conversationId: "conv_imported",
-        sandboxStatus: { stage: "provisioning", error: null, provider: "modal" },
+        sandboxStatus: { stage: "provisioning", error: null, provider: "docker" },
       });
 
       renderHostless({ workspace: "/repo" }, SANDBOX_SERVER);
 
       expect(await screen.findByTestId("resume-dir-no-hosts")).toBeTruthy();
-      expect(screen.queryByTestId("resume-dir-sandbox-option-modal")).toBeNull();
+      expect(screen.queryByTestId("resume-dir-sandbox-option-docker")).toBeNull();
     });
 
     it("offers no sandbox on a server that can't launch one", async () => {

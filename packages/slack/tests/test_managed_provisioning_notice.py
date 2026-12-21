@@ -82,7 +82,7 @@ async def test_managed_still_provisioning_surfaces_curated_notice(tmp_path: Path
     generic failure."""
     server = FakeZofNeutralServer(_SERVER)
     server.managed_sandboxes_enabled = True
-    server.sandbox_provider = "modal"
+    server.sandbox_provider = "docker"
     # Every submit 503s runner_unavailable: the sandbox launch never settles
     # within the rendezvous window while this turn runs.
     server.submit_runner_unavailable_message = _PROVISIONING_REASON

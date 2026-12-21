@@ -7710,7 +7710,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
 
     // The composer action is labelled with the agent, not "the harness".
     const setup = screen.getByTestId("new-chat-landing-harness-setup");
@@ -7964,7 +7964,7 @@ describe("NewChatLandingScreen", () => {
         },
       } as Host,
     ]);
-    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "modal" });
+    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "docker" });
 
     expect(screen.queryByTestId("new-chat-landing-harness-warning")).toBeNull();
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
@@ -7979,7 +7979,7 @@ describe("NewChatLandingScreen", () => {
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
     fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
     const { body } = await readCreateBody();
-    expect(body).toMatchObject({ host_type: "managed", sandbox_provider: "modal" });
+    expect(body).toMatchObject({ host_type: "managed", sandbox_provider: "docker" });
   });
 
   it("greys out broken harness rows and explains the actionable failure", async () => {
@@ -8059,7 +8059,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
 
     // Install is offered; the auth row's control is present but disabled.
@@ -8078,7 +8078,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", "needs-auth", { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", "needs-auth", { sandbox_provider: "docker" });
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
 
     const setUpAuth = screen.getByTestId("harness-setup-add-credential") as HTMLButtonElement;
@@ -8093,7 +8093,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", "tmux-unavailable", { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", "tmux-unavailable", { sandbox_provider: "docker" });
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
 
     expect(screen.getByTestId("harness-setup-step-tmux")).toHaveTextContent(
@@ -8113,7 +8113,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     expect((screen.getByTestId("harness-setup-install") as HTMLButtonElement).disabled).toBe(true);
@@ -8134,7 +8134,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", "needs-auth", { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", "needs-auth", { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     expect(screen.queryByTestId("harness-setup-install")).toBeNull();
@@ -8159,7 +8159,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: [], // step catalog says install; allowlist disagrees
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     expect(screen.queryByTestId("harness-setup-install")).toBeNull();
@@ -8182,7 +8182,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     fireEvent.click(screen.getByTestId("harness-setup-install"));
@@ -8207,7 +8207,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["codex", "codex-native"],
     });
-    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a2", "codex-native", false, { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     fireEvent.click(screen.getByTestId("harness-setup-install"));
@@ -8223,7 +8223,7 @@ describe("NewChatLandingScreen", () => {
       harness_install_enabled: true,
       installable_harnesses: ["claude", "claude-native"],
     });
-    breakSelectedHarness("a1", "claude-native", false, { sandbox_provider: "modal" });
+    breakSelectedHarness("a1", "claude-native", false, { sandbox_provider: "docker" });
 
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-setup"));
     expect(screen.getByTestId("harness-setup-empty").textContent).toContain("zof-neutral setup");
@@ -8720,19 +8720,19 @@ describe("NewChatLandingScreen", () => {
   });
 
   it("labels the sandbox option with the server's provider name", async () => {
-    // sandbox_provider drives the per-provider label. "modal" must read
-    // "Modal Sandbox" on both the chip and the dropdown option — if the
+    // sandbox_provider drives the per-provider label. "docker" must read
+    // "Docker Sandbox" on both the chip and the dropdown option — if the
     // label regressed to the generic "New Sandbox", the provider name
     // never reached the UI.
-    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "modal" });
+    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "docker" });
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-host-chip").getAttribute("aria-label")).toContain(
-        "Modal Sandbox",
+        "Docker Sandbox",
       ),
     );
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
     expect(screen.getByTestId("new-chat-landing-sandbox-option").textContent).toContain(
-      "Modal Sandbox",
+      "Docker Sandbox",
     );
   });
 
@@ -9161,7 +9161,7 @@ describe("NewChatLandingScreen", () => {
       } as unknown as Response);
       renderLanding({
         managed_sandboxes_enabled: true,
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
         request_managed_sandbox_host_id: accepts,
       });
       fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
@@ -9230,8 +9230,8 @@ describe("NewChatLandingScreen", () => {
     // one repo is added, the add controls disappear so no second can be picked.
     renderLanding({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_provider_capabilities: { modal: { multi_repo: false } },
+      sandbox_provider: "docker",
+      sandbox_provider_capabilities: { docker: { multi_repo: false } },
     });
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
     fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option"));
@@ -9259,8 +9259,8 @@ describe("NewChatLandingScreen", () => {
     );
     renderLanding({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_provider_capabilities: { modal: { multi_repo: false } },
+      sandbox_provider: "docker",
+      sandbox_provider_capabilities: { docker: { multi_repo: false } },
     });
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
     fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option"));
@@ -9324,8 +9324,11 @@ describe("NewChatLandingScreen", () => {
         revision: "revision-1",
       };
       vi.mocked(fetchSandboxProfiles).mockResolvedValue({
-        profiles: [profile, { ...profile, id: "other", name: "Other provider", provider: "modal" }],
-        managed_providers: ["agent_sandbox", "modal"],
+        profiles: [
+          profile,
+          { ...profile, id: "other", name: "Other provider", provider: "docker" },
+        ],
+        managed_providers: ["agent_sandbox", "docker"],
         next_cursor: null,
       });
       authenticatedFetchMock.mockResolvedValue(
@@ -9424,8 +9427,11 @@ describe("NewChatLandingScreen", () => {
         revision: "revision-1",
       };
       vi.mocked(fetchSandboxProfiles).mockResolvedValue({
-        profiles: [profile, { ...profile, id: "other", name: "Other provider", provider: "modal" }],
-        managed_providers: ["agent_sandbox", "modal"],
+        profiles: [
+          profile,
+          { ...profile, id: "other", name: "Other provider", provider: "docker" },
+        ],
+        managed_providers: ["agent_sandbox", "docker"],
         next_cursor: null,
       });
       authenticatedFetchMock.mockResolvedValue(
@@ -9435,7 +9441,7 @@ describe("NewChatLandingScreen", () => {
         features: { sandbox_profiles: true },
         managed_sandboxes_enabled: true,
         sandbox_provider: "agent_sandbox",
-        sandbox_providers: ["agent_sandbox", "modal"],
+        sandbox_providers: ["agent_sandbox", "docker"],
         durable_initial_input: attachments,
       });
       const picker = await screen.findByRole("button", {
@@ -9459,7 +9465,7 @@ describe("NewChatLandingScreen", () => {
       await waitFor(() => expect(screen.queryByText("Loading sandbox profiles…")).toBeNull());
       if (!attachments) {
         fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
-        fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-modal"));
+        fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-docker"));
         expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
         fireEvent.submit(screen.getByTestId("new-chat-landing-composer"));
         expect(authenticatedFetchMock).not.toHaveBeenCalled();
@@ -9467,7 +9473,7 @@ describe("NewChatLandingScreen", () => {
           await screen.findByRole("button", { name: "Sandbox profile: Choose profile" }),
         ).toBeVisible();
         expect(fetchSandboxProfiles).toHaveBeenCalledWith(
-          "modal",
+          "docker",
           expect.objectContaining({ signal: expect.any(AbortSignal) }),
         );
         fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
@@ -9646,11 +9652,11 @@ describe("NewChatLandingScreen", () => {
     } as unknown as Response);
     renderLanding({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_providers: ["modal", "e2b"],
+      sandbox_provider: "docker",
+      sandbox_providers: ["docker", "kubernetes"],
     });
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
-    fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-e2b"));
+    fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-kubernetes"));
     fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
       target: { value: "audit the repo" },
     });
@@ -9660,23 +9666,23 @@ describe("NewChatLandingScreen", () => {
     const [, init] = authenticatedFetchMock.mock.calls[0];
     const body = JSON.parse((init as RequestInit).body as string) as Record<string, unknown>;
     expect(body.host_type).toBe("managed");
-    expect(body.sandbox_provider).toBe("e2b");
+    expect(body.sandbox_provider).toBe("kubernetes");
   });
 
   it("reopens on the last-picked provider and highlights its row", async () => {
-    // The sticky pick: choosing e2b persists it, so a fresh landing (module
-    // draft reset, storage kept) reselects e2b and lights its row up rather
-    // than falling back to the default (modal) first row.
+    // The sticky pick: choosing kubernetes persists it, so a fresh landing (module
+    // draft reset, storage kept) reselects kubernetes and lights its row up rather
+    // than falling back to the default (docker) first row.
     const first = renderLanding({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_providers: ["modal", "e2b"],
+      sandbox_provider: "docker",
+      sandbox_providers: ["docker", "kubernetes"],
     });
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
-    fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-e2b"));
+    fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option-kubernetes"));
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-host-chip").getAttribute("aria-label")).toContain(
-        "E2B Sandbox",
+        "Kubernetes Sandbox",
       ),
     );
     first.unmount();
@@ -9684,19 +9690,19 @@ describe("NewChatLandingScreen", () => {
 
     renderLanding({
       managed_sandboxes_enabled: true,
-      sandbox_provider: "modal",
-      sandbox_providers: ["modal", "e2b"],
+      sandbox_provider: "docker",
+      sandbox_providers: ["docker", "kubernetes"],
     });
     // The chip reflects the sticky provider, not the default.
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-host-chip").getAttribute("aria-label")).toContain(
-        "E2B Sandbox",
+        "Kubernetes Sandbox",
       ),
     );
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
-    // The e2b row carries the active highlight; modal does not.
+    // The kubernetes row carries the active highlight; docker does not.
     expect(
-      screen.getByTestId("new-chat-landing-sandbox-option-e2b").getAttribute("data-active"),
+      screen.getByTestId("new-chat-landing-sandbox-option-kubernetes").getAttribute("data-active"),
     ).toBe("true");
     expect(
       screen.getByTestId("new-chat-landing-sandbox-option").getAttribute("data-active"),
@@ -9973,7 +9979,7 @@ describe("NewChatLandingScreen skills menu", () => {
   it("keeps other sandbox providers from previewing connected Arca skills", () => {
     mockHosts([{ ...host("online"), name: "corey's arca" }]);
     mockSkills({ skills: [{ name: "arca-review", description: "Review on Arca" }] });
-    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "modal" });
+    renderLanding({ managed_sandboxes_enabled: true, sandbox_provider: "docker" });
     typeMessage("/");
     expect(screen.queryByTestId("slash-menu-item-arca-review")).not.toBeInTheDocument();
     expect(
@@ -11944,7 +11950,7 @@ describe("NewChatLandingScreen smart routing", () => {
     renderLanding({
       smart_routing_enabled: true,
       managed_sandboxes_enabled: true,
-      sandbox_provider: "lakebox",
+      sandbox_provider: "acme",
     });
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-host-chip").getAttribute("aria-label")).toContain(
@@ -13472,7 +13478,7 @@ describe("managed sandbox inference models", () => {
     });
   }
 
-  it.each(["lakebox", "kubernetes", "agent_sandbox", "modal"])(
+  it.each(["acme", "kubernetes", "agent_sandbox", "docker"])(
     "keeps %s without bindings independent of the preview service",
     async (provider) => {
       preview(catalog, new Error("Gateway unavailable"));

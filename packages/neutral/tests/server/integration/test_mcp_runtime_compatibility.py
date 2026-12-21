@@ -120,7 +120,7 @@ async def test_managed_incompatible_host_settles_launch_and_cleans_up(
         session_id=sid,
         managed=ManagedHostLaunch(_HOST_ID, _SOURCE_REPO),
         sandbox_config=parse_sandbox_config(
-            {"provider": "modal", "server_url": "https://example.test"}
+            {"provider": "docker", "server_url": "https://example.test"}
         ),
         tracker=tracker,
         conversation_store=get_conversation_store(),

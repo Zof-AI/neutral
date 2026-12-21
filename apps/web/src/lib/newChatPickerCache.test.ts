@@ -281,7 +281,7 @@ describe("newChatPickerCache", () => {
     { preference: "agent", change: () => writeLastAgentId("another-agent") },
     { preference: "harness", change: () => writeLastHarness("a1", "auto-native") },
     { preference: "host", change: () => writeLastHostChoice("another-host") },
-    { preference: "provider", change: () => writeLastSandboxProvider("modal") },
+    { preference: "provider", change: () => writeLastSandboxProvider("docker") },
     { preference: "model", change: () => writeHarnessOption("claude-native", { model: "opus" }) },
     { preference: "effort", change: () => writeHarnessOption("claude-native", { effort: "low" }) },
     { preference: "mode", change: () => writeHarnessOption("claude-native", { mode: "plan" }) },
@@ -434,9 +434,15 @@ describe("directory and permission previews", () => {
   });
 
   it("invalidates a directory after another tab chooses a different recent folder", () => {
-    localStorage.setItem("zof-neutral:recent-workspaces", JSON.stringify({ host_1: ["/work/repo"] }));
+    localStorage.setItem(
+      "zof-neutral:recent-workspaces",
+      JSON.stringify({ host_1: ["/work/repo"] }),
+    );
     writeNewChatWorkspaceCache(key, workspace);
-    localStorage.setItem("zof-neutral:recent-workspaces", JSON.stringify({ host_1: ["/work/other"] }));
+    localStorage.setItem(
+      "zof-neutral:recent-workspaces",
+      JSON.stringify({ host_1: ["/work/other"] }),
+    );
     expect(readNewChatWorkspaceCache(key)).toBeNull();
   });
 

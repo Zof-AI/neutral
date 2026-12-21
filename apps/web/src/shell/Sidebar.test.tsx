@@ -2198,8 +2198,8 @@ describe("Sidebar session list", () => {
     {
       title: "sandbox provider label",
       hostId: "host_sandbox",
-      hosts: [{ host_id: "host_sandbox", name: "Managed host", sandbox_provider: "modal" }],
-      expected: "Modal Sandbox",
+      hosts: [{ host_id: "host_sandbox", name: "Managed host", sandbox_provider: "docker" }],
+      expected: "Docker Sandbox",
     },
     {
       title: "unknown host fallback",

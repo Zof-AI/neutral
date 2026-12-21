@@ -2710,7 +2710,7 @@ async def test_resolve_owner_host_skips_sandbox_hosts() -> None:
     """An unpinned connected-host fire never resolves onto an existing sandbox host."""
     # Ordinary authentication does not make a stored sandbox eligible for a fire.
     hosts = {
-        "sandbox_1": _FakeHost("sandbox_1", "alice@example.com", sandbox_provider="modal"),
+        "sandbox_1": _FakeHost("sandbox_1", "alice@example.com", sandbox_provider="docker"),
         "host_2": _FakeHost("host_2", "alice@example.com"),
     }
     registry = FakeHostRegistry(online={"sandbox_1", "host_2"})
@@ -3467,7 +3467,7 @@ async def test_continue_never_replaces_an_unusable_session(
 ) -> None:
     conv_store = _ExistingConversationStore(*([existing] if existing else []))
     host_store = FakeHostStore(
-        {"host_sandbox": _FakeHost("host_sandbox", "local", sandbox_provider="modal")}
+        {"host_sandbox": _FakeHost("host_sandbox", "local", sandbox_provider="docker")}
     )
     store = FakeScheduledTaskStore(rows={"task_1": _continuing_task(**task_overrides)})
 

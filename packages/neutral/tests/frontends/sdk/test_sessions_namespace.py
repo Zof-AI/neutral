@@ -2044,7 +2044,7 @@ async def test_create_from_agent_id_preserves_request_timeouts(
             workspace=workspace,
             host_id=host_id,
             host_type=host_type,
-            sandbox_provider="modal" if host_type == "managed" else None,
+            sandbox_provider="docker" if host_type == "managed" else None,
         )
     finally:
         await client.aclose()
@@ -2053,7 +2053,7 @@ async def test_create_from_agent_id_preserves_request_timeouts(
     if host_id is not None:
         expected_body["host_id"] = host_id
     if host_type == "managed":
-        expected_body.update(host_type="managed", sandbox_provider="modal")
+        expected_body.update(host_type="managed", sandbox_provider="docker")
     assert captured["body"] == expected_body
     timeout = captured["timeout"]
     assert {key: timeout[key] for key in ("connect", "write", "pool")} == {
@@ -2152,7 +2152,7 @@ async def test_list_launch_hosts_flags_hosts_that_cannot_launch() -> None:
     """Readiness follows the server's launch check; auth and unresponsive CLIs are advisory."""
     hosts = [
         _host("offline", status="offline", harnesses={"claude-sdk": True}),
-        _host("sandbox", sandbox_provider="modal", harnesses={"claude-sdk": True}),
+        _host("sandbox", sandbox_provider="docker", harnesses={"claude-sdk": True}),
         _host("missing", harnesses={"claude-sdk": "binary-missing"}),
         _host("old", harnesses={"claude-sdk": "version-too-low"}),
         _host("disabled", harnesses={"claude-sdk": False}),

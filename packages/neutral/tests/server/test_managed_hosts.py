@@ -61,6 +61,7 @@ from zof_neutral.server.app import create_app
 from zof_neutral.server.managed_hosts import (
     BOXLITE_MANAGED_TOKEN_TTL_S,
     DAYTONA_MANAGED_TOKEN_TTL_S,
+    DOCKER_MANAGED_TOKEN_TTL_S,
     ISLO_MANAGED_TOKEN_TTL_S,
     KUBERNETES_HOME_SIZE_LIMIT_DEFAULT,
     KUBERNETES_MANAGED_TOKEN_TTL_S,
@@ -192,11 +193,11 @@ def test_parse_absent_section_disables_managed_hosts() -> None:
 
 @pytest.mark.parametrize(
     ("value", "expected_ttl"),
-    [(None, MODAL_MANAGED_TOKEN_TTL_S), (300, 300), (3600, 3600), (31_536_000, 31_536_000)],
+    [(None, DOCKER_MANAGED_TOKEN_TTL_S), (300, 300), (3600, 3600), (31_536_000, 31_536_000)],
 )
 def test_parse_token_ttl_override(value: int | None, expected_ttl: int) -> None:
     config = parse_sandbox_config(
-        {"provider": "modal", "server_url": "https://s.example.com", "token_ttl_s": value}
+        {"provider": "docker", "server_url": "https://s.example.com", "token_ttl_s": value}
     )
     assert config is not None
     assert config.default.token_ttl_s == expected_ttl
@@ -208,13 +209,13 @@ def test_parse_token_ttl_override(value: int | None, expected_ttl: int) -> None:
 def test_parse_token_ttl_rejects_malformed_value(value: object) -> None:
     with pytest.raises(ValueError, match=r"sandbox\.token_ttl_s"):
         parse_sandbox_config(
-            {"provider": "modal", "server_url": "https://s.example.com", "token_ttl_s": value}
+            {"provider": "docker", "server_url": "https://s.example.com", "token_ttl_s": value}
         )
 
 
 def test_parse_reaper_defaults_disabled_with_thirty_day_cutoff() -> None:
     """Managed sandbox cleanup is opt-in and defaults to a 30-day age."""
-    config = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    config = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     assert config is not None
     assert config.reaper.enabled is False
     assert config.reaper.terminate_after_offline_days == 30
@@ -232,8 +233,8 @@ def test_parse_reaper_is_one_deployment_wide_policy_for_multiple_providers() -> 
                 "sweep_interval_s": 1234,
             },
             "providers": [
-                {"provider": "modal"},
-                {"provider": "e2b"},
+                {"provider": "docker"},
+                {"provider": "kubernetes"},
             ],
         }
     )
@@ -241,7 +242,7 @@ def test_parse_reaper_is_one_deployment_wide_policy_for_multiple_providers() -> 
     assert config.reaper.enabled is True
     assert config.reaper.terminate_after_offline_days == 7
     assert config.reaper.sweep_interval_s == 1234
-    assert [entry.provider for entry in config.offered()] == ["modal", "e2b"]
+    assert [entry.provider for entry in config.offered()] == ["docker", "kubernetes"]
 
 
 @pytest.mark.parametrize(
@@ -280,8 +281,8 @@ def test_parse_reaper_rejects_per_provider_override() -> None:
             {
                 "server_url": "https://s.example.com",
                 "providers": [
-                    {"provider": "modal", "reaper": {"enabled": True}},
-                    {"provider": "e2b"},
+                    {"provider": "docker", "reaper": {"enabled": True}},
+                    {"provider": "kubernetes"},
                 ],
             }
         )
@@ -289,7 +290,7 @@ def test_parse_reaper_rejects_per_provider_override() -> None:
 
 def test_parse_shutdown_drain_defaults_to_no_wait() -> None:
     """A single replica has nowhere for an in-flight launch to bind, so shutdown doesn't wait."""
-    config = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    config = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     assert config is not None
     assert config.shutdown_drain_s == 0.0
 
@@ -298,9 +299,9 @@ def test_parse_shutdown_drain_defaults_to_no_wait() -> None:
 def test_parse_shutdown_drain_is_deployment_wide(providers: bool) -> None:
     raw: dict[str, object] = {"server_url": "https://s.example.com", "shutdown_drain_s": 240}
     if providers:
-        raw["providers"] = [{"provider": "modal"}, {"provider": "e2b"}]
+        raw["providers"] = [{"provider": "docker"}, {"provider": "kubernetes"}]
     else:
-        raw["provider"] = "modal"
+        raw["provider"] = "docker"
     config = parse_sandbox_config(raw)
     assert config is not None
     assert config.shutdown_drain_s == 240.0
@@ -310,14 +311,18 @@ def test_parse_shutdown_drain_is_deployment_wide(providers: bool) -> None:
 def test_parse_shutdown_drain_rejects_malformed_value(value: object) -> None:
     with pytest.raises(ValueError, match=r"shutdown_drain_s.*non-negative"):
         parse_sandbox_config(
-            {"provider": "modal", "server_url": "https://s.example.com", "shutdown_drain_s": value}
+            {
+                "provider": "docker",
+                "server_url": "https://s.example.com",
+                "shutdown_drain_s": value,
+            }
         )
 
 
 @pytest.mark.parametrize("value", [-1.0, float("inf"), float("nan")])
 def test_directly_built_deployment_rejects_malformed_shutdown_drain(value: float) -> None:
     """Embedders build the deployment in code, so it validates the drain itself."""
-    config = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    config = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     assert config is not None
     with pytest.raises(ValueError, match=r"shutdown_drain_s.*non-negative"):
         ManagedSandboxDeployment(configs=config.configs, shutdown_drain_s=value)
@@ -328,7 +333,7 @@ def test_parse_shutdown_drain_rejects_per_provider_override() -> None:
         parse_sandbox_config(
             {
                 "server_url": "https://s.example.com",
-                "providers": [{"provider": "modal", "shutdown_drain_s": 240}],
+                "providers": [{"provider": "docker", "shutdown_drain_s": 240}],
             }
         )
 
@@ -1029,7 +1034,7 @@ def test_parse_host_config_threads_verbatim_without_resolving_secrets(
     }
 
     cfg = parse_sandbox_config(
-        {"provider": "modal", "server_url": "https://s.example.com", "host_config": host_config}
+        {"provider": "docker", "server_url": "https://s.example.com", "host_config": host_config}
     )
 
     assert cfg is not None
@@ -1039,7 +1044,7 @@ def test_parse_host_config_threads_verbatim_without_resolving_secrets(
 
 def test_parse_absent_host_config_is_none() -> None:
     """No host_config key → nothing forwarded, existing configs unchanged."""
-    cfg = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    cfg = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     assert cfg is not None
     cfg = cfg.default
     assert cfg.host_config is None
@@ -1055,7 +1060,7 @@ def test_parse_host_config_null_providers_fails_loud() -> None:
     with pytest.raises(ValueError, match=r"sandbox\.host_config\.providers"):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "host_config": {"providers": None},
             }
@@ -1079,7 +1084,7 @@ def test_parse_host_config_duplicate_default_fails_loud() -> None:
     ):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "host_config": {
                     "providers": {
@@ -1096,7 +1101,7 @@ def test_parse_host_config_inline_api_key_fails_loud() -> None:
     with pytest.raises(ValueError, match=r"api_key_ref: env:VAR"):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "host_config": {
                     "providers": {
@@ -1118,7 +1123,7 @@ def test_parse_host_config_rejects_a_pushed_model_relay_block() -> None:
     with pytest.raises(ValueError, match=r"sandbox\.host_config\.model_relay"):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "host_config": {
                     "model_relay": {
@@ -1135,7 +1140,7 @@ def test_parse_host_config_lossy_json_key_collision_fails_loud() -> None:
     with pytest.raises(ValueError, match=r"JSON-serializable"):
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://s.example.com",
                 "host_config": {"metadata": {1: "integer", "1": "string"}},
             }
@@ -2598,14 +2603,14 @@ def test_provider_ui_capabilities_enable_inference_only_on_configured_target() -
             )
             for provider, config in (
                 ("kubernetes", None),
-                ("modal", {"inference": {"harnesses": {}}}),
+                ("docker", {"inference": {"harnesses": {}}}),
                 ("agent_sandbox", profile),
             )
         )
     )
     assert deployment.provider_ui_capabilities() == {
         "kubernetes": {"multi_repo": False, "accepts_session_move": True},
-        "modal": {"multi_repo": False, "accepts_session_move": True},
+        "docker": {"multi_repo": False, "accepts_session_move": True},
         "agent_sandbox": {
             "multi_repo": False,
             "accepts_session_move": True,
@@ -2718,7 +2723,7 @@ async def test_lifespan_gates_one_deployment_wide_managed_sandbox_reaper(
         {
             "server_url": "https://s.example.com",
             "reaper": {"enabled": enabled},
-            "providers": [{"provider": "modal"}, {"provider": "e2b"}],
+            "providers": [{"provider": "docker"}, {"provider": "kubernetes"}],
         }
     )
     assert config is not None
@@ -2744,21 +2749,21 @@ async def test_lifespan_gates_one_deployment_wide_managed_sandbox_reaper(
     ("sandbox_raw", "expected", "expected_provider"),
     [
         # Launch-capable provider configured → the web UI may offer the
-        # sandbox option, labeled with the provider name ("Modal Sandbox").
-        ({"provider": "modal", "server_url": "https://s.example.com"}, True, "modal"),
+        # sandbox option, labeled with the provider name ("Docker Sandbox").
+        ({"provider": "docker", "server_url": "https://s.example.com"}, True, "docker"),
         # Blaxel supports managed launch and must be exposed to the web UI.
-        ({"provider": "blaxel", "server_url": "https://s.example.com"}, True, "blaxel"),
+        ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
         # No `sandbox:` section → a managed create would 400; the option
         # must not be advertised and no provider is named.
         (None, False, None),
         # advertising it would offer a create path that always fails, so
         # the option is hidden and the provider stays unnamed.
         ({"provider": "lakebox", "server_url": "https://s.example.com"}, False, None),
-        # Daytona has managed-launch support like modal → offered and
+        # Daytona has managed-launch support like docker → offered and
         # named so the UI can label it ("Daytona Sandbox").
-        ({"provider": "daytona", "server_url": "https://s.example.com"}, True, "daytona"),
+        ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
         # Islo has managed-launch support too → offered and provider-labeled.
-        ({"provider": "islo", "server_url": "https://s.example.com"}, True, "islo"),
+        ({"provider": "kubernetes", "server_url": "https://s.example.com"}, True, "kubernetes"),
     ],
 )
 async def test_info_reports_managed_sandboxes_capability(
@@ -2783,7 +2788,7 @@ async def test_info_reports_managed_sandboxes_capability(
     assert body["session_fork_workspaces"] is True
     # The provider name is surfaced only when the option is offered; a
     # staged/absent config leaks nothing (provider stays None), so the
-    # daytona/none cases never name a backend.
+    # kubernetes/none cases never name a backend.
     assert body["sandbox_provider"] == expected_provider
 
 
@@ -2911,7 +2916,7 @@ async def test_launch_success_registers_host_and_returns_workspace(
     assert host.user_id == _OWNER
     assert host.name == start.host_name
     assert host.status == "online"
-    assert host.sandbox_provider == "modal"
+    assert host.sandbox_provider == "docker"
     assert host.sandbox_id == "sb-fake-1"
     # The token injected into the sandbox is the one whose digest was
     # stored: resolving it (the tunnel's auth path) yields this host,
@@ -3489,7 +3494,7 @@ async def test_launch_provision_failure_maps_to_502(
 
     def _fail_prepare() -> None:
         """Simulate missing provider credentials."""
-        raise click.ClickException("No Modal credentials found.")
+        raise click.ClickException("No Docker credentials found.")
 
     monkeypatch.setattr(fake, "prepare", _fail_prepare)
     host_store = HostStore(db_uri)
@@ -3499,7 +3504,7 @@ async def test_launch_provision_failure_maps_to_502(
             config=_injected_config(fake), owner=_OWNER, host_store=host_store
         )
     assert exc.value.status_code == 502
-    assert "No Modal credentials found." in exc.value.detail
+    assert "No Docker credentials found." in exc.value.detail
     assert host_store.list_hosts(_OWNER) == []
     assert fake.terminated == []
 
@@ -3887,7 +3892,7 @@ async def test_launch_entrypoint_provider_cleans_up_on_launch_failure(db_uri: st
 
 
 class _ReusedIdFakeLauncher(FakeSandboxLauncher):
-    provider: ClassVar[str] = "blaxel"
+    provider: ClassVar[str] = "kubernetes"
 
     def provision(self, name: str) -> str:
         self.provisioned_names.append(name)
@@ -4176,7 +4181,7 @@ async def test_relaunch_does_not_recreate_deleted_host(
         name="managed-deleted-relaunch",
         user_id=_OWNER,
         token="deleted-relaunch-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-deleted-old",
         token_expires_at=now_epoch() + 3600,
     )
@@ -4219,19 +4224,19 @@ async def test_relaunch_rejects_unconfigured_provider(db_uri: str) -> None:
         name="managed-mismatch",
         user_id=_OWNER,
         token="tok",
-        provider="daytona",
+        provider="kubernetes",
         sandbox_id="dt-1",
         token_expires_at=now_epoch() + 3600,
     )
 
-    fake = FakeSandboxLauncher()  # provider "modal" != row's "daytona"
+    fake = FakeSandboxLauncher()  # provider "docker" != row's "kubernetes"
     with pytest.raises(HTTPException) as exc:
         await relaunch_managed_host(
             config=_injected_config(fake), host=host, host_store=host_store
         )
 
     assert exc.value.status_code == 400
-    assert "daytona" in exc.value.detail
+    assert "kubernetes" in exc.value.detail
     # Nothing was provisioned or terminated against the mismatched row.
     assert fake.provisioned_names == []
     assert fake.terminated == []
@@ -4240,10 +4245,10 @@ async def test_relaunch_rejects_unconfigured_provider(db_uri: str) -> None:
 # ── resume_managed_host ─────────────────────────────────────
 
 
-class _IsloFakeLauncher(FakeSandboxLauncher):
-    """Fake launcher carrying Islo's provider label for managed resume tests."""
+class _ResumableFakeLauncher(FakeSandboxLauncher):
+    """Fake launcher carrying a resumable provider label for managed resume tests."""
 
-    provider: ClassVar[str] = "islo"
+    provider: ClassVar[str] = "kubernetes"
 
 
 @pytest.mark.parametrize(
@@ -4595,7 +4600,7 @@ async def test_wake_rendezvous_reports_sandbox_host_that_cannot_register(
                 host_id=invocation.host_id, name=invocation.host_name, user_id=_OWNER
             )
 
-    fake = _IsloFakeLauncher(
+    fake = _ResumableFakeLauncher(
         on_host_start=_register, can_resume=True, resume_preserves_host=resume_preserves_host
     )
     monkeypatch.setattr(fake, "host_online_failure_hint", lambda _sandbox_id: hint)
@@ -4654,18 +4659,18 @@ async def test_host_resume_supported_requires_resumable_matching_launcher(db_uri
         name="managed-resume-gate",
         user_id=_OWNER,
         token="tok-resume-gate",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-resume-gate",
         token_expires_at=now_epoch() + 3600,
     )
 
-    resumable = _IsloFakeLauncher(can_resume=True)
+    resumable = _ResumableFakeLauncher(can_resume=True)
     assert host_resume_supported(host, _injected_config(resumable)) is True
 
-    non_resumable = _IsloFakeLauncher(can_resume=False)
+    non_resumable = _ResumableFakeLauncher(can_resume=False)
     assert host_resume_supported(host, _injected_config(non_resumable)) is False
 
-    mismatched = FakeSandboxLauncher(can_resume=True)  # provider "modal"
+    mismatched = FakeSandboxLauncher(can_resume=True)  # provider "docker"
     assert host_resume_supported(host, _injected_config(mismatched)) is False
 
     no_sandbox = host_store.register_managed_host(
@@ -4673,7 +4678,7 @@ async def test_host_resume_supported_requires_resumable_matching_launcher(db_uri
         name="managed-resume-no-sandbox",
         user_id=_OWNER,
         token="tok-resume-no-sandbox",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-temp",
         token_expires_at=now_epoch() + 3600,
     )
@@ -4685,7 +4690,7 @@ async def test_resume_managed_host_wakes_same_sandbox_and_refreshes_token(db_uri
     """A resumable managed host wakes in place under the same sandbox id."""
     host_store = HostStore(db_uri)
 
-    class _WorkspaceObservingIsloFake(_IsloFakeLauncher):
+    class _WorkspaceObservingResumableFake(_ResumableFakeLauncher):
         def __init__(self, **kwargs: Any) -> None:
             super().__init__(**kwargs)
             self.started_workspaces: list[str] = []
@@ -4703,12 +4708,12 @@ async def test_resume_managed_host_wakes_same_sandbox_and_refreshes_token(db_uri
             user_id=_OWNER,
         )
 
-    fake = _WorkspaceObservingIsloFake(on_host_start=_register, can_resume=True)
+    fake = _WorkspaceObservingResumableFake(on_host_start=_register, can_resume=True)
     config = _injected_config(fake)
     first = await launch_managed_host(config=config, owner=_OWNER, host_store=host_store)
     host = host_store.get_host(first.host_id)
     assert host is not None
-    assert host.sandbox_provider == "islo"
+    assert host.sandbox_provider == "kubernetes"
     assert host.sandbox_id == "sb-fake-1"
     first_token = fake.host_starts[0].token
 
@@ -4728,7 +4733,7 @@ async def test_resume_managed_host_wakes_same_sandbox_and_refreshes_token(db_uri
     woke = host_store.get_host(first.host_id)
     assert woke is not None
     assert woke.status == "online"
-    assert woke.sandbox_provider == "islo"
+    assert woke.sandbox_provider == "kubernetes"
     assert woke.sandbox_id == "sb-fake-1"
     second_token = fake.host_starts[1].token
     assert second_token != first_token
@@ -4754,7 +4759,7 @@ async def test_resume_managed_host_forwards_on_stage(db_uri: str) -> None:
             user_id=_OWNER,
         )
 
-    fake = _IsloFakeLauncher(on_host_start=_register, can_resume=True)
+    fake = _ResumableFakeLauncher(on_host_start=_register, can_resume=True)
     config = _injected_config(fake)
     first = await launch_managed_host(config=config, owner=_OWNER, host_store=host_store)
     host_store.set_offline(first.host_id)
@@ -4813,7 +4818,7 @@ async def test_resume_never_passes_agent_name_to_a_non_classifying_launcher(
             host_id=invocation.host_id, name=invocation.host_name, user_id=_OWNER
         )
 
-    fake = _IsloFakeLauncher(on_host_start=_register, can_resume=True)
+    fake = _ResumableFakeLauncher(on_host_start=_register, can_resume=True)
     config = _injected_config(fake)
     first = await launch_managed_host(config=config, owner=_OWNER, host_store=host_store)
     host_store.set_offline(first.host_id)
@@ -4862,7 +4867,7 @@ async def test_resume_managed_host_force_wakes_fresh_online_row(db_uri: str) -> 
         name="managed-resume-force",
         user_id=_OWNER,
         token="tok-resume-force",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-resume-force",
         token_expires_at=now_epoch() + 3600,
     )
@@ -4872,7 +4877,7 @@ async def test_resume_managed_host_force_wakes_fresh_online_row(db_uri: str) -> 
         user_id=_OWNER,
     )
     assert host_store.is_online("62d4405ba38711fe34bebfeb5a7adaf2") is True
-    fake = _IsloFakeLauncher(on_host_start=_register, can_resume=True)
+    fake = _ResumableFakeLauncher(on_host_start=_register, can_resume=True)
 
     await resume_managed_host(
         "62d4405ba38711fe34bebfeb5a7adaf2", host_store, _injected_config(fake), force=True
@@ -4898,7 +4903,7 @@ async def test_resume_managed_host_noops_for_non_resumable_provider(db_uri: str)
         name="managed-resume-noop",
         user_id=_OWNER,
         token="tok-resume-noop",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-resume-noop",
         token_expires_at=now_epoch() + 3600,
     )
@@ -4928,11 +4933,11 @@ async def test_resume_managed_host_failure_preserves_existing_row_and_token(db_u
         name="managed-resume-fail",
         user_id=_OWNER,
         token="tok-resume-fail",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-resume-fail",
         token_expires_at=now_epoch() + 3600,
     )
-    fake = _IsloFakeLauncher(can_resume=True, fail_on_resume=True)
+    fake = _ResumableFakeLauncher(can_resume=True, fail_on_resume=True)
 
     with pytest.raises(HTTPException) as exc:
         await resume_managed_host(
@@ -4963,12 +4968,12 @@ async def test_resume_managed_host_propagates_gone_and_preserves_existing_row(
         name="managed-resume-gone",
         user_id=_OWNER,
         token="tok-resume-gone",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-resume-gone",
         token_expires_at=now_epoch() + 3600,
     )
     host_store.set_offline(host.host_id)
-    fake = _IsloFakeLauncher(can_resume=True)
+    fake = _ResumableFakeLauncher(can_resume=True)
 
     def _gone(_sandbox_id: str) -> None:
         raise SandboxGoneError("sandbox no longer exists")
@@ -4998,7 +5003,7 @@ async def test_resume_managed_host_does_not_resume_detached_generation(
         name="managed-resume-race",
         user_id=_OWNER,
         token="tok-resume-race",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-resume-race",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5026,7 +5031,7 @@ async def test_resume_managed_host_does_not_resume_detached_generation(
         )
 
     monkeypatch.setattr(host_store, "rearm_managed_host", _detach_before_rearm)
-    fake = _IsloFakeLauncher(can_resume=True)
+    fake = _ResumableFakeLauncher(can_resume=True)
 
     await resume_managed_host(host_id, host_store, _injected_config(fake))
 
@@ -5049,12 +5054,12 @@ async def test_resume_managed_host_does_not_recreate_deleted_host(
         name="managed-deleted-resume",
         user_id=_OWNER,
         token="deleted-resume-token",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id="sb-deleted-resume",
         token_expires_at=now_epoch() + 3600,
     )
     host_store.set_offline(host.host_id)
-    fake = _IsloFakeLauncher(can_resume=True)
+    fake = _ResumableFakeLauncher(can_resume=True)
 
     def _resume(sandbox_id: str) -> None:
         fake.resumed.append(sandbox_id)
@@ -5316,7 +5321,7 @@ async def test_terminate_managed_host_terminates_and_deletes_row(db_uri: str) ->
         name="managed-term1",
         user_id=_OWNER,
         token="tok-term-1",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-1",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5363,7 +5368,7 @@ def _register_capture_host(host_store: HostStore, host_id: str) -> Host:
         name="managed-capture",
         user_id=_OWNER,
         token="tok-capture",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-capture",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5442,7 +5447,7 @@ async def test_terminate_managed_host_cleans_active_and_pending_generations(db_u
         name="managed-term-both",
         user_id=_OWNER,
         token="tok-term-old",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-old",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5455,7 +5460,7 @@ async def test_terminate_managed_host_cleans_active_and_pending_generations(db_u
         host_id=host_id,
         user_id=_OWNER,
         token="tok-term-new",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-new",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5478,7 +5483,7 @@ async def test_terminate_managed_host_targets_latest_registered_generation(db_ur
         name="managed-term-current",
         user_id=_OWNER,
         token="tok-term-old",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-old",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5486,7 +5491,7 @@ async def test_terminate_managed_host_targets_latest_registered_generation(db_ur
         host_id=stale.host_id,
         user_id=stale.user_id,
         token="tok-term-new",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-new",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5510,7 +5515,7 @@ async def test_terminate_managed_host_deletes_row_before_provider_call(
         name="managed-delete-first",
         user_id=_OWNER,
         token="tok-delete-first",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-delete-first",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5547,7 +5552,7 @@ async def test_terminate_managed_host_retries_tombstone_after_terminate_fails(
         name="managed-term2",
         user_id=_OWNER,
         token="tok-term-2",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-2",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5592,7 +5597,7 @@ async def test_terminate_managed_host_retains_only_failed_generation(
         name="managed-term-partial",
         user_id=_OWNER,
         token="tok-term-old-partial",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-old-partial",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5605,7 +5610,7 @@ async def test_terminate_managed_host_retains_only_failed_generation(
         host_id=host_id,
         user_id=_OWNER,
         token="tok-term-new-partial",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-new-partial",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5650,7 +5655,7 @@ async def test_terminate_managed_host_skips_mismatched_provider(db_uri: str) -> 
     terminate at a stale sandbox id. The host becomes invisible and its cleanup
     tombstone remains available if that provider is configured again later.
     """
-    fake = FakeSandboxLauncher()  # provider "modal"
+    fake = FakeSandboxLauncher()  # provider "docker"
     host_store = HostStore(db_uri)
     host = host_store.register_managed_host(
         host_id="487212fd2b157b6ab6a6d6d3ef06ce5b",
@@ -5677,7 +5682,7 @@ async def test_terminate_managed_host_skips_mismatched_provider(db_uri: str) -> 
         name="managed-term4",
         user_id=_OWNER,
         token="tok-term-4",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-term-4",
         token_expires_at=now_epoch() + 3600,
     )
@@ -5739,17 +5744,17 @@ def test_parse_multi_provider_offers_every_provider() -> None:
     config = parse_sandbox_config(
         {
             "server_url": "https://s.example.com",
-            "providers": [{"provider": "modal"}, {"provider": "daytona"}],
+            "providers": [{"provider": "docker"}, {"provider": "kubernetes"}],
         }
     )
     assert config is not None
-    assert config.default.provider == "modal"
-    assert config.default.token_ttl_s == MODAL_MANAGED_TOKEN_TTL_S
+    assert config.default.provider == "docker"
+    assert config.default.token_ttl_s == DOCKER_MANAGED_TOKEN_TTL_S
     assert config.managed_launch_supported is True
-    assert config.launchable_providers() == ("modal", "daytona")
+    assert config.launchable_providers() == ("docker", "kubernetes")
     # Each entry carries its own provider name and TTL, not the first's.
-    assert [entry.provider for entry in config.offered()] == ["modal", "daytona"]
-    assert config.offered()[1].token_ttl_s == DAYTONA_MANAGED_TOKEN_TTL_S
+    assert [entry.provider for entry in config.offered()] == ["docker", "kubernetes"]
+    assert config.offered()[1].token_ttl_s == KUBERNETES_MANAGED_TOKEN_TTL_S
 
 
 def test_parse_single_provider_still_offers_itself() -> None:
@@ -5757,14 +5762,14 @@ def test_parse_single_provider_still_offers_itself() -> None:
     The scalar shape wraps into a one-provider deployment that reads
     through the plural accessors.
     """
-    config = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    config = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     assert config is not None
     entry = config.default
     assert config.offered() == (entry,)
-    assert config.launchable_providers() == ("modal",)
+    assert config.launchable_providers() == ("docker",)
     assert config.for_provider(None) is entry
-    assert config.for_provider("modal") is entry
-    assert config.for_provider("daytona") is None
+    assert config.for_provider("docker") is entry
+    assert config.for_provider("kubernetes") is None
 
 
 def test_deployment_rejects_empty_configs() -> None:
@@ -5787,7 +5792,7 @@ def test_parse_multi_provider_shares_top_level_keys() -> None:
             "server_url": "https://s.example.com",
             "host_config": host_config,
             "token_ttl_s": 3600,
-            "providers": [{"provider": "modal"}, {"provider": "e2b"}],
+            "providers": [{"provider": "docker"}, {"provider": "kubernetes"}],
         }
     )
     assert config is not None
@@ -5803,17 +5808,15 @@ def test_parse_multi_provider_token_ttl_overrides_shared_value() -> None:
             "server_url": "https://s.example.com",
             "token_ttl_s": 3600,
             "providers": [
-                {"provider": "modal", "token_ttl_s": 600},
-                {"provider": "daytona", "token_ttl_s": None},
-                {"provider": "blaxel", "token_ttl_s": None, "blaxel": {"ttl": "24h"}},
+                {"provider": "docker", "token_ttl_s": 600},
+                {"provider": "kubernetes", "token_ttl_s": None},
             ],
         }
     )
     assert config is not None
     assert [entry.token_ttl_s for entry in config.offered()] == [
         600,
-        DAYTONA_MANAGED_TOKEN_TTL_S,
-        blaxel_managed_token_ttl_s("24h"),
+        KUBERNETES_MANAGED_TOKEN_TTL_S,
     ]
 
 
@@ -5822,11 +5825,11 @@ def test_parse_multi_provider_validates_provider_blocks() -> None:
     A per-provider block inside an entry validates as it does in the
     scalar shape: a malformed value fails startup, not a launch.
     """
-    with pytest.raises(ValueError, match=re.escape("sandbox.modal.image")):
+    with pytest.raises(ValueError, match=re.escape("sandbox.docker.image")):
         parse_sandbox_config(
             {
                 "server_url": "https://s.example.com",
-                "providers": [{"provider": "modal", "modal": {"image": 17}}],
+                "providers": [{"provider": "docker", "docker": {"image": 17}}],
             }
         )
 
@@ -5891,18 +5894,18 @@ def test_parse_multi_provider_default_falls_back_when_none_launchable() -> None:
         (
             {
                 "server_url": "https://s.example.com",
-                "provider": "modal",
-                "providers": [{"provider": "e2b"}],
+                "provider": "docker",
+                "providers": [{"provider": "kubernetes"}],
             },
             "not both",
         ),
         ({"server_url": "https://s.example.com", "providers": []}, "non-empty list"),
-        ({"server_url": "https://s.example.com", "providers": "modal"}, "non-empty list"),
-        ({"server_url": "https://s.example.com", "providers": ["modal"]}, "must be a mapping"),
+        ({"server_url": "https://s.example.com", "providers": "docker"}, "non-empty list"),
+        ({"server_url": "https://s.example.com", "providers": ["docker"]}, "must be a mapping"),
         (
             {
                 "server_url": "https://s.example.com",
-                "providers": [{"provider": "modal"}, {"provider": "modal"}],
+                "providers": [{"provider": "docker"}, {"provider": "docker"}],
             },
             "more than once",
         ),
@@ -6086,7 +6089,7 @@ async def test_launch_unknown_provider_rejects_before_provisioning(db_uri: str) 
     config = parse_sandbox_config(
         {
             "server_url": "https://s.example.com",
-            "providers": [{"provider": "modal"}, {"provider": "daytona"}],
+            "providers": [{"provider": "docker"}, {"provider": "kubernetes"}],
         }
     )
     assert config is not None
@@ -6096,7 +6099,7 @@ async def test_launch_unknown_provider_rejects_before_provisioning(db_uri: str) 
         )
     assert exc.value.status_code == 400
     assert "nope" in exc.value.detail
-    assert "modal, daytona" in exc.value.detail
+    assert "docker, kubernetes" in exc.value.detail
     assert host_store.list_hosts(_OWNER) == []
 
 
@@ -6158,7 +6161,11 @@ async def test_info_lists_every_offered_provider(db_uri: str, tmp_path: Path) ->
     config = parse_sandbox_config(
         {
             "server_url": "https://s.example.com",
-            "providers": [{"provider": "modal"}, {"provider": "e2b"}, {"provider": "lakebox"}],
+            "providers": [
+                {"provider": "docker"},
+                {"provider": "kubernetes"},
+                {"provider": "lakebox"},
+            ],
         }
     )
     app = _capability_probe_app(db_uri, tmp_path, config)
@@ -6167,9 +6174,9 @@ async def test_info_lists_every_offered_provider(db_uri: str, tmp_path: Path) ->
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["managed_sandboxes_enabled"] is True
-    assert body["sandbox_provider"] == "modal"
+    assert body["sandbox_provider"] == "docker"
     # Staged lakebox is configurable but never offered as a choice.
-    assert body["sandbox_providers"] == ["modal", "e2b"]
+    assert body["sandbox_providers"] == ["docker", "kubernetes"]
 
 
 async def test_info_lists_single_provider(db_uri: str, tmp_path: Path) -> None:
@@ -6177,14 +6184,14 @@ async def test_info_lists_single_provider(db_uri: str, tmp_path: Path) -> None:
     A single-provider server reports its one provider in the list too, so
     the picker can render from the list alone.
     """
-    config = parse_sandbox_config({"provider": "modal", "server_url": "https://s.example.com"})
+    config = parse_sandbox_config({"provider": "docker", "server_url": "https://s.example.com"})
     app = _capability_probe_app(db_uri, tmp_path, config)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/v1/info")
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["sandbox_provider"] == "modal"
-    assert body["sandbox_providers"] == ["modal"]
+    assert body["sandbox_provider"] == "docker"
+    assert body["sandbox_providers"] == ["docker"]
 
 
 # ── resolve_managed_agent_label (built-in gate) ─────────────
@@ -6289,7 +6296,7 @@ async def test_kick_managed_relaunch_defers_the_classifier_to_the_launch_task(
     orchestration._kick_managed_relaunch(
         session_id="conv_1",
         conv=conv,
-        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="modal"),
+        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="docker"),
         sandbox_config=SimpleNamespace(configs=()),
         tracker=tracker,
         conversation_store=SimpleNamespace(),
@@ -6341,7 +6348,7 @@ async def test_relaunch_claim_and_launch_task_are_one_synchronous_step(
     orchestration._kick_managed_relaunch(
         session_id="conv_1",
         conv=conv,
-        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="modal"),
+        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="docker"),
         sandbox_config=SimpleNamespace(configs=()),
         tracker=tracker,
         conversation_store=SimpleNamespace(),
@@ -6374,7 +6381,7 @@ async def test_kick_managed_relaunch_without_agent_store_threads_none(
     orchestration._kick_managed_relaunch(
         session_id="conv_1",
         conv=conv,
-        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="modal"),
+        host=SimpleNamespace(user_id=_OWNER, sandbox_provider="docker"),
         sandbox_config=SimpleNamespace(configs=()),
         tracker=ManagedLaunchTracker(),
         conversation_store=SimpleNamespace(),
@@ -6930,7 +6937,7 @@ async def test_concurrent_relaunch_messages_kick_a_single_launch(
         session_id=None,
     )
     dead_host = SimpleNamespace(
-        sandbox_provider="modal", user_id=_OWNER, status="offline", updated_at=0
+        sandbox_provider="docker", user_id=_OWNER, status="offline", updated_at=0
     )
     app_state = SimpleNamespace(
         host_store=SimpleNamespace(get_host=lambda _hid: dead_host, is_online=lambda _hid: False),
@@ -6990,7 +6997,7 @@ async def test_unattended_relaunch_backs_off_after_failed_launches(
 
     monkeypatch.setattr(orchestration, "_run_managed_launch", _launch)
     dead_host = SimpleNamespace(
-        sandbox_provider="modal", user_id=_OWNER, status="offline", updated_at=0
+        sandbox_provider="docker", user_id=_OWNER, status="offline", updated_at=0
     )
     app_state = SimpleNamespace(
         host_store=SimpleNamespace(get_host=lambda _hid: dead_host, is_online=lambda _hid: False),
@@ -7488,7 +7495,7 @@ async def test_siblings_share_one_recovery_across_host_stores(
         name="shared-recovery",
         user_id=_OWNER,
         token="old-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="old-sandbox",
         token_expires_at=now_epoch() + 3600,
     )
@@ -7596,7 +7603,7 @@ async def test_recovery_bookkeeping_errors_preserve_launch_outcome(db_uri, monke
         name="recovery-errors",
         user_id=_OWNER,
         token="initial",
-        provider="modal",
+        provider="docker",
         sandbox_id="old",
         token_expires_at=now_epoch() + 3600,
     )
@@ -7610,7 +7617,7 @@ async def test_recovery_bookkeeping_errors_preserve_launch_outcome(db_uri, monke
         raise RuntimeError("transient lease database failure")
 
     expected = ManagedHostLaunch(
-        host_id=host.host_id, workspace="/work", sandbox_id="new", sandbox_provider="modal"
+        host_id=host.host_id, workspace="/work", sandbox_id="new", sandbox_provider="docker"
     )
 
     async def launch(**kwargs):

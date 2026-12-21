@@ -63,9 +63,9 @@ def auth_app(runtime_init: None, db_uri: str, tmp_path: Path) -> FastAPI:
         host_store=HostStore(db_uri),
         sandbox_config=parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed-test.example.com",
-                "modal": {"image": "docker.io/test/zof-neutral-host:latest"},
+                "docker": {"image": "docker.io/test/zof-neutral-host:latest"},
             }
         ),
     )

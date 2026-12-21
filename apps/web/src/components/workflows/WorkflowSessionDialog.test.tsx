@@ -88,11 +88,11 @@ function setHosts(hosts: Partial<Host>[]) {
   } as ReturnType<typeof useHosts>);
 }
 
-// A server that can launch Modal and Daytona sandboxes.
+// A server that can launch Docker and Acme sandboxes.
 const SANDBOXES: Partial<ServerInfo> = {
   managed_sandboxes_enabled: true,
-  sandbox_provider: "modal",
-  sandbox_providers: ["modal", "daytona"],
+  sandbox_provider: "docker",
+  sandbox_providers: ["docker", "acme"],
 };
 
 const RUN: WorkflowSessionRequest = { kind: "run", workflow: WORKFLOW };
@@ -545,7 +545,7 @@ describe("WorkflowSessionDialog", () => {
     expect(resolveProjectId).toHaveBeenCalledWith("Release checks");
     expect(vi.mocked(createSession).mock.calls[0]![2]).toMatchObject({
       projectId: "proj_new",
-      sandbox: { provider: "modal" },
+      sandbox: { provider: "docker" },
     });
     expect(JSON.parse(localStorage.getItem(CHOICES)!)[`run:${WORKFLOW.id}`].projectId).toBe(
       "proj_new",
@@ -706,7 +706,7 @@ describe("WorkflowSessionDialog", () => {
   it("runs in the sandbox the new-session page last used, cloning its last repositories", async () => {
     setHosts([{ host_id: "host_1" }]);
     localStorage.setItem("zof-neutral:last-host-choice", "__sandbox__");
-    localStorage.setItem("zof-neutral:last-sandbox-provider", "daytona");
+    localStorage.setItem("zof-neutral:last-sandbox-provider", "acme");
     localStorage.setItem(
       "zof-neutral:last-sandbox-repos",
       JSON.stringify([{ url: "https://github.com/example/app", branch: "main" }]),
@@ -719,7 +719,7 @@ describe("WorkflowSessionDialog", () => {
       request_managed_sandbox_host_id: true,
     });
 
-    expect(screen.getByTestId("workflow-session-host")).toHaveTextContent("Daytona Sandbox");
+    expect(screen.getByTestId("workflow-session-host")).toHaveTextContent("Acme Sandbox");
     expect(screen.queryByPlaceholderText("Type a path or browse…")).toBeNull();
     expect(screen.getByTestId("workflow-session-sandbox-repo-row")).toHaveTextContent("app");
     fireEvent.click(submit());
@@ -728,7 +728,7 @@ describe("WorkflowSessionDialog", () => {
     expect(createSession).toHaveBeenCalledWith(CLAUDE_CODE.id, [], {
       workflowId: WORKFLOW.id,
       sandbox: {
-        provider: "daytona",
+        provider: "acme",
         workspaces: ["https://github.com/example/app#main"],
         hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
       },
@@ -751,14 +751,14 @@ describe("WorkflowSessionDialog", () => {
     startedSession();
     renderDialog(SANDBOXES);
 
-    expect(screen.getByTestId("workflow-session-host")).toHaveTextContent("Modal Sandbox");
+    expect(screen.getByTestId("workflow-session-host")).toHaveTextContent("Docker Sandbox");
     expect(screen.queryByText(/Reconnect one from your terminal/)).toBeNull();
     expect(screen.getByText(/starts in an empty workspace/)).toBeInTheDocument();
     fireEvent.click(submit());
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/c/conv_run"));
     expect(vi.mocked(createSession).mock.calls[0]![2]).toMatchObject({
-      sandbox: { provider: "modal", workspaces: [] },
+      sandbox: { provider: "docker", workspaces: [] },
       initialInput: undefined,
     });
     expect(consumePendingInitialPrompt("conv_run")).toEqual({
@@ -786,7 +786,7 @@ describe("WorkflowSessionDialog", () => {
   it("lists the sandbox's models, and blocks an agent it can't run", () => {
     setHosts([]);
     localStorage.setItem("zof-neutral:last-agent-id", CLAUDE_CODE.id);
-    const catalog = { sandbox_provider_capabilities: { modal: { default_models: true } } };
+    const catalog = { sandbox_provider_capabilities: { docker: { default_models: true } } };
     setSandboxModels({ models: [{ id: "sonnet", displayName: "Sonnet 4.5", isDefault: true }] });
     renderDialog({ ...SANDBOXES, ...catalog });
 
