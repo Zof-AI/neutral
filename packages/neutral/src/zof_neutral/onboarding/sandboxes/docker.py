@@ -64,7 +64,6 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     github_repository,
     port_of,
     probe_address,
-    proxy_listening,
     proxy_placement,
     repository_upstreams,
 )
@@ -1660,16 +1659,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 if expires.isdigit() and int(expires) <= now:
                     candidates.add(sandbox_id)
                 proxy = labels.get(_PROXY_LABEL)
-                if (
-                    proxy
-                    and not stopped
-                    and sandbox_id not in PROXIES.sandbox_ids()
-                    and not proxy_listening(str(proxy))
-                ):
-                    # The server restarted and its proxy went with it: git in that box can
-                    # never work again, so end it; the session's next message starts a fresh one.
+                if proxy and not stopped and sandbox_id not in PROXIES.sandbox_ids():
+                    # Its proxy is not ours (a restart took it). Whatever listens on that port
+                    # now could take the box's traffic, so end it; the next message relaunches.
                     _logger.warning(
-                        "docker sandbox %s lost its credential proxy (the server restarted); "
+                        "docker sandbox %s has no credential proxy in this server (it restarted); "
                         "ending it so its session relaunches a working sandbox",
                         sandbox_id,
                     )

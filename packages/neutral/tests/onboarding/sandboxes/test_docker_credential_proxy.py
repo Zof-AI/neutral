@@ -175,7 +175,7 @@ def test_after_a_server_restart_a_box_without_its_proxy_is_ended() -> None:
     assert f"{sandbox_id}-gw" not in engine.containers
 
 
-def test_a_box_whose_proxy_another_server_process_serves_is_left_running() -> None:
+def test_a_box_is_ended_even_when_something_else_took_its_proxy_port() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
@@ -190,7 +190,8 @@ def test_a_box_whose_proxy_another_server_process_serves_is_left_running() -> No
         _launcher(engine).run_maintenance()
     finally:
         other_replica.close()
-    assert engine.containers[sandbox_id]["State"] == "running"
+    # A listener on the port is not proof of the box's own proxy; never trust it.
+    assert sandbox_id not in engine.containers
 
 
 def test_a_running_box_with_a_live_proxy_here_is_left_running() -> None:

@@ -144,21 +144,9 @@ def port_of(proxy: LocalCredentialProxy) -> int:
 
 
 def probe_address(placement: ProxyPlacement, port: int) -> str:
-    """Where a server process can check that a box's proxy still listens."""
+    """Where a box's proxy listens, recorded on the box for operators."""
     host = placement.relay_host if placement.bind_host == "0.0.0.0" else placement.bind_host
     return f"{host}:{port}"
-
-
-def proxy_listening(address: str, *, timeout_s: float = 1.0) -> bool:
-    """Whether some server process still serves the proxy a box was given."""
-    host, _, port = address.rpartition(":")
-    if not host or not port.isdigit():
-        return False
-    try:
-        socket.create_connection((host, int(port)), timeout=timeout_s).close()
-    except OSError:
-        return False
-    return True
 
 
 __all__ = [
@@ -170,7 +158,6 @@ __all__ = [
     "github_repository",
     "port_of",
     "probe_address",
-    "proxy_listening",
     "proxy_placement",
     "repository_upstreams",
 ]
