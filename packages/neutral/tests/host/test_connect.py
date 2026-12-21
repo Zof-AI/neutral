@@ -5491,6 +5491,24 @@ def test_cleanup_runners_stops_what_its_runners_started(tmp_path: Path) -> None:
             proc.stdout.close()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")
+def test_a_stop_signal_also_stops_what_the_runners_started(tmp_path: Path) -> None:
+    """Closing the host's terminal window (SIGHUP) or SIGTERM must not leave a runner's child."""
+    host = _make_host_process()
+    proc, child_pid = _runner_with_stubborn_child()
+    host._runners["runner_a"] = _RunnerHandle(proc=proc, log_path=tmp_path / "runner_a.log")
+    try:
+        host.stop_runners_on_signal_exit()
+
+        assert not _proc.process_alive(child_pid)
+        assert proc.wait(timeout=5.0) == -signal.SIGTERM
+    finally:
+        _kill_if_alive(child_pid)
+        _kill_if_alive(proc.pid)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+
 def test_a_second_ctrl_c_during_cleanup_still_kills_the_runners(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
