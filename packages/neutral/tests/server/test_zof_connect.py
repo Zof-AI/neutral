@@ -53,6 +53,7 @@ ENROLLED = {
     "credential_id": "credential-1",
     "credential": ISSUED,
     "workspace": {
+        "schema_version": 1,
         "workspace_id": "0",
         "company_id": "company-a",
         "company_name": "Example Co",
@@ -317,6 +318,18 @@ def test_a_failed_or_replayed_enrollment_is_never_connected(
     start(http)
     assert result(back(http)) == "couldnt_connect"
     assert stored.load() is None
+
+
+def test_a_replay_stores_the_new_credential_over_the_old_one(
+    stored: InstanceCredentialStore,
+) -> None:
+    # A replay with the right code and verifier reissues and revokes the earlier credential.
+    route = r"/internal/neutral/enrollments/[^/]+/complete"
+    http = client(enrollment_cp(**{route: reply(200, ENROLLED)}))
+    start(http)
+    stored.save(EARLIER)
+    assert result(back(http)) == "connected"
+    assert stored.load() == ISSUED
 
 
 def test_a_replay_counts_when_the_credential_is_already_stored(
