@@ -96,11 +96,13 @@ def _secret_paths_sync(pack: bytes, remote: str, token: str | None) -> list[str]
         ):
             _git(env, "config", key, value)
         # Thin packs name bases the remote holds; a partial clone fetches only those.
-        _git(env, "index-pack", "--stdin", "--fix-thin", stdin=pack)
-        indexes = list((Path(scratch) / "objects" / "pack").glob("*.idx"))
-        if len(indexes) != 1:
+        indexed = _git(env, "index-pack", "--stdin", "--fix-thin", stdin=pack).decode()
+        # Fetched bases land in packs of their own; only the pushed pack's objects are new.
+        name = indexed.strip().rpartition("\t")[2]
+        index = Path(scratch) / "objects" / "pack" / f"pack-{name}.idx"
+        if not re.fullmatch(r"[0-9a-f]{40,64}", name) or not index.is_file():
             raise PushUnreadable("no pack index")
-        listed = _git(env, "show-index", stdin=indexes[0].read_bytes()).decode()
+        listed = _git(env, "show-index", stdin=index.read_bytes()).decode()
         objects = [line.split()[1] for line in listed.splitlines() if len(line.split()) >= 2]
         typed = _git(
             env,
