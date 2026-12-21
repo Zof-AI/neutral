@@ -838,7 +838,8 @@ a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
-server can also provision a cloud sandbox per session (*managed hosts*), so no
+server can also run each session in its own
+[Docker sandbox](#run-each-session-in-a-docker-sandbox) or Kubernetes pod, so no
 laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
@@ -872,7 +873,9 @@ account. Each sandbox:
 - mounts only its own workspace volumes, never the Docker socket or host paths;
 - sits on an internal network whose only way out is a gateway that relays the
   server port and, if you allow it, proxies public addresses or an allow-list;
-- gets no model keys or tokens through env;
+- reaches models and git only through a proxy that the server runs for that
+  session, so no model key or git token ever enters the box. This includes
+  providers served by the [model relay](deploy/relay/README.md#docker-sandboxes);
 - is removed when the session ends, or within a minute of its 24-hour lifetime;
 - counts toward a per-machine cap (4 running sandboxes by default).
 
@@ -890,6 +893,15 @@ On Docker Desktop or another daemon without gVisor, rootless Docker or user
 namespaces, `docker-check` says so. On a machine only you use, add
 `ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1` to the `up` command to accept the
 shared kernel.
+
+Not yet supported from a sandbox:
+
+- `git push`, `gh` and opening pull requests, because the proxy is read-only.
+- Landing a room's work. Support for this is coming.
+
+After a server restart, running sandboxes are ended cleanly, and the session's
+next message starts a fresh one. Give each server its own data folder: two
+servers that share one end each other's sandboxes.
 
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
