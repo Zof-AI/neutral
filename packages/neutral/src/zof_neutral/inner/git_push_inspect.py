@@ -149,6 +149,7 @@ def _secret_paths_sync(
         for commit in commits:
             names = _git(
                 env,
+                deadline,
                 *("diff-tree", "-r", "-m", "--root", "--no-renames", "--no-commit-id"),
                 *("--name-only", "-z", commit),
             )
