@@ -123,6 +123,17 @@ def test_an_agents_work_gets_its_own_branch_and_a_taken_name_is_not_reused(serve
     assert take[0]["agent"] == "Codex"
 
 
+def test_taking_the_same_work_again_makes_no_second_branch(server, repos):
+    _, home = repos
+    CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="y\n")
+
+    again = CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="y\n")
+
+    assert again.exit_code == 0, again.output
+    assert "already on neutral/checkout-retry" in again.output
+    assert _git(home, "branch", "--list", "neutral/*").split() == ["neutral/checkout-retry"]
+
+
 def test_no_makes_no_branch(server, repos):
     _, home = repos
 

@@ -91,13 +91,18 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")[:40].strip("-") or "room"
 
 
-def branch_name(top: Path, title: str, agent: str | None) -> str:
-    """``neutral/<room>`` or ``neutral/<room>-<agent>``, numbered if that branch exists."""
+def branch_name(top: Path, title: str, agent: str | None, commit: str) -> tuple[str, bool]:
+    """The branch for *commit*, numbered if taken, and whether it already holds those files."""
     stem = f"neutral/{_slug(title)}" + (f"-{_slug(agent)}" if agent else "")
+    tree = _git(top, "rev-parse", f"{commit}^{{tree}}").out
     for number in range(1, 100):
         name = stem if number == 1 else f"{stem}-{number}"
-        if _git(top, "show-ref", "--verify", "--quiet", f"refs/heads/{name}").code != 0:
-            return name
+        held = _git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}^{{tree}}")
+        if held.code != 0:
+            return name, False
+        if held.out == tree:
+            # Taken before and unchanged since: no second branch with the same files.
+            return name, True
     raise _stop("Too many branches from this room already. Delete some first.", REFUSED)
 
 
@@ -178,7 +183,10 @@ def take(base_url: str, room_id: str, title: str, *, agent: str | None) -> None:
         raise _Stop("The room's work didn't arrive as expected. Nothing was changed.") from exc
     changed = unpack(top, bundle, commit, base)
     key = taken.get("agent")
-    branch = branch_name(top, title, key if agent and isinstance(key, str) else None)
+    branch, held = branch_name(top, title, key if agent and isinstance(key, str) else None, commit)
+    if held:
+        click.echo(f"{whose} from {title} is already on {branch}. Keep going: git switch {branch}")
+        return
     on = _git(top, "log", "-1", "--format=%h %s", base).out
     count = len(changed)
     click.echo(f"{whose} from {title}: {count} file{'s' * (count != 1)}, on {on}")
