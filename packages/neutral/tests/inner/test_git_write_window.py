@@ -51,12 +51,14 @@ def _push_body(
 class _Tokens:
     def __init__(self) -> None:
         self.writes = 0
+        self.reasons: list[str] = []
 
     async def token(self, repository: str) -> GitToken:
         return GitToken(READ, 1e12)
 
-    async def write_token(self, repository: str) -> GitToken:
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:
         self.writes += 1
+        self.reasons.append(reason)
         return GitToken(WRITE, 1e12)
 
 
@@ -300,20 +302,39 @@ async def test_a_bad_lease_or_ref_never_opens_a_window() -> None:
     assert not gate.is_open(LAND)
 
 
-async def test_a_source_without_write_refuses_to_open() -> None:
+async def test_the_window_asks_for_a_token_for_this_land_and_ref() -> None:
+    tokens = _Tokens()
+    await _gate(tokens).open(LAND, REF, OLD, NEW)
+    assert tokens.reasons == [f"{LAND}#{REF}"]
+
+
+async def test_a_refused_write_token_never_opens_a_window() -> None:
     async def post(path: str, body: bytes) -> tuple[int, object, float | None]:
-        raise AssertionError("no token is asked for")
+        return 409, {"code": "fix_app_not_installed"}, None
 
     gate = GitWriteGate(REPO, ControlPlaneGitTokens(post, 7))
     with pytest.raises(GitTokenUnavailable) as raised:
         await gate.open(LAND, REF, OLD, NEW)
-    assert raised.value.code == "push_not_available"
+    assert raised.value.code == "fix_app_not_installed"
+    assert not gate.is_open(LAND)
+
+
+async def test_the_window_never_outlives_its_token() -> None:
+    clock = _Clock()
+
+    class _ShortLived(_Tokens):
+        async def write_token(self, repository: str, *, reason: str) -> GitToken:
+            return GitToken(WRITE, clock.now + 10)
+
+    gate = _gate(_ShortLived(), clock)
+    await gate.open(LAND, REF, OLD, NEW)
+    clock.now += 11
     assert not gate.is_open(LAND)
 
 
 async def test_the_owner_source_writes_with_the_owner_connection() -> None:
     tokens = OwnerGitTokens(lambda: {"token": WRITE})
-    assert (await tokens.write_token(REPO)).token == WRITE
+    assert (await tokens.write_token(REPO, reason=f"{LAND}#{REF}")).token == WRITE
 
 
 async def test_an_upstream_failure_still_uses_the_window_up() -> None:

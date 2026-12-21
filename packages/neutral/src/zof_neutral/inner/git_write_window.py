@@ -118,7 +118,7 @@ class GitWriteGate:
         pushes in the window is refused.
 
         :raises GitTokenUnavailable: ``push_window_busy`` while another Land's window is open,
-            or the token source's refusal, such as ``push_not_available``.
+            or the token source's refusal, such as ``fix_app_not_installed``.
         """
         if _REF.fullmatch(ref) is None or ".." in ref or "//" in ref:
             raise ValueError("invalid ref")
@@ -131,7 +131,7 @@ class GitWriteGate:
                 self._audit("refused", land_id, ref, "push_window_busy")
                 raise GitTokenUnavailable("push_window_busy")
         try:
-            token = (await self._tokens.write_token(self.repository)).token
+            minted = await self._tokens.write_token(self.repository, reason=f"{land_id}#{ref}")
         except GitTokenUnavailable as exc:
             self._audit("refused", land_id, ref, exc.code)
             raise
@@ -144,7 +144,9 @@ class GitWriteGate:
             if self._live() is not None:
                 self._audit("refused", land_id, ref, "push_window_busy")
                 raise GitTokenUnavailable("push_window_busy")
-            self._window = _Window(land_id, ref, olds, new, self._clock() + ttl, token)
+            # Short on our side whatever the token's own life: it never outlives the token.
+            expires_at = min(self._clock() + ttl, minted.expires_at)
+            self._window = _Window(land_id, ref, olds, new, expires_at, minted.token)
         self._audit("opened", land_id, ref, f"commit={new} ttl={int(ttl)}s")
 
     def close(self, land_id: str) -> None:
