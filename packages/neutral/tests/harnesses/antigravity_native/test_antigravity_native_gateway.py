@@ -23,7 +23,7 @@ from zof_neutral.harnesses.antigravity_native.gateway import (
     run,
     wrap_agy_gateway_launch,
 )
-from zof_neutral.inner.credential_proxy import DatabricksProfileTokenProvider
+from zof_neutral.inner.credential_proxy_databricks import DatabricksProfileTokenProvider
 from zof_neutral.onboarding.provider_config import (
     default_provider_for_harness,
     load_providers,
