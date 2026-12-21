@@ -13,7 +13,7 @@ from zof_neutral.runner.neutral_room_git import (
     RoomGitError,
     register_neutral_room_routes,
 )
-from zof_neutral.runner.neutral_room_import import import_folder
+from zof_neutral.runner.neutral_room_import import drop_import, import_folder
 from zof_neutral.server.feature_flags import FeatureFlags
 
 REF = "refs/neutral/room1/import-abc123"
@@ -54,6 +54,16 @@ def room(tmp_path):
     return folder, mine.resolve()
 
 
+def _bring(folder: Path, mine: Path) -> dict:
+    """Preview, then copy exactly what the preview saw, as the server does."""
+
+    async def both() -> dict:
+        seen = await import_folder(folder, mine, folder)
+        return await import_folder(folder, mine, folder, REF, BRANCH, tree=seen["tree"])
+
+    return asyncio.run(both())
+
+
 def _has_ref(folder: Path) -> bool:
     found = ["git", "rev-parse", "--verify", "-q", REF]
     return subprocess.run(found, cwd=folder, capture_output=True).returncode == 0
@@ -72,7 +82,7 @@ def test_copies_committed_staged_and_untracked_work_and_leaves_the_folder_as_it_
     folder, mine = room
     before = _state(mine)
 
-    result = asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+    result = _bring(folder, mine)
 
     assert result["same_repo"] is True
     assert result["branch"] == "retry-change"
@@ -90,7 +100,7 @@ def test_copies_committed_staged_and_untracked_work_and_leaves_the_folder_as_it_
 def test_ignored_files_such_as_env_files_are_never_copied(room):
     folder, mine = room
 
-    result = asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+    result = _bring(folder, mine)
 
     listed = _git(folder, "ls-tree", "-r", "--name-only", result["commit"])
     assert ".env" not in listed.splitlines()
@@ -102,7 +112,7 @@ def test_a_clean_folder_brings_its_own_commit(room):
     _git(mine, "commit", "-q", "-m", "all")
     head = _git(mine, "rev-parse", "HEAD")
 
-    result = asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+    result = _bring(folder, mine)
 
     assert result["commit"] == head
 
@@ -150,7 +160,7 @@ def test_a_subfolder_of_the_persons_worktree_brings_the_whole_worktree(room):
     (mine / "pkg").mkdir()
     (mine / "pkg" / "x.py").write_text("x\n")
 
-    result = asyncio.run(import_folder(folder, mine / "pkg", folder, REF, BRANCH))
+    result = _bring(folder, mine / "pkg")
 
     assert _git(folder, "show", f"{result['commit']}:new.py") == "one\ntwo"
 
@@ -160,7 +170,7 @@ def test_a_ref_outside_neutral_is_refused(room, ref):
     folder, mine = room
 
     with pytest.raises(RoomGitError, match="Invalid snapshot name"):
-        asyncio.run(import_folder(folder, mine, folder, ref, BRANCH))
+        asyncio.run(import_folder(folder, mine, folder, ref, BRANCH, tree="0" * 40))
 
 
 def _client(workspace: Path) -> TestClient:
@@ -178,13 +188,13 @@ def test_route_is_behind_room_collaboration(room):
 
     off = _client(folder).post(
         "/v1/sessions/s1/neutral/import_folder",
-        json={"folder": str(mine), "room_folder": str(folder), "ref": REF, "branch": BRANCH},
+        json={"folder": str(mine), "room_folder": str(folder)},
     )
     assert off.status_code == 409
 
     on = _client(folder).post(
         "/v1/sessions/s1/neutral/import_folder",
-        json={"folder": str(mine), "room_folder": str(folder), "ref": REF, "branch": BRANCH},
+        json={"folder": str(mine), "room_folder": str(folder)},
         headers={ROOMS_ON_HEADER: "on"},
     )
     assert on.status_code == 200 and on.json()["same_repo"] is True
@@ -207,8 +217,8 @@ def test_a_retry_keeps_the_branch_it_made(room):
     _git(mine, "add", "-A")
     _git(mine, "commit", "-q", "-m", "all")
 
-    first = asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
-    again = asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+    first = _bring(folder, mine)
+    again = _bring(folder, mine)
 
     assert first["commit"] == again["commit"]
 
@@ -218,14 +228,14 @@ def test_a_branch_taken_by_other_work_is_refused(room):
     _git(folder, "branch", BRANCH)
 
     with pytest.raises(RoomGitError, match="already exists"):
-        asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+        (_bring(folder, mine))
 
 
 def test_only_the_rooms_own_folder_takes_the_work(room, tmp_path):
     folder, mine = room
 
     with pytest.raises(RoomGitError, match="room's folder"):
-        asyncio.run(import_folder(folder, mine, mine, REF, BRANCH))
+        asyncio.run(import_folder(folder, mine, mine, REF, BRANCH, tree="0" * 40))
 
 
 def test_a_ref_without_a_branch_is_refused(room):
@@ -233,3 +243,111 @@ def test_a_ref_without_a_branch_is_refused(room):
 
     with pytest.raises(RoomGitError, match="Invalid snapshot name"):
         asyncio.run(import_folder(folder, mine, folder, REF, None))
+
+
+SECRETS = [
+    ".env",
+    "api/.env.production",
+    "deploy/server.pem",
+    "deploy/tls.key",
+    "certs/client.p12",
+    "id_rsa",
+    ".ssh/id_ed25519",
+    "credentials.json",
+    ".aws/credentials",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".docker/config.json",
+    ".git-credentials",
+    "infra/terraform.tfstate",
+]
+
+
+@pytest.fixture
+def bare(tmp_path):
+    """A room whose repository has no .gitignore, and a worktree full of secret-looking files."""
+    folder = _repo(tmp_path / "bare-room")
+    (folder / "app.py").write_text("v1\n")
+    _git(folder, "add", ".")
+    _git(folder, "commit", "-q", "-m", "base")
+    mine = tmp_path / "bare-mine"
+    _git(folder, "worktree", "add", "-q", "-b", "mine", str(mine))
+    (mine / "app.py").write_text("v2\n")
+    for name in SECRETS:
+        (mine / name).parent.mkdir(parents=True, exist_ok=True)
+        (mine / name).write_text("SECRET=1\n")
+    return folder, mine.resolve()
+
+
+def test_secret_looking_files_are_never_copied_even_without_a_gitignore(bare):
+    folder, mine = bare
+
+    result = _bring(folder, mine)
+
+    listed = _git(folder, "ls-tree", "-r", "--name-only", result["commit"]).splitlines()
+    assert sorted(listed) == ["app.py"]
+    assert sorted(result["withheld"]) == sorted(SECRETS)
+    assert all((mine / name).exists() for name in SECRETS)
+
+
+def test_the_preview_lists_what_looks_like_secrets(bare):
+    folder, mine = bare
+
+    seen = asyncio.run(import_folder(folder, mine, folder))
+
+    assert sorted(seen["withheld"]) == sorted(SECRETS)
+    assert [item["path"] for item in seen["files"]] == ["app.py"]
+    assert len(seen["tree"]) == 40
+
+
+def test_a_file_made_after_the_preview_is_not_copied_and_start_says_so(room):
+    folder, mine = room
+
+    async def scenario() -> tuple[dict, dict]:
+        seen = await import_folder(folder, mine, folder)
+        (mine / "late.py").write_text("late\n")
+        return seen, await import_folder(folder, mine, folder, REF, BRANCH, tree=seen["tree"])
+
+    seen, changed = asyncio.run(scenario())
+
+    assert changed["changed"] is True and "commit" not in changed
+    assert changed["tree"] != seen["tree"]
+    assert "late.py" in [item["path"] for item in changed["files"]]
+    assert not _has_ref(folder)
+    assert (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", f"refs/heads/{BRANCH}"],
+            cwd=folder,
+            capture_output=True,
+        ).returncode
+        != 0
+    )
+
+
+def test_a_copy_without_the_previewed_tree_is_refused(room):
+    folder, mine = room
+
+    with pytest.raises(RoomGitError, match="Review"):
+        asyncio.run(import_folder(folder, mine, folder, REF, BRANCH))
+
+
+def test_drop_takes_back_the_ref_and_branch_it_made(room):
+    folder, mine = room
+    made = _bring(folder, mine)
+
+    asyncio.run(drop_import(folder, folder, REF, BRANCH, made["commit"]))
+
+    assert not _has_ref(folder)
+    branches = _git(folder, "branch", "--list", BRANCH)
+    assert branches == ""
+
+
+def test_drop_leaves_a_branch_that_moved_on(room):
+    folder, mine = room
+    made = _bring(folder, mine)
+    _git(folder, "update-ref", f"refs/heads/{BRANCH}", _git(folder, "rev-parse", "main"))
+
+    asyncio.run(drop_import(folder, folder, REF, BRANCH, made["commit"]))
+
+    assert _git(folder, "branch", "--list", BRANCH).strip() == BRANCH

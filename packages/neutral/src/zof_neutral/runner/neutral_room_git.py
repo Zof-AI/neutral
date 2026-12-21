@@ -193,6 +193,7 @@ COLLABORATION_STEPS = frozenset(
         "undo_work",
         "carry_edits",
         "import_folder",
+        "drop_import",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
