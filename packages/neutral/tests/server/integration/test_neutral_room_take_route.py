@@ -8,6 +8,7 @@ from tests.server.integration.test_mcp_proxy import _shared_advisory_room
 from tests.server.integration.test_mcp_proxy import accounts_app as accounts_app
 from tests.server.integration.test_neutral_room_routes import _rooms_off as _rooms_off
 from tests.server.integration.test_neutral_room_routes import collaboration as collaboration
+from zof_neutral.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from zof_neutral.server.auth import LEVEL_READ
 
 HAVE = ["a" * 40]
@@ -60,6 +61,13 @@ async def test_view_only_people_cannot_take_the_work_until_files_are_shared(
         assert shared.status_code == 200, shared.text
         allowed = await client.post(url, headers=cookies[reader], json={"have": HAVE})
         assert allowed.status_code == 200, allowed.text
+
+        # An agent holding a person's token never takes the room's work.
+        agent = {**cookies[editor], ORCHESTRATION_SOURCE_HEADER: sid}
+        refused_agent = await client.post(url, headers=agent, json={"have": HAVE})
+        assert refused_agent.status_code == 403
+        assert "An agent can't take" in refused_agent.text
+        assert len(asked) == 2
 
         bad = await client.post(url, headers=cookies[editor], json={"have": ["nope"]})
         assert bad.status_code in {400, 422}
