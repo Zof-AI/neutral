@@ -5039,7 +5039,9 @@ def server(
     from zof_neutral.host.local_server import keep_stored_accounts_on
 
     # A database with accounts keeps them, so this server never starts it without sign-in.
-    keep_stored_accounts_on(database_uri or _default_db_uri())
+    keep_stored_accounts_on(
+        database_uri or _load_config(config_path).get("database_uri") or _default_db_uri()
+    )
 
     # Resolve auth defaults from the bind interface. MUST run before
     # create_auth_provider() below, which reads the vars this sets.
@@ -5771,11 +5773,19 @@ def _choose_local_accounts(accounts: bool | None, *, yes: bool) -> None:
         local_accounts_stored,
         stored_account_count,
     )
+    from zof_neutral.server.auth import env_var_is_truthy
 
-    if accounts is False:
+    env_off = (
+        accounts is None
+        and not os.environ.get("ZOF_NEUTRAL_AUTH_PROVIDER", "").strip()
+        and bool(os.environ.get("ZOF_NEUTRAL_AUTH_ENABLED", "").strip())
+        and not env_var_is_truthy("ZOF_NEUTRAL_AUTH_ENABLED")
+    )
+    if accounts is False or env_off:
         count = stored_account_count()
         if count == ACCOUNTS_UNREADABLE or (count or 0) > 0:
-            _confirm_accounts_off(count, yes=yes)
+            source = "ZOF_NEUTRAL_AUTH_ENABLED=0" if env_off else "--no-accounts"
+            _confirm_accounts_off(count, source=source, yes=yes)
     if accounts is not None:
         os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1" if accounts else "0"
         return
@@ -5791,8 +5801,11 @@ def _choose_local_accounts(accounts: bool | None, *, yes: bool) -> None:
     os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
 
 
-def _confirm_accounts_off(count: int | None, *, yes: bool) -> None:
-    """Warn before ``--no-accounts`` serves every account's data to anything on this computer."""
+def _confirm_accounts_off(count: int | None, *, source: str, yes: bool) -> None:
+    """Warn before turning accounts off serves every account's data to anything on this computer.
+
+    :param source: What asked for it, ``"--no-accounts"`` or the env var, named in the warning.
+    """
     from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE
 
     if count == ACCOUNTS_UNREADABLE:
@@ -5800,7 +5813,7 @@ def _confirm_accounts_off(count: int | None, *, yes: bool) -> None:
     else:
         accounts = f"{count} account" + ("" if count == 1 else "s")
     click.echo(
-        f"WARNING: this data folder has {accounts}. With --no-accounts there is no sign-in: "
+        f"WARNING: this data folder has {accounts}. With {source} there is no sign-in: "
         "any program or person on this computer can read and act on every account's data.",
         err=True,
     )
@@ -5854,7 +5867,10 @@ def _confirm_accounts_off(count: int | None, *, yes: bool) -> None:
     "--yes",
     "-y",
     is_flag=True,
-    help="With --no-accounts, turn accounts off without asking, even if accounts exist.",
+    help=(
+        "Turn accounts off (--no-accounts or ZOF_NEUTRAL_AUTH_ENABLED=0) without asking, "
+        "even if accounts exist."
+    ),
 )
 def start(
     server: str | None,

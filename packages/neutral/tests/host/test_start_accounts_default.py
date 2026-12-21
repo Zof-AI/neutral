@@ -205,7 +205,7 @@ def test_no_accounts_with_yes_skips_the_question(
         pytest.param("single", "", ["--accounts"], "1", id="accounts-flag"),
         pytest.param("fresh", "0", [], "0", id="env-off-beats-default"),
         pytest.param("single", "1", [], "1", id="env-on-beats-stored"),
-        pytest.param("accounts", "0", [], "0", id="env-off-beats-stored"),
+        pytest.param("accounts", "0", ["--yes"], "0", id="env-off-beats-stored"),
         pytest.param("fresh", "1", ["--no-accounts"], "0", id="flag-beats-env-on"),
         pytest.param("single", "0", ["--accounts"], "1", id="flag-beats-env-off"),
     ],
@@ -310,3 +310,84 @@ def test_server_command_keeps_an_accounts_folder_on(
     result = CliRunner().invoke(cli, ["server"])
     assert isinstance(result.exception, _Stop), result.output
     assert seen == (["1"] if folder == "accounts" else [""])
+
+
+def test_server_command_reads_the_config_file_database(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `database_uri` in `-c` config decides too, not only `--database-uri` and the default."""
+    elsewhere = tmp_path / "elsewhere"
+    _accounts_dir(elsewhere)
+    config = tmp_path / "server.yaml"
+    config.write_text(f"database_uri: sqlite:///{elsewhere / 'chat.db'}\n")
+
+    class _Stop(Exception):
+        pass
+
+    seen: list[str | None] = []
+
+    def _bind_defaults(host: str) -> None:
+        seen.append(os.environ.get(_ENABLED))
+        raise _Stop
+
+    monkeypatch.setattr("zof_neutral.cli._apply_bind_auth_defaults", _bind_defaults)
+    result = CliRunner().invoke(cli, ["server", "-c", str(config)])
+    assert isinstance(result.exception, _Stop), result.output
+    assert seen == ["1"]
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no"])
+def test_env_off_on_a_folder_with_accounts_refuses_without_a_terminal(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    _accounts_dir(data_dir, accounts=3)
+    monkeypatch.setenv(_ENABLED, value)
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    started: list[object] = []
+    monkeypatch.setattr("zof_neutral.cli._run_background_host", lambda *a, **k: started.append(a))
+    result = CliRunner().invoke(cli, ["start"])
+    assert result.exit_code != 0
+    assert "3 accounts" in result.output
+    assert "ZOF_NEUTRAL_AUTH_ENABLED" in result.output
+    assert "--yes" in result.output
+    assert started == []
+
+
+@pytest.mark.parametrize(("answer", "runs"), [("n\n", False), ("y\n", True)])
+def test_env_off_on_a_folder_with_accounts_asks_at_a_terminal(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, answer: str, runs: bool
+) -> None:
+    _accounts_dir(data_dir, accounts=2)
+    monkeypatch.setenv(_ENABLED, "0")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: True)
+    seen: list[str | None] = []
+    monkeypatch.setattr(
+        "zof_neutral.cli._run_background_host",
+        lambda *a, **k: seen.append(os.environ.get(_ENABLED)),
+    )
+    result = CliRunner().invoke(cli, ["start"], input=answer)
+    assert "2 accounts" in result.output
+    assert (result.exit_code == 0) is runs, result.output
+    assert seen == (["0"] if runs else [])
+
+
+def test_env_off_with_yes_skips_the_question(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setenv(_ENABLED, "0")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    enabled, output = _start(monkeypatch, "--yes")
+    assert enabled == "0"
+    assert "1 account" in output
+
+
+def test_accounts_flag_overrides_env_off_without_asking(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setenv(_ENABLED, "0")
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    enabled, output = _start(monkeypatch, "--accounts")
+    assert enabled == "1"
+    assert "WARNING" not in output
