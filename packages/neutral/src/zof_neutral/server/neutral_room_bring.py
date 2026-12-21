@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -36,6 +37,8 @@ from zof_neutral.server.neutral_rooms import RoomAgent, _display_names, room_mem
 from zof_neutral.stores.entities.conversation import MessageData, parse_item_data
 from zof_neutral.telemetry.process_logging import redact_log_text
 
+_logger = logging.getLogger(__name__)
+
 if TYPE_CHECKING:
     from zof_neutral.server.neutral_rooms import RoomService
     from zof_neutral.stores.entities import Conversation
@@ -53,6 +56,20 @@ OTHER_COMPUTER = (
 OLDER_COMPUTER = "Update Neutral on the room's computer to bring work in."
 NOT_FOUND = "Neutral couldn't find that session on this computer."
 _SOURCES = {"claude": "Claude Code", "codex": "Codex"}
+CHANGED = "The folder changed since you reviewed it. Review it again, then press Start."
+NOT_REVIEWED = "Review the session's work first, then press Start."
+MASKED = "[REDACTED]"
+_PEM = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY"
+    r"(?: BLOCK)?-----|\Z)",
+    re.DOTALL,
+)
+_AWS_KEY = re.compile(r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b")
+# Long runs mixing upper case, lower case and digits; commit ids (hex), words and paths stay.
+_HIGH_ENTROPY = re.compile(
+    r"(?<![A-Za-z0-9_\-])(?=[A-Za-z0-9_\-+=]*[A-Z])(?=[A-Za-z0-9_\-+=]*[a-z])"
+    r"(?=[A-Za-z0-9_\-+=]*[0-9])[A-Za-z0-9_\-+=]{32,}"
+)
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LOCAL = "local"
 _GOAL_LATEST = 4
@@ -166,7 +183,15 @@ def bring_in_brief(
     brief = build_brief(
         bring_in_lines(items, person, kind), agent=_LOCAL, files=stats, last_check=None
     )
-    return redact_log_text(render_brief(brief, header=BRING_IN_HEADER))
+    return mask_secrets(render_brief(brief, header=BRING_IN_HEADER))
+
+
+def mask_secrets(text: str) -> str:
+    """Mask keys and tokens a transcript may hold, on top of the log redaction rules."""
+    text = _PEM.sub(MASKED, text)
+    text = _AWS_KEY.sub(MASKED, text)
+    text = _HIGH_ENTROPY.sub(MASKED, text)
+    return redact_log_text(text)
 
 
 def _brief_only_reason(conv: Conversation, session: LocalSession) -> str | None:
@@ -182,13 +207,19 @@ async def _import(
     app: Any,
     conv: Conversation,
     folder: str,
-    copy: tuple[str, str] | None = None,
+    copy: tuple[str, str, str] | None = None,
 ) -> dict[str, Any]:
-    """The room runner's answer to ``import_folder``; *copy* is the ref and branch to write."""
+    """The room runner's answer to ``import_folder``; *copy* is the ref, branch and tree."""
     async with rooms._member_locks.setdefault(conv.id, asyncio.Lock()):
         room_folder = await rooms.room_folder(app, conv)
-    ref, branch = copy if copy is not None else (None, None)
-    payload = {"folder": folder, "room_folder": room_folder, "ref": ref, "branch": branch}
+    ref, branch, tree = copy if copy is not None else (None, None, None)
+    payload = {
+        "folder": folder,
+        "room_folder": room_folder,
+        "ref": ref,
+        "branch": branch,
+        "tree": tree,
+    }
     answer = await rooms._runner_call(conv.id, "import_folder", payload)
     if answer is None:
         if app is not None and await rooms._start_wake(app, conv.id):
@@ -209,7 +240,15 @@ async def _import(
         raise ZofNeutralError(
             "Couldn't read the session's work. Try again.", code=ErrorCode.CONFLICT
         )
-    return answer
+    return {**answer, "room_folder": room_folder}
+
+
+async def _drop(rooms: RoomService, room: str, copied: dict[str, Any]) -> None:
+    """Take back a copy's ref and branch after a Start that didn't finish; best effort."""
+    try:
+        await rooms._runner_call(room, "drop_import", copied)
+    except Exception:
+        _logger.warning("dropping a brought-in copy failed room=%s", room, exc_info=True)
 
 
 async def _person(rooms: RoomService, viewer: str) -> str:
@@ -233,12 +272,20 @@ async def bring_in_preview(
     session = await read_local_session(app, host_id, source, session_id)
     reason = _brief_only_reason(conv, session)
     files: list[dict[str, Any]] = []
+    withheld: list[str] = []
+    tree: str | None = None
     if reason is None:
         assert session.workspace is not None
         checked = await _import(rooms, app, conv, session.workspace)
-        if checked["same_repo"]:
+        tree = checked.get("tree") if isinstance(checked.get("tree"), str) else None
+        if checked["same_repo"] and tree is not None:
             listed = checked.get("files")
             files = listed if isinstance(listed, list) else []
+            held = checked.get("withheld")
+            withheld = [p for p in held if isinstance(p, str)] if isinstance(held, list) else []
+        elif checked["same_repo"]:
+            # An older runner can't name what it saw, so its copy can't be pinned to it.
+            raise ZofNeutralError(OLDER_COMPUTER, code=ErrorCode.CONFLICT)
         else:
             reason = OTHER_REPO
     text = bring_in_brief(session.items, await _person(rooms, viewer), source_name(source), files)
@@ -249,6 +296,8 @@ async def bring_in_preview(
         "workspace": session.workspace,
         "same_repo": reason is None,
         "brief_only_reason": reason,
+        "withheld": withheld,
+        "tree": tree if reason is None else None,
     }
 
 
@@ -261,6 +310,7 @@ async def start_bring_in(
     target: HandoffTarget,
     brief: str,
     *,
+    tree: str | None,
     brief_only: bool = False,
 ) -> RoomAgent:
     """The person's Start: copy the session's folder to a branch, then start an agent on it.
@@ -274,6 +324,8 @@ async def start_bring_in(
     app = request.app
     room = conv.id
     _check_brief(brief)
+    if not brief_only and tree is None:
+        raise ZofNeutralError(NOT_REVIEWED, code=ErrorCode.INVALID_INPUT)
     if target.host_id not in (None, conv.host_id):
         raise ZofNeutralError(
             "Brought-in work runs on the room's computer.", code=ErrorCode.CONFLICT
@@ -296,6 +348,7 @@ async def start_bring_in(
     session = await read_local_session(app, host_id, source, session_id)
     git = None
     commit: str | None = None
+    written: dict[str, Any] | None = None
     if not brief_only:
         reason = _brief_only_reason(conv, session)
         if reason is not None:
@@ -309,24 +362,40 @@ async def start_bring_in(
             f"refs/neutral/{room}/import-{token}",
             f"neutral/{room}/{planned.key}-{token}",
         )
-        copied = await _import(rooms, app, conv, session.workspace, (ref, branch))
-        commit = copied.get("commit")
+        assert tree is not None
+        copied = await _import(rooms, app, conv, session.workspace, (ref, branch, tree))
         if not copied["same_repo"]:
             raise ZofNeutralError(OTHER_REPO, code=ErrorCode.CONFLICT)
-        if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+        if copied.get("changed") is True:
+            # Nothing was written; the person reviews the new listing before any copy.
+            raise ZofNeutralError(CHANGED, code=ErrorCode.CONFLICT)
+        made = copied.get("commit")
+        if not isinstance(made, str) or not _SHA.fullmatch(made):
             raise ZofNeutralError(
                 "Couldn't copy the session's work. Try again.", code=ErrorCode.CONFLICT
             )
+        commit = made
+        written = {
+            "room_folder": copied["room_folder"],
+            "ref": ref,
+            "branch": branch,
+            "commit": commit,
+        }
         git = SessionGitOptions(branch_name=branch, existing_branch=True)
-    agent = await rooms.add(
-        conv,
-        viewer,
-        target.harness,
-        target.model,
-        name=target.name,
-        agent_store=getattr(app.state, "agent_store", None),
-        app=app,
-    )
+    try:
+        agent = await rooms.add(
+            conv,
+            viewer,
+            target.harness,
+            target.model,
+            name=target.name,
+            agent_store=getattr(app.state, "agent_store", None),
+            app=app,
+        )
+    except BaseException:
+        if written is not None:
+            await _drop(rooms, room, written)
+        raise
     try:
         async with rooms._member_locks.setdefault(room, asyncio.Lock()):
             fresh = await asyncio.to_thread(rooms.store.get_conversation, room) or conv
@@ -342,6 +411,8 @@ async def start_bring_in(
     except BaseException:
         with contextlib.suppress(Exception):
             await rooms.remove(app, conv, viewer, agent.key)
+        if written is not None:
+            await _drop(rooms, room, written)
         raise
     person = await _person(rooms, viewer)
     kind = source_name(source)

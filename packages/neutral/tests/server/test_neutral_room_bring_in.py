@@ -27,10 +27,13 @@ COPY = "e" * 40
 FOLDER = "/work/shop-mine"
 ROOM_FOLDER = "/work/shop"
 BRIEF = "Brought-in work\nCarry on with the retry change."
+TREE = "f" * 40
 CHECKED = {
     "same_repo": True,
     "branch": "retry-change",
     "files": [{"path": "api/retry.py", "added": 12, "removed": 3}],
+    "withheld": [".env", "deploy/server.pem"],
+    "tree": TREE,
 }
 
 
@@ -71,7 +74,11 @@ def read(monkeypatch):
 
 
 def _bring_service(store, monkeypatch, answers=None):
-    folder = {"room_folder": {"folder": ROOM_FOLDER}, "import_folder": _imported}
+    folder = {
+        "room_folder": {"folder": ROOM_FOLDER},
+        "import_folder": _imported,
+        "drop_import": _dropped,
+    }
     return _service(store, monkeypatch, {**folder, **(answers or {})})
 
 
@@ -85,6 +92,10 @@ def _imported(payload):
     return {**CHECKED, "commit": COPY, "head": "a" * 40}
 
 
+def _dropped(payload):
+    return {"dropped": True}
+
+
 def _conv(store, launch_args=ACCEPT_EDITS):
     conv, _, _, _ = _room(store, lane=False, launch_args=launch_args)
     store.set_background_work_running(conv.id, False)
@@ -96,7 +107,9 @@ def _preview(service, store, conv, viewer="theo", host=ROOM_HOST, app=None):
     return asyncio.run(bring_in_preview(service, app, conv, viewer, host, "claude", "s-1"))
 
 
-def _start(service, store, conv, *, viewer="theo", brief_only=False, target=None, created=None):
+def _start(
+    service, store, conv, *, viewer="theo", brief_only=False, target=None, created=None, tree=TREE
+):
     made = [] if created is None else created
     app = _app(store, made)
 
@@ -109,6 +122,7 @@ def _start(service, store, conv, *, viewer="theo", brief_only=False, target=None
             (ROOM_HOST, "claude", "s-1"),
             target or HandoffTarget("claude-native"),
             BRIEF,
+            tree=tree,
             brief_only=brief_only,
         )
         await asyncio.gather(*list(service._tasks))
@@ -168,7 +182,13 @@ def test_bring_in_preview_stores_nothing(store, monkeypatch, read):
     assert _copies(service) == [
         (
             "import_folder",
-            {"folder": FOLDER, "room_folder": ROOM_FOLDER, "ref": None, "branch": None},
+            {
+                "folder": FOLDER,
+                "room_folder": ROOM_FOLDER,
+                "ref": None,
+                "branch": None,
+                "tree": None,
+            },
         )
     ]
     assert (service.posted, service.joined, service.runs) == ([], [], [])
@@ -376,6 +396,117 @@ def test_a_failed_start_takes_the_new_agent_back(store, monkeypatch, read):
     assert service.removed == [("theo", "claude-2")]
     assert member_label("claude-2") not in store.get_conversation(conv.id).labels
     assert service.runs == []
+    ((_, copy),) = _copies(service)
+    drops = [payload for _, step, payload in service.calls if step == "drop_import"]
+    assert drops == [
+        {
+            "room_folder": ROOM_FOLDER,
+            "ref": copy["ref"],
+            "branch": copy["branch"],
+            "commit": COPY,
+        }
+    ]
+
+
+def test_a_failed_join_takes_back_the_copy(store, monkeypatch, read):
+    conv = _conv(store)
+    service = _bring_service(store, monkeypatch)
+
+    async def refused(*args, **kwargs):
+        raise ZofNeutralError("Pick another name.", code=ErrorCode.INVALID_INPUT)
+
+    monkeypatch.setattr(service, "add", refused)
+
+    with pytest.raises(ZofNeutralError):
+        _start(service, store, conv)
+
+    assert [step for _, step, _ in service.calls if step == "drop_import"] == ["drop_import"]
+
+
+def test_the_preview_lists_files_that_stay_because_they_look_like_secrets(
+    store, monkeypatch, read
+):
+    conv = _conv(store)
+
+    draft = _preview(_bring_service(store, monkeypatch), store, conv)
+
+    assert draft["withheld"] == [".env", "deploy/server.pem"]
+    assert draft["tree"] == TREE
+
+
+def test_start_copies_exactly_the_reviewed_tree(store, monkeypatch, read):
+    conv = _conv(store)
+    service = _bring_service(store, monkeypatch)
+
+    _start(service, store, conv)
+
+    ((_, copy),) = _copies(service)
+    assert copy["tree"] == TREE
+
+
+def test_a_folder_that_changed_since_the_preview_is_refused(store, monkeypatch, read):
+    conv = _conv(store)
+    changed = {**CHECKED, "tree": "1" * 40, "changed": True}
+    service = _bring_service(store, monkeypatch, {"import_folder": changed})
+
+    with pytest.raises(ZofNeutralError, match="changed since you reviewed it") as refused:
+        _start(service, store, conv)
+
+    assert refused.value.code == ErrorCode.CONFLICT
+    assert (service.joined, service.posted) == ([], [])
+
+
+def test_start_without_a_reviewed_tree_is_refused(store, monkeypatch, read):
+    conv = _conv(store)
+    service = _bring_service(store, monkeypatch)
+
+    with pytest.raises(ZofNeutralError, match="Review") as refused:
+        _start(service, store, conv, tree=None)
+
+    assert refused.value.code == ErrorCode.INVALID_INPUT
+    assert _copies(service) == []
+
+
+@pytest.mark.parametrize(
+    ("secret", "leak"),
+    [
+        ("AKIAIOSFODNN7EXAMPLE", "AKIAIOSFODNN7EXAMPLE"),
+        (
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA7\n-----END RSA PRIVATE KEY-----",
+            "MIIEowIBAAKCAQEA7",
+        ),
+        (
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n"
+            "-----END OPENSSH PRIVATE KEY-----",
+            "b3BlbnNzaC1rZXk",
+        ),
+        ("Zx9Qw2Er7Ty4Ui1Op8As5Df3Gh6Jk0LzXc", "Zx9Qw2Er7Ty4Ui1Op8As5Df3Gh6Jk0LzXc"),
+    ],
+    ids=["aws", "pem", "openssh", "high-entropy"],
+)
+def test_the_brief_masks_keys_and_tokens(store, monkeypatch, read, secret, leak):
+    read.found["session"] = LocalSession(
+        "claude", "s-1", ROOM_HOST, FOLDER, (_say("user", f"Use this:\n{secret}\nthanks"),)
+    )
+    conv = _conv(store)
+
+    brief = _preview(_bring_service(store, monkeypatch), store, conv)["brief"]
+
+    assert leak not in brief
+    assert "thanks" in brief
+
+
+def test_the_brief_keeps_commit_ids_and_plain_words(store, monkeypatch, read):
+    text = (
+        "Rebased onto 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a in checkout_retry_handler, "
+        "see web/src/components/RoomHandoffDialog2/index.tsx."
+    )
+    read.found["session"] = LocalSession("claude", "s-1", ROOM_HOST, FOLDER, (_say("user", text),))
+    conv = _conv(store)
+
+    brief = _preview(_bring_service(store, monkeypatch), store, conv)["brief"]
+
+    assert text in brief
 
 
 def test_an_unknown_agent_kind_is_refused_before_anything_is_copied(store, monkeypatch, read):

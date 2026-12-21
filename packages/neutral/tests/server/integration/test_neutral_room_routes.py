@@ -2544,6 +2544,7 @@ BRING_IN = {
     "session_id": "s-1",
     "harness": "codex-native",
     "brief": "Carry on with the retry change.",
+    "tree": "f" * 40,
 }
 
 
@@ -2601,3 +2602,26 @@ async def test_bring_in_from_another_persons_computer_is_refused(
             f"{base}/bring-in/preview", headers=cookies[theo], json={**pick, "source": "nope"}
         )
         assert unknown.status_code in (400, 422), unknown.text
+
+
+async def test_bring_in_start_needs_the_brief_the_person_reviewed(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        unseen = {key: value for key, value in BRING_IN.items() if key != "brief"}
+        refused = await client.post(f"{base}/bring-in", headers=cookies[leila], json=unseen)
+        assert refused.status_code in (400, 422), refused.text
+        empty = await client.post(
+            f"{base}/bring-in", headers=cookies[leila], json={**BRING_IN, "brief": ""}
+        )
+        assert empty.status_code in (400, 422), empty.text
+    assert started == []

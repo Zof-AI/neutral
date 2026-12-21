@@ -209,6 +209,10 @@ class BringInDraft(BaseModel):
     same_repo: bool
     # Why only the brief can come in; null when the folder comes too.
     brief_only_reason: str | None
+    # New or changed files that stay behind because they look like secrets.
+    withheld: list[str] = []
+    # What the folder held when reviewed; Start copies exactly this or refuses.
+    tree: str | None = None
 
 
 class StartBringIn(BringInSource):
@@ -217,8 +221,10 @@ class StartBringIn(BringInSource):
     harness: str = Field(min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=64)
     model: str | None = Field(default=None, min_length=1, max_length=64)
-    # Left out, the server builds the draft; an edited one over the cap is refused with its size.
-    brief: str | None = Field(default=None, max_length=BRIEF_CAP * 4)
+    # The brief the person reviewed; an edited one over the cap is refused with its size.
+    brief: str = Field(min_length=1, max_length=BRIEF_CAP * 4)
+    # The preview's tree; required unless only the brief comes in.
+    tree: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     # The person's choice to send the brief without the folder's files.
     brief_only: bool = False
 
@@ -580,12 +586,6 @@ def register_room_routes(
     ) -> dict[str, Any]:
         """The person's Start: a new room agent begins on a copy of the session's work."""
         conv, user_id = await person_acting(request, session_id, "bring work into this room")
-        brief = body.brief
-        if brief is None:
-            draft = await bring_in_preview(
-                rooms, request.app, conv, user_id, body.host_id, body.source, body.session_id
-            )
-            brief = str(draft["brief"])
         target = HandoffTarget(body.harness, body.name, body.model)
         agent = await start_bring_in(
             rooms,
@@ -594,7 +594,8 @@ def register_room_routes(
             user_id,
             (body.host_id, body.source, body.session_id),
             target,
-            brief,
+            body.brief,
+            tree=body.tree,
             brief_only=body.brief_only,
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
