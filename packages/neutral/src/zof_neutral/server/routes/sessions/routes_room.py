@@ -121,6 +121,8 @@ class LandPreview(BaseModel):
     removed: int = 0
     # The Land commit message the dialog starts from; empty while a Land runs.
     message: str = ""
+    # Secret-looking files the agents changed, which Land leaves out.
+    withheld: list[str] = Field(default_factory=list)
 
 
 class HandoffDraft(BaseModel):
@@ -469,6 +471,7 @@ def register_room_routes(
             confirm=work.confirm,
             agents=[LandingAgent(**agent) for agent in work.agents],
             message=await land.default_message(conv, work.names),
+            withheld=list(work.withheld),
             **work.total,
         )
 

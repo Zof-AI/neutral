@@ -26,6 +26,8 @@ from zof_neutral.runner.neutral_room_git import (
     _resolved,
     _run_git,
 )
+from zof_neutral.runner.neutral_room_import import _withheld
+from zof_neutral.runner.neutral_room_secrets import NOT_SECRETS
 
 _NOT_FOLDER = "The folder to move edits from must be the room's folder."
 _PATCH = [
@@ -58,10 +60,10 @@ def _status(top: Path) -> str:
 
 
 def _tree(top: Path, head: str) -> str:
-    """The working tree, untracked files but not caches included, as a tree; the index is kept."""
+    """The working tree with untracked files, not caches or secrets, as a tree; the index stays."""
     with tempfile.TemporaryDirectory(prefix="neutral-carry-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        for args in (["read-tree", head], _ADD_WORK):
+        for args in (["read-tree", head], [*_ADD_WORK, *NOT_SECRETS]):
             if _git_sync(args, top, env=index).code != 0:
                 raise RoomGitError(_KEPT)
         tree = _git_sync(["write-tree"], top, env=index)
@@ -90,6 +92,36 @@ def _apply(lane: Path, head: str, commit: str) -> None:
             raise RoomGitError(_KEPT)
 
 
+def _remove_moved(source: Path) -> bool:
+    """Remove the untracked files that moved; caches and secret-looking files stay."""
+    # Listed file by file: git clean would take a whole new folder, secrets in it included.
+    listed = _git_sync(
+        [
+            "ls-files",
+            "-z",
+            "--others",
+            "--exclude-standard",
+            "--",
+            ".",
+            *_NOT_CACHES,
+            *NOT_SECRETS,
+        ],
+        source,
+    )
+    if listed.code != 0:
+        return False
+    for path in filter(None, listed.stdout.split("\0")):
+        if path.endswith("/"):
+            # A nested repository was never moved, so it stays.
+            continue
+        (source / path).unlink()
+        for parent in (source / path).parents:
+            if parent == source or any(parent.iterdir()):
+                break
+            parent.rmdir()
+    return True
+
+
 def _carry_sync(workspace: Path, folder: Path, ref: str) -> dict[str, Any]:
     if not _REF.fullmatch(ref) or ".." in ref:
         raise RoomGitError("Invalid snapshot name.")
@@ -107,6 +139,7 @@ def _carry_sync(workspace: Path, folder: Path, ref: str) -> dict[str, Any]:
             "The agent's copy already has changes, so the room folder's edits stay there."
         )
     head = _rev(source, "HEAD^{commit}")
+    withheld = _withheld(source)
     tree = _tree(source, head)
     made = _git_sync(["commit-tree", tree, "-p", head, "-m", "Room folder edits"], source)
     commit = made.stdout.strip()
@@ -121,13 +154,13 @@ def _carry_sync(workspace: Path, folder: Path, ref: str) -> dict[str, Any]:
     _apply(lane, head, commit)
     # The folder is cleared only if it still holds exactly what moved.
     if _rev(source, "HEAD^{commit}") != head or _tree(source, head) != tree:
-        return {"carried": True, "cleared": False, "commit": commit}
+        return {"carried": True, "cleared": False, "commit": commit, "withheld": withheld}
     cleared = (
-        _git_sync(["reset", "-q", "--hard", head], source).code == 0
-        # Caches weren't moved, so they stay, as Land leaves them.
-        and _git_sync(["clean", "-fdq", "--", ".", *_NOT_CACHES], source).code == 0
+        _git_sync(["reset", "-q", head], source).code == 0
+        and _git_sync(["checkout", "-q", head, "--", ".", *NOT_SECRETS], source).code == 0
+        and _remove_moved(source)
     )
-    return {"carried": True, "cleared": cleared, "commit": commit}
+    return {"carried": True, "cleared": cleared, "commit": commit, "withheld": withheld}
 
 
 async def carry_edits(workspace: Path, folder: Path, ref: str) -> dict[str, Any]:

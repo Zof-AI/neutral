@@ -34,14 +34,21 @@ async def _ask(rooms: RoomService, app: Any, session: str, payload: dict[str, An
 
 def _sentence(name: str, answer: dict[str, Any]) -> str | None:
     if answer.get("carried") is True:
+        kept = answer.get("withheld")
+        paths = [path for path in kept if isinstance(path, str)] if isinstance(kept, list) else []
+        stayed = (
+            f" Files that look like secrets stayed in the room folder: {', '.join(paths[:10])}."
+            if paths
+            else ""
+        )
         if answer.get("cleared") is True:
             return (
                 f"{name}'s edits in the room folder from before agents joined moved into its "
-                "own copy, so they land with its work."
+                f"own copy, so they land with its work.{stayed}"
             )
         return (
             f"{name}'s edits in the room folder were copied into its own copy, but the room "
-            "folder changed meanwhile, so Zof left it as it is. Clear it before Land."
+            f"folder changed meanwhile, so Zof left it as it is. Clear it before Land.{stayed}"
         )
     if answer.get("carried") is False:
         return None

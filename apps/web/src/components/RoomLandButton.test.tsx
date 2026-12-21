@@ -422,6 +422,23 @@ describe("RoomLandButton", () => {
       expect(screen.getByRole("button", { name: "Land" })).toBeEnabled();
     });
 
+    it("names the files left out because they look like secrets", async () => {
+      const withheld = [".env", "secrets/prod.key"];
+      const fetch = mockServer({ ...baseMembers, zof: false }, accepted(), () =>
+        Response.json({ ...work, withheld }),
+      );
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      const left = dialog.getByRole("list", { name: "Left out (looks like secrets)" });
+      expect(
+        within(left)
+          .getAllByRole("listitem")
+          .map((row) => row.textContent),
+      ).toEqual(withheld);
+      expect(landCalls(fetch)).toHaveLength(0);
+    });
+
     it("lands exactly the confirmed work and never shows Zof's check mark", async () => {
       const { fetch, dialog } = await open();
       fireEvent.click(dialog.getByRole("button", { name: "Land" }));
