@@ -573,22 +573,26 @@ def _render_workspace_prep_command(
             "trap cleanup_credentials EXIT\n"
         )
         # One guarded ``python3 -c`` wiring call serves every clone; preserved
-        # workspaces never call it.
+        # workspaces never call it, and a proxied Pod never defines it.
         script += (
-            "wire_credentials() {\n"
-            "  credential_config=$(mktemp)\n"
-            "  wire_rc=0\n"
-            f'  GIT_CONFIG_GLOBAL="$credential_config" PYTHONSAFEPATH=1 '
-            f"PYTHONNOUSERSITE=1 PYTHONPATH= python3 -c {shlex.quote(wire)} || wire_rc=$?\n"
-            '  if [ "$wire_rc" -eq 0 ]; then\n'
-            '    export GIT_CONFIG_GLOBAL="$credential_config"\n'
-            '  elif [ "$wire_rc" -eq 10 ]; then\n'
-            '    rm -f -- "$credential_config"\n'
-            "    credential_config=''\n"
-            "  else\n"
-            '    exit "$wire_rc"\n'
-            "  fi\n"
-            "}\n"
+            ""
+            if git_config is not None
+            else (
+                "wire_credentials() {\n"
+                "  credential_config=$(mktemp)\n"
+                "  wire_rc=0\n"
+                f'  GIT_CONFIG_GLOBAL="$credential_config" PYTHONSAFEPATH=1 '
+                f"PYTHONNOUSERSITE=1 PYTHONPATH= python3 -c {shlex.quote(wire)} || wire_rc=$?\n"
+                '  if [ "$wire_rc" -eq 0 ]; then\n'
+                '    export GIT_CONFIG_GLOBAL="$credential_config"\n'
+                '  elif [ "$wire_rc" -eq 10 ]; then\n'
+                '    rm -f -- "$credential_config"\n'
+                "    credential_config=''\n"
+                "  else\n"
+                '    exit "$wire_rc"\n'
+                "  fi\n"
+                "}\n"
+            )
         )
         # Replacing an empty reserved directory is atomic; a writer that adds
         # anything to it makes os.rename fail instead of nesting the clone.

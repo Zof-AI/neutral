@@ -61,7 +61,12 @@ _MANIFEST_KW = {
 
 # Minimal valid host_config exercised by the injection tests below.
 _HOST_CONFIG: dict[str, object] = {
-    "providers": {"litellm": {"kind": "gateway", "openai": {"base_url": "http://litellm/v1"}}}
+    "providers": {
+        "litellm": {
+            "kind": "gateway",
+            "openai": {"base_url": "http://litellm/v1", "auth_command": "true"},
+        }
+    }
 }
 
 # The writable-HOME emptyDir as rendered with the default sizeLimit.
