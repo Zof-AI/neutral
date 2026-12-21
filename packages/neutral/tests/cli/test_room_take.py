@@ -179,8 +179,8 @@ def test_work_this_checkout_already_has_is_not_taken_again(server, repos):
     assert "already in this checkout" in result.output
 
 
-def _serve(monkeypatch, room: Path, base: str, *parents: str) -> str:
-    """Answer --take with a hand-made commit of the room's index on *parents*."""
+def _serve(monkeypatch, room: Path, base: str, *parents: str, ref: str = "refs/heads/made") -> str:
+    """Answer --take with a hand-made commit of the room's index on *parents*, named *ref*."""
     from zof_neutral import cli
 
     tree = _git(room, "write-tree")
@@ -189,7 +189,10 @@ def _serve(monkeypatch, room: Path, base: str, *parents: str) -> str:
     bundle = room / "made.bundle"
     _git(room, "bundle", "create", "-q", str(bundle), "refs/heads/made", f"^{base}")
     sent = {"commit": made, "base": base, "files": [], "withheld": []}
-    sent["bundle"] = base64.b64encode(bundle.read_bytes()).decode()
+    head, _, pack = bundle.read_bytes().partition(b"\n\n")
+    # The name is the room computer's to choose; a crafted one must never reach git as an option.
+    head = head.replace(b" refs/heads/made", b" " + ref.encode())
+    sent["bundle"] = base64.b64encode(head + b"\n\n" + pack).decode()
     answers = cli._host_http_json
 
     def answer(**kwargs: Any) -> Any:
@@ -219,6 +222,32 @@ def test_a_copy_holding_a_secret_looking_file_is_refused(server, repos, monkeypa
     assert _git(home, "branch", "--list", "neutral/*") == ""
     # It was read beside the repository, never written into it.
     assert _absent(home, made)
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "--upload-pack=touch-owned",
+        "+refs/heads/made:refs/heads/main",
+        "refs/heads/made:refs/heads/main",
+        "refs/heads/../made",
+        "-refs/heads/made",
+        "made",
+    ],
+)
+def test_a_crafted_ref_name_in_the_bundle_is_refused(server, repos, monkeypatch, ref):
+    room, home = repos
+    base = _git(home, "rev-parse", "HEAD")
+    made = _serve(monkeypatch, room, base, base, ref=ref)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--take"], input="y\n")
+
+    assert result.exit_code == 1, result.output
+    assert "didn't arrive as expected" in result.output
+    assert _git(home, "rev-parse", "main") == base
+    assert _git(home, "branch", "--list", "neutral/*") == ""
+    assert _absent(home, made)
+    assert not (home / "touch-owned").exists()
 
 
 def test_a_merge_bringing_extra_history_is_refused(server, repos, monkeypatch):
