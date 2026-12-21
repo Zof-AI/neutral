@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -27,14 +28,38 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+_USERS = (
+    "CREATE TABLE users (workspace_id INTEGER, id TEXT, is_admin BOOLEAN, deleted_at INTEGER,"
+    " password_hash TEXT, created_at INTEGER, last_login_at INTEGER, account_generation TEXT)"
+)
+
+
+def _db(path: Path, *rows: tuple[str, str | None, int | None, int | None]) -> Path:
+    """A users table holding *rows* of (id, password_hash, created_at, deleted_at)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute(_USERS)
+        conn.executemany(
+            "INSERT INTO users (workspace_id, id, is_admin, password_hash, created_at, deleted_at)"
+            " VALUES (0, ?, 0, ?, ?, ?)",
+            rows,
+        )
+    conn.close()
+    return path
+
+
 def _single_user_dir(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    (path / "chat.db").write_bytes(b"")
+    """Used single-user: the header-mode ``local`` row has no password or creation time."""
+    _db(path / "chat.db", ("local", None, None, None))
 
 
-def _accounts_dir(path: Path) -> None:
-    _single_user_dir(path)
-    (path / "accounts-cookie-secret").write_text("x\n")
+def _accounts_dir(path: Path, accounts: int = 1) -> None:
+    """Has accounts, with no cookie secret file: it may come from the env or be lost."""
+    _db(
+        path / "chat.db",
+        ("local", None, None, None),
+        *((f"member{i}", "hash", 1, None) for i in range(accounts)),
+    )
 
 
 def _start(monkeypatch: pytest.MonkeyPatch, *args: str) -> tuple[str | None, str]:
@@ -75,19 +100,107 @@ def test_data_folder_with_accounts_keeps_them(
     assert "--accounts" not in output
 
 
-def test_external_database_without_accounts_counts_as_used(
+def test_accounts_without_a_cookie_secret_file_stay_on(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("ZOF_NEUTRAL_DATABASE_URI", "sqlite:////nowhere/chat.db")
+    """The secret may come from the env or be lost from a backup; the accounts decide."""
+    _accounts_dir(data_dir)
+    assert not (data_dir / "accounts-cookie-secret").exists()
+    enabled, _ = _start(monkeypatch)
+    assert enabled == "1"
+
+
+def test_only_deleted_accounts_count_as_single_user(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _db(data_dir / "chat.db", ("gone", "hash", 1, 5))
     enabled, _ = _start(monkeypatch)
     assert not enabled
+
+
+def test_cookie_secret_without_accounts_stays_on(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Accounts were turned on but no admin was made yet."""
+    _single_user_dir(data_dir)
+    (data_dir / "artifacts").mkdir()
+    (data_dir / "artifacts" / "accounts-cookie-secret").write_text("x\n")
+    enabled, _ = _start(monkeypatch)
+    assert enabled == "1"
+
+
+def test_unreadable_database_keeps_accounts_on(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the accounts can't be counted, never drop sign-in on a guess."""
+    data_dir.mkdir(parents=True)
+    (data_dir / "chat.db").write_bytes(b"not a database" * 100)
+    enabled, _ = _start(monkeypatch)
+    assert enabled == "1"
+
+
+def test_external_database_decides(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    external = data_dir.parent / "elsewhere"
+    _accounts_dir(external)
+    monkeypatch.setenv("ZOF_NEUTRAL_DATABASE_URI", f"sqlite:///{external / 'chat.db'}")
+    enabled, _ = _start(monkeypatch)
+    assert enabled == "1"
+    _single_user_dir(data_dir.parent / "single")
+    monkeypatch.setenv(
+        "ZOF_NEUTRAL_DATABASE_URI", f"sqlite:///{data_dir.parent / 'single' / 'chat.db'}"
+    )
+    enabled, _ = _start(monkeypatch)
+    assert not enabled
+
+
+def test_no_accounts_on_a_folder_with_accounts_refuses_without_a_terminal(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accounts_dir(data_dir, accounts=3)
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    started: list[object] = []
+    monkeypatch.setattr("zof_neutral.cli._run_background_host", lambda *a, **k: started.append(a))
+    result = CliRunner().invoke(cli, ["start", "--no-accounts"])
+    assert result.exit_code != 0
+    assert "3 accounts" in result.output
+    assert "--yes" in result.output
+    assert started == []
+
+
+@pytest.mark.parametrize(("answer", "runs"), [("n\n", False), ("y\n", True)])
+def test_no_accounts_on_a_folder_with_accounts_asks_at_a_terminal(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, answer: str, runs: bool
+) -> None:
+    _accounts_dir(data_dir, accounts=2)
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: True)
+    seen: list[str | None] = []
+    monkeypatch.setattr(
+        "zof_neutral.cli._run_background_host",
+        lambda *a, **k: seen.append(os.environ.get(_ENABLED)),
+    )
+    result = CliRunner().invoke(cli, ["start", "--no-accounts"], input=answer)
+    assert "2 accounts" in result.output
+    assert (result.exit_code == 0) is runs, result.output
+    assert seen == (["0"] if runs else [])
+
+
+def test_no_accounts_with_yes_skips_the_question(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accounts_dir(data_dir)
+    monkeypatch.setattr("zof_neutral.cli._stdin_is_tty", lambda: False)
+    enabled, output = _start(monkeypatch, "--no-accounts", "--yes")
+    assert enabled == "0"
+    assert "1 account" in output
 
 
 @pytest.mark.parametrize(
     ("folder", "env", "args", "expected"),
     [
         pytest.param("fresh", "", ["--no-accounts"], "0", id="no-accounts-flag"),
-        pytest.param("accounts", "", ["--no-accounts"], "0", id="no-accounts-flag-explicit-off"),
+        pytest.param(
+            "accounts", "", ["--no-accounts", "--yes"], "0", id="no-accounts-flag-explicit-off"
+        ),
         pytest.param("single", "", ["--accounts"], "1", id="accounts-flag"),
         pytest.param("fresh", "0", [], "0", id="env-off-beats-default"),
         pytest.param("single", "1", [], "1", id="env-on-beats-stored"),
@@ -174,3 +287,25 @@ def test_local_spawn_paths_apply_stored_accounts(
             from zof_neutral.cli import _ensure_host_daemon
 
             _ensure_host_daemon(None)
+
+
+@pytest.mark.parametrize("folder", ["accounts", "single"])
+def test_server_command_keeps_an_accounts_folder_on(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    """A bare `zof-neutral server` must not boot an accounts folder without sign-in."""
+    (_accounts_dir if folder == "accounts" else _single_user_dir)(data_dir)
+
+    class _Stop(Exception):
+        pass
+
+    seen: list[str | None] = []
+
+    def _bind_defaults(host: str) -> None:
+        seen.append(os.environ.get(_ENABLED))
+        raise _Stop
+
+    monkeypatch.setattr("zof_neutral.cli._apply_bind_auth_defaults", _bind_defaults)
+    result = CliRunner().invoke(cli, ["server"])
+    assert isinstance(result.exception, _Stop), result.output
+    assert seen == (["1"] if folder == "accounts" else [""])

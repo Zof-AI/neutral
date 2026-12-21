@@ -111,28 +111,100 @@ def auth_pinned() -> bool:
     )
 
 
-def local_accounts_stored() -> bool | None:
-    """Whether this data folder's server ran with accounts: ``None`` for a folder never used.
+# A live account: made by the accounts sign-up (password and creation time), never the
+# header-mode rows that only name a person.
+_LIVE_ACCOUNTS = (
+    "SELECT COUNT(*) FROM users WHERE deleted_at IS NULL "
+    "AND (password_hash IS NOT NULL OR created_at IS NOT NULL)"
+)
 
-    The accounts cookie secret is written only in accounts mode; a database without it
-    means the folder was used single-user.
+#: :func:`stored_account_count` could not read the database.
+ACCOUNTS_UNREADABLE = -1
+
+
+def _local_db_uri() -> str:
+    """The database the local server uses: ``ZOF_NEUTRAL_DATABASE_URI``, else the data folder's."""
+    return (
+        os.environ.get("ZOF_NEUTRAL_DATABASE_URI") or f"sqlite:///{_local_data_dir() / 'chat.db'}"
+    )
+
+
+def stored_account_count(db_uri: str | None = None) -> int | None:
+    """Live accounts in *db_uri* (default: the local server's database).
+
+    :returns: The count, ``None`` when there is no database yet, or
+        :data:`ACCOUNTS_UNREADABLE` when it can't be read.
+    """
+    from sqlalchemy.engine import make_url
+
+    uri = db_uri or _local_db_uri()
+    try:
+        url = make_url(uri)
+        if url.get_backend_name() == "sqlite":
+            return _sqlite_account_count(url.database)
+        return _sqlalchemy_account_count(uri)
+    except Exception:  # any failure means "can't tell", which keeps sign-in on
+        _logger.debug("could not count stored accounts", exc_info=True)
+        return ACCOUNTS_UNREADABLE
+
+
+def _sqlite_account_count(database: str | None) -> int | None:
+    import sqlite3
+
+    if not database or database == ":memory:" or not Path(database).exists():
+        return None
+    # Read-only, so a check never creates or migrates the file.
+    conn = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        ).fetchone():
+            return 0
+        return int(conn.execute(_LIVE_ACCOUNTS).fetchone()[0])
+    finally:
+        conn.close()
+
+
+def _sqlalchemy_account_count(uri: str) -> int:
+    from sqlalchemy import create_engine, inspect, text
+
+    from zof_neutral.db.utils import normalize_database_url
+
+    url = normalize_database_url(uri)
+    connect_args = {"connect_timeout": 5} if url.startswith("postgresql") else {}
+    engine = create_engine(url, connect_args=connect_args)
+    try:
+        with engine.connect() as conn:
+            if not inspect(conn).has_table("users"):
+                return 0
+            return int(conn.execute(text(_LIVE_ACCOUNTS)).scalar_one())
+    finally:
+        engine.dispose()
+
+
+def local_accounts_stored(db_uri: str | None = None) -> bool | None:
+    """Whether the local server's database has accounts: ``None`` when it has none yet.
+
+    The accounts decide; an accounts cookie secret in the data folder also counts, since one
+    is minted only with accounts on. An unreadable database counts as having accounts.
     """
     from zof_neutral.server.accounts_secret import cookie_secret_stored
 
     data_dir = _local_data_dir()
-    if cookie_secret_stored(data_dir):
+    if any(cookie_secret_stored(d) for d in (data_dir, data_dir / "artifacts")):
         return True
-    if (data_dir / "chat.db").exists() or os.environ.get("ZOF_NEUTRAL_DATABASE_URI"):
-        return False
-    return None
+    count = stored_account_count(db_uri)
+    if count is None:
+        return None
+    return count != 0
 
 
-def keep_stored_accounts_on() -> None:
-    """Keep a data folder that has accounts in accounts mode unless the env says otherwise.
+def keep_stored_accounts_on(db_uri: str | None = None) -> None:
+    """Keep a database that has accounts in accounts mode unless the env says otherwise.
 
-    Without this, a later command with no auth env would respawn the server without sign-in.
+    Without this, a later command with no auth env would start the server without sign-in.
     """
-    if not auth_pinned() and local_accounts_stored() is True:
+    if not auth_pinned() and local_accounts_stored(db_uri) is True:
         os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
 
 

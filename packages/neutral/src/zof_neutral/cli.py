@@ -5036,6 +5036,11 @@ def server(
         and not port_was_explicit
     )
 
+    from zof_neutral.host.local_server import keep_stored_accounts_on
+
+    # A database with accounts keeps them, so this server never starts it without sign-in.
+    keep_stored_accounts_on(database_uri or _default_db_uri())
+
     # Resolve auth defaults from the bind interface. MUST run before
     # create_auth_provider() below, which reads the vars this sets.
     # See _apply_bind_auth_defaults for the full decision matrix.
@@ -5754,14 +5759,23 @@ def server_status(json_output: bool) -> None:
     click.echo(f"  host daemon attached: {'yes' if daemon_attached else 'no'}")
 
 
-def _choose_local_accounts(accounts: bool | None) -> None:
+def _choose_local_accounts(accounts: bool | None, *, yes: bool) -> None:
     """Pick the local server's auth mode for ``start``: flag, then env, then data folder, then on.
 
     A folder already used without accounts stays that way, since turning sign-in on would
     lock its one user out until they make an admin.
     """
-    from zof_neutral.host.local_server import auth_pinned, local_accounts_stored
+    from zof_neutral.host.local_server import (
+        ACCOUNTS_UNREADABLE,
+        auth_pinned,
+        local_accounts_stored,
+        stored_account_count,
+    )
 
+    if accounts is False:
+        count = stored_account_count()
+        if count == ACCOUNTS_UNREADABLE or (count or 0) > 0:
+            _confirm_accounts_off(count, yes=yes)
     if accounts is not None:
         os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1" if accounts else "0"
         return
@@ -5775,6 +5789,29 @@ def _choose_local_accounts(accounts: bool | None) -> None:
         )
         return
     os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
+
+
+def _confirm_accounts_off(count: int | None, *, yes: bool) -> None:
+    """Warn before ``--no-accounts`` serves every account's data to anything on this computer."""
+    from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE
+
+    if count == ACCOUNTS_UNREADABLE:
+        accounts = "accounts (Neutral could not count them)"
+    else:
+        accounts = f"{count} account" + ("" if count == 1 else "s")
+    click.echo(
+        f"WARNING: this data folder has {accounts}. With --no-accounts there is no sign-in: "
+        "any program or person on this computer can read and act on every account's data.",
+        err=True,
+    )
+    if yes:
+        return
+    if not _stdin_is_tty():
+        raise click.ClickException(
+            "Refusing to turn accounts off without a terminal to confirm. Add --yes to do so."
+        )
+    if not click.confirm("Turn accounts off anyway?", default=False, err=True):
+        raise click.ClickException("Accounts stay on. Nothing was started.")
 
 
 @cli.command("start")
@@ -5813,12 +5850,19 @@ def _choose_local_accounts(accounts: bool | None) -> None:
         "sign-in. Wins over ZOF_NEUTRAL_AUTH_ENABLED."
     ),
 )
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="With --no-accounts, turn accounts off without asking, even if accounts exist.",
+)
 def start(
     server: str | None,
     no_open: bool,
     open_in_desktop: bool,
     non_interactive: bool,
     accounts: bool | None,
+    yes: bool,
 ) -> None:
     """Start Neutral on this machine, in the background.
 
@@ -5843,11 +5887,12 @@ def start(
         instead.
     :param accounts: ``True``/``False`` forces accounts on/off for the local server;
         ``None`` uses ``ZOF_NEUTRAL_AUTH_ENABLED``, then the data folder, then on.
+    :param yes: Skip the question before ``--no-accounts`` drops sign-in on existing accounts.
     :returns: None.
     """
     target = _resolve_host_server(server)
     if not target:
-        _choose_local_accounts(accounts)
+        _choose_local_accounts(accounts, yes=yes)
     _run_background_host(
         target,
         stop_command=f"{cli_invocation()} stop",
