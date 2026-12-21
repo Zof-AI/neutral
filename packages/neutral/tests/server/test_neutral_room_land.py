@@ -191,7 +191,8 @@ def test_land_refuses_a_room_folder_with_changes(store, monkeypatch):
     service = _LandRoom(store, _runner(room, room_commit="9" * 40), [])
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, room)
-    assert "room folder has changes" in str(refused.value)
+    assert "uncommitted changes no agent in the room made" in str(refused.value)
+    assert "git stash -u" in str(refused.value)
     assert _land_calls(service) == []
 
 
