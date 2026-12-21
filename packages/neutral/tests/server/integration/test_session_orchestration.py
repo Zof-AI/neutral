@@ -2981,7 +2981,7 @@ async def test_sub_agent_requests_are_keyed_by_its_host_across_replicas(
     _bind_runner(db_uri, sub_agent["id"])
     host_id = uuid4().hex
     _register_online_host(stack.tunnel_replica, host_id, "alice")
-    HostStore(db_uri).bind_sandbox(host_id, provider="docker", sandbox_id="sandbox-b")
+    HostStore(db_uri).bind_sandbox(host_id, provider="kubernetes", sandbox_id="sandbox-b")
     stack.conv_store.set_host_id(sub_agent["id"], host_id, workspace="/worker")
     if keyed:
         # A create that requested this host id keys it: the refusal then names the host.
