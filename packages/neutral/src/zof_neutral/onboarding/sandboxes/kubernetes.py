@@ -476,6 +476,7 @@ def _render_workspace_prep_command(
     server_url: str,
     host_id: str,
     host_config: dict[str, object] | None = None,
+    git_config: Sequence[tuple[str, str]] | None = None,
 ) -> list[str]:
     """
     Render the init container command that prepares the workspace.
@@ -494,9 +495,13 @@ def _render_workspace_prep_command(
     :param host_config: Deployment-supplied config content to merge in (lands
         under the same config directory seen by the host container), or
         ``None``.
+    :param git_config: Global git settings that route clones through a credential
+        proxy. When given, the launch-token credential helper is never wired.
     :returns: The ``["bash", "-lc", script]`` command.
     """
     script = f"set -e\nmkdir -p {shlex.quote(workspace)}\n"
+    for key, value in git_config or ():
+        script += f"git config --global --add {shlex.quote(key)} {shlex.quote(value)}\n"
     if repos:
         # Keep the launch token in the init container's environment: the helper
         # reads it in-process instead of persisting it or putting it in argv.
@@ -629,7 +634,8 @@ def _render_workspace_prep_command(
             script += f"      printf '%s\\n' {staging_error} >&2\n"
             script += "      exit 1\n    fi\n  fi\n"
             script += f"  mkdir -- {target}\n  mkdir -- {temporary}\n  touch -- {marker}\n"
-            script += '  if [ -z "$wired" ]; then wire_credentials; wired=1; fi\n'
+            if git_config is None:
+                script += '  if [ -z "$wired" ]; then wire_credentials; wired=1; fi\n'
             script += (
                 f"  ({clone} "
                 f"&& replace_empty_dir {staged_clone} {target} "
