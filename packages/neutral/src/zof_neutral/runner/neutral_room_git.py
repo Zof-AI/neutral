@@ -198,6 +198,7 @@ COLLABORATION_STEPS = frozenset(
         "carry_edits",
         "import_folder",
         "drop_import",
+        "take_work",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -1846,6 +1847,9 @@ def register_neutral_room_routes(
     from zof_neutral.runner.neutral_room_import import register_import_route
 
     register_import_route(app, workspace_for, collaboration)
+    from zof_neutral.runner.neutral_room_take import register_take_route
+
+    register_take_route(app, workspace_for, collaboration)
 
     @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
     async def neutral_rooms_ready(request: Request) -> JSONResponse:
