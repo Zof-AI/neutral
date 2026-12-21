@@ -694,6 +694,28 @@ describe("ApprovalCard — answers only the owner may give", () => {
     expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
   });
 
+  it("offers only plain Approve and Reject after the server refuses a send", () => {
+    const onSubmit = vi.fn();
+    render(
+      <ApprovalCard
+        {...base}
+        allowAllEdits
+        allowAutoMode
+        onSubmit={onSubmit}
+        sendFailure={{ reason: "forbidden", detail: "Approve this once.", action: "accept" }}
+      />,
+    );
+
+    expect(screen.getByTestId("approval-send-failure")).toHaveTextContent(
+      "Not sent. Approve this once.",
+    );
+    expect(screen.queryByRole("button", { name: /allow all edits/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /auto mode/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(onSubmit).toHaveBeenCalledWith("elic_owner", "accept");
+  });
+
   it("says why a room refused a wider grant", () => {
     render(
       <ApprovalCard

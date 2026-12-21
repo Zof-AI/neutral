@@ -668,7 +668,8 @@ export function ApprovalCard({
   useAttentionCue(elicitationId, inChat && status === "pending" && !readOnly);
   const ownerOnlyRefused = sendFailure?.reason === "owner";
   const sendRefused = sendFailure?.reason === "forbidden";
-  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused;
+  // After any refusal only this one request is offered again, never a wider grant.
+  const canAllowMore = useContext(ApprovalOwnerContext) && !ownerOnlyRefused && !sendRefused;
   const submitVerdict: SubmitApprovalFn =
     onSubmit ??
     ((id, action, content, meta, digest) => {
