@@ -59,6 +59,7 @@ from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHos
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     REASON_CREDENTIAL_PROXY_UNAVAILABLE,
+    BoxModels,
     ProxyPlacement,
     git_proxy_config,
     github_repository,
@@ -1261,7 +1262,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         }
         secret_values = [token, *passthrough.values()]
         git_config, extra_relays, host_config, session_token, proxy_address = (
-            self._start_credential_proxy(sandbox_id, repos, git_tokens, server_host, host_config)
+            self._start_credential_proxy(
+                sandbox_id, repos, git_tokens, server_host, host_config, host_id=host_id
+            )
         )
         if session_token is not None:
             secret_values.append(session_token)
@@ -1404,6 +1407,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         git_tokens: GitTokenSource | None,
         server_host: str,
         host_config: dict[str, object] | None,
+        *,
+        host_id: str | None = None,
     ) -> tuple[
         list[tuple[str, str]],
         list[tuple[int, str]],
@@ -1452,6 +1457,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 upstreams,
                 bind_host=placement.bind_host,
                 instance=self._instance_id(),
+                host_id=host_id,
             )
         except (OSError, ValueError, DockerApiError, DockerUnavailableError):
             _logger.warning("credential proxy for sandbox %s did not start", sandbox_id)
@@ -1473,6 +1479,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         )
         if routes and host_config is not None:
             host_config = proxied_host_config(host_config, proxy_url, proxy.session_token, routes)
+        PROXIES.set_models(sandbox_id, BoxModels(proxy_url, proxy.session_token, tuple(routes)))
         relays = [(port, f"{placement.relay_host}:{port}")]
         return git_config, relays, host_config, proxy.session_token, probe_address(placement, port)
 
