@@ -131,7 +131,35 @@ def own_session_refusal(labels: dict[str, Any]) -> str | None:
     help="Neutral server with the room. Defaults to the configured or running local server.",
 )
 @click.option("--json", "as_json", is_flag=True, default=False, help="Print the list as JSON.")
-def room(room: str | None, server: str | None, as_json: bool) -> None:
+@click.option(
+    "--bring",
+    is_flag=True,
+    default=False,
+    help="Bring this folder's Claude Code or Codex work into the room as a new agent.",
+)
+@click.option(
+    "--from",
+    "source",
+    type=click.Choice(["claude", "codex"]),
+    default=None,
+    help="With --bring: which agent's session to bring.",
+)
+@click.option("--session", "session_id", default=None, help="With --bring: the session's ID.")
+@click.option(
+    "--brief-only",
+    is_flag=True,
+    default=False,
+    help="With --bring: send only the brief, without the folder's files.",
+)
+def room(
+    room: str | None,
+    server: str | None,
+    as_json: bool,
+    bring: bool,
+    source: str | None,
+    session_id: str | None,
+    brief_only: bool,
+) -> None:
     """List the rooms you can open, or open one by name or ID.
 
     \b
@@ -139,8 +167,16 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
       zof-neutral room
       zof-neutral room "Checkout retry"
       zof-neutral room conv_abc123
+      zof-neutral room "Checkout retry" --bring
     """
     import time
+
+    if not bring and (source or session_id or brief_only):
+        raise click.UsageError("--from, --session and --brief-only go with --bring.")
+    if bring and room is None:
+        raise click.UsageError("Name the room to bring work into.")
+    if session_id and not source:
+        raise click.UsageError("--session needs --from claude or --from codex.")
 
     from zof_neutral import cli as _cli
 
@@ -172,6 +208,21 @@ def room(room: str | None, server: str | None, as_json: bool) -> None:
         in_room = True
     else:
         in_room = is_room(session, _me(base_url))
+    if bring:
+        from zof_neutral.room_bring_cli import bring as bring_in
+
+        if not in_room:
+            raise click.ClickException("That chat isn't a room. Add an agent to it first.")
+        title = session.get("title") if isinstance(session.get("title"), str) else "the room"
+        bring_in(
+            base_url,
+            room_id,
+            title or "the room",
+            source=source,
+            session_id=session_id,
+            brief_only=brief_only,
+        )
+        return
     from zof_neutral.chat import run_attach
 
     # Only a room skips a native harness's own terminal; a plain chat opens as attach does.

@@ -1,0 +1,190 @@
+"""``zof-neutral room ROOM --bring``: bring this folder's Claude Code or Codex work into a room."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner
+
+from zof_neutral import room_bring_cli, room_cli
+from zof_neutral.room_bring_cli import LocalPick, newest_here
+
+HOST = "host_mine"
+BRIEF = "Brought-in work\nCarry on with the retry change."
+DRAFT = {
+    "brief": BRIEF,
+    "chars": len(BRIEF),
+    "tokens": 12,
+    "workspace": "/work/shop",
+    "same_repo": True,
+    "brief_only_reason": None,
+}
+ROOM = {"id": "conv_room", "title": "Checkout retry", "labels": {"neutral.agent.codex": "{}"}}
+
+
+def test_the_newest_session_of_this_folder_is_picked(tmp_path: Path) -> None:
+    here = tmp_path / "shop"
+    (here / "api").mkdir(parents=True)
+    picks = [
+        LocalPick("codex", "c-1", str(tmp_path / "other")),
+        LocalPick("claude", "a-1", None),
+        LocalPick("claude", "a-2", str(here)),
+        LocalPick("codex", "c-2", str(here)),
+    ]
+
+    assert newest_here(picks, here / "api") == picks[2]
+    assert newest_here(picks, here) == picks[2]
+    assert newest_here(picks[:2], here) is None
+
+
+class _Result:
+    def __init__(self, status: int, body: Any) -> None:
+        self.status_code, self.body = status, body
+
+
+@pytest.fixture
+def server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
+    from zof_neutral import cli
+
+    answers: dict[str, Any] = {
+        "/v1/me": _Result(200, {"user_id": "u_me"}),
+        "/v1/sessions": _Result(200, {"data": [{**ROOM, "owner": "u_me"}]}),
+        "/v1/sessions/conv_room": _Result(200, ROOM),
+        "/v1/sessions/conv_room/bring-in/preview": _Result(200, DRAFT),
+        "/v1/sessions/conv_room/bring-in": _Result(201, {"key": "codex-2", "name": "Codex 2"}),
+    }
+    sent: list[tuple[str, str, Any]] = []
+
+    def answer(
+        base_url: str, method: str, path: str, params: Any = None, json_body: Any = None, **_: Any
+    ) -> _Result:
+        sent.append((method, path, json_body))
+        return answers.get(path, _Result(404, {}))
+
+    monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: "http://s")
+    monkeypatch.setattr(cli, "_load_effective_config", dict)
+    monkeypatch.setattr(cli, "_host_http_json", answer)
+    monkeypatch.setattr(cli, "_load_existing_host_id", lambda: HOST)
+    monkeypatch.setattr(
+        room_bring_cli,
+        "_recent_picks",
+        lambda sources: [LocalPick("codex", "c-1", str(tmp_path))],
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: True)
+    return {"answers": answers, "sent": sent}
+
+
+def _posts(server: dict[str, Any]) -> list[tuple[str, Any]]:
+    return [(path, body) for method, path, body in server["sent"] if method == "POST"]
+
+
+def test_bring_shows_the_brief_and_starts_only_after_yes(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="y\n")
+
+    assert result.exit_code == 0, result.output
+    assert BRIEF in result.output and "about 12 tokens" in result.output
+    pick = {"host_id": HOST, "source": "codex", "session_id": "c-1"}
+    assert _posts(server) == [
+        ("/v1/sessions/conv_room/bring-in/preview", pick),
+        (
+            "/v1/sessions/conv_room/bring-in",
+            {**pick, "harness": "codex-native", "brief": BRIEF, "brief_only": False},
+        ),
+    ]
+    assert "Codex 2 joined Checkout retry" in result.output
+    assert "Your folder and your session are unchanged." in result.output
+
+
+def test_bring_starts_nothing_without_yes(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="n\n")
+
+    assert result.exit_code == 1
+    assert [path for path, _ in _posts(server)] == ["/v1/sessions/conv_room/bring-in/preview"]
+
+
+def test_bring_without_a_terminal_asks_for_a_person(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: False)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
+
+    assert result.exit_code == 3 and "needs a person at a terminal" in result.output
+    assert [path for path, _ in _posts(server)] == ["/v1/sessions/conv_room/bring-in/preview"]
+
+
+def test_another_repository_needs_brief_only(server: dict[str, Any]) -> None:
+    reason = "This session's folder isn't in the room's repository. Send the brief alone instead?"
+    server["answers"]["/v1/sessions/conv_room/bring-in/preview"] = _Result(
+        200, {**DRAFT, "same_repo": False, "brief_only_reason": reason}
+    )
+
+    refused = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="y\n")
+    assert refused.exit_code == 5 and "--brief-only" in refused.output
+    assert len(_posts(server)) == 1
+
+    sent = CliRunner().invoke(
+        room_cli.room, ["Checkout retry", "--bring", "--brief-only"], input="y\n"
+    )
+    assert sent.exit_code == 0, sent.output
+    assert _posts(server)[-1][1]["brief_only"] is True
+
+
+def test_no_session_for_this_folder_says_so(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(room_bring_cli, "_recent_picks", lambda sources: [])
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
+
+    assert result.exit_code == 1 and "No Claude Code or Codex session" in result.output
+    assert _posts(server) == []
+
+
+def test_a_named_session_is_brought_as_given(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(
+        room_cli.room,
+        ["Checkout retry", "--bring", "--from", "claude", "--session", "a-9"],
+        input="y\n",
+    )
+
+    assert result.exit_code == 0, result.output
+    start = _posts(server)[-1][1]
+    assert (start["source"], start["session_id"], start["harness"]) == (
+        "claude",
+        "a-9",
+        "claude-native",
+    )
+
+
+def test_the_servers_refusal_is_shown_with_its_exit_code(server: dict[str, Any]) -> None:
+    said = "To bring work into this room, sign in to the web app."
+    server["answers"]["/v1/sessions/conv_room/bring-in"] = _Result(
+        403, {"error": {"code": "forbidden", "message": said}}
+    )
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="y\n")
+
+    assert result.exit_code == 5 and said in result.output
+
+
+def test_a_computer_not_set_up_for_neutral_says_how(
+    server: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral import cli
+
+    monkeypatch.setattr(cli, "_load_existing_host_id", lambda: None)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
+
+    assert result.exit_code == 6 and "zof-neutral start" in result.output
+    assert _posts(server) == []
+
+
+def test_bring_options_need_bring(server: dict[str, Any]) -> None:
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--brief-only"])
+
+    assert result.exit_code == 2 and "--bring" in result.output
