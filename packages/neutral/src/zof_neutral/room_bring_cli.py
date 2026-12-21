@@ -158,6 +158,10 @@ def bring(
         "tokens",
         err=True,
     )
+    held = draft.get("withheld")
+    withheld = [path for path in held if isinstance(path, str)] if isinstance(held, list) else []
+    if withheld and not brief_only:
+        click.echo(f"Not brought in (looks like secrets): {', '.join(withheld)}", err=True)
     reason = draft.get("brief_only_reason")
     if draft.get("same_repo") is not True and not brief_only:
         raise _stop(f"{reason or 'Only the brief can come in.'} Add --brief-only.", REFUSED)
@@ -177,6 +181,8 @@ def bring(
             **chosen,
             "harness": _HARNESS.get(pick.source, "claude-native"),
             "brief": brief,
+            # The copy must match what was shown; the server refuses if the folder changed.
+            "tree": draft.get("tree") if not brief_only else None,
             "brief_only": brief_only,
         },
     )

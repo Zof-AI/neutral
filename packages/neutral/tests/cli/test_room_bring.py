@@ -20,6 +20,8 @@ DRAFT = {
     "workspace": "/work/shop",
     "same_repo": True,
     "brief_only_reason": None,
+    "withheld": [".env", "deploy/server.pem"],
+    "tree": "f" * 40,
 }
 ROOM = {"id": "conv_room", "title": "Checkout retry", "labels": {"neutral.agent.codex": "{}"}}
 
@@ -86,12 +88,19 @@ def test_bring_shows_the_brief_and_starts_only_after_yes(server: dict[str, Any])
 
     assert result.exit_code == 0, result.output
     assert BRIEF in result.output and "about 12 tokens" in result.output
+    assert "Not brought in (looks like secrets): .env, deploy/server.pem" in result.output
     pick = {"host_id": HOST, "source": "codex", "session_id": "c-1"}
     assert _posts(server) == [
         ("/v1/sessions/conv_room/bring-in/preview", pick),
         (
             "/v1/sessions/conv_room/bring-in",
-            {**pick, "harness": "codex-native", "brief": BRIEF, "brief_only": False},
+            {
+                **pick,
+                "harness": "codex-native",
+                "brief": BRIEF,
+                "tree": "f" * 40,
+                "brief_only": False,
+            },
         ),
     ]
     assert "Codex 2 joined Checkout retry" in result.output
