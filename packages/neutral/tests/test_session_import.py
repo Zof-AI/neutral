@@ -1077,6 +1077,12 @@ def test_list_recent_codex_sessions_excludes_non_interactive_sources(
         "019f7777-0001-7000-8000-00000000000c",
         "019f7777-0001-7000-8000-00000000000f",
     )
+    # Bringing work in also finds a person's own `codex exec` run; sub-agents stay hidden.
+    assert local_import.list_recent_sessions_across_harnesses(limit=10, include_exec=True) == [
+        ("codex", "019f7777-0001-7000-8000-00000000000c"),
+        ("codex", "019f7777-0001-7000-8000-00000000000e"),
+        ("codex", "019f7777-0001-7000-8000-00000000000f"),
+    ]
 
 
 def test_imported_teammate_context_preserves_assistant_response_identity(tmp_path: Path) -> None:
@@ -3391,7 +3397,9 @@ def test_list_recent_sessions_across_harnesses_merges_by_global_recency(
         "codex": [("x_mid", 50.0), ("x_older", 5.0)],
     }
 
-    def fake_recency(source: str, *, limit: int) -> list[tuple[str, float]]:
+    def fake_recency(
+        source: str, *, limit: int, include_exec: bool = False
+    ) -> list[tuple[str, float]]:
         return per_source.get(source, [])[:limit]
 
     monkeypatch.setattr(local_import, "_recent_local_sessions_with_recency", fake_recency)
@@ -3412,7 +3420,9 @@ def test_list_recent_sessions_across_harnesses_normalizes_millisecond_recency(
         "claude": [("c1", 1_700_000_500.0)],
     }
 
-    def fake_recency(source: str, *, limit: int) -> list[tuple[str, float]]:
+    def fake_recency(
+        source: str, *, limit: int, include_exec: bool = False
+    ) -> list[tuple[str, float]]:
         return per_source.get(source, [])[:limit]
 
     monkeypatch.setattr(local_import, "_recent_local_sessions_with_recency", fake_recency)
