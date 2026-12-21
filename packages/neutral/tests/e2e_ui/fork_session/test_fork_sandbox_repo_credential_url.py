@@ -49,8 +49,8 @@ def _managed_info_body() -> str:
             "databricks_features": False,
             "managed_sandboxes_enabled": True,
             "session_fork_workspaces": True,
-            "sandbox_provider": "modal",
-            "sandbox_providers": ["modal"],
+            "sandbox_provider": "docker",
+            "sandbox_providers": ["docker"],
             "server_version": "0.0.0-e2e",
             "smart_routing_enabled": False,
         }

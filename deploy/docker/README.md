@@ -489,7 +489,7 @@ included (no SPA bundle, no psycopg, no uvicorn entrypoint).
 CI publishes it next to the server image, with the same tag scheme:
 
 - `ghcr.io/zof-ai/zof-neutral-host:latest` — tracks main HEAD
-  (the default for `zof-neutral sandbox create --provider modal`)
+  (the default for managed sandboxes)
 - `ghcr.io/zof-ai/zof-neutral-host:sha-<short>` — immutable
   per-commit pin
 - `ghcr.io/zof-ai/zof-neutral-host:vX.Y.Z` — release tags
@@ -565,38 +565,6 @@ installer cannot be pinned at all). `npm:<pkg-spec>` entries get no binary
 smoke check — confirm the binary yourself. UBI has no baked `agy`; use
 `EXTRA_HARNESS_CLIS=agy` there.
 
-### Using it with the Modal sandbox provider
-
-`zof-neutral sandbox create --provider modal` boots sandboxes from
-`ghcr.io/zof-ai/zof-neutral-host:latest` by default. Your local
-checkout's wheels are still built and overlaid on top at create time
-(`pip install --force-reinstall --no-deps`), so the sandbox runs
-exactly your code — the baked image just supplies the dependency
-tree. A checkout that adds a brand-new dependency needs that package
-installed manually in the sandbox until the official image rebuilds
-with it.
-
-Two environment variables tune the pull:
-
-| Variable | Purpose |
-|---|---|
-| `ZOF_NEUTRAL_MODAL_HOST_IMAGE` | Override the image ref, e.g. an org-internal copy (`ghcr.io/<your-org>/zof-neutral-host:latest`) or a `:sha-<short>` pin. |
-| `ZOF_NEUTRAL_MODAL_REGISTRY_SECRET` | Name of a [Modal secret](https://modal.com/secrets) holding registry credentials for private pulls. Create it with keys `REGISTRY_USERNAME` (your registry username) and `REGISTRY_PASSWORD` (for GHCR: a personal access token with `read:packages`). Unset = anonymous pull. |
-
-### Using it with the Daytona sandbox provider
-
-The same host image backs Daytona sandboxes, both CLI-launched
-(`zof-neutral sandbox create --provider daytona --server https://zof-neutral.example.com`) and server-managed
-(server config `sandbox.provider: daytona`). Daytona ingests
-the registry image into an internal snapshot on first use (the first
-launch from a given image takes minutes; later launches reuse the
-snapshot and take seconds). Override the ref with
-`ZOF_NEUTRAL_DAYTONA_HOST_IMAGE` or the server config's
-`sandbox.daytona.image`. See
-[`deploy/daytona/README.md`](../daytona/README.md) for the
-full provider guide (credentials, egress limits on Tier 1/2
-organizations, and security considerations).
-
 ## Docker sandboxes
 
 With the `docker` sandbox provider, the server starts each server-managed
@@ -613,7 +581,9 @@ docker compose exec zof-neutral zof-neutral sandbox docker-check
 `docker-check` starts a throwaway sandbox and checks, from inside it, that
 there's no direct route out and that the server is reachable. In `egress`
 mode it also checks that the proxy refuses cloud metadata and private
-addresses. Pass `--network egress` to check that mode.
+addresses. Pass `--network egress` to check that mode, and
+`--allow-shared-kernel` on a daemon without gVisor, rootless Docker or user
+namespaces.
 
 The overlay mounts the Docker socket into the server and loads
 [`sandbox-docker.yaml`](./sandbox-docker.yaml), which lists every option.
@@ -639,7 +609,8 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
 **What each sandbox gets:**
 
 - its own container that runs as the image's non-root `sandbox` user. The
-  container has a read-only root filesystem and tmpfs `/tmp` and `/var/tmp`.
+  container has a read-only root filesystem and `noexec` tmpfs `/tmp` and
+  `/var/tmp` (code runs from `HOME`, not from temp dirs).
   It drops every capability, sets `no-new-privileges` and keeps Docker's
   default seccomp and AppArmor profiles. It has pids, memory and CPU limits
   and no privileged mode, host network, host namespaces, bind mounts or
@@ -657,18 +628,81 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
   host and relays that one port to the server. It doesn't relay other server
   ports, other sandboxes, Postgres or the Docker host. The gateways and the
   server share one network per server instance (`zof-neutral-gw-<instance>`);
-- gVisor (`runsc`) for both the sandbox and its gateway when the daemon has
-  it (`runtime: auto`, the default). Set `runtime: runsc` to refuse to start
-  without it. Under gVisor, keep the `server_url` port at 1024 or higher (the
-  compose default is 8000). A lower port needs a sysctl that gVisor may not
-  support.
+- isolation from the Docker host's kernel (see below);
+- a maximum lifetime, `max_lifetime_s` (default 24 hours, at most 30 days).
+  The server checks every minute and removes a sandbox past it, with any work
+  that wasn't pushed, whether or not new sessions start. A timeout inside the
+  box also stops the host at that age, but the server's check is the one the
+  agent can't interfere with.
+
+**Capacity.** `max_concurrent` (default 4) caps the sandboxes running on one
+Docker host, counted across every session and every server instance on that
+daemon. A launch over the cap stops with `sandbox_at_capacity` ("try again
+shortly"); the session shows that message and can be retried when another
+session ends. `0` refuses every launch. Two server processes sharing a daemon
+can each pass the check at the same instant, so the cap can be exceeded by one
+per extra process.
+
+**Isolation** (`sandbox.docker.runtime`). A container shares the host's
+kernel, and the server next to it holds the Docker socket, so the server
+refuses plain rootful Docker. With `runtime: auto` (the default) it picks, in
+order:
+
+1. gVisor (`runsc`) for both the sandbox and its gateway, when the daemon has
+   it. Set `runtime: runsc` to refuse to start without it. Under gVisor, keep
+   the `server_url` port at 1024 or higher (the compose default is 8000).
+2. [Rootless Docker](https://docs.docker.com/engine/security/rootless/).
+3. [User namespaces](https://docs.docker.com/engine/security/userns-remap/)
+   (`userns-remap` in `daemon.json`).
+
+The image's user is uid `1000660000`, so with rootless Docker or
+`userns-remap` the subordinate id range in `/etc/subuid` and `/etc/subgid` must
+reach past it (for example `dockremap:100000:1000700000`).
+
+Without any of these, launches stop with `isolation_unavailable`. On a machine
+only you use (for example Docker Desktop on your laptop), accept the shared
+kernel with `allow_shared_kernel: true` or `ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1`.
+The server then logs a warning on each start and launch, and `docker-check`
+marks the line `WARNING`.
+The server's start line and `docker-check` name the isolation in use.
+
+To install gVisor on Linux:
+
+```bash
+# https://gvisor.dev/docs/user_guide/install/
+sudo runsc install && sudo systemctl restart docker
+```
 
 **Network modes** (`sandbox.docker.network`):
 
 | Mode | The sandbox can reach |
 |---|---|
 | `none` (default) | Only the server's `server_url` port, through the gateway. No internet, and no names resolve outside the network. |
-| `egress` | The same, plus public internet addresses through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, `0/8`, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, benchmarking `198.18/15`, multicast and reserved `240/4`. For IPv6 it refuses IPv4-compatible `::/96`, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 and Teredo, ULA, link-local, site-local `fec0::/10` and multicast. It also refuses the Docker host's own addresses: the bridge gateway, `host.docker.internal`, the server's own addresses and anything in `deny_addresses`. |
+| `egress` | The same, plus public internet addresses (or only the hosts in `egress_allow_hosts`) through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, `0/8`, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, benchmarking `198.18/15`, multicast and reserved `240/4`. For IPv6 it refuses IPv4-compatible `::/96`, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 and Teredo, ULA, link-local, site-local `fec0::/10` and multicast. It also refuses the Docker host's own addresses: the bridge gateway, `host.docker.internal`, the server's own addresses and anything in `deny_addresses`. |
+
+**Egress allow-list.** In `egress` mode, `egress_allow_hosts` limits the
+proxy to the hosts your sessions need, e.g. git and package registries:
+
+```yaml
+docker:
+  network: egress
+  egress_allow_hosts: [github.com, "*.github.com", "*.githubusercontent.com", pypi.org, files.pythonhosted.org, registry.npmjs.org]
+```
+
+An entry is an exact name or `*.` and a domain for its subdomains. Other hosts
+get `403` before any DNS lookup, and private and host addresses stay refused
+even when listed. An empty list (`[]`) refuses every external host; leaving
+the key out allows any public address. Entries are host names only: an IP
+address, or a pattern ending in a number, is a config error, and a request
+for an address literal never matches a list. Tools that ignore the proxy
+variables still get nothing.
+
+The list checks the host name the client asks the proxy for (the `CONNECT`
+target, or the URL host of a plain-HTTP request). The proxy doesn't read TLS,
+so it can't check the SNI or `Host` header sent inside the tunnel. Behind a
+CDN that routes on those (domain fronting), an allowed host can carry traffic
+to another site on the same CDN. Prefer hosts that aren't shared CDN front
+ends, and use `none` when nothing may leave.
 
 What stays possible in `egress`, and what to do about it:
 
@@ -695,15 +729,39 @@ concurrent sessions add smaller
 `default-address-pools` to `/etc/docker/daemon.json`, e.g.
 `{"base": "10.64.0.0/10", "size": 24}`.
 
-**Credentials.** `sandbox.docker.env` lists server env var *names*. Each
-sandbox receives their values, e.g. `[ANTHROPIC_API_KEY, GIT_TOKEN]`. The
-values and the launch token are container env vars, which anyone with
-access to the Docker socket can read with `docker inspect`. Error messages
-mask the token and these values in the log lines they quote.
+**Credentials.** No key or token enters a sandbox through env: the agent
+inside could read it. `sandbox.docker.env` lists server env var *names* for
+plain settings only (e.g. `[TZ, LANG]`); a name that looks like a
+credential fails config load with `credential_env_refused`. A name is refused
+when it contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` or
+`CREDENTIAL`, ends in `PAT`, `PASS` or `PWD`, or has a part such as `AUTH`,
+`BEARER`, `COOKIE`, `PRIVATE` or `SESSION`. At launch, a value holding a URL
+with a user or password (`scheme://user:pass@host`, `https://token@host`) is
+refused too, and the value is never shown. Nothing else from the server's
+environment reaches a sandbox: its env is only the names you list and the
+host's own identity.
+
+These checks are a safety net, not a guarantee. They can't recognise a secret
+under a harmless name (`REGION=<a key>`), an encoded value, or a credential in
+a value that isn't a URL. Only list variables you know are not secret. Keep
+model keys on the server and give harnesses a model endpoint that needs no
+key inside the sandbox.
+
+What remains in the sandbox: the per-launch token the host uses to dial back
+to the server. Git uses it to ask the server for the session owner's GitHub
+token. The launch token is a container env var, which anyone with access to
+the Docker socket can read with `docker inspect`, and the agent runs as the
+same user as the host, so the agent can use it too. Planned next: the launch
+token out of env, the agent under a separate user, and short-lived
+repository-scoped git tokens. Error messages mask the token in the log lines
+they quote.
 
 **Cleanup.** Ending a session removes its container, gateway, network and
-volumes. Anything already removed counts as done. The server's sandbox reaper
-retries failed teardowns. Every object carries the `neutral.zof.ai/instance`
+volumes. Anything already removed counts as done. The server removes
+sandboxes past `max_lifetime_s` within a minute (see above). The server's
+sandbox reaper (`sandbox.reaper`, on in `sandbox-docker.yaml`) retries failed
+teardowns and removes sandboxes whose host has been offline for
+`terminate_after_offline_days`. Every object carries the `neutral.zof.ai/instance`
 label, so on each launch (at most every 5 minutes) the server also removes
 its own stopped sandboxes and any leftover gateways, networks or volumes. The
 instance id is random. The server mints it on first start and keeps it in
@@ -723,6 +781,9 @@ docker ps -a --filter label=neutral.zof.ai/instance=$(docker compose exec zof-ne
 | `docker_api_error` | The daemon refused a request; the message says why. |
 | `image_pull_failed` | The host image could not be pulled. |
 | `runtime_unavailable` | `runtime: runsc` is set but gVisor isn't installed. |
+| `isolation_unavailable` | The daemon is plain rootful Docker without gVisor; install gVisor, use rootless Docker or `userns-remap`, or set `allow_shared_kernel`. |
+| `credential_env_refused` | `sandbox.docker.env` names a key or token, or a value holds URL credentials; remove it. |
+| `sandbox_at_capacity` | This Docker host already runs `max_concurrent` sandboxes; try again shortly. |
 | `server_container_not_found` | The configured or detected server container isn't on this daemon; set `server_container`. |
 | `server_url_unreachable` | `server_url` points at loopback, which inside a sandbox is the sandbox itself. |
 | `config_invalid` | A setting is wrong, e.g. an `env` name that isn't set on the server. |

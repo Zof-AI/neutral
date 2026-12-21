@@ -567,6 +567,12 @@ def conflict_notice_without_files(pairs: list[dict[str, Any]], names: dict[str, 
     return " ".join(sentences) + " Nothing is locked, but their work won't merge cleanly yet."
 
 
+# The runner refuses to push history that touches a secret-looking file.
+SECRETS_NOT_PUSHED = (
+    "its branch has a commit that changes a file that looks like a secret (such as .env), "
+    "so Zof didn't push it."
+)
+
 _UNCHECKED_REASONS = {
     "no_remote": "the room's folder has no remote.",
     "fetch": "the remote couldn't be read.",
@@ -3503,8 +3509,17 @@ class RoomService:
             result = await self._runner_call(
                 agent.session_id, "publish", {"commit": commit, "branch": branch, "lease": lease}
             )
+            # The computer's own refusal (say, an origin that isn't a network remote) is said
+            # as it is; only no answer at all is "didn't answer".
+            refusal = (
+                result.get("error")
+                if result and result.get("refused") and isinstance(result.get("error"), str)
+                else None
+            )
             reason = (
-                "offline"
+                "refused"
+                if refusal
+                else "offline"
                 if not result or result.get("error")
                 else None
                 if result.get("pushed") is True
@@ -3527,6 +3542,8 @@ class RoomService:
                 reason or "ok",
                 None
                 if reason is None
+                else f"Couldn't share {agent.name}'s work. {refusal}"
+                if refusal
                 else f"Couldn't share {agent.name}'s work: "
                 + (
                     "its computer didn't answer."
@@ -3534,6 +3551,8 @@ class RoomService:
                     else f"the branch {branch} on the remote holds someone else's commit, "
                     "so Zof didn't overwrite it. Delete that branch to let Zof share again."
                     if reason == "stale"
+                    else SECRETS_NOT_PUSHED
+                    if reason == "secrets"
                     else "the remote refused it."
                 ),
             )
@@ -3826,8 +3845,12 @@ class RoomService:
             await self.post_zof(
                 room,
                 f"Combined the changes from {names} as {commit[:12]}, but couldn't publish it "
-                "for verification. Check that the repository has an origin "
-                "the room's computer can push to.",
+                + (
+                    f"for verification: {SECRETS_NOT_PUSHED}"
+                    if combined.get("reason") == "secrets"
+                    else "for verification. Check that the repository has an origin "
+                    "the room's computer can push to."
+                ),
             )
             return unpublished
         source = await self.post_zof(

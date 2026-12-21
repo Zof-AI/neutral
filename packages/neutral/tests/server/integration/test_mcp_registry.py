@@ -242,7 +242,7 @@ async def test_launch_selection_is_present_before_sandbox_launch(
 
     monkeypatch.setattr(routes_core, "_run_managed_launch", launch)
     app.state.sandbox_config = parse_sandbox_config(
-        {"provider": "modal", "server_url": "https://managed.example.test"}
+        {"provider": "docker", "server_url": "https://managed.example.test"}
     )
     app.state.host_store = object()
     app.state.managed_launches = ManagedLaunchTracker()

@@ -26,7 +26,7 @@ from zof_neutral.server.auth import (
     AuthProvider,
     SharingMode,
     effective_admin,
-    local_single_user_enabled,
+    single_user_server,
 )
 from zof_neutral.server.feature_flags import Feature
 from zof_neutral.server.routes._auth_helpers import get_user_id
@@ -91,7 +91,7 @@ def _state_response(request: Request) -> dict[str, Any]:
         ),
         "public_sharing_max_level_options": (
             ["read", "edit"]
-            if state.public_edit_available and not local_single_user_enabled()
+            if state.public_edit_available and not single_user_server()
             else ["read"]
         ),
         "default_public_sessions": DefaultPublicSessions.coerce(
@@ -215,7 +215,7 @@ def create_sharing_router(
                     code=ErrorCode.INVALID_INPUT,
                 ) from exc
             if public_max is PublicSharingMaxLevel.EDIT and (
-                not state.public_edit_available or local_single_user_enabled()
+                not state.public_edit_available or single_user_server()
             ):
                 raise ZofNeutralError(
                     "Public edit access requires authenticated multi-user access.",

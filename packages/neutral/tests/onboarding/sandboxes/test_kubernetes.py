@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -30,6 +31,10 @@ from zof_neutral.host.identity import (
 )
 from zof_neutral.onboarding.sandboxes.base import (
     render_host_config_write_command,
+)
+from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+    PROXIES,
+    CredentialProxyUnavailableError,
 )
 from zof_neutral.onboarding.sandboxes.kubernetes import (
     KubernetesSandboxLauncher,
@@ -55,7 +60,14 @@ _MANIFEST_KW = {
 }
 
 # Minimal valid host_config exercised by the injection tests below.
-_HOST_CONFIG: dict[str, object] = {"providers": {"litellm": {"kind": "gateway"}}}
+_HOST_CONFIG: dict[str, object] = {
+    "providers": {
+        "litellm": {
+            "kind": "gateway",
+            "openai": {"base_url": "http://litellm/v1", "auth_command": "true"},
+        }
+    }
+}
 
 # The writable-HOME emptyDir as rendered with the default sizeLimit.
 _BOUNDED_HOME_VOLUME = {"name": "home", "emptyDir": {"sizeLimit": k8s._HOME_SIZE_LIMIT_DEFAULT}}
@@ -1282,7 +1294,7 @@ def test_pod_ready_timeout_config_wins_over_env_var(monkeypatch: pytest.MonkeyPa
 
 
 def test_pod_ready_timeout_env_var_accepts_float_string(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A float-looking env value is accepted, matching the E2B lifetime resolver."""
+    """A float-looking env value is accepted."""
     monkeypatch.setenv(k8s._POD_READY_TIMEOUT_ENV_VAR, "120.0")
     assert k8s._resolve_pod_ready_timeout_s(None) == 120
 
@@ -1474,10 +1486,17 @@ def fake_clients(monkeypatch: pytest.MonkeyPatch) -> tuple[_FakeCore, _FakeBatch
     return core, batch
 
 
+_INSTANCE = "srv-a"
+
+
 def _launcher() -> KubernetesSandboxLauncher:
     """A launcher pinned to in-cluster config with explicit, env-free settings."""
     return KubernetesSandboxLauncher(
-        in_cluster=True, namespace="zof-neutral-sandboxes", secret_name="zof-neutral-creds", env=()
+        in_cluster=True,
+        namespace="zof-neutral-sandboxes",
+        env=(),
+        credential_proxy_port=0,
+        instance_id=_INSTANCE,
     )
 
 
@@ -1520,7 +1539,6 @@ def test_launch_host_threads_pvc_mounts_into_the_job(
     launcher = KubernetesSandboxLauncher(
         in_cluster=True,
         namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
         env=(),
         pvc_mounts=[
             {
@@ -1561,7 +1579,6 @@ def test_launch_host_threads_tolerations_into_the_job(
     launcher = KubernetesSandboxLauncher(
         in_cluster=True,
         namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
         env=(),
         tolerations=tolerations,
     )
@@ -1591,7 +1608,6 @@ def test_launch_host_threads_home_size_limit_into_the_job(
     launcher = KubernetesSandboxLauncher(
         in_cluster=True,
         namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
         env=(),
         home_size_limit=home_size_limit,
     )
@@ -1606,31 +1622,31 @@ def test_launch_host_threads_home_size_limit_into_the_job(
     assert {"name": "home", "emptyDir": expected_empty_dir} in pod_spec["volumes"]
 
 
-def test_launch_host_threads_secret_mounts_into_the_job(
-    fake_clients: tuple[_FakeCore, _FakeBatch],
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"secret_name": "zof-neutral-creds"},
+        {"secret_mounts": [{"secret_name": "git-token", "mount_path": "/mnt/secrets/git"}]},
+    ],
+)
+def test_launch_host_refuses_a_secret_that_would_put_keys_in_the_pod(
+    fake_clients: tuple[_FakeCore, _FakeBatch], kwargs: dict[str, object]
 ) -> None:
-    """A launcher built with secret_mounts creates Jobs carrying the secret volume."""
+    """Keys reach the box only through the credential proxy, so nothing is created."""
     core, batch = fake_clients
-    _setup_pod_discovery(core)
     launcher = KubernetesSandboxLauncher(
-        in_cluster=True,
-        namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
-        env=(),
-        secret_mounts=[{"secret_name": "git-token", "mount_path": "/mnt/secrets/git"}],
+        in_cluster=True, namespace="zof-neutral-sandboxes", env=(), **kwargs
     )
-    launcher.start_host(
-        "zof-neutral-job-1",
-        token=_TOKEN,
-        host_id="host_1",
-        host_name="managed-1",
-        server_url="http://srv.example.com",
-    )
-    pod_spec = batch.created_jobs[0]["spec"]["template"]["spec"]
-    assert {
-        "name": "secret-0",
-        "secret": {"secretName": "git-token", "optional": False, "defaultMode": 0o440},
-    } in pod_spec["volumes"]
+    with pytest.raises(CredentialProxyUnavailableError, match="credential_proxy_unavailable"):
+        launcher.start_host(
+            "zof-neutral-job-1",
+            token=_TOKEN,
+            host_id="host_1",
+            host_name="managed-1",
+            server_url="http://srv.example.com",
+        )
+    assert core.created_secrets == []
+    assert batch.created_jobs == []
 
 
 def test_launch_host_threads_agent_label_into_the_job(
@@ -1737,7 +1753,6 @@ def test_launch_host_invalid_config_home_fails_before_creating_secret(
     launcher = KubernetesSandboxLauncher(
         in_cluster=True,
         namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
         env=["ZOF_NEUTRAL_CONFIG_HOME"],
     )
     with pytest.raises(ValueError, match=r"ZOF_NEUTRAL_CONFIG_HOME.*must resolve under"):
@@ -1844,7 +1859,6 @@ def test_configured_pod_ready_timeout_bounds_entire_job_wait(
     launcher = KubernetesSandboxLauncher(
         in_cluster=True,
         namespace="zof-neutral-sandboxes",
-        secret_name="zof-neutral-creds",
         env=(),
         pod_ready_timeout_s=1,
     )
@@ -2233,3 +2247,345 @@ def test_provision_reserves_pod_name_and_no_exec_transport() -> None:
     assert not hasattr(launcher, "run")
     assert launcher.capabilities.cli_bootstrap is False
     assert launcher.capabilities.classifies_runner_by_agent is True
+
+
+# ── credential proxy: no real key in the Pod ────────────────────────────
+
+_REAL_GIT = "ghs_" + "R" * 36
+_REAL_MODEL = "sk-real-model-key-" + "m" * 24
+_REAL_ENV_MODEL = "sk-real-env-key-" + "e" * 24
+_PROXIED_CONFIG: dict[str, object] = {
+    "providers": {
+        "upstream": {
+            "kind": "key",
+            "openai": {"base_url": "https://models.example/v1", "api_key": _REAL_MODEL},
+        },
+        "fromenv": {
+            "kind": "key",
+            "anthropic": {
+                "base_url": "https://claude.example",
+                "api_key_ref": "env:ZOF_TEST_MODEL_KEY",
+            },
+        },
+    }
+}
+
+
+class _GitTokens:
+    async def token(self, repository: str) -> object:
+        from zof_neutral.inner.git_token_sources import GitToken
+
+        return GitToken(token=_REAL_GIT, expires_at=1e12)
+
+
+def _written_configs(script: str) -> list[dict[str, object]]:
+    """The host configs the init script writes; they travel base64-encoded in its args."""
+    import base64
+    import binascii
+
+    configs = []
+    for blob in re.findall(r"[A-Za-z0-9+/]{40,}={0,2}", script):
+        try:
+            configs.append(json.loads(base64.b64decode(blob)))
+        except (binascii.Error, ValueError):
+            continue
+    return configs
+
+
+def _proxied_start(launcher: KubernetesSandboxLauncher, sandbox_id: str) -> None:
+    launcher.start_host(
+        sandbox_id,
+        token=_TOKEN,
+        host_id=f"host_{sandbox_id}",
+        host_name="managed-1",
+        server_url="http://zof-neutral.zof-neutral.svc.cluster.local",
+        repos=[
+            RepoWorkspace(
+                url="https://github.com/org/private.git", branch=None, repo_name="private"
+            )
+        ],
+        host_config=_PROXIED_CONFIG,
+        git_tokens=_GitTokens(),  # type: ignore[arg-type]  # duck-typed token source
+    )
+
+
+@pytest.fixture
+def proxied(
+    fake_clients: tuple[_FakeCore, _FakeBatch], monkeypatch: pytest.MonkeyPatch
+) -> tuple[_FakeCore, _FakeBatch]:
+    monkeypatch.setenv("ZOF_TEST_MODEL_KEY", _REAL_ENV_MODEL)
+    _setup_pod_discovery(fake_clients[0])
+    return fake_clients
+
+
+def test_a_proxied_pod_spec_holds_no_real_key(proxied: tuple[_FakeCore, _FakeBatch]) -> None:
+    """Env, args, volumes, Secrets and annotations carry the proxy URL and token, never a key."""
+    core, batch = proxied
+    _proxied_start(_launcher(), "zof-neutral-job-proxied")
+    try:
+        job = batch.created_jobs[0]
+        rendered = json.dumps(job)
+        secrets = json.dumps(core.created_secrets)
+        for real in (_REAL_GIT, _REAL_MODEL, _REAL_ENV_MODEL):
+            assert real not in rendered
+            assert real not in secrets
+        pod = job["spec"]["template"]["spec"]
+        init, host = pod["initContainers"][0], pod["containers"][0]
+        assert "envFrom" not in init and "envFrom" not in host
+        assert [v for v in pod["volumes"] if "secret" in v] == []
+        assert "annotations" not in job["metadata"]
+        assert "annotations" not in job["spec"]["template"]["metadata"]
+        # The init container gets no launch token and wires no launch-token helper.
+        assert HOST_TOKEN_ENV_VAR not in [e["name"] for e in init["env"]]
+        script = init["command"][2]
+        assert "configure_clone_credentials" not in script
+        assert "git_credential_github" not in script
+        # The proxy token is neither in the spec nor anywhere but the per-Job Secret.
+        (secret,) = core.created_secrets
+        proxy_token = secret["stringData"][k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR]
+        assert len(proxy_token) >= 32
+        assert proxy_token not in rendered
+        assert set(secret["stringData"]) == {
+            HOST_TOKEN_ENV_VAR,
+            k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR,
+        }
+        for container in (init, host):
+            assert {
+                "name": k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR,
+                "valueFrom": {
+                    "secretKeyRef": {
+                        "name": secret["metadata"]["name"],
+                        "key": k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR,
+                    }
+                },
+            } in container["env"]
+        # Git and models are pointed at this server's proxy.
+        assert "http://zof-neutral.zof-neutral.svc.cluster.local:" in script
+        assert ".insteadOf" in script and "https://github.com/org/private.git" in script
+        assert f"${{{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}}}" in script
+        (config,) = _written_configs(script)
+        assert all(real not in json.dumps(config) for real in (_REAL_MODEL, _REAL_ENV_MODEL))
+        families = [
+            config["providers"]["upstream"]["openai"],
+            config["providers"]["fromenv"]["anthropic"],
+        ]
+        for family in families:
+            assert "api_key" not in family
+            assert family["api_key_ref"] == f"env:{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}"
+            assert family["base_url"].startswith(
+                "http://zof-neutral.zof-neutral.svc.cluster.local:"
+            )
+    finally:
+        PROXIES.stop("zof-neutral-job-proxied")
+
+
+def test_a_proxied_pod_serves_its_route_with_its_token_only(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """The URL in the Pod reaches a live route; the Secret's token is the one it takes."""
+    import httpx
+
+    core, batch = proxied
+    _proxied_start(_launcher(), "zof-neutral-job-live")
+    try:
+        script = batch.created_jobs[0]["spec"]["template"]["spec"]["initContainers"][0]["command"][
+            2
+        ]
+        match = re.search(
+            r"http://zof-neutral\.zof-neutral\.svc\.cluster\.local:(\d+)/(\w+)", script
+        )
+        assert match is not None
+        url = f"http://127.0.0.1:{match.group(1)}/{match.group(2)}/nope/x"
+        token = core.created_secrets[0]["stringData"][k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR]
+        assert httpx.get(url, headers={"authorization": "Bearer wrong" * 4}).status_code == 401
+        assert httpx.get(url, headers={"authorization": f"Bearer {token}"}).status_code == 404
+    finally:
+        PROXIES.stop("zof-neutral-job-live")
+
+
+def test_terminate_stops_the_box_proxy(proxied: tuple[_FakeCore, _FakeBatch]) -> None:
+    launcher = _launcher()
+    _proxied_start(launcher, "zof-neutral-job-term")
+    assert "zof-neutral-job-term" in PROXIES.sandbox_ids()
+    launcher.terminate("zof-neutral-job-term")
+    assert "zof-neutral-job-term" not in PROXIES.sandbox_ids()
+
+
+def test_a_failed_create_stops_the_box_proxy(proxied: tuple[_FakeCore, _FakeBatch]) -> None:
+    _core, batch = proxied
+    batch.create_job_error = _FakeApiException(status=403, reason="Forbidden")
+    with pytest.raises(click.ClickException):
+        _proxied_start(_launcher(), "zof-neutral-job-fail")
+    assert "zof-neutral-job-fail" not in PROXIES.sandbox_ids()
+
+
+def test_a_public_clone_gets_no_launch_token_or_helper(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """With no token source there is no proxy, and still no launch-token git helper."""
+    core, batch = fake_clients
+    _setup_pod_discovery(core)
+    _launcher().start_host(
+        "zof-neutral-job-public",
+        token=_TOKEN,
+        host_id="host_public",
+        host_name="managed-1",
+        server_url="http://srv.example.com",
+        repos=[
+            RepoWorkspace(url="https://github.com/org/public.git", branch=None, repo_name="public")
+        ],
+    )
+    init = batch.created_jobs[0]["spec"]["template"]["spec"]["initContainers"][0]
+    assert HOST_TOKEN_ENV_VAR not in [e["name"] for e in init["env"]]
+    assert "configure_clone_credentials" not in init["command"][2]
+    assert "zof-neutral-job-public" not in PROXIES.sandbox_ids()
+
+
+def test_a_key_the_proxy_cannot_carry_refuses_the_launch(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    core, batch = fake_clients
+    config = {
+        "providers": {
+            "g": {"kind": "key", "gemini": {"base_url": "https://g.example", "api_key": "k" * 20}}
+        }
+    }
+    with pytest.raises(CredentialProxyUnavailableError):
+        _launcher().start_host(
+            "zof-neutral-job-gemini",
+            token=_TOKEN,
+            host_id="host_g",
+            host_name="managed-1",
+            server_url="http://srv.example.com",
+            host_config=config,
+        )
+    assert core.created_secrets == [] and batch.created_jobs == []
+
+
+def test_only_the_job_launcher_uses_the_credential_proxy() -> None:
+    from zof_neutral.onboarding.sandboxes.agent_sandbox import AgentSandboxLauncher
+
+    assert _launcher().capabilities.uses_credential_proxy is True
+    assert AgentSandboxLauncher().capabilities.uses_credential_proxy is False
+
+
+def _labelled_pod(job: str, phase: str, instance: str = _INSTANCE) -> SimpleNamespace:
+    labels = {"job-name": job, k8s._INSTANCE_LABEL: instance}
+    return SimpleNamespace(
+        metadata=SimpleNamespace(name=f"{job}-abcde", labels=labels),
+        status=SimpleNamespace(phase=phase),
+    )
+
+
+def test_only_a_pod_with_a_route_is_labelled_for_the_restart_sweep(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    core, batch = proxied
+    _proxied_start(_launcher(), "zof-neutral-job-label")
+    try:
+        job = batch.created_jobs[0]
+        for labels in (job["metadata"]["labels"], job["spec"]["template"]["metadata"]["labels"]):
+            assert labels[k8s._PROXY_LABEL] == "1"
+            assert labels[k8s._INSTANCE_LABEL] == _INSTANCE
+    finally:
+        PROXIES.stop("zof-neutral-job-label")
+    _setup_pod_discovery(core)
+    _launcher().start_host(
+        "zof-neutral-job-plain",
+        token=_TOKEN,
+        host_id="host_plain",
+        host_name="managed-1",
+        server_url="http://srv.example.com",
+    )
+    assert k8s._PROXY_LABEL not in batch.created_jobs[1]["metadata"]["labels"]
+
+
+def test_maintenance_ends_running_pods_whose_route_a_restart_took(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """Without this a restarted server strands the session on 401s; the next message relaunches."""
+    core, batch = proxied
+    launcher = _launcher()
+    _proxied_start(launcher, "zof-neutral-job-live")
+    try:
+        core.pod_list_items = [
+            _labelled_pod("zof-neutral-job-live", "Running"),
+            _labelled_pod("zof-neutral-job-stale", "Running"),
+            _labelled_pod("zof-neutral-job-pending", "Pending"),
+            _labelled_pod("zof-neutral-job-done", "Succeeded"),
+        ]
+        launcher.run_maintenance()
+        assert sorted(batch.deleted_jobs) == ["zof-neutral-job-pending", "zof-neutral-job-stale"]
+        assert f"{k8s._PROXY_LABEL}=1" in core.last_label_selector
+        assert f"{k8s._INSTANCE_LABEL}={_INSTANCE}" in core.last_label_selector
+        assert "zof-neutral-job-live" in PROXIES.sandbox_ids()
+    finally:
+        PROXIES.stop("zof-neutral-job-live")
+
+
+def test_maintenance_retries_later_when_pods_cannot_be_listed(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    core, batch = fake_clients
+    core.list_pod_error = _FakeApiException(status=500, reason="Internal Server Error")
+    _launcher().run_maintenance()
+    assert batch.deleted_jobs == []
+
+
+def test_a_failure_before_the_job_is_created_stops_the_route(
+    proxied: tuple[_FakeCore, _FakeBatch], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launcher = _launcher()
+
+    def _no_client() -> None:
+        raise click.ClickException("could not load Kubernetes configuration")
+
+    monkeypatch.setattr(launcher, "_load_core", _no_client)
+    with pytest.raises(click.ClickException):
+        _proxied_start(launcher, "zof-neutral-job-noclient")
+    assert "zof-neutral-job-noclient" not in PROXIES.sandbox_ids()
+
+
+def test_a_sensitive_env_name_points_at_the_proxy_not_a_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    launcher = KubernetesSandboxLauncher(in_cluster=True, env=["OPENAI_API_KEY"])
+    with pytest.raises(click.ClickException) as excinfo:
+        launcher._resolve_sandbox_env()
+    assert "secret_name" not in str(excinfo.value)
+    assert "credential proxy" in str(excinfo.value)
+
+
+def test_maintenance_never_touches_another_servers_pods(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """Two servers sharing a runner namespace must not end each other's proxied Pods."""
+    core, batch = fake_clients
+    core.pod_list_items = [
+        _labelled_pod("zof-neutral-job-staging", "Running", instance="srv-b"),
+        SimpleNamespace(
+            metadata=SimpleNamespace(name="x-abcde", labels={"job-name": "zof-neutral-job-x"}),
+            status=SimpleNamespace(phase="Running"),
+        ),
+    ]
+    _launcher().run_maintenance()
+    assert batch.deleted_jobs == []
+
+
+def test_the_instance_id_is_stable_across_restarts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a cluster it is the server's own namespace, so a restarted server finds its Pods."""
+    namespace_file = tmp_path / "namespace"
+    namespace_file.write_text("zof-neutral-staging\n")
+    monkeypatch.setattr(k8s, "_SERVICE_ACCOUNT_NAMESPACE_FILE", str(namespace_file))
+    first = KubernetesSandboxLauncher(in_cluster=True)._instance_id()
+    assert first == "ns-zof-neutral-staging"
+    assert KubernetesSandboxLauncher(in_cluster=True)._instance_id() == first
+    assert KubernetesSandboxLauncher(instance_id="prod-1")._instance_id() == "prod-1"
+
+
+def test_an_invalid_instance_id_is_refused() -> None:
+    with pytest.raises(ValueError, match="instance_id"):
+        KubernetesSandboxLauncher(instance_id="not a label!")

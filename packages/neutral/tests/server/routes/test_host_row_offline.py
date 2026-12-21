@@ -51,7 +51,7 @@ class _HostStore:
         # Live by its row, possibly on another replica.
         (_HostStore(lambda: _host(status="online")), False),
         # A managed sandbox has its own wake path; a missing row has no host to wait on.
-        (_HostStore(lambda: _host(sandbox_provider="e2b")), False),
+        (_HostStore(lambda: _host(sandbox_provider="kubernetes")), False),
         (_HostStore(), False),
         (None, False),
         # An unreadable row is inconclusive either way.

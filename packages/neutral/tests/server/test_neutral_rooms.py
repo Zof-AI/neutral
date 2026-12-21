@@ -572,6 +572,30 @@ def test_combined_check_leases_the_last_combined_push_and_says_when_it_moved(sto
     assert store.get_labels(room, (COMBINED_LABEL,)) == {COMBINED_LABEL: "e" * 40}
 
 
+def test_combined_check_says_when_secret_looking_history_kept_it_unpublished(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import COMBINED_LABEL
+
+    _bind(monkeypatch)
+    room = store.create_conversation(title="Payment retries").id
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == room else "b") * 40, "head": "0" * 40}
+        return {"commit": "c" * 40, "conflicts": [], "pushed": False, "reason": "secrets"}
+
+    service = _CheckRoom(store, runner, [])
+    default = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    member = RoomAgent("claude", "claude-native", "theo", "member-session")
+    asyncio.run(service.combined_check(None, room, [default, member]))
+    assert _room_texts(store, room) == [
+        f"Combined the changes from Codex and Claude Code as {'c' * 12}, but couldn't publish "
+        "it for verification: its branch has a commit that changes a file that looks like a "
+        "secret (such as .env), so Zof didn't push it."
+    ]
+    assert service.started == []
+    assert store.get_labels(room, (COMBINED_LABEL,)) == {}
+
+
 def test_combined_check_reports_a_conflict_without_verifying(store, monkeypatch):
     _bind(monkeypatch)
     room = store.create_conversation(title="Payment retries").id
@@ -1416,6 +1440,33 @@ def test_a_branch_someone_else_moved_is_said_and_not_overwritten(store):
     assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {PUSHED_LABEL: "c" * 40}
 
 
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (
+            {
+                "error": "The room's origin isn't a network remote; Zof only pushes to https, "
+                "ssh or git remotes. Point origin at one, then try again.",
+                "refused": True,
+            },
+            "Couldn't share Claude Code's work. The room's origin isn't a network remote; Zof "
+            "only pushes to https, ssh or git remotes. Point origin at one, then try again.",
+        ),
+        (None, "Couldn't share Claude Code's work: its computer didn't answer."),
+    ],
+)
+def test_a_refused_share_says_the_computers_reason(store, answer, said):
+    room, member = _room_with_members(store, push=True)
+    runner = _merge_runner()
+
+    def refusing(session, step, payload):
+        return answer if step == "publish" else runner(session, step, payload)
+
+    service = _ShareRoom(store, refusing)
+    asyncio.run(service._share(room, member, SNAP))
+    assert _room_texts(store, room) == [said]
+
+
 def test_an_already_shared_turn_is_not_pushed_again(store):
     from zof_neutral.server.neutral_rooms import PUSHED_LABEL
 
@@ -1484,6 +1535,19 @@ def test_a_refused_push_is_said_once_and_the_turn_still_counts(store):
     service.runner = _merge_runner(pushed=False, reason="rejected")
     asyncio.run(service._share(room, member, {**SNAP, "commit": "f" * 40}))
     assert len(_room_texts(store, room)) == 2
+
+
+def test_work_with_secret_looking_commits_is_not_shared_and_says_why(store):
+    from zof_neutral.server.neutral_rooms import PUSHED_LABEL
+
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(pushed=False, reason="secrets"))
+    asyncio.run(service._share(room, member, SNAP))
+    assert _room_texts(store, room) == [
+        "Couldn't share Claude Code's work: its branch has a commit that changes a file "
+        "that looks like a secret (such as .env), so Zof didn't push it."
+    ]
+    assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {}
 
 
 def test_a_folder_without_a_remote_is_said_once(store):

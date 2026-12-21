@@ -271,7 +271,7 @@ def test_a_reminder_set_in_a_sandbox_session_wakes_that_sandbox(
     snapshot = _poll(session_url, lambda s: bool(s["host_id"] and s["runner_id"]), timeout=120)
     sandbox, first_runner = snapshot["host_id"], snapshot["runner_id"]
     # The session runs in a sandbox the server started.
-    assert _get(f"{rig.server}/v1/hosts/{sandbox}")["sandbox_provider"] == "modal"
+    assert _get(f"{rig.server}/v1/hosts/{sandbox}")["sandbox_provider"] == "docker"
     assert len(_sandboxes(rig)) == 1
 
     # The tool parks on an approval that the user grants.

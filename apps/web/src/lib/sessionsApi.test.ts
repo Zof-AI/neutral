@@ -393,7 +393,7 @@ describe("createSession", () => {
     await createSession("agent_xyz", [], {
       projectId: "proj_tests",
       sandbox: {
-        provider: "modal",
+        provider: "docker",
         profileId: "profile_1",
         profileRevision: "rev_1",
         workspaces: ["https://github.com/example/app#main"],
@@ -414,7 +414,7 @@ describe("createSession", () => {
       workspace: null,
       git: null,
       host_type: "managed",
-      sandbox_provider: "modal",
+      sandbox_provider: "docker",
       sandbox_profile_id: "profile_1",
       sandbox_profile_revision: "rev_1",
       workspaces: ["https://github.com/example/app#main"],
@@ -737,7 +737,7 @@ describe("forkSession", () => {
         : { workspace: "https://github.com/org/repo#main" };
       await forkSession("conv_src", {
         sandbox: {
-          provider: "modal",
+          provider: "docker",
           ...repositoryFields,
           ...(profile ? { profileId: "large", profileRevision: "revision-1" } : {}),
         },
@@ -746,7 +746,7 @@ describe("forkSession", () => {
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(JSON.parse(init.body as string)).toEqual({
         host_type: "managed",
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
         ...repositoryFields,
         ...(profile ? { sandbox_profile_id: "large", sandbox_profile_revision: "revision-1" } : {}),
       });
@@ -865,14 +865,14 @@ describe("launchManagedHost", () => {
     fetchMock.mockResolvedValueOnce(mockJsonResponse(moved));
 
     await launchManagedHost("conv_1", {
-      provider: "modal",
+      provider: "docker",
       workspace: "https://github.com/org/repo#main",
       hostId: "0123456789abcdef0123456789abcdef",
     });
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
-      sandbox_provider: "modal",
+      sandbox_provider: "docker",
       workspace: "https://github.com/org/repo#main",
       host_id: "0123456789abcdef0123456789abcdef",
     });

@@ -33,7 +33,7 @@ from playwright.sync_api import Page, Route, expect
 from tests.e2e_ui.conftest import fetch_with_retry
 
 _MESSAGE = "Earlier I gave you a code word. Reply with it."
-_PROVISIONING = {"stage": "provisioning", "provider": "modal", "error": None}
+_PROVISIONING = {"stage": "provisioning", "provider": "docker", "error": None}
 _FORK_SOURCE_LABEL = "zof_neutral.fork.source_id"
 
 

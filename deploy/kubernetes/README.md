@@ -170,61 +170,6 @@ with its own 10 Gi PVC. Good for dev/testing clusters.
    kubectl kustomize deploy/kubernetes/overlays/postgres/ | kubectl apply -f -
    ```
 
-## Deploy with OpenShell sandboxes
-
-The `overlays/openshell/` overlay configures the server to provision
-[NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) sandboxes for managed
-sessions, and includes RBAC for the
-[kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)
-CRD when the gateway uses a Kubernetes compute driver.
-
-1. **Edit the configmap patch** — set `ZOF_NEUTRAL_SANDBOX_SERVER_URL` to the
-   public URL sandboxes will dial back to, and optionally set `OPENSHELL_GATEWAY`
-   to a specific gateway name:
-
-   ```bash
-   # deploy/kubernetes/overlays/openshell/configmap-patch.yaml
-   ZOF_NEUTRAL_SANDBOX_SERVER_URL: "https://zof-neutral.example.com"
-   OPENSHELL_GATEWAY: "my-gateway"
-   ```
-
-2. **Edit secrets** — in `overlays/openshell/secret-patch.yaml`, set the
-   database URL, cookie secret, and the LLM API keys your harness needs:
-
-   ```bash
-   DATABASE_URL: "postgresql+psycopg://zof-neutral:<password>@your-db-host:5432/zof-neutral"
-   ZOF_NEUTRAL_ACCOUNTS_COOKIE_SECRET: "$(openssl rand -hex 32)"
-   ANTHROPIC_API_KEY: "sk-ant-..."
-   ```
-
-3. **Gateway access** — the server pod needs to reach the OpenShell gateway's
-   gRPC endpoint. If the gateway runs in-cluster, make sure the NetworkPolicy
-   allows it (the included policy allows all egress on 443 — tighten to taste).
-   If the gateway stores its config/TLS material in a Secret, create
-   `openshell-gateway-config` in the `zof-neutral` namespace and the deployment
-   mounts it at `~/.config/openshell`.
-
-4. **Install the agent-sandbox CRD** *(optional)* — if the OpenShell gateway
-   delegates to the kubernetes-sigs/agent-sandbox controller:
-
-   ```bash
-   kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/agent-sandbox/main/config/crd/bases/sandbox.agent.k8s.io_agentsandboxes.yaml
-   ```
-
-   The overlay's RBAC already grants the server's ServiceAccount permission to
-   manage `AgentSandbox` resources.
-
-5. **Apply:**
-
-   ```bash
-   kubectl kustomize deploy/kubernetes/overlays/openshell/ | kubectl apply -f -
-   ```
-
-For OpenShell + in-cluster Postgres, layer the postgres overlay on top (compose
-both bases in a new kustomization, or apply the postgres StatefulSet separately).
-See [Network egress policy](../openshell/README.md#network-egress-policy) for
-the sandbox-side egress allow-list (server URL + LLM provider hosts).
-
 ## Building a UBI image (Red Hat / OpenShift)
 
 For RHEL and OpenShift environments that require UBI-compliant containers, use
@@ -280,7 +225,6 @@ omits it). See `overlays/sandbox-runners/README.md` for the full guide.
 
 ```bash
 kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
-# then create the zof-neutral-creds harness Secret (see the overlay README)
 ```
 
 **Credentials & auth** — two separate concerns, don't conflate:
@@ -288,8 +232,11 @@ kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
 - **Server auth.** Front the server with `header`/`oidc` auth or run single-user;
   the built-in `accounts` mode refuses the per-session runner dial-back (`403`),
   a framework-level limit shared by all sandbox providers — see [Auth](../README.md#auth).
-- **Model keys** (`ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` / `OPENAI_API_KEY`
-  / `GIT_TOKEN` / …) ride the `zof-neutral-creds` Secret projected into every runner Pod.
+- **Model keys and git tokens** stay on the server. Runner Pods reach them through the
+  server's credential proxy with a per-Pod token; no key enters the Pod (see the
+  overlay README, [Credentials](overlays/sandbox-runners/README.md#credentials-no-key-in-the-pod)).
+  This needs **one server replica** with a `Recreate` rollout (the overlay sets both), and
+  a CNI that enforces NetworkPolicy for the overlay's policies to take effect.
 
 Both are detailed in
 [`overlays/sandbox-runners/README.md`](overlays/sandbox-runners/README.md#server-auth-managed-hosts).
@@ -314,16 +261,9 @@ kubectl apply -f deploy/kubernetes/overlays/argocd/application.yaml
 # 2. Wait for ArgoCD to create the runner namespace (up to 3 min without a webhook):
 kubectl wait --for=jsonpath='{.status.phase}'=Active \
   namespace/zof-neutral-sandboxes --timeout=300s
-
-# 3. Create the harness-credentials Secret (see sandbox-runners README):
-kubectl create secret generic zof-neutral-creds -n zof-neutral-sandboxes \
-  --from-literal=ANTHROPIC_API_KEY=sk-ant-... \
-  --from-literal=OPENAI_API_KEY=sk-...
 ```
 
-For production, manage `zof-neutral-creds` with
-[sealed-secrets](https://github.com/bitnami-labs/sealed-secrets) or
-[external-secrets](https://external-secrets.io/). See
+Model keys go in the server's own Secret (`base/secret.yaml`), never in runner Pods. See
 [`overlays/argocd/README.md`](overlays/argocd/README.md) for the full guide.
 
 ## Verify the deployment

@@ -13,14 +13,19 @@ import logging
 import math
 import re
 import time
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
+from zof_neutral.runner.neutral_room_git import (
+    COLLABORATION_OFF,
+    UNLANDED_CHANGES,
+    UNLANDED_HOW,
+)
+from zof_neutral.runner.neutral_room_secrets import looks_secret
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.neutral_room_folder import RetryLater
@@ -41,7 +46,7 @@ from zof_neutral.stores.entities.conversation import NewConversationItem, Resour
 from zof_neutral.zof import DIRECT_RESPONSE_PREFIX
 
 if TYPE_CHECKING:
-    from zof_neutral.server.neutral_rooms import RoomService
+    from zof_neutral.server.neutral_rooms import RoomAgent, RoomService
     from zof_neutral.stores.entities.conversation import Conversation
 
 _logger = logging.getLogger(__name__)
@@ -132,6 +137,8 @@ class LocalWork:
     total: dict[str, int]
     # Names exactly this work on exactly this folder, so a person confirms what they saw.
     confirm: str
+    # Secret-looking files the agents changed, which Land leaves out.
+    withheld: tuple[str, ...] = ()
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -172,7 +179,14 @@ class RoomLand:
             if (agent.name in names if names else agent.session_id and not agent.default)
         ]
         changed = self.rooms.changed_paths(conv.id)
-        paths = sorted({path for agent in agents for path in changed.get(agent.key, [])})
+        paths = sorted(
+            {
+                path
+                for agent in agents
+                for path in changed.get(agent.key, [])
+                if not looks_secret(path)
+            }
+        )
         return land_message(names or tuple(agent.name for agent in agents), paths)
 
     async def start(
@@ -319,6 +333,10 @@ class RoomLand:
         )
         if answer is None:
             raise RetryLater(LAND_OFFLINE)
+        error = answer.get("error")
+        if isinstance(error, str) and error.startswith(UNLANDED_CHANGES):
+            # Already says what blocks Land and what to do; a prefix would only bury it.
+            raise ZofNeutralError(error, code=ErrorCode.CONFLICT)
         if answer.get("checked") is not True:
             raise ZofNeutralError(
                 "Couldn't check the agents' work for conflicts: "
@@ -391,7 +409,7 @@ class RoomLand:
             raise ZofNeutralError(LAND_OFFLINE, code=ErrorCode.CONFLICT)
         if seen.get("commit") != head:
             raise ZofNeutralError(
-                "The room folder has changes that aren't landed work. Commit or clear them first.",
+                f"{UNLANDED_CHANGES}. {UNLANDED_HOW}",
                 code=ErrorCode.CONFLICT,
             )
         return agents, folder, head
@@ -493,6 +511,8 @@ class RoomLand:
         A runner without one-commit Land fast-forwards instead; both land exactly *commit*'s files.
         """
         conv = await asyncio.to_thread(self.rooms.store.get_conversation, room)
+        if conv is not None:
+            names = credited(self.rooms.room_agents(conv), names)
         message = land.message
         if message is None:
             message = await self.default_message(conv, names) if conv else land_message(names, [])
@@ -517,6 +537,7 @@ class RoomLand:
         # The folder moved: from here the end is "landed", whatever the bookkeeping does.
         land.landed = (_said(names, "Someone", checked=checked), commit, checked)
         sentence = await self._landed_sentence(names, actor, checked=checked)
+        sentence += _left_out(answer.get("withheld"))
         land.landed = (sentence, commit, checked)
         try:
             await self.rooms.post_zof(room, sentence)
@@ -661,9 +682,33 @@ class RoomLand:
         return False
 
 
+def credited(agents: Sequence[RoomAgent], names: tuple[str, ...]) -> tuple[str, ...]:
+    """*names*, each after the agents that handed it their work, whose edits its branch holds."""
+    listed: list[str] = []
+    for name in names:
+        agent = next((a for a in agents if a.name == name), None)
+        before: list[str] = []
+        seen = {agent.key} if agent else set()
+        while agent is not None:
+            agent = next(
+                (a for a in agents if a.idle and a.handed_to == agent.key and a.key not in seen),
+                None,
+            )
+            if agent is not None:
+                seen.add(agent.key)
+                before.append(agent.name)
+        listed += [*reversed(before), name]
+    return tuple(dict.fromkeys(listed))
+
+
+def _listed(names: tuple[str, ...]) -> str:
+    """``"A"``, ``"A and B"``, or ``"A, B and C"``."""
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
+
+
 def _said(names: tuple[str, ...], name: str, *, checked: bool) -> str:
     """What the room hears once *names*' work landed; unchecked work always says so first."""
-    agents = " and ".join(names) or "the agents"
+    agents = _listed(names) or "the agents"
     owned = f"{agents}'" if agents.endswith("s") else f"{agents}'s"
     if checked:
         return f"{name} landed {owned} work after Zof's check."
@@ -672,14 +717,24 @@ def _said(names: tuple[str, ...], name: str, *, checked: bool) -> str:
 
 def land_message(names: tuple[str, ...], paths: list[str]) -> str:
     """A Land commit message: whose work it is, then the files it changes."""
-    listed = list(dict.fromkeys(names))
-    agents = ", ".join(listed[:-1]) + " and " + listed[-1] if len(listed) > 1 else "".join(listed)
+    agents = _listed(tuple(dict.fromkeys(names)))
     lines = [_shorter(f"Land work from {agents}" if agents else "Land the room's work")]
     if paths:
         lines += ["", "Files:", *(_shorter(f"- {path}") for path in paths[:MESSAGE_FILES])]
         if len(paths) > MESSAGE_FILES:
             lines.append(f"- and {len(paths) - MESSAGE_FILES} more")
     return "\n".join(lines)[:MAX_LAND_MESSAGE]
+
+
+def _left_out(withheld: object) -> str:
+    """The landed notice's last sentence: the secret-looking files Land didn't commit."""
+    if not isinstance(withheld, list):
+        return ""
+    paths = [path for path in withheld if isinstance(path, str)]
+    if not paths:
+        return ""
+    more = f" and {len(paths) - MESSAGE_FILES} more" if len(paths) > MESSAGE_FILES else ""
+    return f" Left out because they look like secrets: {', '.join(paths[:MESSAGE_FILES])}{more}."
 
 
 def _shorter(line: str) -> str:
@@ -736,7 +791,11 @@ def _parse_local_work(
     # Trees, not commits: snapshotting the same files again makes a new commit.
     identity = json.dumps([room, folder, branch, head, tree, sorted(changed)])
     confirm = hashlib.sha256(identity.encode()).hexdigest()
-    return LocalWork(folder, head, commit, branch, agents, total, confirm)
+    raw = answer.get("withheld")
+    withheld = (
+        tuple(path for path in raw if isinstance(path, str)) if isinstance(raw, list) else ()
+    )
+    return LocalWork(folder, head, commit, branch, agents, total, confirm, withheld)
 
 
 def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:

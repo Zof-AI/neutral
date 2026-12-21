@@ -241,7 +241,11 @@ def test_identical_base_path_invocation_reuses_recorded_pair(tmp_path, monkeypat
         monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
     config = tmp_path / "server.yaml"
     settings = {
-        "sandbox": {"provider": "e2b", "server_url": "https://example.test", "shutdown_drain_s": 5}
+        "sandbox": {
+            "provider": "kubernetes",
+            "server_url": "https://example.test",
+            "shutdown_drain_s": 5,
+        }
     }
     config.write_text(yaml.safe_dump(settings))
     arguments = [
@@ -366,7 +370,11 @@ def test_pair_configuration_resolution(tmp_path, monkeypatch, db_uri, case):
     monkeypatch.delenv("ZOF_NEUTRAL_WEB_BASE_PATH", raising=False)
     config = tmp_path / "server.yaml"
     settings = {
-        "sandbox": {"provider": "e2b", "server_url": "https://example.test", "shutdown_drain_s": 5}
+        "sandbox": {
+            "provider": "kubernetes",
+            "server_url": "https://example.test",
+            "shutdown_drain_s": 5,
+        }
     }
     config.write_text(yaml.safe_dump(settings))
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG_HOME", str(tmp_path / "user"))

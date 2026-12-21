@@ -129,6 +129,7 @@ def build_runner_session_init_payload(
         process that can route, so no call site has to remember to pass it.
     """
     from zof_neutral.models.inference_config import snapshot_runtime_config
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import box_runtime_config
     from zof_neutral.session_level_cap import is_zof_turn_label
     from zof_neutral.zof.copilot_client import load_settings
 
@@ -167,7 +168,9 @@ def build_runner_session_init_payload(
             external_session_id=conversation.external_session_id,
             parent_session_id=conversation.parent_conversation_id,
             root_session_id=conversation.root_conversation_id,
-            inference_config=snapshot_runtime_config(conversation.inference_snapshot),
+            inference_config=box_runtime_config(
+                conversation.host_id, snapshot_runtime_config(conversation.inference_snapshot)
+            ),
             own_cost_usd=_own_cost_usd(conversation),
         ),
     )

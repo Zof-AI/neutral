@@ -290,7 +290,7 @@ async def test_connected_host_cannot_launch_after_reset_until_it_reconnects(setu
             name="managed",
             user_id="alice",
             token=token,
-            provider="modal",
+            provider="docker",
             sandbox_id="sandbox",
             token_expires_at=int(time.time()) + 3600,
         )

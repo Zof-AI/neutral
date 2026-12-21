@@ -48,7 +48,7 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     RESERVED_USER_LOCAL,
     AuthProvider,
-    local_single_user_enabled,
+    single_user_server,
 )
 from zof_neutral.server.bundles import (
     bundle_location,
@@ -425,7 +425,7 @@ def register_agent_routes(
                 POLICY_MODULES_HEADER: json.dumps(
                     getattr(request.app.state, "policy_modules", [])
                 ),
-                LOCAL_SINGLE_USER_HEADER: "1" if local_single_user_enabled() else "0",
+                LOCAL_SINGLE_USER_HEADER: "1" if single_user_server() else "0",
             },
         )
 

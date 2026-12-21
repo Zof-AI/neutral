@@ -61,9 +61,9 @@ class SandboxCapabilities:
     Providers advertise which primitives they support so callers can fail
     fast and surface actionable messages.
 
-    :param cli_bootstrap: Provider supports ``zof-neutral sandbox create`` /
-        ``connect`` (``put`` / ``stream_exec`` / ``exec_foreground`` /
-        ``wheel_install_command``).
+    :param cli_bootstrap: Provider implements the CLI bootstrap primitives
+        (``put`` / ``stream_exec`` / ``exec_foreground`` /
+        ``wheel_install_command``); no core command uses them.
     :param managed_launch: Provider supports server-managed
         ``host_type="managed"`` sessions (``prepare`` / ``provision`` /
         ``start_host``).
@@ -103,6 +103,8 @@ class SandboxCapabilities:
         token, so the wake path keeps that token and does not restart the host
         (a second host would race the thawed one). Only meaningful alongside
         ``resume_stopped``.
+    :param uses_credential_proxy: The launcher's ``start_host`` takes ``git_tokens`` and
+        serves git through a server-side credential proxy, so the box never holds a token.
     """
 
     cli_bootstrap: bool = False
@@ -120,6 +122,7 @@ class SandboxCapabilities:
     multi_repo: bool = False
     git_clone_options: bool = False
     resume_preserves_host: bool = False
+    uses_credential_proxy: bool = False
 
 
 @dataclass(frozen=True)

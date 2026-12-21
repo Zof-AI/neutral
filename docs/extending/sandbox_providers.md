@@ -1,10 +1,15 @@
 # Sandbox providers
 
-Zof Neutral supports running agent hosts in remote sandboxes. Built-in providers
-(Modal, Daytona, Blaxel, CoreWeave Sandbox, E2B, Gensee, Islo, OpenShell,
-Boxlite, Kubernetes, microsandbox)
-ship with the core package. Third-party packages can add new providers through
-the `zof_neutral.sandbox_providers` entrypoint group.
+Zof Neutral can run each managed session's host in a sandbox. Core ships three
+providers: `docker`, `kubernetes` and `agent_sandbox`. Any other sandbox service
+plugs in as its own package through the `zof_neutral.sandbox_providers`
+entrypoint group, using the interfaces below; core needs no change.
+
+The Modal, Daytona, Blaxel, CoreWeave, E2B, Gensee, Islo, OpenShell, Boxlite,
+microsandbox, AWS Lambda MicroVM and Databricks sandbox adapters were removed
+from core. A server config that still names one fails at startup with a message
+listing the available providers. A package may register one of those names
+again.
 
 ## Harness providers and model lists
 
@@ -17,11 +22,11 @@ for configuration, credential setup, session lifetime, and verification steps.
 
 Each sandbox provider implements the
 [`SandboxLifecycle`](../../packages/neutral/src/zof_neutral/onboarding/sandboxes/base.py) interface.
-Providers that exec into a running sandbox (Modal, Daytona, …) inherit
-`ExecModelHostLauncher`, which provides a default `start_host` that probes
+Providers that exec into a running sandbox inherit
+`ExecModelHostLauncher` (with the `SandboxExecTransport` primitives), which provides a default `start_host` that probes
 `$HOME`, creates a workspace, clones a repo, and backgrounds `zof-neutral host`.
-Providers whose sandbox boots running the host directly (Kubernetes), or whose
-control plane owns host startup (Gensee), inherit `SandboxHostLauncher` and
+Providers whose sandbox boots running the host directly (Kubernetes, Docker), or
+whose control plane owns host startup, inherit `SandboxHostLauncher` and
 override `start_host` without exposing a general-purpose exec transport.
 
 ## Faster initial Git clones
@@ -63,8 +68,8 @@ Each entry in `sandbox.providers` can override the entire shared `git_clone`
 mapping; use `git_clone: {}` on an entry to restore compatibility defaults.
 
 Kubernetes, Agent Sandbox (including warm pools), and providers using the
-standard exec clone implementation support these options. Gensee, Islo, and
-custom workspace materializers must explicitly implement support; nondefault
+standard exec clone implementation support these options. Custom workspace
+materializers must explicitly implement support; nondefault
 settings otherwise fail before sandbox provisioning, replacement, or resume.
 Third-party providers advertise `SandboxCapabilities.git_clone_options=True`
 and honor `RepoWorkspace.git_clone`. Exec providers that override
@@ -126,7 +131,7 @@ class AcmeSandboxLauncher(ExecModelHostLauncher):
     @property
     def capabilities(self) -> SandboxCapabilities:
         return SandboxCapabilities(
-            cli_bootstrap=True,
+            cli_bootstrap=False,
             managed_launch=True,
             local_port_forward=False,
             resume_stopped=False,
@@ -189,8 +194,10 @@ acme = "zof_neutral_community_sandbox_acme.plugin:get_contribution"
 
 ```bash
 pip install zof-neutral-community-sandbox-acme
-zof-neutral sandbox create --provider acme --server https://your-host
 ```
+
+Then name the provider in the server's `sandbox:` config (see
+[Server-managed sandboxes](#server-managed-sandboxes)) and restart the server.
 
 ## Namespace requirement
 
@@ -402,7 +409,7 @@ Providers declare their feature set via a `capabilities` property returning
 
 | Capability | Description |
 |---|---|
-| `cli_bootstrap` | Supports `zof-neutral sandbox create` / `connect` |
+| `cli_bootstrap` | Supports the CLI bootstrap primitives of `SandboxLauncher` (no core command uses them) |
 | `managed_launch` | Supports server-managed `host_type="managed"` sessions |
 | `local_port_forward` | Can bridge a local port into the sandbox |
 | `resume_stopped` | Can resume a stopped sandbox in place |
@@ -428,7 +435,7 @@ default listens on a Unix domain socket under the harness socket root
 (`/tmp/zof-neutral-<uid>/mcp-<pid>.sock`) and so needs no network policy at all.
 
 A sandbox whose SSRF hardening denies loopback destinations unconditionally
-(e.g. OpenShell) cannot reach a loopback-advertised relay, which fail-closes
+cannot reach a loopback-advertised relay, which fail-closes
 every prompt. Such an integrator opts into an all-interfaces bind by setting
 `ZOF_NEUTRAL_BRIDGE_BIND_HOST=0.0.0.0`: the servers then listen on all interfaces
 (loopback consumers keep working) and advertise the host's routable address so

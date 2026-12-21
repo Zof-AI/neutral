@@ -176,6 +176,8 @@ class ErrorCode:
         and the person has not chosen that (HTTP 409).
     :cvar AGENT_WORKING: The operation would stop an agent's running turn, and the
         person has not chosen that (HTTP 409).
+    :cvar FOLDER_CHANGED: A folder changed since the person reviewed it, so they
+        review its new listing before anything is copied (HTTP 409).
     :cvar INTERNAL_ERROR: Unexpected server error (HTTP 500).
     :cvar HARNESS_PROTOCOL_VIOLATION: A harness emitted an SSE
         sequence that violates the Zof Neutral↔harness contract — e.g.
@@ -258,6 +260,7 @@ class ErrorCode:
     UNKNOWN_ROOM_NAME = "unknown_room_name"
     BACKGROUND_WORK_RUNNING = "background_work_running"
     AGENT_WORKING = "agent_working"
+    FOLDER_CHANGED = "folder_changed"
     FACTORY_ROLE_AGENT_REQUIRED = "factory_role_agent_required"
     FACTORY_ROUTER_UNAVAILABLE = "factory_router_unavailable"
     INTERNAL_ERROR = "internal_error"
@@ -303,6 +306,7 @@ _CODE_TO_HTTP_STATUS: dict[str, int] = {
     ErrorCode.UNKNOWN_ROOM_NAME: 400,
     ErrorCode.BACKGROUND_WORK_RUNNING: 409,
     ErrorCode.AGENT_WORKING: 409,
+    ErrorCode.FOLDER_CHANGED: 409,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: 400,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: 409,
     ErrorCode.INTERNAL_ERROR: 500,
@@ -364,6 +368,7 @@ _CODE_TO_CATEGORY: dict[str, ErrorCategory] = {
     ErrorCode.UNKNOWN_ROOM_NAME: ErrorCategory.USER,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorCategory.USER,
     ErrorCode.AGENT_WORKING: ErrorCategory.USER,
+    ErrorCode.FOLDER_CHANGED: ErrorCategory.USER,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorCategory.USER,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorCategory.USER,
     # Our fault, raised where the site knows it is ours.
@@ -444,6 +449,7 @@ _CODE_TO_IMPACT: dict[str, ErrorImpact] = {
     ErrorCode.UNKNOWN_ROOM_NAME: ErrorImpact.BENIGN,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorImpact.BENIGN,
     ErrorCode.AGENT_WORKING: ErrorImpact.BENIGN,
+    ErrorCode.FOLDER_CHANGED: ErrorImpact.BENIGN,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorImpact.BENIGN,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorImpact.BENIGN,
     ErrorCode.REFRESH_UNSUPPORTED: ErrorImpact.BENIGN,
@@ -478,6 +484,7 @@ _CODE_TO_PHASE: dict[str, ErrorPhase] = {
     ErrorCode.UNKNOWN_ROOM_NAME: ErrorPhase.REQUEST,
     ErrorCode.BACKGROUND_WORK_RUNNING: ErrorPhase.REQUEST,
     ErrorCode.AGENT_WORKING: ErrorPhase.REQUEST,
+    ErrorCode.FOLDER_CHANGED: ErrorPhase.REQUEST,
     ErrorCode.FACTORY_ROLE_AGENT_REQUIRED: ErrorPhase.REQUEST,
     ErrorCode.FACTORY_ROUTER_UNAVAILABLE: ErrorPhase.REQUEST,
     ErrorCode.WRONG_REPLICA: ErrorPhase.ROUTING,

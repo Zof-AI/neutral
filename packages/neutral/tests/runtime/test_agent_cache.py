@@ -1077,7 +1077,7 @@ def test_load_rejects_unregistered_handler_in_tenant_bundle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A tenant bundle naming an unregistered policy handler fails to load."""
-    monkeypatch.setattr(agent_cache_module, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(agent_cache_module, "single_user_server", lambda: False)
     loc = "handler-tenant/h1"
     _store_bundle(artifact_store, loc, {"config.yaml": _UNREGISTERED_HANDLER_CONFIG})
 
@@ -1091,7 +1091,7 @@ def test_memory_hit_revalidates_handler_for_tenant_load(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A spec cached in memory is re-checked against the registry on each tenant load."""
-    monkeypatch.setattr(agent_cache_module, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(agent_cache_module, "single_user_server", lambda: False)
     loc = "handler-warm/h1"
     _store_bundle(artifact_store, loc, {"config.yaml": _UNREGISTERED_HANDLER_CONFIG})
     agent_cache.load("handler-warm", loc, expand_env=True)
@@ -1119,7 +1119,7 @@ def test_local_single_user_keeps_custom_handler_for_tenant_load(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A local single-user server keeps its operator's custom handlers."""
-    monkeypatch.setattr(agent_cache_module, "local_single_user_enabled", lambda: True)
+    monkeypatch.setattr(agent_cache_module, "single_user_server", lambda: True)
     loc = "handler-local/h1"
     _store_bundle(artifact_store, loc, {"config.yaml": _UNREGISTERED_HANDLER_CONFIG})
 
@@ -1139,7 +1139,7 @@ def test_disk_hit_rejects_unregistered_handler_without_repairing_entry(
     AgentCache(artifact_store=artifact_store, cache_dir=cache_dir).load(
         "handler-disk", loc, expand_env=True
     )
-    monkeypatch.setattr(agent_cache_module, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(agent_cache_module, "single_user_server", lambda: False)
     fresh_cache = AgentCache(artifact_store=artifact_store, cache_dir=cache_dir)
 
     def fail_on_repair(*_args: object, **_kwargs: object) -> None:

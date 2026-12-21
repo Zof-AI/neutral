@@ -8,8 +8,8 @@
 #             bare words (`web`, `tests`) and `../` paths are left to [[edit]].
 # [[keep]]    a hit of the residue greps or of `relpaths` that is correct as it stands.
 #
-# Not here, on purpose: web_ui_freshness.py, onboarding/sandboxes/bootstrap.py and cli_sandbox.py
-# find the checkout through the Task 2 marker helper; docs links are fixed by `check-links --fix`.
+# Not here, on purpose: web_ui_freshness.py finds the checkout through the Task 2 marker
+# helper; docs links are fixed by `check-links --fix`.
 
 # --- Python build ---------------------------------------------------------------------------------
 
@@ -498,16 +498,6 @@ new = "\"packages/sdk-*/**/*.py\" = ["
 file = "editors/vscode/package.json"
 old = "\"directory\": \"editors/vscode\""
 new = "\"directory\": \"apps/vscode\""
-
-[[edit]]
-file = "zof_neutral/cli_sandbox.py"
-old = "(resolved / \"sdks\" / \"python-client\").is_dir()"
-new = "(resolved / \"packages\" / \"sdk-python\").is_dir()"
-
-[[edit]]
-file = "zof_neutral/cli_sandbox.py"
-old = "doesn't contain sdks/python-client;"
-new = "doesn't contain packages/sdk-python;"
 
 [[edit]]
 file = "zof_neutral/server/web_ui_freshness.py"

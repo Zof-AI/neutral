@@ -1,7 +1,7 @@
 """Sandbox sessions fork to any destination, and switching their host stays disabled.
 
 The local server and transcript are real; only the managed source metadata is
-patched because the isolated test environment has no Databricks sandbox providers.
+patched because the isolated test environment has no sandbox providers.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ def _patch_sandbox(page: Page, session_id: str, provider: str) -> None:
             *body.get("hosts", []),
             {
                 "host_id": "host_sandbox",
-                "name": "Databricks Sandbox" if provider == "lakebox" else "Arclet",
+                "name": "Docker Sandbox" if provider == "docker" else "Arclet",
                 "owner": "local",
                 "status": "online",
                 "sandbox_provider": provider,
@@ -110,7 +110,7 @@ def _close_menu(page: Page) -> None:
 
 
 @pytest.mark.parametrize(
-    "sandbox_provider", ["arclet", "lakebox"], ids=["arclet", "databricks-sandbox"]
+    "sandbox_provider", ["arclet", "docker"], ids=["arclet", "docker-sandbox"]
 )
 @pytest.mark.parametrize("viewport_width", [1280, 390], ids=["desktop", "mobile"])
 def test_sandbox_fork_enabled_and_switch_host_disabled(

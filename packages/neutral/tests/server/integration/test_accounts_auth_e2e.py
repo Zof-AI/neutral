@@ -136,9 +136,9 @@ def _build_app(
         account_store=account_store,
         sandbox_config=parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed.example.test",
-                "modal": {"image": "example/host"},
+                "docker": {"image": "example/host"},
             }
         )
         if managed

@@ -32,7 +32,7 @@ from tests.e2e_ui.conftest import (
 from tests.e2e_ui.start_session._managed_replica_server import terminate
 
 _REPO_ROOT = REPO_ROOT
-_SANDBOX_OPTION = "Modal Sandbox"
+_SANDBOX_OPTION = "Docker Sandbox"
 _AGENT_NAME = "hostless_attach_probe"
 _IMPORTED_QUESTION = "Why does the parser drop the last line?"
 _IMPORTED_ANSWER = "The loop stops one line early; I fixed the bound."
@@ -221,7 +221,7 @@ def _wait_for_sandbox_binding(rig: SandboxRig, session_id: str, *, runner: bool)
         poll_until(bound, timeout_s=120, interval_s=0.5)
         host = client.get(f"/v1/hosts/{snapshot['host_id']}")
         assert host.status_code == 200, host.text
-        assert host.json()["sandbox_provider"] == "modal", host.json()
+        assert host.json()["sandbox_provider"] == "docker", host.json()
         return snapshot
 
 
@@ -258,7 +258,7 @@ def test_managed_host_request_attaches_hostless_session(sandbox_rig: SandboxRig)
     session_id = _import_hostless_session(sandbox_rig)
     with httpx.Client(base_url=sandbox_rig.base_url, timeout=10, trust_env=False) as client:
         response = client.post(
-            f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "modal"}
+            f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "docker"}
         )
         assert response.status_code == 202, response.text
         _release_provisioning(sandbox_rig)

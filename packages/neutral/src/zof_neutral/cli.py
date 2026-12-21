@@ -71,7 +71,6 @@ from zof_neutral.cli_invocation import (
     typed_cli_command,
 )
 from zof_neutral.cli_native import register_native_commands as _register_native_commands
-from zof_neutral.cli_sandbox import lakebox as _lakebox_alias_group
 from zof_neutral.cli_sandbox import sandbox as _sandbox_group
 from zof_neutral.config import (
     _ignored_project_harness_keys,
@@ -124,7 +123,6 @@ from zof_neutral.host.local_server import (
 )
 from zof_neutral.inner import _proc, ui
 from zof_neutral.integration_daemon import IntegrationDaemon
-from zof_neutral.onboarding.sandboxes import available_providers as _sandbox_providers
 from zof_neutral.telemetry._startup_events import capture_cli_entry, record_startup_event
 from zof_neutral.telemetry.process_logging import (
     LOG_LEVEL_ENV_VAR,
@@ -2249,7 +2247,6 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "_internal",
         "kimi",
         "kiro",
-        "lakebox",
         "login",
         "model-relay",
         "opencode",
@@ -2272,6 +2269,7 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "upgrade",
         "usage",
         "version",
+        "waiting",
     }
 )
 
@@ -3896,6 +3894,11 @@ def _ensure_host_daemon(server_url: str | None) -> bool:
         rather than continue this command mid-restart. ``False`` for a plain
         reuse, a transparent tunnel-health heal, or a first spawn.
     """
+    if not server_url:
+        from zof_neutral.host.local_server import keep_stored_accounts_on
+
+        # Before the signature check, so a later command doesn't respawn it without sign-in.
+        keep_stored_accounts_on()
     ensure_started_at = time.monotonic()
     target = _normalize_daemon_target(server_url)
     existing_before = _find_daemon_record(target)
@@ -5033,6 +5036,13 @@ def server(
         and not port_was_explicit
     )
 
+    from zof_neutral.host.local_server import keep_stored_accounts_on
+
+    # A database with accounts keeps them, so this server never starts it without sign-in.
+    keep_stored_accounts_on(
+        database_uri or _load_config(config_path).get("database_uri") or _default_db_uri()
+    )
+
     # Resolve auth defaults from the bind interface. MUST run before
     # create_auth_provider() below, which reads the vars this sets.
     # See _apply_bind_auth_defaults for the full decision matrix.
@@ -5751,6 +5761,97 @@ def server_status(json_output: bool) -> None:
     click.echo(f"  host daemon attached: {'yes' if daemon_attached else 'no'}")
 
 
+def _choose_local_accounts(accounts: bool | None, *, yes: bool) -> None:
+    """Pick the local server's auth mode for ``start``: flag, then env, then data folder, then on.
+
+    A folder already used without accounts stays that way, since turning sign-in on would
+    lock its one user out until they make an admin.
+    """
+    from zof_neutral.host.local_server import auth_pinned, local_accounts_stored
+
+    _guard_local_accounts_off(accounts, yes=yes)
+    if accounts is not None:
+        os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1" if accounts else "0"
+        return
+    if auth_pinned():
+        return
+    if local_accounts_stored() is False:
+        click.echo(
+            "Running without accounts, as before. To require sign-in, run "
+            f"`{cli_invocation()} start --accounts` (or set ZOF_NEUTRAL_AUTH_ENABLED=1).",
+            err=True,
+        )
+        return
+    os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
+
+
+_SIGN_IN_PROVIDERS = frozenset({"accounts", "oidc"})
+
+
+def _accounts_off_source(accounts: bool | None) -> str | None:
+    """What would run the local server without sign-in, e.g. ``"--no-accounts"``, else ``None``.
+
+    The local server always marks itself single-user, so any provider but accounts or oidc
+    means no sign-in there.
+    """
+    from zof_neutral.server.auth import env_var_is_truthy
+
+    provider = os.environ.get("ZOF_NEUTRAL_AUTH_PROVIDER", "").strip()
+    if provider and provider.lower() not in _SIGN_IN_PROVIDERS:
+        if accounts:
+            raise click.UsageError(
+                f"--accounts conflicts with ZOF_NEUTRAL_AUTH_PROVIDER={provider}, which has no "
+                "sign-in. Unset it or set it to accounts."
+            )
+        return f"ZOF_NEUTRAL_AUTH_PROVIDER={provider}"
+    if accounts is not None:
+        return None if accounts else "--no-accounts"
+    if provider:
+        return None
+    enabled = os.environ.get("ZOF_NEUTRAL_AUTH_ENABLED", "").strip()
+    if enabled and not env_var_is_truthy("ZOF_NEUTRAL_AUTH_ENABLED"):
+        return f"ZOF_NEUTRAL_AUTH_ENABLED={enabled}"
+    return None
+
+
+def _guard_local_accounts_off(accounts: bool | None, *, yes: bool) -> None:
+    """Refuse, unless confirmed, to run a local database that has accounts without sign-in."""
+    from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE, stored_account_count
+
+    source = _accounts_off_source(accounts)
+    if source is None:
+        return
+    count = stored_account_count()
+    if count == ACCOUNTS_UNREADABLE or (count or 0) > 0:
+        _confirm_accounts_off(count, source=source, yes=yes)
+
+
+def _confirm_accounts_off(count: int | None, *, source: str, yes: bool) -> None:
+    """Warn before turning accounts off serves every account's data to anything on this computer.
+
+    :param source: What asked for it, e.g. ``"--no-accounts"``, named in the warning.
+    """
+    from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE
+
+    if count == ACCOUNTS_UNREADABLE:
+        accounts = "accounts (Neutral could not count them)"
+    else:
+        accounts = f"{count} account" + ("" if count == 1 else "s")
+    click.echo(
+        f"WARNING: this data folder has {accounts}. With {source} there is no sign-in: "
+        "any program or person on this computer can read and act on every account's data.",
+        err=True,
+    )
+    if yes:
+        return
+    if not _stdin_is_tty():
+        raise click.ClickException(
+            "Refusing to turn accounts off without a terminal to confirm. Add --yes to do so."
+        )
+    if not click.confirm("Turn accounts off anyway?", default=False, err=True):
+        raise click.ClickException("Accounts stay on. Nothing was started.")
+
+
 @cli.command("start")
 @click.option("--server", default=None, help="Neutral server URL to host on.")
 @click.option(
@@ -5778,7 +5879,32 @@ def server_status(json_output: bool) -> None:
         "launching the browser login flow. Use this in scripts and CI."
     ),
 )
-def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interactive: bool) -> None:
+@click.option(
+    "--accounts/--no-accounts",
+    "accounts",
+    default=None,
+    help=(
+        "Require sign-in (the default for a new data folder) or run single-user with no "
+        "sign-in. Wins over ZOF_NEUTRAL_AUTH_ENABLED."
+    ),
+)
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help=(
+        "Run without sign-in (--no-accounts or the auth env vars) without asking, "
+        "even if accounts exist."
+    ),
+)
+def start(
+    server: str | None,
+    no_open: bool,
+    open_in_desktop: bool,
+    non_interactive: bool,
+    accounts: bool | None,
+    yes: bool,
+) -> None:
     """Start Neutral on this machine, in the background.
 
     The on switch, and the counterpart of ``zof-neutral stop``: brings up the
@@ -5800,10 +5926,16 @@ def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interact
     :param non_interactive: When ``True``, never launch the browser login for
         an un-authed remote server — fail with the ``zof-neutral login`` hint
         instead.
+    :param accounts: ``True``/``False`` forces accounts on/off for the local server;
+        ``None`` uses ``ZOF_NEUTRAL_AUTH_ENABLED``, then the data folder, then on.
+    :param yes: Skip the question before ``--no-accounts`` drops sign-in on existing accounts.
     :returns: None.
     """
+    target = _resolve_host_server(server)
+    if not target:
+        _choose_local_accounts(accounts, yes=yes)
     _run_background_host(
-        _resolve_host_server(server),
+        target,
         stop_command=f"{cli_invocation()} stop",
         non_interactive=non_interactive,
         no_open=no_open,
@@ -8798,6 +8930,8 @@ _RESUME_SKIP_PARAMS: frozenset[str] = frozenset(
         # The resumed session already has its agent, and --agent is
         # rejected alongside --resume.
         "agent",
+        # Running without sign-in is confirmed per run, never carried into a resume hint.
+        "yes",
     }
 )
 
@@ -9744,6 +9878,12 @@ def attach(
         f"(inline equivalent of `{cli_invocation()} host`). Requires --server."
     ),
 )
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="If the auth env turns sign-in off on a local server with accounts, don't ask first.",
+)
 def run(
     target: str | None,
     tools: str | None,
@@ -9763,6 +9903,7 @@ def run(
     databricks_profile: str | None,
     debug_events: bool,
     register_host: bool,
+    yes: bool,
 ) -> None:
     """Start a session with a Neutral agent.
 
@@ -9883,6 +10024,8 @@ def run(
         target = _resolve_default_agent_target(_global_cfg.get("default_agent"), harness)
     if server is None and not local_server_requested:
         server = _global_cfg.get("server")
+    if not server and not (target or "").startswith(("http://", "https://")):
+        _guard_local_accounts_off(None, yes=yes)
     if model is None and not direct_server_cli:
         model = _global_cfg.get("model")
     if harness is None and not direct_server_cli:
@@ -10308,15 +10451,172 @@ def _maybe_open_host_web_ui(
     base_path = local_server_base_path(server_url)
     if base_path:
         web_url = web_url.rstrip("/") + base_path
+    # The link signs the browser in; it goes only to the opener, never to the terminal.
+    sign_in = None if (base_path or open_in_desktop) else _local_sign_in_url(server_url)
     try:
-        opened = open_conversation_url(web_url, desktop=open_in_desktop)
+        opened = open_conversation_url(sign_in or web_url, desktop=open_in_desktop)
     except OSError:
         opened = False
     if not opened:
         click.echo(f"Open the Neutral web UI: {web_url}", err=True)
 
 
+_FIRST_ADMIN_WAIT_S = 15 * 60
+
+
+def _needs_first_admin(server_url: str) -> bool:
+    """Whether the server has no admin yet; ``False`` when it can't say, so start goes on."""
+    import httpx
+
+    try:
+        answer = httpx.get(f"{server_url.rstrip('/')}/v1/info", timeout=5.0)
+        return answer.status_code == 200 and answer.json().get("needs_setup") is True
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def _await_first_admin(server_url: str, *, non_interactive: bool, no_open: bool) -> bool:
+    """On a first run, have a person create the admin in the browser before the host signs in.
+
+    The host can't connect to a server with no account, and the first admin is always made
+    by a person on the web form, never by the CLI.
+
+    :param server_url: The local server, e.g. ``"http://127.0.0.1:6767"``.
+    :param non_interactive: When ``True``, stop with what to do instead of waiting.
+    :param no_open: When ``True``, print the address instead of opening it.
+    :returns: Whether a browser was opened on the form, already signed in once it's done.
+    :raises click.ClickException: When nobody is there to create the admin, or nobody does.
+    """
+    if not _needs_first_admin(server_url):
+        return False
+    from zof_neutral.cli_diagnostics import SUPPRESS_RECOVERY_HINT_ATTR
+    from zof_neutral.util.server_url import display_server_url
+
+    web_url = display_server_url(server_url)
+    stop_hint = click.ClickException(
+        f"This server has no admin yet. Open {web_url} in a browser, create the admin "
+        f"there, then run `{cli_invocation()} start` again."
+    )
+    # Stopping stale hosts can't fix this, so the usual recovery hint would mislead.
+    setattr(stop_hint, SUPPRESS_RECOVERY_HINT_ATTR, True)
+    # The admin is made in the browser, not here, so only --non-interactive stops; a shell
+    # without a terminal still waits and carries on once it's done.
+    if non_interactive:
+        raise stop_hint
+    opened = False
+    if not no_open:
+        from zof_neutral.conversation_browser import open_conversation_url
+
+        with contextlib.suppress(OSError):
+            opened = open_conversation_url(web_url)
+    click.echo(f"Create your admin account in the browser: {_cli_style(web_url, fg='cyan')}")
+    click.echo(_cli_style("Waiting for it. Press Ctrl-C to stop.", dim=True))
+    deadline = time.monotonic() + _FIRST_ADMIN_WAIT_S
+    while _needs_first_admin(server_url):
+        if time.monotonic() >= deadline:
+            raise stop_hint
+        time.sleep(1.0)
+    return opened
+
+
+def _local_sign_in_url(server_url: str) -> str | None:
+    """A one-use link that signs this machine's browser in to its own loopback server.
+
+    Only for a plain-HTTP loopback server this CLI already holds a sign-in for, and only a
+    link back to that same server; anything else opens the plain address. The server marks
+    such a session as not typed by a person, so invites and password changes still ask for
+    the password.
+
+    :param server_url: The server's URL, e.g. ``"http://127.0.0.1:6767"``.
+    :returns: The redeem link, or ``None`` to open the plain address.
+    """
+    from urllib.parse import urlsplit
+
+    import httpx
+
+    from zof_neutral import cli_auth
+
+    base = server_url.rstrip("/")
+    try:
+        local = urlsplit(base)
+        local_port = local.port
+    except ValueError:
+        return None
+    if local.scheme != "http" or local.hostname not in ("127.0.0.1", "::1", "localhost"):
+        return None
+    # A first run has no admin yet, so no token: a person makes the admin in the browser.
+    token = cli_auth.load_token(base, min_remaining_seconds=60)
+    if not token:
+        return None
+    try:
+        answer = httpx.post(
+            f"{base}/auth/magic", headers={"Authorization": f"Bearer {token}"}, timeout=5.0
+        )
+        link = answer.json().get("redeem_url") if answer.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    if not isinstance(link, str):
+        return None
+    try:
+        target = urlsplit(link)
+        same_server = (target.scheme, target.hostname, target.port) == (
+            local.scheme,
+            local.hostname,
+            local_port,
+        )
+    except ValueError:
+        return None
+    return link if same_server else None
+
+
 def _run_background_host(
+    server: str | None,
+    *,
+    stop_command: str,
+    non_interactive: bool,
+    no_open: bool,
+    open_in_desktop: bool,
+) -> None:
+    """Spawn (or reuse) the detached host daemon, first having a person create a local admin.
+
+    The daemon brings up the local server, and its host can't sign in to one with no
+    account, so a first run waits for the Create-admin form and then starts the host again.
+    Arguments are as for :func:`_spawn_background_host`.
+    """
+    opened_for_setup = False
+    if not server:
+        # This command opens the Create-admin form itself, so --no-open also holds for the server.
+        os.environ["ZOF_NEUTRAL_ACCOUNTS_AUTO_OPEN"] = "0"
+        running = local_server_url_if_healthy()
+        if running is not None:
+            opened_for_setup = _await_first_admin(
+                running, non_interactive=non_interactive, no_open=no_open
+            )
+    spawn = functools.partial(
+        _spawn_background_host,
+        server,
+        stop_command=stop_command,
+        non_interactive=non_interactive,
+        open_in_desktop=open_in_desktop,
+    )
+    try:
+        # The Create-admin page is already open and signed in.
+        spawn(no_open=no_open or opened_for_setup)
+        return
+    except click.ClickException:
+        running = None if (server or opened_for_setup) else local_server_url_if_healthy()
+        if running is None or not _needs_first_admin(running):
+            raise
+    opened_for_setup = _await_first_admin(
+        running, non_interactive=non_interactive, no_open=no_open
+    )
+    # The first try cached its headers from before there was an account to sign in with.
+    with _host_http_headers_lock:
+        _host_http_headers_cache.clear()
+    spawn(no_open=no_open or opened_for_setup)
+
+
+def _spawn_background_host(
     server: str | None,
     *,
     stop_command: str,
@@ -10538,6 +10838,12 @@ def _reset_chrome_browser_command() -> None:
         "host first; a running host resets from the Chrome browser tab's menu."
     ),
 )
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="If the auth env turns sign-in off on a local server with accounts, don't ask first.",
+)
 @click.pass_context
 def host(
     ctx: click.Context,
@@ -10548,6 +10854,7 @@ def host(
     non_interactive: bool,
     chrome_browser: bool,
     reset_chrome_browser: bool,
+    yes: bool,
 ) -> None:
     """
     Register this machine as a host with a server.
@@ -10592,6 +10899,7 @@ def host(
         Chrome for the Chrome browser tab.
     :param reset_chrome_browser: When ``True``, delete the host-owned Chrome's
         profile and exit without starting a host.
+    :param yes: Skip the question before a local server with accounts runs without sign-in.
     """
     ctx.ensure_object(dict)
     ctx.obj["server"] = server
@@ -10624,6 +10932,8 @@ def host(
     # ``server`` to the spawned loopback URL — only a remote target needs
     # the sign-in pre-flight.
     remote_mode = bool(server)
+    if not remote_mode:
+        _guard_local_accounts_off(None, yes=yes)
 
     if background and chrome_browser:
         raise click.UsageError(
@@ -13119,18 +13429,8 @@ def setup(internal_beta: bool) -> None:
         # bootstrap so a fresh machine sees every gap at once.
         _warn_missing_harness_dependencies()
         from zof_neutral.onboarding.internal_beta import _INTERNAL_BETA_DEFAULT_SERVER
-        from zof_neutral.onboarding.sandboxes.lakebox import (  # type: ignore[import-not-found]
-            install_demo_databricks_cli,
-        )
         from zof_neutral.onboarding.setup import run_onboarding
 
-        # Install the demo `databricks` CLI (with the `lakebox`
-        # subcommand) BEFORE profile onboarding — `run_onboarding`
-        # shells out to `databricks auth login`, and a fresh machine
-        # might not have the binary on PATH at all. Idempotent: skips
-        # the installer when the demo CLI is already present, but
-        # still persists ~/.local/bin in the user's shell rc files.
-        install_demo_databricks_cli()
         with _isolated_databricks_cfg():
             if not run_onboarding():
                 raise click.ClickException("onboarding did not complete; see output above.")
@@ -13175,16 +13475,7 @@ def setup(internal_beta: bool) -> None:
     _run_configure_harnesses_interactive()
 
 
-# ─── sandbox group ────────────────────────────────────────────────
-# The provider-agnostic sandbox CLI lives in zof_neutral/cli_sandbox.py.
-# Provider launcher modules are optional and may be absent from a given
-# distribution; hide the group when none are available.
-# `zof-neutral lakebox` is kept as an alias for `zof-neutral sandbox …
-# --provider lakebox`, registered only when the lakebox provider ships.
-if _sandbox_providers():
-    cli.add_command(_sandbox_group)
-    if "lakebox" in _sandbox_providers():
-        cli.add_command(_lakebox_alias_group)
+cli.add_command(_sandbox_group)
 
 # ─── debug group ──────────────────────────────────────────────────
 #
@@ -15924,6 +16215,10 @@ _register_native_commands(cli)
 from zof_neutral.room_cli import room as _room_command  # noqa: E402 — registered beside its peers
 
 cli.add_command(_room_command)
+
+from zof_neutral.room_waiting_cli import waiting as _waiting_command  # noqa: E402 — beside room
+
+cli.add_command(_waiting_command)
 
 
 if __name__ == "__main__":

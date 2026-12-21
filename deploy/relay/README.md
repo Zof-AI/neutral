@@ -85,3 +85,18 @@ inference:
 
 With this block, Codex, OpenCode and Pi reach models only through the relay; other harnesses don't
 start.
+
+## Docker sandboxes
+
+A Docker sandbox gets no socket mounts, so the server reaches the relay for it:
+
+- Put the `model_relay` block in the **server's** own `config.yaml`, and run the server as a
+  user in the relay's socket group. The server still refuses `sandbox.host_config.model_relay`.
+- Keep the relay provider (`relay: true`) and the `inference.harnesses` bindings in
+  `sandbox.host_config`, as above.
+
+The sandbox's credential proxy registers one relay session per sandbox and relay provider,
+for the models the config names, and renews it when the relay forgets it. The box sees a plain
+OpenAI-compatible endpoint (its proxy route) and the proxy's session token. It never gets the
+relay socket or a `zrt_` token. If the relay is down or the server has no `model_relay` block,
+the sandbox is not created (`credential_proxy_unavailable`).

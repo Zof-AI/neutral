@@ -82,7 +82,7 @@ def _transport(ids=("gateway/main", "gateway/fast", "gateway/noisy"), requests=N
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["lakebox", "kubernetes", "agent_sandbox", "modal"])
+@pytest.mark.parametrize("provider", ["kubernetes", "agent_sandbox", "docker"])
 @pytest.mark.parametrize("inference", [None, {}, {"harnesses": {}}])
 async def test_unconfigured_sandboxes_preserve_legacy_credentials(provider, inference):
     config = copy.deepcopy(_state().sandbox_config.default.host_config)
@@ -320,7 +320,7 @@ async def test_literal_credentials_rejected_at_startup_and_before_snapshot(locat
     with pytest.raises(ValueError, match="api_key_ref") as error:
         parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://server.example",
                 "host_config": target.host_config,
                 "model_discovery": target.model_discovery,
@@ -347,7 +347,7 @@ async def test_pod_references_are_validated_without_resolution(reference):
     target.host_config["providers"]["bifrost"]["openai"]["api_key_ref"] = reference
     parsed = parse_sandbox_config(
         {
-            "provider": "modal",
+            "provider": "docker",
             "server_url": "https://server.example",
             "host_config": target.host_config,
             "model_discovery": target.model_discovery,
@@ -767,7 +767,7 @@ def _unbound_state(*, discovery=True, wire="responses"):
         server_url="http://localhost:6767",
         launcher_factory=lambda: None,
         token_ttl_s=100,
-        provider="islo",
+        provider="kubernetes",
         host_config=config,
         model_discovery={
             "team_gateway": {
@@ -804,8 +804,8 @@ async def test_unbound_gateway_preview_lists_discovery_without_binding_or_pod_ke
     requests = []
     service = SandboxInferenceService(state, transport=_transport(requests=requests))
     service._connection = AsyncMock(side_effect=AssertionError("Unexpected OAuth lookup"))
-    assert await service.prepare("islo", "codex-native", "alice") is None
-    preview = await service.ambient_catalog("islo", "codex-native", "alice")
+    assert await service.prepare("kubernetes", "codex-native", "alice") is None
+    preview = await service.ambient_catalog("kubernetes", "codex-native", "alice")
     assert preview is not None
     assert preview["status"] == "ready"
     assert preview["configured"] is False
@@ -859,7 +859,7 @@ async def test_unbound_gateway_preview_failure_is_redacted_and_keeps_harness_def
 
     preview = await SandboxInferenceService(
         _unbound_state(), transport=httpx.MockTransport(fail)
-    ).ambient_catalog("islo", "codex-native", "alice")
+    ).ambient_catalog("kubernetes", "codex-native", "alice")
     assert preview is not None
     assert preview["status"] == "unavailable"
     assert preview["configured"] is False
@@ -887,7 +887,7 @@ async def test_unbound_gateway_preview_falls_back_to_the_first_configured_gatewa
     requests = []
     preview = await SandboxInferenceService(
         state, transport=_transport(requests=requests)
-    ).ambient_catalog("islo", "codex-native", "alice")
+    ).ambient_catalog("kubernetes", "codex-native", "alice")
     assert preview is not None
     assert preview["provider_label"] == "Team AI Gateway"
     assert [request.url.host for request in requests] == ["catalog.example"]
@@ -923,7 +923,26 @@ async def test_unbound_gateway_preview_prefers_the_family_default_gateway():
     requests = []
     preview = await SandboxInferenceService(
         state, transport=_transport(requests=requests)
-    ).ambient_catalog("islo", "codex-native", "alice")
+    ).ambient_catalog("kubernetes", "codex-native", "alice")
     assert preview is not None
     assert preview["provider_label"] == "Preferred"
     assert [request.url.host for request in requests] == ["preferred.example"]
+
+
+@pytest.mark.asyncio
+async def test_a_relay_provider_gets_a_static_catalog_and_keeps_its_relay_flag():
+    # A relay provider has no endpoint of its own; the sandbox's proxy routes it to the relay.
+    state = _state()
+    state.sandbox_config.default.model_discovery.clear()
+    state.sandbox_config.default.host_config["providers"]["bifrost"] = {
+        "kind": "gateway",
+        "relay": True,
+        "openai": {"models": {"default": "gateway/main"}},
+    }
+    snapshot = await SandboxInferenceService(state).prepare(
+        "agent_sandbox", "codex-native", "alice"
+    )
+    assert snapshot is not None
+    assert snapshot["catalog"]["status"] == "ready"
+    assert [row["id"] for row in snapshot["catalog"]["models"]] == ["gateway/fast", "gateway/main"]
+    assert snapshot["runtime_config"]["providers"]["bifrost"]["relay"] is True

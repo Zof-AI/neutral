@@ -13,8 +13,6 @@
 #      the Secret externally and remove secret.yaml from the overlay render
 #      with a $patch: delete — see openshift/kustomization.yaml for the
 #      pattern).
-#   2. zof-neutral-creds    — harness LLM API keys for runner Pods (see the
-#      sandbox-runners README).
 #
 # DELETION WARNING: the resources-finalizer below means
 # `kubectl delete application zof-neutral` deletes every tracked resource,

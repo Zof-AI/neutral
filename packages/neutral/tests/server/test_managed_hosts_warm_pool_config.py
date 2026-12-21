@@ -115,7 +115,7 @@ def test_invalid_warm_pool_config_fails_at_parse_time(section: object) -> None:
         parse_sandbox_config(_config(agent_sandbox=section))
 
 
-@pytest.mark.parametrize("provider", ["kubernetes", "modal"])
+@pytest.mark.parametrize("provider", ["kubernetes", "docker"])
 def test_other_providers_reject_agent_sandbox_options(provider: str) -> None:
     with pytest.raises(ValueError, match="requires provider: agent_sandbox"):
         parse_sandbox_config(_config(provider=provider, agent_sandbox={"warm_pool": "hosts-v1"}))
@@ -253,7 +253,7 @@ async def test_registration_failure_preserves_existing_host_and_original_error(
         name="managed-existing",
         user_id="pool-user",
         token="existing-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="existing-sandbox",
         token_expires_at=now_epoch() + 3600,
     )

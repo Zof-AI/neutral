@@ -1,15 +1,12 @@
 """
 Provider-agnostic interface for running Zof Neutral hosts in remote sandboxes.
 
-A *sandbox launcher* wraps one sandbox provider (Databricks Lakebox, Modal,
-Daytona, …) behind the small set of transport / lifecycle primitives that the
-generic bootstrap flow in :mod:`zof_neutral.onboarding.sandboxes.bootstrap`
-composes: provision a sandbox, run commands in it, ship files into it, stream
-a PTY-backed process out of it, forward a local port into it, and hold a
-foreground process open. Everything provider-specific (CLI bootstrap, SSH
-quirks, image contents, pip flags) lives behind a :class:`SandboxLauncher`
-implementation; everything provider-agnostic (wheel builds, the in-sandbox
-App OAuth dance, host registration) lives in ``bootstrap``.
+A *sandbox launcher* wraps one sandbox provider (Docker, Kubernetes, or one a
+plugin package adds) behind the small set of transport / lifecycle primitives a
+host bootstrap composes: provision a sandbox, run commands in it, ship files
+into it, stream a PTY-backed process out of it, forward a local port into it,
+and hold a foreground process open. Everything provider-specific (SSH quirks,
+image contents, pip flags) lives behind the launcher implementation.
 
 Injected host config uses the loader's ``ZOF_NEUTRAL_CONFIG_HOME`` resolution,
 atomically replaces its config and ownership-marker files, and removes a
@@ -157,9 +154,8 @@ def host_image_wheel_install_command(remote_tgz_path: str) -> str:
     onto a sandbox booted from the prebaked host image
     (:data:`DEFAULT_HOST_IMAGE`).
 
-    Shared by every launcher whose sandboxes boot from that image
-    (Modal, Daytona): the right pip flags are a property of the image,
-    not the provider.
+    Shared by every launcher whose sandboxes boot from that image: the right pip
+    flags are a property of the image, not the provider.
 
     ``--force-reinstall`` is required because the host image bakes
     zof-neutral at the same ``0.1.0`` version. Without it, pip sees the
@@ -202,8 +198,7 @@ def foreground_pidfile() -> tuple[str, str]:
     """Allocate a private, unpredictably-named pidfile under ``/tmp``.
 
     Used by :meth:`SandboxLauncher.exec_foreground` implementations whose
-    SDK cannot kill an exec'd process through its handle (Modal,
-    CoreWeave, OpenShell). The caller records the remote pid with
+    SDK cannot kill an exec'd process through its handle. The caller records the remote pid with
     :func:`foreground_record_prefix` and tears it down with
     :func:`foreground_kill_command`, both of which operate on the paths
     returned here.
@@ -399,7 +394,7 @@ class SandboxCapabilityError(click.ClickException, _sandbox_types.SandboxError):
 
     The only optional primitive today is
     :meth:`SandboxLauncher.forward_local_port` — providers without a
-    local-to-sandbox forwarding path (e.g. Modal) raise this, and
+    local-to-sandbox forwarding path raise this, and
     callers surface the message to the user. The OAuth flow's copy
     names the ``--no-auth`` escape hatch; a preview caller surfacing
     this error should use its own wording instead.
@@ -500,13 +495,12 @@ class SandboxLifecycle(ABC):
     """
 
     # Short provider name used in CLI ``--provider`` choices and error
-    # messages, e.g. ``"lakebox"``.
+    # messages, e.g. ``"docker"``.
     provider: ClassVar[str]
 
     # Package index URL exported as ``UV_INDEX_URL`` for the local wheel
     # build, or ``None`` to use ambient uv configuration. Providers tied
-    # to networks where public PyPI is unreachable (for example, Lakebox on a
-    # restricted network) override this.
+    # to networks where public PyPI is unreachable override this.
     wheel_build_index_url: ClassVar[str | None] = None
 
     # Legacy class vars — kept for backward compat while providers migrate
@@ -516,6 +510,8 @@ class SandboxLifecycle(ABC):
     supports_cli_bootstrap: ClassVar[bool] = True
     can_resume: ClassVar[bool] = False
     supports_managed_launch: ClassVar[bool] = True
+    # Seconds between server-run ``run_maintenance`` calls; None runs none.
+    maintenance_interval_s: ClassVar[float | None] = None
 
     @property
     def capabilities(self) -> _sandbox_types.SandboxCapabilities:
@@ -667,7 +663,7 @@ class SandboxLifecycle(ABC):
 
         Optional capability: the default implementation raises
         :class:`SandboxCapabilityError`. Providers with an inbound
-        forwarding path (Lakebox over SSH) override it AND set
+        forwarding path (for example over SSH) override it AND set
         :attr:`supports_local_port_forward` to ``True``.
 
         :param sandbox_id: Target sandbox.
@@ -812,9 +808,9 @@ def supervise_host_command(command: str) -> str:
     A path that means to STOP the host must therefore signal the supervisor too,
     not just the host — otherwise the loop faithfully restarts it. Both in-sandbox
     stop paths already do: ``foreground_kill_command`` signals the process the
-    pidfile recorded (the supervisor, which is what ``exec``s under it), and
-    islo's preserved-daemon stop matches ``"zof-neutral host"`` against full argv,
-    which the supervisor's own ``sh -c <script>`` argv contains.
+    pidfile recorded (the supervisor, which is what ``exec``s under it), and a
+    stop that matches ``"zof-neutral host"`` against full argv also hits the
+    supervisor's own ``sh -c <script>`` argv.
 
     The attempt counter in the restart log makes a persistently-crashing host
     observable — the loop never gives up, so a wedged box would otherwise be
@@ -847,8 +843,8 @@ class SandboxExecTransport(SandboxLifecycle):
     """
     Exec-transport primitives for providers that exec into a running sandbox.
 
-    Providers whose sandbox is a bare box the server execs into (Modal,
-    Daytona, E2B, …) inherit this via :class:`ExecModelHostLauncher`.
+    Providers whose sandbox is a bare box the server execs into inherit this
+    via :class:`ExecModelHostLauncher`.
     Entrypoint-as-host providers (e.g. Kubernetes, whose Pod boots running the
     host) inherit :class:`SandboxHostLauncher` instead and need NOT implement
     any of these methods.
@@ -884,7 +880,7 @@ class SandboxExecTransport(SandboxLifecycle):
         ``ENV=val`` ("No such file or directory"). Re-parsing the command under
         ``sh -c`` lets the inner shell apply the assignments before running the
         program. Providers where backgrounded processes are reaped on exec
-        return (e.g. OpenShell) override this to hold the exec stream open
+        return override this to hold the exec stream open
         instead — they supervise too, just without the detach.
 
         :param sandbox_id: Target sandbox.
@@ -962,13 +958,12 @@ class SandboxExecTransport(SandboxLifecycle):
         tarball and pip-installs the wheels.
 
         Provider-specific because the right pip flags depend on the
-        sandbox image (e.g. the Lakebox image bakes zof_neutral and its
-        deps, requiring ``--force-reinstall --no-deps``).
+        sandbox image (an image that bakes zof_neutral and its deps needs
+        ``--force-reinstall --no-deps``).
         CLI-bootstrap capability — managed-only launchers run from
         pre-baked images and need not override the raising default.
 
-        :param remote_tgz_path: Where :func:`~zof_neutral.onboarding.
-            sandboxes.bootstrap.ship_wheels` placed the tarball, e.g.
+        :param remote_tgz_path: Where the wheel tarball was shipped, e.g.
             ``"/tmp/oa-wheels.tgz"``.
         :returns: A shell command string for :meth:`run`.
         :raises SandboxCapabilityError: When the provider does not
@@ -984,7 +979,7 @@ class SandboxHostLauncher(SandboxLifecycle):
     Every managed-host provider — exec-model or entrypoint-as-host — implements
     this. :meth:`start_host` is abstract here; the exec-model default lives on
     :class:`ExecModelHostLauncher`. Entrypoint-as-host providers (e.g.
-    Kubernetes) and provider-native host launchers (e.g. Gensee) inherit this
+    Kubernetes) and provider-native host launchers inherit this
     class directly and override :meth:`start_host` without needing any exec
     transport.
     """
@@ -1027,6 +1022,9 @@ class SandboxHostLauncher(SandboxLifecycle):
         A previous list_profiles result is not proof of current authorization.
         """
         raise self._capability_error("select provider-managed sandbox profiles")
+
+    def run_maintenance(self) -> None:
+        """Periodic upkeep the server runs every ``maintenance_interval_s``; a no-op by default."""
 
     def prepare_for_launch(self, *, agent_name: str | None = None) -> None:
         """Set request context before provider preparation, allocation, or resume.
@@ -1152,7 +1150,7 @@ class SandboxHostLauncher(SandboxLifecycle):
 class ExecModelHostLauncher(SandboxHostLauncher, SandboxExecTransport):
     """
     Default exec-model host launcher for providers that exec into a running
-    sandbox (Modal, Daytona, E2B, Islo, OpenShell, Boxlite, …).
+    sandbox.
 
     Provides the default :meth:`start_host`, :meth:`run_background`, and
     :meth:`materialize_workspace` that compose :meth:`run` into the full

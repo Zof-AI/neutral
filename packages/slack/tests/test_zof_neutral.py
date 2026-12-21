@@ -228,7 +228,7 @@ async def test_delete_session_raises_on_server_error() -> None:
 async def test_managed_host_support_reads_the_server_capability_probe() -> None:
     info = respx.get("http://zof-neutral.test/v1/info").mock(
         return_value=httpx.Response(
-            200, json={"managed_sandboxes_enabled": True, "sandbox_provider": "modal"}
+            200, json={"managed_sandboxes_enabled": True, "sandbox_provider": "docker"}
         )
     )
     client = ZofNeutralClient("http://zof-neutral.test")
@@ -238,7 +238,7 @@ async def test_managed_host_support_reads_the_server_capability_probe() -> None:
     finally:
         await client.aclose()
 
-    assert supported == (True, "modal")
+    assert supported == (True, "docker")
     assert info.calls.call_count == 1
 
 

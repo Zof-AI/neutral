@@ -52,8 +52,9 @@ HostExitReason = Literal[
 _STOP_SIGNAL_NAMES = ("SIGTERM", "SIGHUP")
 # Bound on draining the debug sink after a stop signal; ``host stop`` waits 5s.
 _SIGNAL_FLUSH_TIMEOUT_S = 2.0
-# Hard deadline for the signal exit path, in case logging itself wedges.
-_SIGNAL_EXIT_DEADLINE_S = 3.0
+# Hard deadline for the signal exit path, in case logging itself wedges; it includes
+# stopping what the runners started, and stays under ``host stop``'s 5s wait.
+_SIGNAL_EXIT_DEADLINE_S = 4.5
 # Wait for terminal output on the signal exit path; a stalled terminal gets only this.
 _SIGNAL_TERMINAL_DRAIN_S = 0.5
 

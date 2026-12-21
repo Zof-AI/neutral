@@ -5,18 +5,36 @@ sandbox:
   # The URL sandboxes dial back to: the server's compose service name. The
   # server joins each sandbox's network under this host name.
   server_url: http://zof-neutral:8000
+  # Removes sandboxes whose host has been offline this long, and retries
+  # failed teardowns.
+  reaper:
+    enabled: true
+    terminate_after_offline_days: 1
   docker:
     # none: the sandbox reaches only the server's port, nothing else.
     # egress: also public internet addresses through a proxy that refuses
     # private, link-local (cloud metadata) and loopback addresses. Agents
     # that call a model provider directly need this.
     network: none
-    # auto uses gVisor (runsc) when the daemon has it; runsc requires it;
-    # default always uses the daemon's default runtime.
+    # With network: egress, only these hosts (exact, or *.domain); [] allows
+    # none, and leaving it out allows any public address.
+    # egress_allow_hosts: [github.com, "*.github.com", pypi.org, registry.npmjs.org]
+    # auto uses gVisor (runsc), else rootless Docker, else user namespaces;
+    # runsc requires gVisor; default skips gVisor. Plain rootful Docker is
+    # refused unless allow_shared_kernel is true (or the compose overlay's
+    # ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1), for a machine only you use.
     runtime: auto
-    # Server env var NAMES whose values each sandbox receives, e.g. model keys.
-    # Each must be set on the server container (see the compose overlay).
-    # env: [ANTHROPIC_API_KEY, OPENAI_API_KEY, GIT_TOKEN]
+    # allow_shared_kernel: false
+    # Seconds a sandbox may live before it ends and is removed.
+    # Default 86400 (24 h), at most 30 days.
+    # max_lifetime_s: 86400
+    # Sandboxes running at once on this Docker host, all servers included;
+    # 0 refuses new launches.
+    # max_concurrent: 4
+    # Server env var NAMES whose values each sandbox receives. Plain settings
+    # only: names that look like keys or tokens are refused.
+    # Values that are URLs with a user or password are refused at launch.
+    # env: [TZ, LANG]
     # image: ghcr.io/zof-ai/zof-neutral-host:latest
     # cpus: 2
     # memory_mb: 4096

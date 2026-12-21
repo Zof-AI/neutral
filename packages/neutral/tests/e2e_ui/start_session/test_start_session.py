@@ -1152,7 +1152,7 @@ def test_start_session_remembers_last_picked_host(seeded_session: tuple[str, str
     persisted (``zof_neutral:last-host-choice`` in localStorage) and restored on
     the next visit — instead of reverting to the first-online default. This is
     the OSS mirror of the managed complaint where the picker always reverted to
-    the "Databricks Sandbox" default.
+    the "Docker Sandbox" default.
     """
     base_url, session_id = seeded_session
     _run_in_fresh_loop(_drive_remembers_last_picked_host(base_url, session_id))
@@ -1456,8 +1456,8 @@ async def _drive_preserves_unavailable_remembered_host(base_url: str, session_id
 def _managed_info_body() -> str:
     """Stub body for ``GET /v1/info``: a managed deployment offering a sandbox.
 
-    ``managed_sandboxes_enabled: true`` + ``sandbox_provider: "lakebox"`` makes
-    the picker offer (and default to) the "Databricks Sandbox" option, exactly
+    ``managed_sandboxes_enabled: true`` + ``sandbox_provider: "docker"`` makes
+    the picker offer (and default to) the "Docker Sandbox" option, exactly
     the deployment shape behind the original complaint. Every field the SPA
     reads is supplied so the boot probe resolves to a fully-managed capability
     set rather than the fail-closed sentinel.
@@ -1467,9 +1467,9 @@ def _managed_info_body() -> str:
             "accounts_enabled": False,
             "login_url": None,
             "needs_setup": False,
-            "databricks_features": True,
+            "databricks_features": False,
             "managed_sandboxes_enabled": True,
-            "sandbox_provider": "lakebox",
+            "sandbox_provider": "docker",
             "server_version": "0.0.0-e2e",
             "smart_routing_enabled": False,
         }
@@ -1482,7 +1482,7 @@ def test_start_session_managed_remembers_host_over_sandbox_default(
     """In a managed deployment, a picked host survives reload — not the sandbox.
 
     This is the original complaint end-to-end: the managed picker defaults to
-    "Databricks Sandbox", so a user who picks a connected host used to lose it
+    "Docker Sandbox", so a user who picks a connected host used to lose it
     on the next visit (the picker reverted to the sandbox default). With the
     last-host preference persisted, picking the host and reloading must restore
     the host, NOT snap back to the sandbox default.
@@ -1631,8 +1631,8 @@ async def _drive_managed_remembers_host(base_url: str, session_id: str) -> None:
 
             chip = page.get_by_test_id("new-chat-landing-host-chip")
             # Managed default with no stored pick: the sandbox, labeled by its
-            # provider ("Databricks Sandbox").
-            await expect(chip).to_have_attribute("aria-label", re.compile("Databricks Sandbox"))
+            # provider ("Docker Sandbox").
+            await expect(chip).to_have_attribute("aria-label", re.compile("Docker Sandbox"))
 
             # Explicitly pick the connected host instead.
             await chip.click()
@@ -1647,9 +1647,7 @@ async def _drive_managed_remembers_host(base_url: str, session_id: str) -> None:
             )
             chip = page.get_by_test_id("new-chat-landing-host-chip")
             await expect(chip).to_have_attribute("aria-label", re.compile(host_display_name))
-            await expect(chip).not_to_have_attribute(
-                "aria-label", re.compile("Databricks Sandbox")
-            )
+            await expect(chip).not_to_have_attribute("aria-label", re.compile("Docker Sandbox"))
         finally:
             await browser.close()
 
@@ -1657,8 +1655,8 @@ async def _drive_managed_remembers_host(base_url: str, session_id: str) -> None:
 def _multi_provider_info_body() -> str:
     """``GET /v1/info`` for a server offering SEVERAL sandbox providers.
 
-    ``sandbox_providers: ["modal", "e2b"]`` makes the picker render one row per
-    provider; ``sandbox_provider: "modal"`` names the default (first
+    ``sandbox_providers: ["docker", "kubernetes"]`` makes the picker render one row per
+    provider; ``sandbox_provider: "docker"`` names the default (first
     launch-capable) so an older SPA still shows a single labeled option.
     """
     return json.dumps(
@@ -1666,10 +1664,10 @@ def _multi_provider_info_body() -> str:
             "accounts_enabled": False,
             "login_url": None,
             "needs_setup": False,
-            "databricks_features": True,
+            "databricks_features": False,
             "managed_sandboxes_enabled": True,
-            "sandbox_provider": "modal",
-            "sandbox_providers": ["modal", "e2b"],
+            "sandbox_provider": "docker",
+            "sandbox_providers": ["docker", "kubernetes"],
             "server_version": "0.0.0-e2e",
             "smart_routing_enabled": False,
         }
@@ -1682,7 +1680,7 @@ def test_start_session_managed_multi_provider_picks_and_persists(
     """A multi-provider server offers one row per provider, and the pick is sticky.
 
     Covers the user-facing behavior added for multiple sandbox providers: the
-    picker shows a row per provider, choosing a non-default one (E2B) rides into
+    picker shows a row per provider, choosing a non-default one (Kubernetes) rides into
     the create ``POST`` as ``sandbox_provider`` and labels the chip, and the
     choice survives a reload (the composer reopens on the last provider used).
     """
@@ -1732,21 +1730,21 @@ async def _drive_managed_multi_provider(base_url: str, session_id: str) -> None:
             )
 
             chip = page.get_by_test_id("new-chat-landing-host-chip")
-            # Default is the first launch-capable provider: "Modal Sandbox".
-            await expect(chip).to_have_attribute("aria-label", re.compile("Modal Sandbox"))
+            # Default is the first launch-capable provider: "Docker Sandbox".
+            await expect(chip).to_have_attribute("aria-label", re.compile("Docker Sandbox"))
 
             # Open the picker: one row per provider, the first keeping the
             # original testid and later rows a provider-scoped one.
             await chip.click()
             await expect(page.get_by_test_id("new-chat-landing-sandbox-option")).to_contain_text(
-                "Modal Sandbox"
+                "Docker Sandbox"
             )
-            e2b_row = page.get_by_test_id("new-chat-landing-sandbox-option-e2b")
-            await expect(e2b_row).to_contain_text("E2B Sandbox")
+            kubernetes_row = page.get_by_test_id("new-chat-landing-sandbox-option-kubernetes")
+            await expect(kubernetes_row).to_contain_text("Kubernetes Sandbox")
 
             # Pick the non-default provider; the chip reflects it.
-            await e2b_row.click()
-            await expect(chip).to_have_attribute("aria-label", re.compile("E2B Sandbox"))
+            await kubernetes_row.click()
+            await expect(chip).to_have_attribute("aria-label", re.compile("Kubernetes Sandbox"))
 
             # A managed create carries the chosen provider in its body.
             await page.get_by_test_id("new-chat-landing-input").fill("audit the repo")
@@ -1754,17 +1752,17 @@ async def _drive_managed_multi_provider(base_url: str, session_id: str) -> None:
             await poll_until_async(lambda: len(create_bodies) == 1)
             body = create_bodies[0]
             assert body["host_type"] == "managed", body
-            assert body["sandbox_provider"] == "e2b", body
+            assert body["sandbox_provider"] == "kubernetes", body
             assert "host_id" not in body, body
 
-            # Reload: the pick is sticky — the composer reopens on E2B, not the
-            # default Modal.
+            # Reload: the pick is sticky — the composer reopens on Kubernetes, not the
+            # default Docker.
             await page.goto(f"{base_url}/")
             await page.get_by_test_id("new-chat-landing-input").wait_for(
                 state="visible", timeout=30_000
             )
             chip = page.get_by_test_id("new-chat-landing-host-chip")
-            await expect(chip).to_have_attribute("aria-label", re.compile("E2B Sandbox"))
+            await expect(chip).to_have_attribute("aria-label", re.compile("Kubernetes Sandbox"))
         finally:
             await browser.close()
 
@@ -1778,7 +1776,7 @@ def test_start_session_managed_sandbox_appears_after_slow_info_probe(
     ``/v1/info`` hasn't answered within 1.5s, so the chat UI never hangs on a
     slow or proxied probe. The regression this guards: the SPA then *pinned*
     that fallback for the tab's lifetime, so on a slow-but-successful probe the
-    "Databricks Sandbox" host option never appeared until a full reload — the
+    "Docker Sandbox" host option never appeared until a full reload — the
     managed complaint, where a proxied ``/v1/info`` behind a busy server
     routinely exceeds 1.5s. With the fix the boot code adopts the real
     ``/v1/info`` value when it finally lands.
@@ -1860,13 +1858,13 @@ async def _drive_managed_sandbox_after_slow_info(base_url: str, session_id: str)
                 state="visible", timeout=30_000
             )
 
-            # Open the host picker: the "Databricks Sandbox" option must be
+            # Open the host picker: the "Docker Sandbox" option must be
             # present, proving the SPA adopted the late /v1/info rather than
             # staying pinned to the fail-closed fallback (where it never appears).
             await page.get_by_test_id("new-chat-landing-host-chip").click()
             sandbox_option = page.get_by_test_id("new-chat-landing-sandbox-option")
             await expect(sandbox_option).to_be_visible(timeout=15_000)
-            await expect(sandbox_option).to_contain_text("Databricks Sandbox")
+            await expect(sandbox_option).to_contain_text("Docker Sandbox")
         finally:
             await browser.close()
 

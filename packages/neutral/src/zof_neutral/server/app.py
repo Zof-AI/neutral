@@ -3502,15 +3502,17 @@ def create_app(
             if _provider.owner_identity_resolver is not None
             and getattr(app.state, f"{_provider.name}_store", None) is not None
         }
+        if getattr(app.state, "github_store", None) is not None:
+            from zof_neutral.server.github_identity import resolve_github_credential
+
+            # Self-hosted git token source: the proxy uses the owner's token host-side only.
+            _owner_credentials["github"] = blocking_owner_resolver(
+                resolve_github_credential,
+                store=app.state.github_store,
+                client=getattr(app.state, "github_client", None),
+            )
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
-        if "daytona" in sandbox_config.launchable_providers():
-            sandbox_config = _dc_replace(
-                sandbox_config,
-                daytona_snapshot_reactivation=lambda: app.state.feature_flags.enabled(
-                    Feature.DAYTONA_SNAPSHOT_REACTIVATION
-                ),
-            )
         app.state.sandbox_config = sandbox_config
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
 
@@ -3648,9 +3650,9 @@ def create_app(
     _public_max_env = public_sharing_max_level_env_default()
 
     def _resolve_public_sharing_max_level() -> PublicSharingMaxLevel:
-        from zof_neutral.server.auth import local_single_user_enabled
+        from zof_neutral.server.auth import single_user_server
 
-        if not app.state.public_edit_available or local_single_user_enabled():
+        if not app.state.public_edit_available or single_user_server():
             return PublicSharingMaxLevel.READ
         if public_sharing_max_level is None:
             override = read_public_sharing_max_level_override()
@@ -4697,7 +4699,7 @@ def create_app(
         sandbox option with, and the installed
         ``server_version`` (already public via ``/api/version``).
         """
-        from zof_neutral.server.auth import local_single_user_enabled
+        from zof_neutral.server.auth import single_user_server
 
         # Same helper as the manifest's auth.mode, so the two never disagree.
         accounts_enabled = auth_mode(auth_provider) == "accounts"
@@ -4709,7 +4711,7 @@ def create_app(
         # X-Forwarded-Email) — both report accounts_enabled=false / login_url
         # null. The SPA uses it to hide account/sharing chrome that has no
         # meaning without other users.
-        single_user = local_single_user_enabled()
+        single_user = single_user_server()
         # needs_setup drives the SPA's first-run "Create admin" form:
         # true only in accounts mode while no password-having account
         # exists yet. Same predicate bootstrap_admin uses, computed
@@ -4719,23 +4721,16 @@ def create_app(
         needs_setup = False
         if accounts_enabled and account_store is not None:
             needs_setup = not any(u.has_password for u in account_store.list_users())
-        # databricks_features gates the Databricks-only UI hints (the
-        # "Databricks Lakebox" connect tab). True only when the lakebox launcher
-        # module is present; otherwise the SPA shows the provider-agnostic hints.
-        # find_spec is side-effect-free (no import).
-        import importlib.util
-
-        databricks_features = (
-            importlib.util.find_spec("zof_neutral.onboarding.sandboxes.lakebox") is not None
-        )
+        # Deprecated: gated a removed vendor connect tab. Always false; kept so
+        # older web bundles still parse /v1/info. Remove with the Databricks code.
+        databricks_features = False
         # managed_sandboxes_enabled gates the web UI's sandbox
         # option on the new-session screen: true only when a `sandbox:`
         # config is wired AND its provider can actually serve a managed
-        # launch (staged providers parse but reject at launch — they
-        # must not advertise the option).
-        # sandbox_provider names the backing provider (e.g. "modal",
-        # "islo") so the web UI can label the option per provider
-        # ("Modal Sandbox" / "Islo Sandbox") instead of the
+        # launch.
+        # sandbox_provider names the backing provider (e.g. "docker",
+        # "kubernetes") so the web UI can label the option per provider
+        # ("Docker Sandbox" / "Kubernetes Sandbox") instead of the
         # generic "New Sandbox". Only surfaced when the option is
         # actually offered; None when no provider is named (embedding
         # configs may leave it unset) so the UI keeps the generic label.
@@ -6549,6 +6544,7 @@ def create_app(
                 host_registry,
                 host_store,
                 auth_provider=auth_provider,
+                permission_store=permission_store,
                 runner_exit_reports=runner_exit_reports,
                 on_runner_exited=_on_runner_exited,
                 on_session_recovery=(
@@ -6692,6 +6688,17 @@ def create_app(
     from zof_neutral.server.routes.zof_status import create_zof_status_router
 
     app.include_router(create_zof_status_router(auth_provider), tags=["integrations"])
+
+    from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
+
+    app.include_router(
+        create_zof_live_view_router(
+            auth_provider,
+            permission_store=permission_store,
+            conversation_store=conversation_store,
+        ),
+        tags=["integrations"],
+    )
 
     # Mount the auth router that matches the active provider. OIDC and
     # accounts share the /auth prefix but expose different endpoints

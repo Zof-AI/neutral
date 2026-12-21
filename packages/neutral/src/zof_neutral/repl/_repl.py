@@ -89,6 +89,7 @@ from zof_neutral.spec.types import SkillSpec
 if TYPE_CHECKING:
     from zof_neutral_client._tool_handler import ToolCallInfo
 
+    from zof_neutral.repl._room import Room
     from zof_neutral.server.schemas import SessionStatusEvent
 
 _log = logging.getLogger(__name__)
@@ -402,6 +403,19 @@ def _header_glyph(kind: str) -> str:
     from zof_neutral.onboarding.provider_config import SUBSCRIPTION_KIND
 
     return "" if kind == SUBSCRIPTION_KIND else kind_glyph(kind)
+
+
+def _attach_startup_header(harness: str | None) -> _StartupHeader:
+    """The attach banner's facts: the agent kind's name (never a harness ID) and the folder."""
+    from zof_neutral.server.neutral_rooms import room_agent_title
+
+    return _StartupHeader(
+        folder=_display_cwd(),
+        description=None,
+        model_label=room_agent_title(harness) if harness else None,
+        credential=None,
+        creds_line=None,
+    )
 
 
 def _build_startup_header(
@@ -3290,19 +3304,29 @@ class _OutputItemRenderPlan:
 _RENDERABLE_OUTPUT_ITEM_TYPES = ("function_call", "function_call_output", "slash_command")
 
 
+# What the server writes a room's own notices as (``RoomService.post_zof``), and their name.
+_ZOF_AGENT = "zof"
+_ZOF_NAME = "Zof"
+
+
 def _render_room_reply(
     item: dict[str, object], room: Any, host: TerminalHost, fmt: RichBlockFormatter
 ) -> bool:
-    """Print a room agent's mirrored reply with its name line; ``False`` if the item isn't one."""
+    """Print a room agent's mirrored reply or a Zof notice with its name line; ``False`` if the
+    item is neither."""
     reply = item.get("room_agent")
     if room is None or item.get("type") != "message" or item.get("role") != "assistant":
         return False
+    from rich.text import Text as _Text
+
+    if item.get("model") == _ZOF_AGENT:
+        host.output(_Text(""))
+        host.output(fmt.agent_message(_ZOF_NAME, _extract_message_text(item), fmt.clock()))
+        return True
     if not isinstance(reply, dict):
         return False
     agent = room.agent(str(reply.get("key") or ""))
     name = agent.name if agent else str(reply.get("name") or "Agent")
-    from rich.text import Text as _Text
-
     host.output(_Text(""))
     host.output(
         fmt.agent_message(
@@ -5300,13 +5324,7 @@ async def run_repl(
             # host-local credential badge and no fresh-start "spawn sub-agents"
             # hint — this is a co-drive client joining the host's live session,
             # not the runner owner, so those would reflect the wrong machine.
-            _header = _StartupHeader(
-                folder=_display_cwd(),
-                description=None,
-                model_label=harness,
-                credential=None,
-                creds_line=None,
-            )
+            _header = _attach_startup_header(harness)
         else:
             try:
                 _header = _build_startup_header(harness, agent_description, used_families)
@@ -6576,12 +6594,20 @@ async def _attach_to_conversation(
     # ``call_id``, never ``name`` / ``arguments``) can be rendered
     # by the same pretty tool renderers as the live stream.
     call_id_to_tool_metadata = _build_call_id_to_tool_metadata_lookup(items)
+    from zof_neutral.repl import _room
+
+    # Read here, since the room list's own refresh may not have answered yet; without it the
+    # history still renders, as before.
+    room: Room | None = None
+    with contextlib.suppress(Exception):
+        room, _reachable = await _room.load_room(client, conversation_id)
     for item in items:
         _render_history_item(
             item,
             host,
             fmt,
             call_id_to_tool_metadata=call_id_to_tool_metadata,
+            room=room,
         )
 
     # Seed the toolbar ring immediately on resume so it reflects the
@@ -9175,6 +9201,7 @@ def _render_message_history_item(
     item: dict[str, object],
     host: TerminalHost,
     fmt: RichBlockFormatter,
+    room: Room | None = None,
 ) -> None:
     """
     Render a ``type="message"`` item.
@@ -9201,8 +9228,26 @@ def _render_message_history_item(
         return
     role = item.get("role", "")
     text = _extract_message_text(item)
+    created = item.get("created_at")
+    when = (
+        time.strftime("%H:%M", time.localtime(created))
+        if isinstance(created, int | float) and not isinstance(created, bool)
+        else None
+    )
     if role == "user":
-        host.output(fmt.user_message(text))
+        clock = fmt.clock
+        if when is not None:
+            fmt.clock = lambda: when
+        author = None
+        if room is not None:
+            # Named as the live stream names it: only your own messages read "You".
+            created_by = item.get("created_by")
+            name, is_you = room.author(created_by if isinstance(created_by, str) else None)
+            author = None if is_you else name
+        try:
+            host.output(fmt.user_message(text, author=author))
+        finally:
+            fmt.clock = clock
         return
     if role == "assistant":
         # Skip empty assistant messages. The zof-neutral workflow
@@ -9213,9 +9258,18 @@ def _render_message_history_item(
         if not text.strip():
             return
         model = item.get("model", "")
-        name = fmt.agent_name or (_humanize_agent_name(model) if isinstance(model, str) else "")
+        reply = item.get("room_agent")
+        # A room's history holds its agents' replies and Zof's notices, not only its own agent's.
+        if isinstance(reply, dict) and reply.get("name"):
+            name = str(reply["name"])
+        elif model == _ZOF_AGENT:
+            name = _ZOF_NAME
+        else:
+            name = fmt.agent_name or (
+                _humanize_agent_name(model) if isinstance(model, str) else ""
+            )
         host.output(Text(""))
-        host.output(fmt.agent_message(name or "Agent", text))
+        host.output(fmt.agent_message(name or "Agent", text, *([when] if when else [])))
 
 
 def _render_function_call_history_item(
@@ -9409,6 +9463,7 @@ def _render_history_item(
     *,
     call_id_to_name: dict[str, str] | None = None,
     call_id_to_tool_metadata: dict[str, tuple[str, dict[str, object]]] | None = None,
+    room: Room | None = None,
 ) -> None:
     """
     Render a single conversation history item using the same
@@ -9452,7 +9507,7 @@ def _render_history_item(
         }
     itype = item.get("type", "")
     if itype == "message":
-        _render_message_history_item(item, host, fmt)
+        _render_message_history_item(item, host, fmt, room)
     elif itype == "function_call":
         _render_function_call_history_item(item, host, fmt)
     elif itype == "function_call_output":

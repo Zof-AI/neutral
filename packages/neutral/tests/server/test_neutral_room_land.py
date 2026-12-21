@@ -6,6 +6,7 @@ import pytest
 
 from tests.server.test_neutral_rooms import _bind, _CheckRoom, _room_texts
 from zof_neutral.errors import ErrorCode, ZofNeutralError
+from zof_neutral.runner.neutral_room_git import UNLANDED_CHANGES
 from zof_neutral.server.feature_flags import Feature, FeatureFlags
 from zof_neutral.server.neutral_room_folder import FOLDER_LABEL, RetryLater
 from zof_neutral.server.neutral_room_land import (
@@ -191,7 +192,8 @@ def test_land_refuses_a_room_folder_with_changes(store, monkeypatch):
     service = _LandRoom(store, _runner(room, room_commit="9" * 40), [])
     with pytest.raises(ZofNeutralError) as refused:
         _start(service, store, room)
-    assert "room folder has changes" in str(refused.value)
+    assert "uncommitted changes no agent in the room made" in str(refused.value)
+    assert "git stash -u" in str(refused.value)
     assert _land_calls(service) == []
 
 
@@ -213,6 +215,33 @@ def test_land_after_pass_fast_forwards(store, monkeypatch):
         "agents": ["codex", "claude"],
         "checked": True,
     }
+
+
+class _HandedOffRoom(_LandRoom):
+    """Claude Code handed its work to Codex 2, whose branch now holds Claude Code's edits."""
+
+    def room_agents(self, conv):
+        return [
+            RoomAgent("codex", "codex-native", "leila", "main-session", default=True),
+            RoomAgent(
+                "claude", "claude-native", "theo", "claude-session", idle=True, handed_to="codex-2"
+            ),
+            RoomAgent("codex-2", "codex-native", "theo", "member-session"),
+        ]
+
+
+def test_land_credits_the_agent_that_handed_its_work_on(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _HandedOffRoom(store, _runner(room), ["passed"])
+    _start(service, store, room)
+    assert _room_texts(store, room)[-1] == (
+        "Leila landed Codex, Claude Code and Codex 2's work after Zof's check."
+    )
+    assert _land_payloads(service)[0]["message"].splitlines()[0] == (
+        "Land work from Codex, Claude Code and Codex 2"
+    )
 
 
 def test_land_after_fail_writes_nothing(store, monkeypatch):
@@ -895,6 +924,10 @@ CONFLICT = {
             {"error": "The room folder has changes.", "refused": True},
             "the room folder has changes.",
         ),
+        (
+            {"error": f"{UNLANDED_CHANGES} (calc.py). Commit it.", "refused": True},
+            f"{UNLANDED_CHANGES} (calc.py). Commit it.",
+        ),
         (None, LAND_OFFLINE),
     ],
 )
@@ -1179,3 +1212,32 @@ def test_the_default_message_stays_within_what_land_accepts():
     lines = message.splitlines()
     assert lines[-1] == f"- and {40 - MESSAGE_FILES} more"
     assert all(len(line) <= 200 for line in lines[3:])
+
+
+def test_the_preview_shows_what_land_leaves_out_as_secrets(store, no_zof):
+    room = _room(store)
+    withheld = {**LOCAL, "withheld": [".env", "secrets/prod.key"]}
+    service = _LandRoom(store, _local_runner(room, [withheld]), [])
+    work = _work(service, store, room)
+    assert work.withheld == (".env", "secrets/prod.key")
+    # A runner that predates it sends none.
+    service.runner = _local_runner(room, [LOCAL])
+    assert _work(service, store, room).withheld == ()
+
+
+def test_the_default_message_never_lists_secret_files(store):
+    room = _room(store)
+    service = _LandRoom(store, None, [])
+    service.changed_paths = lambda _room: {"claude": [".env", "secrets/prod.key", "a.py"]}
+    message = asyncio.run(RoomLand(service).default_message(store.get_conversation(room)))
+    assert message == "Land work from Claude Code\n\nFiles:\n- a.py"
+
+
+def test_the_landed_notice_says_which_files_were_left_out(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    one = {"landed": SQUASHED, "combined": COMBINED, "branch": "main", "withheld": [".env"]}
+    service = _LandRoom(store, _runner(room, land=one), ["passed"])
+    _start(service, store, room)
+    assert "Left out because they look like secrets: .env" in _room_texts(store, room)[-1]

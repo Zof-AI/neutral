@@ -7,8 +7,20 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-21] — 0.26.0: Bring your work into a room and take it home
+
 ### Changed
 
+- Kubernetes sandboxes (`provider: kubernetes`) hold no model key or git token: Pods
+  reach both through the server's credential proxy on port 8788
+  (`sandbox.kubernetes.credential_proxy_port`). Put model keys in the server's env
+  (`api_key_ref: env:VAR`); `secret_name` and `secret_mounts` now refuse the launch.
+  Re-apply `deploy/kubernetes/overlays/sandbox-runners` for the Service port,
+  NetworkPolicies (enforced only by a CNI that supports them) and a single-replica
+  `Recreate` rollout; the proxy needs exactly one server replica.
+- `zof-neutral start` turns accounts on by default. A data folder already used
+  without accounts keeps running without them; `--accounts` / `--no-accounts`
+  choose either way.
 - The repository layout changed. If you run from a git clone, run `uv sync
   --extra all --group dev` after `git pull` (or `pip install -e .` again if you
   installed with pip). Until then `zof-neutral` fails with

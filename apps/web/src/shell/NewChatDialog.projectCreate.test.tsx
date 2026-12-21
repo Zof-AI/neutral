@@ -799,7 +799,7 @@ describe("NewChatLandingScreen nested agent creation", () => {
 
   it("keeps the ordinary host preference when explicitly selecting the source sandbox", async () => {
     const regular = host({ host_id: "regular", name: "Regular host" });
-    const sandbox = host({ sandbox_provider: "modal" });
+    const sandbox = host({ sandbox_provider: "docker" });
     vi.mocked(useHosts).mockImplementation(
       (options) =>
         ({
@@ -945,7 +945,7 @@ describe("NewChatLandingScreen Add Agent destinations", () => {
         sibling_sessions: true,
         sibling_session_destinations: policy,
         managed_sandboxes_enabled: true,
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
       });
 
       await screen.findByRole("heading", { name: "Add nested agent" });
@@ -966,7 +966,7 @@ describe("NewChatLandingScreen Add Agent destinations", () => {
         sibling_sessions: true,
         sibling_session_destinations: "any_host",
         managed_sandboxes_enabled: true,
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
       });
       await screen.findByRole("heading", { name: "Add nested agent" });
       fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
@@ -977,7 +977,7 @@ describe("NewChatLandingScreen Add Agent destinations", () => {
           sibling_sessions: true,
           sibling_session_destinations: "current_host",
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
+          sandbox_provider: "docker",
         });
         await screen.findByRole("heading", { name: "Add nested agent" });
       } else {
@@ -1068,7 +1068,7 @@ describe("NewChatLandingScreen uploaded agent destinations", () => {
         durable_initial_input: durable,
         sibling_sessions: true,
         managed_sandboxes_enabled: true,
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
       });
       await screen.findByRole("heading", { name: "Add nested agent" });
 

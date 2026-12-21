@@ -957,3 +957,20 @@ def test_oidc_redirect_uri_required_without_domain(monkeypatch: pytest.MonkeyPat
 
     with pytest.raises(RuntimeError, match="ZOF_NEUTRAL_OIDC_REDIRECT_URI"):
         OIDCConfig.from_env()
+
+
+@pytest.mark.parametrize(
+    ("marker", "auth_enabled", "expected"),
+    [("1", "", True), ("1", "1", False), ("", "", False), ("", "1", False)],
+)
+def test_single_user_server_only_without_accounts(
+    monkeypatch: pytest.MonkeyPatch, marker: str, auth_enabled: str, expected: bool
+) -> None:
+    """`zof-neutral start` marks its server single-user; with accounts on, people share it."""
+    from zof_neutral.server.auth import single_user_server
+
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", marker)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", auth_enabled)
+    assert single_user_server() is expected

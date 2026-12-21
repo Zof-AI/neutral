@@ -76,6 +76,10 @@ def test_only_the_rooms_first_lane_is_marked_to_take_the_folders_edits(store):
     ("answer", "said"),
     [
         ({"carried": True, "cleared": True}, "moved into its own copy"),
+        (
+            {"carried": True, "cleared": True, "withheld": [".env", "secrets/prod.key"]},
+            "look like secrets stayed in the room folder: .env, secrets/prod.key",
+        ),
         ({"carried": True, "cleared": False}, "Zof left it as it is"),
         ({"error": "The agent's copy already has changes.", "refused": True}, "still there"),
         ({"error": "x", "missing_step": True, "status": 404}, "needs an update"),

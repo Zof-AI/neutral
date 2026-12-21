@@ -2826,7 +2826,7 @@ async def test_delete_removes_task(
         name="automation",
         user_id="alice@example.com",
         token="retained",
-        provider="modal",
+        provider="docker",
         sandbox_id="retained",
         token_expires_at=2_000_000_000,
     )

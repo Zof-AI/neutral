@@ -1256,11 +1256,11 @@ def test_credential_proxy_databricks_cli_materializes_cfg_and_swaps(
     upstream = _CapturingUpstream()
     host_url = f"http://127.0.0.1:{upstream.port}"
     monkeypatch.setattr(
-        "zof_neutral.inner.credential_proxy._databricks_config",
+        "zof_neutral.inner.credential_proxy_databricks._databricks_config",
         lambda _profile: _FakeDatabricksConfig(host_url, real_token),
     )
     monkeypatch.setattr(
-        "zof_neutral.inner.credential_proxy._databricks_authenticate",
+        "zof_neutral.inner.credential_proxy_databricks._databricks_authenticate",
         lambda config: config.authenticate()["Authorization"].removeprefix("Bearer "),
     )
 

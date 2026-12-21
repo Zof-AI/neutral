@@ -9,15 +9,6 @@ This Software contains code from the following open source projects, licensed un
 openai - https://pypi.org/project/openai/
 Copyright 2026 OpenAI.
 
-databricks-mcp - https://pypi.org/project/databricks-mcp/
-Copyright Databricks, Inc.
-
-databricks-sdk - https://pypi.org/project/databricks-sdk/
-Copyright 2023 Databricks, Inc. All rights reserved.
-
-mlflow-tracing - https://pypi.org/project/mlflow-tracing/
-Copyright 2018 Databricks, Inc. All rights reserved.
-
 ftfy - https://pypi.org/project/ftfy/
 Copyright Robyn Speer.
 
@@ -47,12 +38,6 @@ Copyright The OpenTelemetry Authors.
 
 cel-python - https://github.com/cloud-custodian/cel-python/
 Copyright The cel-python Authors.
-
-modal - https://pypi.org/project/modal/
-Copyright Modal Labs 2022.
-
-daytona - https://pypi.org/project/daytona/
-Copyright 2024 Daytona.
 
 opentelemetry-distro - https://pypi.org/project/opentelemetry-distro/
 Copyright The OpenTelemetry Authors.

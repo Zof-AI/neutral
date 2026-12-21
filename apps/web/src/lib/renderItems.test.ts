@@ -4743,3 +4743,63 @@ describe("assistant bubble agent", () => {
     expect(bubble?.kind === "assistant" && bubble.agent).toBe("Codex");
   });
 });
+
+describe("buildBubbles — a teammate's request to someone else's agent", () => {
+  const request = (text: string, source = "msg_1"): AnyBlock => ({
+    type: "room_request",
+    ctx: ctx({ itemId: "req_1", responseId: "direct_req_1" }),
+    request: {
+      id: "req_1",
+      source,
+      agentName: "Claude Code",
+      adder: "user_owner",
+      adderName: "owner",
+      fromName: "editor",
+      text,
+      files: [],
+      expiresAt: Date.now() + 60_000,
+      createdAt: Date.now(),
+      digest: "d",
+    },
+  });
+  const held = (text: string): AnyBlock => ({
+    type: "user_message",
+    ctx: ctx({ itemId: "msg_1", responseId: "room_request_msg_1" }),
+    content: [{ type: "input_text", text }],
+  });
+
+  it("shows the message once, as its card, when the card holds all of it", () => {
+    const bubbles = buildBubbles(
+      [held("@Claude Code fix the tests "), request("@Claude Code fix the tests")],
+      null,
+    );
+    expect(bubbles.map((bubble) => bubble.kind)).toEqual(["room_request"]);
+  });
+
+  it("keeps the message when the card holds only one of its steps", () => {
+    const bubbles = buildBubbles(
+      [
+        held("@Claude Code fix the tests. @Codex review it."),
+        request("@Claude Code fix the tests."),
+      ],
+      null,
+    );
+    expect(bubbles.map((bubble) => bubble.kind)).toEqual(["user", "room_request"]);
+  });
+
+  it("keeps a message the card isn't about", () => {
+    const bubbles = buildBubbles(
+      [held("@Claude Code fix the tests"), request("@Claude Code fix the tests", "msg_other")],
+      null,
+    );
+    expect(bubbles.map((bubble) => bubble.kind)).toEqual(["user", "room_request"]);
+  });
+
+  it("drops the message the same way when the bubbles are built as they stream", () => {
+    const blocks = [held("@Claude Code fix the tests"), request("@Claude Code fix the tests")];
+    const cache = createBubbleCache();
+    buildBubbles(blocks.slice(0, 1), null, cache);
+    const bubbles = buildBubbles(blocks, null, cache);
+    expect(bubbles.map((bubble) => bubble.kind)).toEqual(["room_request"]);
+  });
+});

@@ -25,6 +25,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from zof_neutral.runner.neutral_room_secrets import NOT_SECRETS, SECRETS
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
 
 _logger = logging.getLogger(__name__)
@@ -56,7 +57,9 @@ _NOT_CACHES = tuple(
         ".DS_Store",
     )
 )
-_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES]
+# Secret-looking files stay the person's own: no snapshot or checkpoint records them.
+_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES, *NOT_SECRETS]
+# Secret-looking files in a folder are the person's own: they neither block Land nor move.
 _FOLDER_STATUS = [
     "status",
     "--porcelain",
@@ -65,6 +68,7 @@ _FOLDER_STATUS = [
     "--",
     ".",
     *_NOT_CACHES,
+    *NOT_SECRETS,
 ]
 # No hooks, fsmonitor, pager, external diff or editor may run for these commands.
 _SAFE_CONFIG = (
@@ -192,6 +196,9 @@ COLLABORATION_STEPS = frozenset(
         "room_work",
         "undo_work",
         "carry_edits",
+        "import_folder",
+        "drop_import",
+        "take_work",
     }
 )
 COLLABORATION_OFF = "Room collaboration is turned off on this server."
@@ -323,7 +330,11 @@ def _program_overrides(cwd: Path, environment: dict[str, str], timeout: float) -
 
 
 def _run_git(
-    args: list[str], cwd: Path, env: dict[str, str] | None, timeout: float
+    args: list[str],
+    cwd: Path,
+    env: dict[str, str] | None,
+    timeout: float,
+    stdin: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     environment = {
         **os.environ,
@@ -345,7 +356,8 @@ def _run_git(
             cwd=cwd,
             env=environment,
             capture_output=True,
-            stdin=subprocess.DEVNULL,
+            input=stdin,
+            stdin=None if stdin is not None else subprocess.DEVNULL,
             timeout=timeout,
             check=False,
         )
@@ -354,9 +366,14 @@ def _run_git(
 
 
 def _git_sync(
-    args: list[str], cwd: Path, *, env: dict[str, str] | None = None, timeout: float = _TIMEOUT_S
+    args: list[str],
+    cwd: Path,
+    *,
+    env: dict[str, str] | None = None,
+    timeout: float = _TIMEOUT_S,
+    stdin: bytes | None = None,
 ) -> _Result:
-    done = _run_git(args, cwd, env, timeout)
+    done = _run_git(args, cwd, env, timeout, stdin)
     return _Result(
         done.returncode,
         done.stdout[:_MAX_DIFF_BYTES].decode("utf-8", "replace"),
@@ -533,6 +550,53 @@ def _push_reason(result: _Result) -> str | None:
     return "stale" if "(stale info)" in result.stderr else "rejected"
 
 
+# Replacement refs could make a secret commit read as a clean one.
+_REAL_OBJECTS = {"GIT_NO_REPLACE_OBJECTS": "1"}
+
+
+def _origin_commits(top: Path) -> list[str] | None:
+    """The commits ``origin`` really holds that exist here; ``None`` when it can't be read.
+
+    Local ``refs/remotes/origin/*`` copies can be stale, and an agent can write them.
+    """
+    listed = _git_sync(["ls-remote", "origin"], top, env=_REAL_OBJECTS)
+    if listed.code != 0:
+        return None
+    shas = sorted({line[:40] for line in listed.stdout.splitlines() if _SHA.match(line)})
+    if not shas:
+        return []
+    found = _git_sync(
+        ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        top,
+        env=_REAL_OBJECTS,
+        stdin="".join(f"{sha}\n" for sha in shas).encode(),
+    )
+    if found.code != 0:
+        return None
+    return [line[:40] for line in found.stdout.splitlines() if line.endswith(" commit")]
+
+
+def _push_refusal(top: Path, commit: str) -> str | None:
+    """Why *commit* mustn't be pushed: ``"secrets"`` when a commit not yet on ``origin`` touches
+    a secret-looking file, ``"unreadable"`` when ``origin`` can't be read; else ``None``."""
+    on_origin = _origin_commits(top)
+    if on_origin is None:
+        return "unreadable"
+    # Full history: a side branch that added and removed a secret still sends both commits.
+    found = _git_sync(
+        [
+            *("log", "-m", "--full-history", "--format=", "--name-only", "-z", "--no-renames"),
+            *(commit, "--stdin", "--", *SECRETS),
+        ],
+        top,
+        env=_REAL_OBJECTS,
+        stdin="".join(f"^{sha}\n" for sha in on_origin).encode(),
+    )
+    if found.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    return "secrets" if found.stdout.strip("\0\n") else None
+
+
 def _check_lease(lease: str | None) -> None:
     if lease is not None and not _SHA.fullmatch(lease):
         raise RoomGitError("Invalid revision.")
@@ -606,6 +670,10 @@ async def combine(
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": None}
     if not await _has_origin(top):
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": "no_remote"}
+    refused = await asyncio.to_thread(_push_refusal, top, combined)
+    if refused is not None:
+        reason = "secrets" if refused == "secrets" else "rejected"
+        return {"commit": combined, "conflicts": [], "pushed": False, "reason": reason}
     result = await asyncio.to_thread(_lease_push, top, combined, branch, lease)
     reason = _push_reason(result)
     return {"commit": combined, "conflicts": [], "pushed": reason is None, "reason": reason}
@@ -663,6 +731,13 @@ async def publish(
     top = await _top_level(workspace)
     if not await _has_origin(top):
         return {"pushed": False, "sha": None, "reason": "no_remote"}
+    refused = await asyncio.to_thread(_push_refusal, top, commit)
+    if refused is not None:
+        return {
+            "pushed": False,
+            "sha": None,
+            "reason": "secrets" if refused == "secrets" else "rejected",
+        }
     reason = _push_reason(await asyncio.to_thread(_lease_push, top, commit, branch, lease))
     if reason is not None:
         return {"pushed": False, "sha": None, "reason": reason}
@@ -726,6 +801,9 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
         raise RoomGitError("There is no branch with that name here.")
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
+    refused = await asyncio.to_thread(_push_refusal, top, f"refs/heads/{branch}")
+    if refused is not None:
+        return {"pushed": False, "reason": "secrets" if refused == "secrets" else "error"}
     ref = f"refs/heads/{branch}"
     result = await asyncio.to_thread(
         _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top
@@ -945,6 +1023,48 @@ async def _names_github(top: Path) -> bool:
     return False
 
 
+def _without_secrets(top: Path, base: str, work: str) -> tuple[str, list[str]]:
+    """*work*'s tree with every secret-looking file put back as *base* has it, and those paths."""
+    names = _git_sync(
+        ["diff", "--name-only", "-z", "--no-renames", base, work, "--", *SECRETS], top
+    )
+    tree = _git_sync(["rev-parse", "--verify", f"{work}^{{tree}}"], top)
+    if names.code != 0 or tree.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    withheld = sorted({path for path in names.stdout.split("\0") if path})
+    if not withheld:
+        return tree.stdout.strip(), []
+    with tempfile.TemporaryDirectory(prefix="neutral-secrets-") as scratch:
+        index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for args in (["read-tree", work], ["reset", "-q", base, "--", *SECRETS]):
+            if _git_sync(args, top, env=index).code != 0:
+                raise RoomGitError("Git couldn't read the agents' work.")
+        written = _git_sync(["write-tree"], top, env=index)
+    if written.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    return written.stdout.strip(), withheld[:MAX_PATHS]
+
+
+UNLANDED_CHANGES = (
+    "Land is blocked: the room's folder has uncommitted changes no agent in the room made"
+)
+UNLANDED_HOW = (
+    "If that's your own work in progress, commit it or set it aside with `git stash -u`, "
+    "then press Land again."
+)
+_UNLANDED_NAMED = 3
+
+
+def _unlanded_changes(status: str) -> RoomGitError:
+    """Land never mixes in work no agent made; name some of it and say how to set it aside."""
+    paths = [line[3:].strip() for line in status.splitlines() if len(line) > 3]
+    named = ", ".join(paths[:_UNLANDED_NAMED])
+    more = len(paths) - _UNLANDED_NAMED
+    if more > 0:
+        named += f" and {more} more"
+    return RoomGitError(f"{UNLANDED_CHANGES} ({named}). {UNLANDED_HOW}")
+
+
 async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) -> dict[str, Any]:
     """Combine agents' snapshots onto the room folder's commit; the folder isn't touched.
 
@@ -962,9 +1082,7 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
     top = await asyncio.to_thread(_land_folder, workspace, folder)
     status = await _git(_FOLDER_STATUS, top)
     if status.strip():
-        raise RoomGitError(
-            "The room folder has changes that aren't landed work. Commit or clear them first."
-        )
+        raise _unlanded_changes(status)
     head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
     head_tree = (await _git(["rev-parse", "HEAD^{tree}"], top)).strip()
     branch = await asyncio.to_thread(
@@ -979,6 +1097,8 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
         "pairs": [],
         "behind": [],
         "commit": None,
+        # Secret-looking files the agents changed, which Land leaves out.
+        "withheld": [],
     }
     work: dict[str, str] = {}
     for key, commit in commits.items():
@@ -993,7 +1113,8 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
             if tree == head_tree:
                 # Nothing new: the agent changed nothing, or all of it already landed.
                 continue
-            result["agents"][key] = await _line_counts(top, head_tree, tree)
+            shown, _ = await asyncio.to_thread(_without_secrets, top, head_tree, tree)
+            result["agents"][key] = await _line_counts(top, head_tree, shown)
         else:
             files = await _pair_conflicts(top, head, commit)
             if not files:
@@ -1019,7 +1140,17 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
         result["behind"].append({"key": key, "paths": paths})
         return result
     commit = str(combined["commit"])
-    tree = (await _git(["rev-parse", f"{commit}^{{tree}}"], top)).strip()
+    tree, withheld = await asyncio.to_thread(_without_secrets, top, head, commit)
+    if withheld:
+        result["withheld"] = withheld
+        if tree == head_tree:
+            return {**result, "agents": {}}
+        # One commit on the folder's head, so the left-out files aren't even in its history.
+        commit = (
+            await _git(
+                ["commit-tree", tree, "-p", head, "-m", "Combine room agents"], top, env=_IDENTITY
+            )
+        ).strip()
     return {
         **result,
         "commit": commit,
@@ -1393,7 +1524,9 @@ def _lander(top: Path, author: object) -> tuple[str, str]:
     return _DEFAULT_LANDER
 
 
-def _squash(top: Path, commit: str, expected_head: str, message: str, author: object) -> str:
+def _squash(
+    top: Path, commit: str, tree: str, expected_head: str, message: str, author: object
+) -> str:
     """One commit on *expected_head* with *commit*'s files, by the person who landed."""
     name, email = _lander(top, author)
     identity = {
@@ -1403,7 +1536,7 @@ def _squash(top: Path, commit: str, expected_head: str, message: str, author: ob
         "GIT_COMMITTER_EMAIL": email,
     }
     made = _git_sync(
-        ["commit-tree", f"{commit}^{{tree}}", "-p", expected_head, "-m", message],
+        ["commit-tree", tree, "-p", expected_head, "-m", message],
         top,
         env=identity,
     )
@@ -1436,7 +1569,7 @@ def _land_sync(
     expected_head: str,
     message: object = None,
     author: object = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     if not (_SHA.fullmatch(commit) and _SHA.fullmatch(expected_head)):
         raise RoomGitError("Invalid revision.")
     text = None if message is None else _land_message(message)
@@ -1446,9 +1579,7 @@ def _land_sync(
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
-        raise RoomGitError(
-            "The room folder has changes that aren't landed work. Commit or clear them first."
-        )
+        raise _unlanded_changes(status.stdout)
     head = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
     if head.code != 0:
         raise unreadable
@@ -1467,14 +1598,26 @@ def _land_sync(
         )
     if descends.code != 0:
         raise unreadable
-    target = commit if text is None else _squash(top, commit, expected_head, text, author)
+    tree, withheld = _without_secrets(top, expected_head, commit)
+    if (
+        withheld
+        and tree == _git_sync(["rev-parse", f"{expected_head}^{{tree}}"], top).stdout.strip()
+    ):
+        raise RoomGitError(
+            "The work only changes files that look like secrets, so nothing landed."
+        )
+    if withheld and text is None:
+        # A fast-forward would bring the left-out files in with the agents' history.
+        text = "Land the room's work"
+    target = commit if text is None else _squash(top, commit, tree, expected_head, text, author)
     merged = _git_sync(["merge", "--ff-only", "--no-autostash", "--no-stat", target], top)
     landed = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
     if merged.code != 0 or landed.code != 0 or landed.stdout.strip() != target:
         raise RoomGitError("Git couldn't land the work in the room folder.")
+    left_out = {"withheld": withheld} if withheld else {}
     if text is None:
         return {"landed": commit, "branch": name}
-    return {"landed": target, "combined": commit, "branch": name}
+    return {"landed": target, "combined": commit, "branch": name, **left_out}
 
 
 async def land(
@@ -1485,7 +1628,7 @@ async def land(
     *,
     message: object = None,
     author: object = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Land *commit* on the room folder's branch if nothing moved since *expected_head*.
 
     With *message*, its files land as one commit by *author*; without, the branch fast-forwards.
@@ -1717,6 +1860,12 @@ def register_neutral_room_routes(
     from zof_neutral.runner.neutral_room_carry import register_carry_route
 
     register_carry_route(app, workspace_for, collaboration)
+    from zof_neutral.runner.neutral_room_import import register_import_route
+
+    register_import_route(app, workspace_for, collaboration)
+    from zof_neutral.runner.neutral_room_take import register_take_route
+
+    register_take_route(app, workspace_for, collaboration)
 
     @app.post("/v1/sessions/{session_id}/neutral/rooms_ready")
     async def neutral_rooms_ready(request: Request) -> JSONResponse:

@@ -27,19 +27,28 @@ logger = logging.getLogger(__name__)
 COMMUNITY_ENTRY_POINT_GROUP = "zof_neutral.sandbox_providers"
 COMMUNITY_MODULE_PREFIX = "zof_neutral.community.sandbox."
 
+# Vendor providers that used to ship in core. A config still naming one fails
+# closed with a message pointing at the plugin interface instead of a bare "unknown".
+REMOVED_PROVIDERS: frozenset[str] = frozenset(
+    {
+        "blaxel",
+        "boxlite",
+        "cwsandbox",
+        "databricks",
+        "daytona",
+        "e2b",
+        "gensee",
+        "islo",
+        "lambda_microvm",
+        "microsandbox",
+        "modal",
+        "openshell",
+    }
+)
+
 
 class SandboxRegistryError(Exception):
     """A provider registry operation failed."""
-
-
-class _WorkspaceHostLauncherFactory(Protocol):
-    def __call__(self, *, workspace_host: str) -> SandboxHostLauncher:
-        pass
-
-
-class _ServerUrlLauncherFactory(Protocol):
-    def __call__(self, *, server_url: str) -> SandboxHostLauncher:
-        pass
 
 
 class _ConfiguredLauncherFactory(Protocol):
@@ -51,7 +60,7 @@ class _ConfiguredLauncherFactory(Protocol):
 class SandboxProviderMetadata:
     """Static metadata for one sandbox provider.
 
-    :param name: Provider short name, e.g. ``"modal"``.
+    :param name: Provider short name, e.g. ``"docker"``.
     :param launcher_class: Fully-qualified launcher class as
         ``"module.path:ClassName"`` or ``"module.path.ClassName"``.
     :param config_model: Optional Pydantic model that validates the
@@ -140,69 +149,6 @@ def _builtin_contribution() -> SandboxProviderContribution:
     return SandboxProviderContribution(
         name="zof-neutral",
         providers={
-            "lakebox": SandboxProviderMetadata(
-                name="lakebox",
-                launcher_class="zof_neutral.onboarding.sandboxes.lakebox:LakeboxLauncher",
-            ),
-            # Databricks Sandbox provider over the REST command-execution API (no
-            # SSH). Distinct from `lakebox`.
-            "databricks": SandboxProviderMetadata(
-                name="databricks",
-                launcher_class=(
-                    "zof_neutral.onboarding.sandboxes.databricks_sandbox:DatabricksSandboxLauncher"
-                ),
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "modal": SandboxProviderMetadata(
-                name="modal",
-                launcher_class="zof_neutral.onboarding.sandboxes.modal:ModalSandboxLauncher",
-                managed_token_ttl_s=25 * 3600,
-            ),
-            "daytona": SandboxProviderMetadata(
-                name="daytona",
-                launcher_class="zof_neutral.onboarding.sandboxes.daytona:DaytonaSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "blaxel": SandboxProviderMetadata(
-                name="blaxel",
-                launcher_class="zof_neutral.onboarding.sandboxes.blaxel:BlaxelSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "boxlite": SandboxProviderMetadata(
-                name="boxlite",
-                launcher_class="zof_neutral.onboarding.sandboxes.boxlite:BoxliteSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "microsandbox": SandboxProviderMetadata(
-                name="microsandbox",
-                launcher_class=(
-                    "zof_neutral.onboarding.sandboxes.microsandbox:MicrosandboxSandboxLauncher"
-                ),
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "cwsandbox": SandboxProviderMetadata(
-                name="cwsandbox",
-                launcher_class="zof_neutral.onboarding.sandboxes.cwsandbox:CWSandboxLauncher",
-            ),
-            "islo": SandboxProviderMetadata(
-                name="islo",
-                launcher_class="zof_neutral.onboarding.sandboxes.islo:IsloSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "e2b": SandboxProviderMetadata(
-                name="e2b",
-                launcher_class="zof_neutral.onboarding.sandboxes.e2b:E2BSandboxLauncher",
-            ),
-            "gensee": SandboxProviderMetadata(
-                name="gensee",
-                launcher_class="zof_neutral.onboarding.sandboxes.gensee:GenseeSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            "openshell": SandboxProviderMetadata(
-                name="openshell",
-                launcher_class="zof_neutral.onboarding.sandboxes.openshell:OpenShellSandboxLauncher",
-                managed_token_ttl_s=7 * 24 * 3600,
-            ),
             "kubernetes": SandboxProviderMetadata(
                 name="kubernetes",
                 launcher_class="zof_neutral.onboarding.sandboxes.kubernetes:KubernetesSandboxLauncher",
@@ -220,15 +166,6 @@ def _builtin_contribution() -> SandboxProviderContribution:
                     "zof_neutral.onboarding.sandboxes.agent_sandbox:AgentSandboxLauncher"
                 ),
                 managed_token_ttl_s=7 * 24 * 3600,
-            ),
-            # No static managed_token_ttl_s: the TTL is derived from the
-            # (operator-overridable) MicroVM lifetime at config-parse time via
-            # lambda_microvm.managed_token_ttl_s(), mirroring cwsandbox/e2b.
-            "lambda_microvm": SandboxProviderMetadata(
-                name="lambda_microvm",
-                launcher_class=(
-                    "zof_neutral.onboarding.sandboxes.lambda_microvm:LambdaMicroVMSandboxLauncher"
-                ),
             ),
         },
     )
@@ -337,6 +274,22 @@ def available_providers() -> tuple[str, ...]:
     return plugin_state().names()
 
 
+def unknown_provider_message(name: str) -> str:
+    """Explain an unregistered provider name, naming what remains and how to plug one in."""
+    offered = ", ".join(sorted(available_providers())) or "(none)"
+    if name in REMOVED_PROVIDERS:
+        return (
+            f"sandbox provider '{name}' was removed from Zof Neutral. Available providers: "
+            f"{offered}. To keep using it, install a package that registers it under the "
+            f"'{COMMUNITY_ENTRY_POINT_GROUP}' entry point "
+            "(see docs/extending/sandbox_providers.md)."
+        )
+    return (
+        f"unknown sandbox provider '{name}'. Available providers: {offered}. "
+        f"Add your own through the '{COMMUNITY_ENTRY_POINT_GROUP}' entry point."
+    )
+
+
 def get_provider_metadata(name: str) -> SandboxProviderMetadata | None:
     """Return metadata for a provider, or ``None`` if it is not registered."""
     return plugin_state().get(name)
@@ -345,17 +298,11 @@ def get_provider_metadata(name: str) -> SandboxProviderMetadata | None:
 def instantiate(
     name: str,
     *,
-    workspace_host: str | None = None,
-    server_url: str | None = None,
     config: Mapping[str, object] | None = None,
 ) -> SandboxHostLauncher:
     """Import and instantiate a registered provider's launcher class.
 
     :param name: Registered provider name.
-    :param workspace_host: Optional Databricks workspace host passed
-        to the Lakebox launcher constructor.
-    :param server_url: Optional CLI target passed to the microsandbox launcher
-        so it can scope guest-to-host access before provisioning.
     :param config: The provider's ``sandbox.<name>`` block, or ``None``.
         Only used when the provider declares a
         :attr:`SandboxProviderMetadata.config_model`: the block is
@@ -370,7 +317,7 @@ def instantiate(
     """
     meta = get_provider_metadata(name)
     if meta is None:
-        raise SandboxRegistryError(f"unknown sandbox provider '{name}'")
+        raise SandboxRegistryError(unknown_provider_message(name))
     try:
         launcher_cls = _load_object(meta.launcher_class)
     except Exception as exc:
@@ -382,12 +329,6 @@ def instantiate(
             f"sandbox provider '{name}' resolved to {launcher_cls!r}, "
             f"which is not a SandboxHostLauncher subclass"
         )
-    if name == "lakebox" and workspace_host is not None:
-        launcher_factory = cast(_WorkspaceHostLauncherFactory, launcher_cls)
-        return launcher_factory(workspace_host=workspace_host)
-    if name == "microsandbox" and server_url is not None:
-        launcher_factory = cast(_ServerUrlLauncherFactory, launcher_cls)
-        return launcher_factory(server_url=server_url)
     if meta.config_model is not None:
         # The docstring on `config_model` already describes it as validating
         # "the provider-specific `sandbox.<name>` config block"; this is the

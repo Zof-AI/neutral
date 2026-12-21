@@ -262,6 +262,15 @@ def local_single_user_enabled() -> bool:
     return env_var_is_truthy(_LOCAL_SINGLE_USER_ENV)
 
 
+def single_user_server() -> bool:
+    """Whether this server has one person only: the single-user marker with no sign-in.
+
+    ``zof-neutral start`` sets the marker for its own machine even with accounts on; there
+    people sign in, so members, sharing and admin checks apply as on any multi-user server.
+    """
+    return local_single_user_enabled() and resolve_auth_source() == "header"
+
+
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 

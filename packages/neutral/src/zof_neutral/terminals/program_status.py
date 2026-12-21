@@ -271,6 +271,7 @@ def relay(path: Path, app: str, command: list[str]) -> int:
     stopping_at: float | None = None
     exit_status: int | None = None
     stdin_open = True
+    pane_open = True
     unsent_input = bytearray()
 
     def save() -> None:
@@ -328,10 +329,28 @@ def relay(path: Path, app: str, command: list[str]) -> int:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(pid, signum)
 
+    def show(data: bytes) -> None:
+        """Write to the pane; a pane that stops reading can't hold the relay past a stop."""
+        nonlocal pane_open
+        while data and pane_open:
+            if stopping_at is not None and time.monotonic() - stopping_at > 2:
+                return
+            try:
+                data = data[os.write(1, data) :]
+            except BlockingIOError:
+                select.select([], [1], [], 0.2)
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                # The pane is gone: end the command as its terminal closing would.
+                pane_open = False
+                stop(signal.SIGHUP, None)
+
     parser = ProgramStatusParser(on_report=record, on_query=reply, on_reset=reset)
     try:
         os.set_blocking(master, False)
         tty.setraw(0)
+        os.set_blocking(1, False)
         signal.signal(signal.SIGWINCH, resize)
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(sig, stop)
@@ -351,19 +370,25 @@ def relay(path: Path, app: str, command: list[str]) -> int:
                     break
                 if not data:
                     break
-                _write_all(1, parser.feed(data))
+                show(parser.feed(data))
             if 0 in readable:
+                typed: bytes | None
                 try:
-                    data = os.read(0, 65536)
+                    typed = os.read(0, 65536)
+                except BlockingIOError:
+                    # Shares the pane's file description with stdout, which is non-blocking.
+                    typed = None
                 except OSError as exc:
                     if exc.errno != errno.EIO:
                         raise
-                    data = b""
-                if not data:
+                    typed = b""
+                if typed is None:
+                    pass
+                elif not typed:
                     stdin_open = False
                     stop(signal.SIGHUP, None)
                 else:
-                    unsent_input.extend(data)
+                    unsent_input.extend(typed)
             if unsent_input:
                 with contextlib.suppress(BlockingIOError):
                     del unsent_input[: os.write(master, unsent_input)]
@@ -373,7 +398,7 @@ def relay(path: Path, app: str, command: list[str]) -> int:
                     exit_status = result
                     # Drain buffered output, bounding descendants holding the slave open.
                     stopping_at = time.monotonic()
-        _write_all(1, parser.finish())
+        show(parser.finish())
     finally:
         # PTY EOF can precede waitpid readiness; allow the child's real exit to arrive.
         deadline = (stopping_at if stopping_at is not None else time.monotonic()) + 2
@@ -388,8 +413,14 @@ def relay(path: Path, app: str, command: list[str]) -> int:
                 os.killpg(pid, signal.SIGKILL)
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, signal.SIGKILL)
+            # Closed first: a child exiting with unread output waits on it, and so would we.
+            os.close(master)
+            master = -1
             _, exit_status = os.waitpid(pid, 0)
-        os.close(master)
+        if master >= 0:
+            os.close(master)
+        with contextlib.suppress(OSError):
+            os.set_blocking(1, True)
         with contextlib.suppress(OSError, termios.error):
             termios.tcsetattr(0, termios.TCSANOW, original)
         with contextlib.suppress(OSError):

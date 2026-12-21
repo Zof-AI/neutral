@@ -65,7 +65,7 @@ async def test_managed_json_create_names_its_host_and_routes_by_it() -> None:
     seen: list[httpx.Request] = []
     async with _client(seen, accepts_host_id=True) as client:
         session = await client.sessions.create_from_agent_id(
-            "ag_abc", host_type="managed", sandbox_provider="modal"
+            "ag_abc", host_type="managed", sandbox_provider="docker"
         )
         await client.sessions.get(session.id)
 

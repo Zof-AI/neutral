@@ -1407,9 +1407,10 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
     counts = {"files": 2, "added": 7, "removed": 1}
     agent = {"key": "codex", "name": "Codex", "working": False, **counts}
     oks = []
+    withheld: tuple[str, ...] = ()
 
     async def preview(self, app, conv):
-        return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1")
+        return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1", withheld)
 
     async def start(self, app, conv, actor, confirmed=None, message=None):
         oks.append((confirmed, message))
@@ -1429,8 +1430,14 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
             "running": False,
             "agents": [agent],
             "message": "Land work from Codex",
+            "withheld": [],
             **counts,
         }
+        # Secret-looking files the agents changed are named, since Land leaves them out.
+        withheld = (".env", "secrets/prod.key")
+        named = await client.post(f"{base}/land/preview", headers=cookies["admin"])
+        assert named.status_code == 200, named.text
+        assert named.json()["withheld"] == [".env", "secrets/prod.key"]
         ok = {"confirm": "ok-1"}
         # An agent can't OK unchecked work with its person's sign-in, nor with the token a
         # runner or command-line tool holds for them, nor can a member.
@@ -2536,3 +2543,159 @@ async def test_only_the_owner_in_the_web_app_stops_the_rooms_agents(
     assert answer.status_code == 403, answer.text
     assert "web app" in answer.text or "browser" in answer.text
     assert sent == []
+
+
+BRING_IN = {
+    "host_id": "a" * 32,
+    "source": "claude",
+    "session_id": "s-1",
+    "harness": "codex-native",
+    "brief": "Carry on with the retry change.",
+    "tree": "f" * 40,
+}
+
+
+async def test_bring_in_needs_person_start(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/bring-in"
+        # An agent's request, even with its person's sign-in, never brings work in.
+        by_agent = await client.post(
+            url, headers={**cookies[leila], **AGENT_HEADER}, json=BRING_IN
+        )
+        assert by_agent.status_code == 403, by_agent.text
+        assert "To bring work into this room, sign in to the web app" in by_agent.text
+        by_runner = await client.post(url, headers=cookies["runner"], json=BRING_IN)
+        assert by_runner.status_code == 403, by_runner.text
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        draft = await client.post(
+            f"{url}/preview", headers={**cookies[leila], **AGENT_HEADER}, json=pick
+        )
+        assert draft.status_code == 403, draft.text
+    assert started == []
+
+
+async def test_bring_in_preview_in_the_browser_lists_the_files(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    files = [{"path": "api/retry.py", "added": 12, "removed": 3}]
+
+    async def preview(*args, **kwargs):
+        return {
+            "brief": "Brought-in work",
+            "chars": 15,
+            "tokens": 4,
+            "workspace": "/work/shop",
+            "same_repo": True,
+            "brief_only_reason": None,
+            "withheld": [".env"],
+            "tree": "f" * 40,
+            "files": files,
+        }
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", preview)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        draft = await client.post(f"{base}/bring-in/preview", headers=cookies[leila], json=pick)
+        assert draft.status_code == 200, draft.text
+        assert (draft.json()["files"], draft.json()["withheld"]) == (files, [".env"])
+
+
+async def test_bring_in_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        refused = await client.post(f"{base}/bring-in", headers=cookies[leila], json=BRING_IN)
+        assert refused.status_code == 409, refused.text
+        assert "Room collaboration is turned off on this server." in refused.text
+
+
+async def test_bring_in_from_another_persons_computer_is_refused(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        refused = await client.post(f"{base}/bring-in/preview", headers=cookies[theo], json=pick)
+        assert refused.status_code == 404, refused.text
+        assert "That computer isn't one of yours." in refused.text
+        unknown = await client.post(
+            f"{base}/bring-in/preview", headers=cookies[theo], json={**pick, "source": "nope"}
+        )
+        assert unknown.status_code in (400, 422), unknown.text
+
+
+async def test_bring_in_start_needs_the_brief_the_person_reviewed(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        unseen = {key: value for key, value in BRING_IN.items() if key != "brief"}
+        refused = await client.post(f"{base}/bring-in", headers=cookies[leila], json=unseen)
+        assert refused.status_code in (400, 422), refused.text
+        empty = await client.post(
+            f"{base}/bring-in", headers=cookies[leila], json={**BRING_IN, "brief": ""}
+        )
+        assert empty.status_code in (400, 422), empty.text
+    assert started == []
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
+async def test_bring_in_start_refuses_a_cross_site_request(
+    collaboration, accounts_app, db_uri, monkeypatch, content_type
+):
+    # A page elsewhere can only send a simple request with the person's cookie; Start must not run.
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", start)
+    evil = "https://evil.example"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        headers = {**cookies[leila], "Origin": evil}
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        for url, body in ((f"{base}/bring-in", BRING_IN), (f"{base}/bring-in/preview", pick)):
+            sent = await client.post(url, headers=headers, content=json.dumps(body))
+            assert sent.status_code == 422, sent.text
+            assert "access-control-allow-origin" not in sent.headers
+            # A JSON request needs a preflight, and the server grants no other site one.
+            preflight = await client.options(
+                url,
+                headers={
+                    "Origin": evil,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert "access-control-allow-origin" not in preflight.headers
+    assert started == []

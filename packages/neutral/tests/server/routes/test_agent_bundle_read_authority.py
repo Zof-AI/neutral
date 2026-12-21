@@ -62,7 +62,11 @@ def test_read_only_agent_bundle_is_redacted(
     tmp_path: Path, level: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """READ gets a redacted bundle; EDIT and above get the original."""
-    monkeypatch.setattr(routes_agent, "local_single_user_enabled", lambda: False)
+    # `zof-neutral start` with accounts keeps the marker; the runner must still check handlers.
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
     uri = f"sqlite:///{tmp_path / 'agent-bundle.db'}"
     conversations = SqlAlchemyConversationStore(uri)
     permissions = SqlAlchemyPermissionStore(uri)
@@ -277,7 +281,7 @@ def test_only_an_older_runner_loading_the_spec_gets_the_tool_group_opt_out_dropp
     )
     from zof_neutral.stores.mcp_selection import MCP_SELECTION_HEADER
 
-    monkeypatch.setattr(routes_agent, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(routes_agent, "single_user_server", lambda: False)
     uri = f"sqlite:///{tmp_path / 'agent-bundle.db'}"
     conversations = SqlAlchemyConversationStore(uri)
     permissions = SqlAlchemyPermissionStore(uri)

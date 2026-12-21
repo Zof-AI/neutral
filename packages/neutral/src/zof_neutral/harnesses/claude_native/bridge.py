@@ -205,7 +205,7 @@ def _serialize_bridge_injection(function: _InjectionFunction) -> _InjectionFunct
 # Bind/advertise coordinates for the bridge's HTTP servers (the tool relay and
 # the MCP control ingress). These default to loopback (127.0.0.1) so an
 # ordinary host keeps them off every other interface. Sandbox backends with
-# SSRF hardening (e.g. OpenShell) deny loopback destinations unconditionally,
+# SSRF hardening deny loopback destinations unconditionally,
 # making a loopback-advertised relay unreachable from hook subprocesses there;
 # such an integrator opts into an all-interfaces bind by setting
 # BRIDGE_BIND_HOST_ENV_VAR to "0.0.0.0" (the servers then advertise the host's

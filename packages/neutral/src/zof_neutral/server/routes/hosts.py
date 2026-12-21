@@ -64,6 +64,7 @@ from zof_neutral.onboarding.harness_install import (
     ui_install_key,
     ui_installable_harnesses,
 )
+from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import box_runtime_config
 from zof_neutral.runner.identity import token_bound_runner_id
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.agent_session_scope import require_session_scope
@@ -1082,7 +1083,7 @@ def create_hosts_router(
                 "owner": host.user_id,
                 "status": "online" if host_is_live(host, now=now) else "offline",
                 # Non-None marks a server-managed sandbox host (e.g.
-                # "modal"). Clients use it to hide sandbox-backed
+                # "docker"). Clients use it to hide sandbox-backed
                 # hosts from manual host pickers — they are launch
                 # targets the server creates on demand, not
                 # user-connectable machines.
@@ -1153,7 +1154,7 @@ def create_hosts_router(
             "owner": host.user_id,
             "status": "online" if host_is_live(host) else "offline",
             # Same semantics as list_hosts: non-None marks a
-            # server-managed sandbox host (e.g. "modal").
+            # server-managed sandbox host (e.g. "docker").
             "sandbox_provider": host.sandbox_provider,
             "configured_harnesses": host.configured_harnesses,
             # Same semantics as list_hosts: reported on connect and held in
@@ -1538,6 +1539,13 @@ def create_hosts_router(
                     allow_unbound=True,
                     transfer_from_host_id=target.conv.host_id,
                 )
+                # Before the bind, so a refusal leaves the session as it was.
+                inference_config = box_runtime_config(
+                    conn.host_id,
+                    target.conv.inference_snapshot["runtime_config"]
+                    if target.conv.inference_snapshot
+                    else None,
+                )
             except BaseException:
                 await _rollback_worktree()
                 raise
@@ -1673,11 +1681,7 @@ def create_hosts_router(
                 session_id=body.session_id,
                 harness=harness,
                 mcp_disabled_servers_active_harnesses=host_registry.mcp_disabled_servers_active_harnesses(),
-                inference_config=(
-                    target.conv.inference_snapshot["runtime_config"]
-                    if target.conv.inference_snapshot
-                    else None
-                ),
+                inference_config=inference_config,
                 superseded_runner_ids=(
                     (profile_binding.runner_id,)
                     if profile_binding is not None and profile_binding.runner_id is not None

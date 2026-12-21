@@ -1159,8 +1159,8 @@ def test_session_metadata_managed_accepts_sandbox_provider() -> None:
     """
     from zof_neutral.server.schemas import SessionCreateMetadata
 
-    meta = SessionCreateMetadata(host_type="managed", sandbox_provider="lakebox")
-    assert meta.sandbox_provider == "lakebox"
+    meta = SessionCreateMetadata(host_type="managed", sandbox_provider="docker")
+    assert meta.sandbox_provider == "docker"
 
 
 def test_session_metadata_external_rejects_sandbox_provider() -> None:
@@ -1171,7 +1171,7 @@ def test_session_metadata_external_rejects_sandbox_provider() -> None:
     from zof_neutral.server.schemas import SessionCreateMetadata
 
     with pytest.raises(ValidationError, match="sandbox_provider only applies"):
-        SessionCreateMetadata(sandbox_provider="lakebox")
+        SessionCreateMetadata(sandbox_provider="docker")
 
 
 def test_session_metadata_external_rejects_repo_url_workspace() -> None:
@@ -1207,10 +1207,10 @@ def test_session_fork_managed_accepts_provider_and_repo_workspace() -> None:
 
     req = SessionForkRequest(
         host_type="managed",
-        sandbox_provider="modal",
+        sandbox_provider="docker",
         workspace="https://github.com/org/repo#release-1.2",
     )
-    assert req.sandbox_provider == "modal"
+    assert req.sandbox_provider == "docker"
     assert req.workspace == "https://github.com/org/repo#release-1.2"
 
 
@@ -1307,7 +1307,7 @@ def test_session_fork_external_rejects_sandbox_provider() -> None:
     from zof_neutral.server.schemas import SessionForkRequest
 
     with pytest.raises(ValidationError, match="sandbox_provider only applies"):
-        SessionForkRequest(sandbox_provider="modal")
+        SessionForkRequest(sandbox_provider="docker")
 
 
 @pytest.mark.parametrize(
@@ -1336,7 +1336,7 @@ def test_session_fork_external_rejects_any_workspace(workspace: str) -> None:
         ({}, None),
         (
             {
-                "sandbox_provider": "modal",
+                "sandbox_provider": "docker",
                 "host_id": "0123456789abcdef0123456789abcdef",
                 "workspace": "https://github.com/org/repo#main",
             },

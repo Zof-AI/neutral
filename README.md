@@ -54,19 +54,14 @@ Neutral lets you:
   and watch them work live, co-drive on your machine, or fork the
   conversation to continue on their own.
 
-- **☁️ Run agents in cloud sandboxes.** No laptop required: run sessions in
-  disposable [Modal](https://modal.com), [Daytona](https://www.daytona.io),
-  [Blaxel](https://blaxel.ai),
-  [Islo](https://islo.dev), [E2B](https://e2b.dev),
-  [Gensee](https://gensee.ai),
-  [CoreWeave](https://docs.coreweave.com/products/sandboxes),
-  [Kubernetes](https://kubernetes.io), [Docker](#run-each-session-in-a-docker-sandbox),
-  [OpenShell](https://github.com/NVIDIA/OpenShell),
-  [Boxlite](https://github.com/boxlite-ai/boxlite),
-  [microsandbox](https://github.com/superradcompany/microsandbox), or
-  [Databricks](https://www.databricks.com) sandboxes, launched from the
-  CLI or provisioned by the server per session (*managed hosts*). Or run the
-  server on your own machine, or anywhere with one `docker compose up`.
+- **☁️ Run agents away from your laptop, in our free sandbox.** Run the server on
+  your own machine, or anywhere with one `docker compose up`, and each session
+  gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
+  built into Neutral: free, no sandbox vendor or cloud account to sign up for,
+  and no model keys or git tokens inside the box. Scale out on
+  [Kubernetes](https://kubernetes.io) with the same protection (one server replica),
+  or [plug in another provider](#add-your-own-sandbox-provider) if you prefer.
+  You are never locked in.
 
 - **🛡️ Govern your agents.** Create
   [policies](#govern-your-agents-with-policies) to pause for your approval
@@ -120,47 +115,44 @@ The same commands work in PowerShell. `uv sync` builds the web app the first tim
 
 ### 2. Run it
 
-Use two terminals.
-
-Terminal 1, the server, with accounts turned on:
+One command starts Neutral, with accounts turned on (macOS, Linux or Windows):
 
 ```bash
-# macOS or Linux
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server
+zof-neutral start
 ```
 
-```powershell
-# Windows (PowerShell)
-$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral server
-```
+Add `--no-accounts` to run single-user with no sign-in. A data folder you already used without accounts stays that way, and `start` prints how to turn them on.
 
-The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
+`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have, also with `--no-open` or without a terminal. With `--non-interactive` it stops instead and says what to do. To stop everything, run `zof-neutral stop`.
 
-The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
+The command prints the server's address, like `server: http://127.0.0.1:6767`. Port 6767 is used when it is free; otherwise the command picks another, and a restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins. Add `--no-open` to skip opening the browser, for example over SSH.
 
-Terminal 2: sign in from the CLI, then register this machine as a host. The commands are the same on macOS, Linux and Windows:
+The browser is signed in for you only on a server on this computer. Because that sign-in didn't come from your password, Neutral asks for your password before you invite a member or change a password.
+
+#### Run the server and host yourself
+
+To watch the server's output, or to connect this computer to a server elsewhere, run them separately. Terminal 1 runs the server (`ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server`, which opens the "Create admin" form on first start). Terminal 2 signs in and registers this computer as a host:
 
 ```bash
 zof-neutral login http://127.0.0.1:6767
 zof-neutral host --server http://127.0.0.1:6767
 ```
 
-`zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+`zof-neutral login` asks for the username and password you chose on the "Create admin" form, and saves this server as your default in `~/.zof-neutral/config.yaml`.
 
 To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 #### Run a separate test setup
 
-Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.yaml`. To try Neutral without touching them, give both terminals their own folder and a free port:
+Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.yaml`. To try Neutral without touching them, give it its own folders:
 
 ```bash
 export ZOF_NEUTRAL_DATA_DIR=/tmp/neutral-test/data     # database, accounts, sign-ins, logs
 export ZOF_NEUTRAL_CONFIG_HOME=/tmp/neutral-test/config # config.yaml, including the default server
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server --port 6800   # terminal 1
-zof-neutral login http://127.0.0.1:6800 && zof-neutral host --server http://127.0.0.1:6800   # terminal 2, same exports
+zof-neutral start                                       # stop it with `zof-neutral stop`, same exports
 ```
 
-The test server starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
+The test setup starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
 
 ### 3. Connect a coding agent
 
@@ -223,7 +215,7 @@ If the room's folder isn't in a git repository, the room makes one inside it, un
 3. Pick the next agent, check the brief, and press **Start**. The next agent continues on the same branch and files. The first one takes no more work.
 4. To put the agents' work in the room's folder, choose **Land** at the top of the room; on a phone or tablet it's in the member list. Only the room's owner and managers can. Zof checks the work first. If Zof isn't connected, Neutral only checks that the agents' changes don't conflict, shows you what will land, and lands it once you confirm. The room then says the work was not checked by Zof.
 
-Start the server with accounts (`ZOF_NEUTRAL_AUTH_ENABLED=1`, as in the [Quick start](#quick-start)). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
+Start the server with accounts, as `zof-neutral start` does in the [Quick start](#quick-start). Without them, Neutral can't reliably tell you from a program on the same computer, so an agent running there could confirm a Land itself.
 
 ### Before you share a room
 
@@ -255,15 +247,47 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 `zof-neutral room` lists the rooms you can open; `--json` prints them for scripts. `zof-neutral room "Checkout retry"` (a name or an ID) opens one in the chat screen: messages with who wrote them, the agents and what each is doing (working, idle, offline, or waiting for your approval), and who gets what you type. A message goes to the room's own agent unless it starts with an agent's name, like `@Codex`. `/people` lists everyone in the room. The server applies the same rules as in the browser.
 
+`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring` brings your own Claude Code or Codex work into a room (see [Bring your work into a room](#bring-your-work-into-a-room)); in a shell without a terminal, such as a coding agent's, the review opens in your browser.
+
+From Claude Code, install the `neutral` plugin (`/plugin marketplace add Zof-AI/claude-plugins`, then `/plugin install neutral@zof`) to get `/neutral:rooms`, `/neutral:status` and `/neutral:bring "Checkout retry"`, plus a one-line note when something waits for you. Codex gets the same skill from the same repository.
+
 In a room, `/land` shows whose work would land and `/land yes` lands it (owner and managers). `/handoff codex` shows the brief, and `/handoff codex to claude` starts the next agent (the person who added it). A teammate's request to your agent shows its full text, and `/waiting` lists your agents waiting for approval with a link to each. On a server with sign-in, landing, handing off and answering requests need your signed-in browser: the terminal then says so and prints the page to open.
 
 Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
+
+### Bring your work into a room
+
+Work you started in Claude Code or Codex on your own computer can join a room as a new agent. From the project folder where you worked, run:
+
+```bash
+zof-neutral room "Checkout retry" --bring
+```
+
+Neutral picks your most recent Claude Code or Codex session in that folder. It skips the sessions Neutral runs itself, such as a room's own agents, and prints the other sessions it found as `--from … --session …` options. For Codex it finds interactive sessions and `codex exec` runs, but not Codex's sub-agent threads. It then shows a brief of the work: what was asked, the replies, and the files that changed.
+
+Your files come too only when the folder is a git checkout of the room's repository on the room's computer. Files that look like secrets, such as `.env` or key files, are left out and listed. You read the brief and answer yes. If there's no terminal to answer in, as with `!zof-neutral room "Checkout retry" --bring` inside Claude Code, or on a server with sign-in, the room opens in your browser instead: check the brief there and press **Start**. Nothing starts until you do.
+
+A new agent joins the room as Claude Code or Codex, with its own copy of the work. Your folder's files, its current branch and your session are not changed. Neutral does add to the repository, as it does for every room agent: a branch `neutral/<room>/…` and refs under `refs/neutral/` for each agent's copy, and a `<project>-worktrees` folder next to your project that holds the copies.
+
+- `--from claude` or `--from codex` picks which agent's session to bring.
+- `--session <id>` picks one session; use it with `--from`.
+- `--brief-only` sends only the brief, without the folder's files; the brief then lists no files. Use it when the folder is not the room's repository, or is on another computer.
+- `--browser` opens the review in your browser even at a terminal.
+
+### Take a room's work home
+
+To keep going on a room's work in your own Claude Code, Codex or editor, run this in your checkout of the room's repository:
+
+```bash
+zof-neutral room "Checkout retry" --take
+```
+
+Neutral shows the room's landed work as one commit on a commit you already have, lists its files and any left out because they look like secrets, and asks before it makes the new branch `neutral/checkout-retry`. Your current branch and uncommitted work stay as they are; run `git switch neutral/checkout-retry` to continue. Add `--agent Codex` to take one agent's current work instead. You need the same access as for seeing the room's files.
 
 ### What isn't there yet
 
 - Agents that run on each person's own computer.
 - Asking you before a teammate's message reaches the room's first agent, while it is the only agent.
-- Adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
 
 ## Connectors on your machine
 
@@ -294,7 +318,7 @@ A server that others can reach (bound to `0.0.0.0`, or run in Docker) never make
 - **Atlassian, Linear, Notion and Sentry:** choose **Connect**, then sign in on the provider's page. Nothing to set up first.
 - **Slack and GitHub:** these need an app of your own, which an admin makes once. See [Set up Slack](#set-up-slack) and [Set up GitHub](#set-up-github). Until then, admins see **Set up** and members see that their admin needs to do it first.
 
-Sign-in needs accounts mode, which the Quick start turns on with `ZOF_NEUTRAL_AUTH_ENABLED=1`, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
+Sign-in needs accounts mode, which `zof-neutral start` turns on, because that is how the server knows its own address. Start the web app with `pnpm run dev --host 127.0.0.1` and open it at `http://127.0.0.1:5173`, so your sign-in cookie also reaches the server. After you sign in, you land back on the app you connected.
 
 - **Key-based servers:** add the key when you add the connector, or later with **Add my key**.
 
@@ -696,23 +720,20 @@ disable them.
 <details>
 <summary>Optional integrations and extras</summary>
 
-The Quick start installs the `all` extra. Sandbox providers, some model
-providers and some SDK harnesses are separate extras. Add them to the same
+The Quick start installs the `all` extra. The Kubernetes sandbox provider, some
+model providers and some SDK harnesses are separate extras. Add them to the same
 `uv sync` command, for example:
 
 ```bash
-uv sync --extra all --extra modal --extra e2b --group dev
+uv sync --extra all --extra kubernetes --group dev
 ```
 
 Available user-facing extras include:
 
 - **Model providers:** `bedrock`, `vertex`
-- **Sandbox providers:** `modal`, `daytona`, `blaxel`, `boxlite`, `microsandbox`,
-  `cwsandbox`, `e2b`, `islo`, `openshell`, `kubernetes`
+- **Sandbox providers:** `kubernetes` (Docker needs no extra)
 - **SDK harnesses:** `antigravity`, `copilot`, `cursor`, `agents-sdk`
 - **Storage and memory:** `s3`, `hindsight`
-
-The `antigravity` extra can't be combined with `modal` or `cwsandbox`.
 
 </details>
 
@@ -813,11 +834,12 @@ the same chat, sub-agents, terminals, and files, in sync with your laptop.
 
 [`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. One `docker compose up` runs the server on any host you have (a VPS,
 a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
-**Hugging Face Spaces**, **Modal**, **Cloudflare** (serverless, scale-to-zero),
+**Hugging Face Spaces**, **Cloudflare** (serverless, scale-to-zero),
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
-server can also provision a cloud sandbox per session (*managed hosts*), so no
+server can also run each session in its own
+[Docker sandbox](#run-each-session-in-a-docker-sandbox) or Kubernetes pod, so no
 laptop has to stay online. The guide also covers database options, sandbox
 setup and [branding/white-labeling](deploy/README.md#branding-white-labeling).
 
@@ -841,22 +863,70 @@ zof-neutral host  https://your-host    # new sessions can now run on this machin
 ### Run each session in a Docker sandbox
 
 If you self-host with Docker, the server can start every managed session in
-its own locked-down container on the same machine: non-root, read-only root
-filesystem, no capabilities, resource limits, an internal network whose only
-way out is a gateway that relays the server port (and, if you allow it,
-proxies public internet addresses only), and gVisor when it is installed. Build the host image, then start the stack with the
-overlay:
+its own disposable container on the same machine. It is built into Neutral:
+free, with no sandbox vendor or cloud account, and you can switch providers at
+any time. Each sandbox:
+
+- runs under gVisor, rootless Docker or user namespaces (plain rootful Docker
+  is refused unless you accept it);
+- runs as a non-root user with a read-only root filesystem, no capabilities,
+  `no-new-privileges`, and pids, memory and CPU limits;
+- mounts only its own workspace volumes, never the Docker socket or host paths;
+- sits on an internal network whose only way out is a gateway that relays the
+  server port and, if you allow it, proxies public addresses or an allow-list;
+- reaches models and git only through a proxy that the server runs for that
+  session, so no model key or git token ever enters the box. This includes
+  providers served by the [model relay](deploy/relay/README.md#docker-sandboxes);
+- is removed when the session ends, or within a minute of its 24-hour lifetime;
+- counts toward a per-machine cap (4 running sandboxes by default).
+
+Build the host image, then start the stack with the overlay:
 
 ```bash
 docker build -t zof-neutral-host:local --target host -f deploy/docker/Dockerfile .
 cd deploy/docker
 ZOF_NEUTRAL_DOCKER_HOST_IMAGE=zof-neutral-host:local \
   docker compose -f docker-compose.yaml -f docker-compose.docker-sandbox.yaml up -d
+docker compose exec zof-neutral zof-neutral sandbox docker-check
 ```
+
+On Docker Desktop or another daemon without gVisor, rootless Docker or user
+namespaces, `docker-check` says so. On a machine only you use, add
+`ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1` to the `up` command to accept the
+shared kernel.
+
+Not yet supported from a sandbox:
+
+- `git push`, because the proxy is read-only.
+- `gh` and opening pull requests, because the box holds no GitHub token.
+- Landing a room's work. Support for this is coming.
+
+These rules apply to sandboxes that use the proxy, meaning those with a GitHub
+repo or a keyed or relay model:
+
+- After a server restart, these sandboxes are ended cleanly, and the session's
+  next message starts a fresh one.
+- Give each server its own data folder: two servers that share one end each
+  other's sandboxes that use the proxy.
 
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
-covers the risk, the network modes and every option.
+covers the risk, isolation, the network modes and every option.
+
+### Add your own sandbox provider
+
+Core ships the `docker`, `kubernetes` and `agent_sandbox` providers. To run
+sessions on another sandbox service, write a small package: implement
+`SandboxHostLauncher` (add `SandboxExecTransport`, or extend
+`ExecModelHostLauncher`, if you exec into a running box), register it under the
+`zof_neutral.sandbox_providers` entry point, and name it in the server's
+`sandbox.provider`. No change to Neutral is needed.
+[Sandbox providers](docs/extending/sandbox_providers.md) has a worked example.
+
+The Modal, Daytona, Blaxel, CoreWeave, E2B, Gensee, Islo, OpenShell, Boxlite,
+microsandbox, AWS Lambda MicroVM and Databricks sandbox adapters are no longer
+in core. A config that names one stops the server at startup and says which
+providers remain.
 
 ## Collaborate with your team
 
@@ -870,6 +940,9 @@ ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server --background
 The Quick start turns it on, and the **Docker deploy in
 [Deploy a server](#deploy-a-server-and-use-it-from-your-phone) turns it on for
 you** (`ZOF_NEUTRAL_AUTH_ENABLED` defaults to `1` there).
+
+For `zof-neutral start`, the order is: `--accounts` or `--no-accounts`, then
+`ZOF_NEUTRAL_AUTH_ENABLED`, then what the data folder used before, then on.
 
 ### Invite your teammates
 

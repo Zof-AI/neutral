@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { RoomAgentMark } from "@/components/RoomAgentMark";
+import { RoomBringInDialog } from "@/components/RoomBringInDialog";
 import { RoomHandoffDialog } from "@/components/RoomHandoffDialog";
 import { RoomRemoveAgentDialog } from "@/components/RoomRemoveAgentDialog";
 import { isFeatureEnabled } from "@/lib/capabilities";
@@ -20,6 +21,7 @@ import { useRoomHasAgentCopies } from "@/hooks/useRoomHasAgentCopies";
 import { overlapWarning } from "@/lib/roomOverlap";
 import {
   addRoomAgent,
+  bringInPickFrom,
   patchRoomSettings,
   roomAgentState,
   roomMembersKey,
@@ -29,7 +31,7 @@ import {
   useRoomWork,
   type RoomAgent,
 } from "@/lib/roomMembers";
-import { Link } from "@/lib/routing";
+import { Link, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
 import { AVATAR_INITIALS_CLASS, userAvatarStyle, userInitials } from "@/lib/userBadge";
 import { cn } from "@/lib/utils";
 import { MobileHeaderButton } from "@/shell/MobileHeaderButton";
@@ -114,6 +116,15 @@ export function RoomMembersButton({
   // Land keeps following its run while the list is closed, so it stays mounted in its own node.
   const [landHost] = useState(() => document.createElement("div"));
   const landSlot = useCallback((node: HTMLElement | null) => node?.append(landHost), [landHost]);
+  // `zof-neutral room --bring` opens the room here, since only a signed-in browser may say yes.
+  const [params] = useSearchParams();
+  const replaceParams = useReplaceSearchParams();
+  const bringing = bringInPickFrom(params);
+  const closeBringIn = () => {
+    const next = new URLSearchParams(params);
+    for (const key of ["bring", "session", "host", "brief_only"]) next.delete(key);
+    replaceParams(next);
+  };
   if (!members) return null;
 
   const change = async (action: () => Promise<unknown>) => {
@@ -355,6 +366,18 @@ export function RoomMembersButton({
           sessionId={sessionId}
           agent={handingOff}
           addable={members.addable}
+          onStarted={() =>
+            void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
+          }
+        />
+      )}
+      {bringing && (
+        <RoomBringInDialog
+          key={`${bringing.hostId}:${bringing.source}:${bringing.sessionId}`}
+          sessionId={sessionId}
+          pick={bringing}
+          briefOnly={params.get("brief_only") === "1"}
+          onClose={closeBringIn}
           onStarted={() =>
             void queryClient.invalidateQueries({ queryKey: roomMembersKey(sessionId) })
           }

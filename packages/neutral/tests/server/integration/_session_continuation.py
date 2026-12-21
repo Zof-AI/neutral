@@ -248,7 +248,7 @@ def install_managed_sandbox(
         name=f"managed-{sandbox_id}",
         user_id=RESERVED_USER_LOCAL,
         token=f"{sandbox_id}-token",
-        provider="modal",
+        provider="docker",
         sandbox_id=sandbox_id,
         token_expires_at=int(time.time()) + 3600,
     )
@@ -262,7 +262,7 @@ def install_managed_sandbox(
                 server_url="https://managed-test.example.com",
                 launcher_factory=lambda: launcher,
                 token_ttl_s=3600,
-                provider="modal",
+                provider="docker",
             )
         ),
     )

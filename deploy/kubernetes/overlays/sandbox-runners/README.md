@@ -32,7 +32,7 @@ diagnostics only), create/delete Secrets (the per-Job token), and list events.
 | Namespace | Holds |
 |---|---|
 | `zof-neutral` | the server, its DB/PVC, its Secrets, the `zof-neutral-server` SA |
-| `zof-neutral-sandboxes` | runner Jobs (and their child Pods), the per-Job token Secrets, the harness-creds Secret, the powerless `zof-neutral-runner` SA, the scoped Role + RoleBinding |
+| `zof-neutral-sandboxes` | runner Jobs (and their child Pods), the per-Job token Secrets, the powerless `zof-neutral-runner` SA, the scoped Role + RoleBinding |
 
 The server SA's Job/Pod/Secret rights are a **namespaced Role** bound
 (cross-namespace) to `zof-neutral-sandboxes` only — so a compromised server can
@@ -122,35 +122,24 @@ by whoever created the Pod**, so before keying anything privileged on it:
    variant, which includes it — nothing to build. If you self-build instead,
    keep `kubernetes` in `ZOF_NEUTRAL_EXTRAS` (see `deploy/docker`) or
    `_ensure_sdk()` fails every launch, and point `images:` at your build.
-2. **Harness credentials.** The runners read their LLM / git credentials from a
-   Secret named by `secret_name` (default `zof-neutral-creds`); you create it out of
-   band after applying the overlay — see step 2 of **Apply**. It is deliberately
-   not checked in; for production prefer a sealed-secret / external-secrets Secret.
+2. **No credentials in runner Pods.** Model keys stay in the server's config and env,
+   and GitHub access comes from the server's GitHub connection (or Zof). Runner Pods
+   reach both through the server's **credential proxy** with a per-Pod token: see
+   [Credentials](#credentials-no-key-in-the-pod). A CNI that enforces NetworkPolicy
+   (Calico, Cilium, ...) is needed for `networkpolicy.yaml` to take effect.
 
 ## Apply
 
 ```sh
-# 1. RBAC, the runner namespace, the server sandbox config, and the Deployment patch.
+# RBAC, the runner namespace, the server sandbox config, the NetworkPolicies, the
+# credential-proxy Service port, and the Deployment patch.
 kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
-
-# 2. The harness-credentials Secret the runners read — created out of band, like
-#    the OIDC secret in ../../README.md. Add only the keys your agents use.
-kubectl create secret generic zof-neutral-creds -n zof-neutral-sandboxes \
-  --from-literal=ANTHROPIC_API_KEY=sk-ant-... \
-  --from-literal=OPENAI_API_KEY=sk-...
 ```
 
-Step 1 creates the runner namespace, both ServiceAccounts, the scoped Role +
-RoleBinding, and the server `sandbox:` config, and patches the server Deployment
-to run as `zof-neutral-server` with the config mounted. Step 2 supplies the model /
-git credentials — see [Model credentials](#model-credentials-llm-keys) and
-[Git credentials](#git-credentials-private-repositories) below for which keys to
-set (and a sealed-secret / external-secrets operator for production).
-
-> **The `secret_name` Secret must exist before the first managed launch.** Its
-> `envFrom` is non-optional, so a runner Pod whose Secret is missing never starts
-> — it stalls in `CreateContainerConfigError` rather than launching without
-> credentials. Create it (step 2) right after the `kubectl apply -k` in step 1.
+This creates the runner namespace, both ServiceAccounts, the scoped Role +
+RoleBinding, the server `sandbox:` config and the NetworkPolicies, adds the
+credential-proxy port to the server Service, and patches the server Deployment to
+run as `zof-neutral-server` with the config mounted.
 
 ## Server auth (managed hosts)
 
@@ -171,32 +160,43 @@ token. So how you front the server matters:
   tunnel additionally requires a *user* identity, which the per-launch host token
   does not carry, so the runner dial-back is refused (`403`) even though the host
   tunnel connects. This is a framework-level managed-host interaction shared by
-  **all** sandbox providers (Modal / Daytona / Islo / …), not specific to Kubernetes.
+  **all** sandbox providers (Docker / Kubernetes / …), not specific to Kubernetes.
 
 So front the server with **header or OIDC auth** — a reverse proxy / IdP injects
 the user identity on every request, including the runner WebSocket (see
 [`deploy/README.md`](../../../README.md#auth)) — or run it single-user.
 
-## Model credentials (LLM keys)
+## Credentials: no key in the Pod
 
-A fresh runner Pod has no model keys. They ride the **`zof-neutral-creds` Secret**
-(`secret_name`, projected into every Pod via `envFrom`) created in [Apply](#apply);
-the in-sandbox host forwards the standard harness credential vars to its runners.
-Which variables to inject — first-party APIs, gateways (`*_BASE_URL`),
-subscriptions — is identical to Modal; see the [variable table and per-plan
-recipes](../../../modal/README.md#llm-credentials-for-managed-sandboxes). For a
-Claude **subscription**, run `claude setup-token` on your own machine (one-time
-browser auth) and inject the long-lived token as `CLAUDE_CODE_OAUTH_TOKEN`. For
-env vars beyond the standard harness set, also set
-`ZOF_NEUTRAL_RUNNER_ENV_PASSTHROUGH=NAME1,NAME2`.
+Runner Pods (`provider: kubernetes`) hold no model key, git token or owner credential.
+The server runs one **credential proxy** listener (port `credential_proxy_port`,
+default `8788`); each Pod gets its own random route on it and a per-Pod token, kept in
+the per-Job Secret next to the launch token, never in the Pod spec.
 
-## Git credentials (private repositories)
+- **Models.** Put each key in `sandbox.host_config` as `api_key_ref: env:VAR` and set
+  `VAR` on the **server**. The Pod's config points at its proxy route instead (OpenAI
+  and Anthropic families; others are refused). Model-relay providers are not served
+  to Pods yet.
+- **Git.** Each GitHub HTTPS repo the session asked for is rewritten to its own proxy
+  route, read-only, with a one-repo token from Zof or the owner's GitHub connection.
+  Other repos have no route. The host credential route refuses these hosts.
+- **Refused:** `secret_name` and `secret_mounts` refuse the launch
+  (`credential_proxy_unavailable`), because they would put keys in the Pod.
+- **Network.** `networkpolicy.yaml` lets runner Pods reach only the server (tunnel +
+  proxy), DNS and public addresses, and opens the proxy port to runner Pods only.
+- **One server replica.** Each Pod's route lives in the server process that launched
+  it, so run exactly one replica with a `Recreate` rollout (this overlay sets both).
+  With several replicas, or a surge rollout, a Pod's traffic can land on a replica
+  that doesn't hold its route, and each replica's sweep would end the others' Pods.
+  The server can't detect replicas without more RBAC, so this is on you.
+- **Server restart.** A restart drops every route. Every 60 s the server ends running
+  proxied Pods it holds no route for, so their sessions relaunch on the next message.
+  It only looks at Pods labelled with its own `neutral.zof.ai/instance` (its namespace,
+  or `instance_id`), so servers sharing a runner namespace never end each other's Pods.
+- **NetworkPolicies need an enforcing CNI** (Calico, Cilium, ...). Without one they are
+  accepted but do nothing, and only the per-Pod token protects the proxy port.
 
-Inject an HTTPS token as `GIT_TOKEN` (GitLab: add `GIT_USERNAME=oauth2`) into the
-`zof-neutral-creds` Secret. The host image's git credential helper answers HTTPS auth
-from it for both the launch-time clone and the agent's later `fetch` / `push`,
-writing nothing to disk — use HTTPS repository URLs. Details by provider match the
-[Modal git guide](../../../modal/README.md#git-credentials-private-repositories).
+`provider: agent_sandbox` does not use the proxy yet and still reads `secret_name`.
 
 ## Configuration (`sandbox-config.yaml`)
 
@@ -205,12 +205,14 @@ writing nothing to disk — use HTTPS repository URLs. Details by provider match
 | `provider` | `kubernetes` (a Job with a fixed 7-day cap) or `agent_sandbox` (an agent-sandbox `Sandbox` that reclaims itself once idle): see [Self-reclaiming sandboxes](#self-reclaiming-sandboxes-provider-agent_sandbox). Both read this same `kubernetes:` block. |
 | `server_url` | URL the runner Pod's host dials back to (in-cluster service DNS by default). |
 | `keep_warm_s` | Optional, top-level under `sandbox:` (`agent_sandbox` only): seconds an idle sandbox stays warm (runner alive) after the last turn before it suspends — the single idle-suspend timing knob. Maps to the in-sandbox `runner.idle_timeout_s` and is authoritative over an explicit one. Unset → ~1h default. See [Watching and tuning the lifecycle](#watching-and-tuning-the-lifecycle). |
-| `host_config` | Optional, top-level under `sandbox:` (provider-agnostic, not inside `kubernetes:`): verbatim in-sandbox `~/.zof-neutral/config.yaml` content installed before `zof-neutral host` starts — e.g. a `providers:` block routing the `pi` harness through a self-hosted gateway (LiteLLM/vLLM). Server-managed: entries injected by a previous launch are replaced or removed on the next launch/resume; config created inside the sandbox survives. Keep secrets out via `api_key_ref: env:VAR`, resolved inside the runner Pod against the `secret_name` Secret. Validated at server startup. |
+| `host_config` | Optional, top-level under `sandbox:` (provider-agnostic, not inside `kubernetes:`): verbatim in-sandbox `~/.zof-neutral/config.yaml` content installed before `zof-neutral host` starts — e.g. a `providers:` block routing the `pi` harness through a self-hosted gateway (LiteLLM/vLLM). Server-managed: entries injected by a previous launch are replaced or removed on the next launch/resume; config created inside the sandbox survives. Keys as `api_key_ref: env:VAR`, resolved on the server and served through the credential proxy. Validated at server startup. |
 | `namespace` | Runner-Pod namespace (defaults to `zof-neutral-sandboxes`). |
-| `secret_name` | Harness-creds Secret projected into every Pod via `envFrom`. |
+| `secret_name` | `agent_sandbox` only: a Secret projected via `envFrom`. Refused for `kubernetes`. |
+| `instance_id` | Optional label value naming this server on its proxied Pods (default: `ns-<server namespace>`). Set it when two servers in one namespace share a runner namespace. |
+| `credential_proxy_port` | Port runner Pods reach the server's credential proxy on (default `8788`); keep `service-patch.yaml` and `networkpolicy.yaml` in step. |
 | `service_account` | ServiceAccount the runner Pods run as (powerless). |
 | `image` | Optional runner image override (defaults to the official multi-arch amd64/arm64 host image). |
-| `env` | Optional list of SERVER env-var names to inject as literal Pod env (prefer `secret_name` for credentials). |
+| `env` | Optional list of SERVER env-var names to inject as literal Pod env (never credentials). |
 | `node_selector` | Optional extra node labels, merged with a default `kubernetes.io/arch: amd64` — set that key to `arm64` to schedule runners on arm64 nodes. |
 | `resources` | Optional `requests` / `limits` (`cpu` / `memory` / `ephemeral-storage`) override. `ephemeral-storage` has no built-in default (a namespace `LimitRange` may supply one); set a request so the scheduler spreads sandboxes by disk and a limit so the kubelet evicts only a sandbox that exceeds it. |
 | `home_size_limit` | Optional `sizeLimit` for the writable-HOME `emptyDir` every runner Pod mounts — default `8Gi`; an explicit `null` restores an unbounded emptyDir. An emptyDir lives on the node's root filesystem, so on nodes with a small root disk one sandbox filling its HOME (tool caches, clones, build output) drives the whole node into disk pressure, and the kubelet then evicts by *node-wide* ranking — it can kill a tiny, innocent Pod to reclaim space from the offender. With a `sizeLimit` the kubelet evicts only the sandbox that outgrew its HOME. Size it above the `ephemeral-storage` limit you expect a session to need; the emptyDir counts against that limit too. |
@@ -411,9 +413,10 @@ config inside the runner Pod.
   for the clone step).
 - **403 on launch:** the server SA is missing the Role — re-apply this overlay
   and confirm the cross-namespace RoleBinding subject namespace is `zof-neutral`.
-- **Runner Pod stuck in `CreateContainerConfigError`:** the `secret_name` Secret
-  (`zof-neutral-creds`) doesn't exist in the runner namespace — its `envFrom` is
-  non-optional, so the Pod can't start. Create it (see [Apply](#apply)).
+- **Clone or model calls get `401` from the proxy:** the server restarted since the
+  Pod started (the sweep ends it within a minute), or more than one server replica
+  is running; see [Credentials](#credentials-no-key-in-the-pod). A refused connection means the proxy port is
+  missing from the Service or blocked by a NetworkPolicy.
 - **Host comes online but the session hangs / 403s on the first message:** the
   server is using the built-in `accounts` provider, which doesn't support the
   managed runner dial-back — see [Server auth](#server-auth-managed-hosts) (use

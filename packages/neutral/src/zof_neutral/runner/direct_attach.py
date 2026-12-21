@@ -64,6 +64,9 @@ _STARTUP_POLL_S: Final[float] = 0.01
 _SHUTDOWN_TIMEOUT_S: Final[float] = 2.0
 # How often an open writable attach asks again whether its session joined a room.
 TYPING_RECHECK_S: float = 2.0
+# A member's labels are saved within a join (see ``room_typing._CHECK_AFTER_S``); a later join
+# closes typing on the runner itself, which every input already checks, so asking stops here.
+TYPING_RECHECK_WINDOW_S: float = 60.0
 
 # The attach handler contract shared with ``runner/app.py``'s
 # ``terminal_resource_attach_ws`` route.
@@ -233,8 +236,9 @@ def create_direct_attach_app(
 async def _watch_typing(
     session_id: str, typing_refused: Callable[[str], Awaitable[str | None]], ended: list[str]
 ) -> None:
-    """Note in *ended* why typing stopped, once *typing_refused* gives a reason."""
-    while not ended:
+    """Note in *ended* why typing stopped, once *typing_refused* gives a reason in the window."""
+    deadline = asyncio.get_running_loop().time() + TYPING_RECHECK_WINDOW_S
+    while not ended and asyncio.get_running_loop().time() < deadline:
         await asyncio.sleep(TYPING_RECHECK_S)
         refused = await typing_refused(session_id)
         if refused is not None:

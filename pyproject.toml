@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zof-neutral"
 # Keep in sync with packages/neutral/src/zof_neutral/version.py's VERSION constant.
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 description = "Zof Neutral: declarative agent authoring and runtime framework"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -26,15 +26,14 @@ dependencies = [
     # one version, so a published `zof-neutral==X` must resolve the SDK wheels
     # built alongside it (release-zof-neutral.yml verifies these pins match the
     # release tag). Local/editable installs still resolve via tool.uv.sources.
-    "zof-neutral-client==0.25.0.dev0",
-    "zof-neutral-ui-sdk==0.25.0.dev0",
+    "zof-neutral-client==0.26.0.dev0",
+    "zof-neutral-ui-sdk==0.26.0.dev0",
     "pyyaml>=6.0,<7",
     # OpenClaw stores its wrapped acpx registry as JSON5.
     "json5>=0.10,<1",
     # openai-agents<0.18.2 omits a field required by openai>=2.45.
     # Keep this cap until the websockets<15 compatibility pin can be lifted.
     "openai>=1.0,<2.45",
-    # >=14: the `e2b` extra's SDK (>=2.26) needs rich>=14 (was >=13,<14).
     "rich>=14,<16",
     "prompt_toolkit>=3.0,<4",
     "mcp>=1.0,<2",
@@ -155,7 +154,7 @@ cockroachdb = [
 # `all` carries dependencies moved out of the default install that internal
 # CI / dev workflows still exercise.
 all = [
-    "databricks-sdk[sandbox]>=0.153,<1",
+    "databricks-sdk>=0.153,<1",
     "opentelemetry-sdk>=1.20,<2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.20,<2",
     "opentelemetry-exporter-otlp-proto-http>=1.20,<2",
@@ -177,43 +176,6 @@ azure = ["azure-core>=1.31,<2", "azure-identity>=1.17,<2", "azure-keyvault-keys>
 # lazily, so only users of this backend need the extra.
 s3 = ["boto3>=1.30,<2", "botocore>=1.30,<2"]
 vertex = ["google-auth>=2.0,<3"]
-# Modal sandbox launcher (`zof-neutral sandbox --provider modal`). The
-# launcher module ships in the base package and imports the SDK lazily,
-# so only users of the provider need this extra.
-modal = ["modal>=1.0,<2"]
-# Daytona sandbox launcher (`zof-neutral sandbox --provider daytona` and
-# server-managed `sandbox.provider: daytona`).
-# Same lazy-import posture as the modal extra. Pre-1.0 SDK: pin minor.
-daytona = ["daytona>=0.204,<1"]
-# Blaxel sandbox launcher (`zof-neutral sandbox --provider blaxel` and
-# server-managed `sandbox.provider: blaxel`).
-blaxel = ["blaxel>=0.4.1,<0.5"]
-# Boxlite sandbox launcher: server-managed `sandbox.provider: boxlite`, either
-# local embedded micro-VMs (KVM/HVF, no daemon) or a remote `boxlite serve`
-# pool. Same lazy-import posture as the modal/daytona extras. Pre-1.0 SDK: pin
-# minor.
-boxlite = ["boxlite>=0.9.5,<1"]
-# Microsandbox launcher: local libkrun microVMs with an optional embedded SDK.
-# Require 0.6.9 for upstream bug fixes and pin the beta SDK's minor version.
-microsandbox = ["microsandbox>=0.6.9,<0.7"]
-# CoreWeave Sandbox launcher (`zof-neutral sandbox --provider cwsandbox` and
-# server-managed `sandbox.provider: cwsandbox`).
-# Same lazy-import posture as above. Pre-1.0 SDK: pin minor.
-cwsandbox = ["cwsandbox>=0.24,<1"]
-# E2B sandbox launcher (`zof-neutral sandbox --provider e2b` and
-# server-managed `sandbox.provider: e2b`).
-# Same lazy-import posture as above.
-e2b = ["e2b>=2.26,<3"]
-# Islo sandbox launcher (`zof-neutral sandbox --provider islo` and
-# server-managed `sandbox.provider: islo`). The launcher module ships in
-# the base package and imports the SDK lazily, so only users of the
-# provider need this extra.
-islo = ["islo>=0.3.5,<0.4"]
-# NVIDIA OpenShell launcher (`zof-neutral sandbox --provider openshell`).
-# Self-hosted gRPC gateway; the SDK pulls grpcio + protobuf. Same
-# lazy-import posture as above. Pre-1.0 SDK: pin minor. 0.1 addresses
-# exec by sandbox name within a workspace.
-openshell = ["openshell>=0.1.0,<1"]
 # Workspace API server and client (packages/neutral/src/zof_neutral/api/workspace/v1alpha1/workspace.proto)
 # for the desktop fast track. `databricks` includes it; other installs opt in,
 # since pyqwest builds from source with Rust where it has no wheel. Pre-1.0: pin minor.
@@ -223,14 +185,6 @@ workspace-api = ["connectrpc>=0.13,<0.14"]
 # package and imports the official client lazily, so only users of the
 # provider need this extra.
 kubernetes = ["kubernetes>=36,<38"]
-# AWS Lambda MicroVMs launcher (server-managed `sandbox.provider:
-# lambda_microvm`). The launcher module ships in the base package and imports
-# boto3 lazily, so only users of the provider need this extra. Floor is the
-# `lambda-microvms` service-model GA release (botocore 1.43.35 and its matching
-# boto3), NOT the looser bedrock/s3 pin — an older boto3 passes the import
-# probe and then fails at `boto3.client("lambda-microvms")` with
-# UnknownServiceError.
-lambda-microvm = ["boto3>=1.43.35,<2", "botocore>=1.43.35,<2"]
 # Vault Transit backend for the credential store's SecretCipher — the
 # non-AWS alternative to the built-in KMS cipher (selected by
 # ZOF_NEUTRAL_CREDENTIAL_VAULT_KEY). hvac is imported lazily, like boto3, so
@@ -306,7 +260,7 @@ nimble = ["nimble-python>=1.2.0,<2"]
 # (`zof-neutral-client`, `zof-neutral-ui-sdk`) and the sub-package's own
 # `[project].version` in `packages/slack/pyproject.toml`.
 slack = [
-    "zof-neutral-slack==0.25.0.dev0",
+    "zof-neutral-slack==0.26.0.dev0",
 ]
 # PostgreSQL storage backend. The server builds a psycopg engine whenever
 # the database URI is Postgres (``ZOF_NEUTRAL_DATABASE_URI=postgresql+psycopg://…``
@@ -319,7 +273,7 @@ postgres = ["psycopg[binary]>=3.1,<4"]
 databricks = [
     # 0.153 is the first SDK with streaming Sandbox command execution; the
     # `sandbox` extra adds the grpcio it runs over.
-    "databricks-sdk[sandbox]>=0.153,<1",
+    "databricks-sdk>=0.153,<1",
     "opentelemetry-distro>=0,<1",
     # Databricks uses a Postgres control plane (Lakebase); reuse the single
     # psycopg pin from the `postgres` extra so the two never drift.
@@ -355,7 +309,7 @@ lint = [
     "pyrefly==1.1.1",
     "pre-commit>=3.5",
     # Bundled protoc for scripts/gen_protobuf.py. Capped <=1.81.1 so gencode stays
-    # protobuf 6.x: cwsandbox/modal pin a 6.x runtime, and a 7.x runtime still loads it.
+    # protobuf 6.x; a 7.x runtime still loads it.
     "grpcio-tools>=1.68,<=1.81.1",
     # protoc plugin for the Connect RPC stubs (packages/neutral/src/zof_neutral/api/**/*_connect.py).
     # Keep in step with the connectrpc runtime pin.
@@ -436,19 +390,11 @@ zof-neutral = "zof_neutral.cli:main"
 default-groups = []
 
 # `antigravity` requires protobuf>=7 (google-antigravity ships gencode
-# compiled against protobuf 7.x). The following extras/groups all cap their
-# own transitive deps at protobuf<7, making them mutually exclusive with
-# `antigravity`. Declaring conflicts lets uv resolve each set in an isolated
-# fork rather than failing the whole lockfile or silently downgrading
-# shared dependencies like databricks-sdk.
-#   cwsandbox:  protobuf<7 (cwsandbox itself)
-#   modal:      protobuf<7 (modal itself)
-#   lint group: protobuf<7 (grpcio-tools<=1.81.1 requires protobuf<7) — only
-#               conflicts with antigravity, not with cwsandbox/modal
+# compiled against protobuf 7.x). The lint group caps protobuf<7
+# (grpcio-tools<=1.81.1), so it is declared mutually exclusive with
+# `antigravity` and uv resolves each in an isolated fork.
 # `databricks` needs no entry: databricks-sdk>=0.153 accepts protobuf 7.
 conflicts = [
-    [{ extra = "antigravity" }, { extra = "cwsandbox" }],
-    [{ extra = "antigravity" }, { extra = "modal" }],
     [{ group = "lint" }, { extra = "antigravity" }],
 ]
 

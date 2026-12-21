@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.server.neutral_room_brief import (
     BRIEF_CAP,
+    BRIEF_ONLY_CLOSING_LINE,
     CLOSING_LINE,
     Brief,
     BriefLine,
@@ -55,6 +56,30 @@ def test_brief_decisions_are_verbatim_replies():
         assert f"> Reply {n}\n> line two of {n}" in text
     assert "line two of 1" not in text
     assert "Docs drafted." not in text  # another agent's reply
+
+
+def _section_of(text, title):
+    return next(part for part in text.split("\n## ") if part.startswith(title))
+
+
+def test_the_latest_reply_is_quoted_once_under_open_items():
+    one = render_brief(_brief())
+    assert one.count("Kept the payment ID stable.") == 1
+    assert "Kept the payment ID" in _section_of(one, "Open items")
+    assert "Only one reply so far; it is under Open items." in _section_of(one, "Decisions")
+
+    replies = [BriefLine("Codex", f"Step {n} done.", by="codex") for n in range(3)]
+    three = render_brief(_brief([*ROOM_LINES, *replies]))
+    decisions = _section_of(three, "Decisions")
+    assert "> Step 1 done." in decisions and "Step 2 done." not in decisions
+    assert "Reply 3 of 3 is under Open items." in decisions
+    assert three.count("Step 2 done.") == 1
+
+
+def test_a_brief_without_files_neither_lists_nor_points_to_them():
+    text = render_brief(_brief(files=[FileStat("pay.py", 2, 1)]), files_came=False)
+    assert "## Files changed" not in text and "pay.py +2 -1" not in text
+    assert text.endswith(BRIEF_ONLY_CLOSING_LINE) and "Read files in your copy" not in text
 
 
 def test_brief_marks_no_check():

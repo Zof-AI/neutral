@@ -116,13 +116,17 @@ export function agentRunMarks(
 ): Map<number, AgentRunMark> {
   const marks = new Map<number, AgentRunMark>();
   let previous: string | null = null;
+  // Room members take turns by design, and Zof's notice marks a room's hand-off. The own
+  // agent's live turn streams under its native id, so only a plain chat gets the divider.
+  const inRoom = bubbles.some(
+    (bubble) => bubble.kind === "assistant" && ROOM_AGENT_TURN.test(bubble.responseId),
+  );
   bubbles.forEach((bubble, index) => {
     if (bubble.kind !== "assistant") return;
     if (bubble.agent !== undefined && OWN_HEADER_AGENTS.has(bubble.agent)) return;
     const agent = roomTurnAgent(bubble) ?? resolve(bubble.agent);
     if (agent === null || agent.key === previous) return;
-    // Room members take turns by design; only a session's agent changing is a switch.
-    const switched = previous !== null && !ROOM_AGENT_TURN.test(bubble.responseId);
+    const switched = previous !== null && !inRoom;
     marks.set(index, { agent, switched });
     previous = agent.key;
   });

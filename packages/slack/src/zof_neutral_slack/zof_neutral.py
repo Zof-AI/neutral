@@ -212,7 +212,7 @@ class ValidatedServer:
     ``managed_hosts`` is whether the server can provision a sandbox for a
     session itself, so setup can offer that instead of dead-ending a user who
     runs no host of their own. ``managed_host_provider`` names the backing
-    provider (e.g. ``"modal"``) for the menu label, and is ``None`` when the
+    provider (e.g. ``"docker"``) for the menu label, and is ``None`` when the
     server doesn't name one.
 
     ``managed_support_known`` is whether the capability probe was actually

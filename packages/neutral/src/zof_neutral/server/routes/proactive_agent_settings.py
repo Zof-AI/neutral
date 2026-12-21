@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, local_single_user_enabled
+from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider, single_user_server
 from zof_neutral.server.proactive_agent import PROACTIVE_AGENT_ID
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.stores import PermissionStore
@@ -76,7 +76,7 @@ def create_proactive_agent_settings_router(
     async def _can_manage(user_id: str) -> bool:
         # The one local user manages the workspace, whether or not the server
         # happens to have a permission store.
-        if permission_store is None or local_single_user_enabled():
+        if permission_store is None or single_user_server():
             return True
         return await asyncio.to_thread(permission_store.is_admin, user_id)
 
@@ -117,7 +117,7 @@ def create_proactive_agent_settings_router(
             lambda: store.set_workspace_enabled(
                 body.enabled,
                 actor=user_id,
-                require_admin=permission_store is not None and not local_single_user_enabled(),
+                require_admin=permission_store is not None and not single_user_server(),
             )
         )
         return await _settings(user_id)

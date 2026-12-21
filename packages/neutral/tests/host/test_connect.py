@@ -5491,6 +5491,24 @@ def test_cleanup_runners_stops_what_its_runners_started(tmp_path: Path) -> None:
             proc.stdout.close()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions")
+def test_a_stop_signal_also_stops_what_the_runners_started(tmp_path: Path) -> None:
+    """Closing the host's terminal window (SIGHUP) or SIGTERM must not leave a runner's child."""
+    host = _make_host_process()
+    proc, child_pid = _runner_with_stubborn_child()
+    host._runners["runner_a"] = _RunnerHandle(proc=proc, log_path=tmp_path / "runner_a.log")
+    try:
+        host.stop_runners_on_signal_exit()
+
+        assert not _proc.process_alive(child_pid)
+        assert proc.wait(timeout=5.0) == -signal.SIGTERM
+    finally:
+        _kill_if_alive(child_pid)
+        _kill_if_alive(proc.pid)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+
 def test_a_second_ctrl_c_during_cleanup_still_kills_the_runners(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -6053,8 +6071,8 @@ def test_build_runner_env_allowlists_host_env_and_strips_secrets(tmp_path: Path)
         "KUBECONFIG": "/home/alice/.kube/config",
         "SSH_AUTH_SOCK": "/private/tmp/com.apple.launchd.7Qk/Listeners",
         "BROWSER": "www-browser",
-        "GIT_SSL_CAINFO": "/etc/openshell-tls/ca-bundle.pem",
-        "GIT_SSL_CAPATH": "/etc/openshell-tls/certs",
+        "GIT_SSL_CAINFO": "/etc/sandbox-tls/ca-bundle.pem",
+        "GIT_SSL_CAPATH": "/etc/sandbox-tls/certs",
         "CLAUDE_CODE_SKIP_BEDROCK_AUTH": "1",
         "ZOF_NEUTRAL_BACKGROUND_TITLE_CLAUDE_MODEL": "sonnet",
         "ZOF_NEUTRAL_DATABRICKS_EXTRA_HEADERS": '{"x-databricks-route-hint": "instance-abc"}',
@@ -6132,8 +6150,8 @@ def test_build_runner_env_allowlists_host_env_and_strips_secrets(tmp_path: Path)
     # runner to a local browser instead of the one the user configured.
     assert env["BROWSER"] == "www-browser"
     # git's CA paths are trust stores, not secrets; git ignores SSL_CERT_FILE.
-    assert env["GIT_SSL_CAINFO"] == "/etc/openshell-tls/ca-bundle.pem"
-    assert env["GIT_SSL_CAPATH"] == "/etc/openshell-tls/certs"
+    assert env["GIT_SSL_CAINFO"] == "/etc/sandbox-tls/ca-bundle.pem"
+    assert env["GIT_SSL_CAPATH"] == "/etc/sandbox-tls/certs"
     # CLAUDE_CODE_SKIP_BEDROCK_AUTH disables AWS SigV4 auth for LiteLLM
     # proxies — a non-secret boolean, same rationale as CLAUDE_CODE_USE_BEDROCK.
     assert env["CLAUDE_CODE_SKIP_BEDROCK_AUTH"] == "1"

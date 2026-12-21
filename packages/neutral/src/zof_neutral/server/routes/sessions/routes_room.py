@@ -18,6 +18,7 @@ from zof_neutral.server.auth import (
     UnifiedAuthProvider,
 )
 from zof_neutral.server.neutral_room_brief import BRIEF_CAP
+from zof_neutral.server.neutral_room_bring import bring_in_preview, start_bring_in
 from zof_neutral.server.neutral_room_changes import (
     RoomChanges,
     RoomChangesReader,
@@ -37,6 +38,7 @@ from zof_neutral.server.neutral_room_land import (
 from zof_neutral.server.neutral_room_lanes import stop_agent, stop_all_agents
 from zof_neutral.server.neutral_room_requests import APPROVE_IN_BROWSER, RoomRequests, waiting_for
 from zof_neutral.server.neutral_room_switch import as_ordinary_chat, requests_expired_before
+from zof_neutral.server.neutral_room_take import TakenWork, take_work
 from zof_neutral.server.neutral_room_undo import RoomUndo, undo_agent_work
 from zof_neutral.server.neutral_rooms import MEMBER_ROOM_LABEL, RoomService, room_settings
 from zof_neutral.server.routes._agent_origin import is_agent_connection
@@ -46,6 +48,7 @@ from zof_neutral.server.routes._auth_helpers import (
     require_workspace_files,
 )
 from zof_neutral.server.routes._browser_session import needs_person, require_person, session_page
+from zof_neutral.session_import.models import ImportSource
 from zof_neutral.stores import ConversationStore
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.util.uuid import parse_uuid
@@ -119,6 +122,8 @@ class LandPreview(BaseModel):
     removed: int = 0
     # The Land commit message the dialog starts from; empty while a Land runs.
     message: str = ""
+    # Secret-looking files the agents changed, which Land leaves out.
+    withheld: list[str] = Field(default_factory=list)
 
 
 class HandoffDraft(BaseModel):
@@ -186,6 +191,66 @@ class StartHandoff(BaseModel):
     stop_background: bool = False
     # The person's choice to end the agent's running turn; without it such a hand-off is refused.
     stop_turn: bool = False
+
+
+class BringInSource(BaseModel):
+    """A session on one of the caller's own computers, as its local import lists it."""
+
+    model_config = ConfigDict(extra="forbid")
+    host_id: str = Field(min_length=1, max_length=64)
+    source: ImportSource
+    session_id: str = Field(min_length=1, max_length=128)
+    # The person's choice to send the brief without the folder's files.
+    brief_only: bool = False
+
+
+class BringInFile(BaseModel):
+    """One file the folder's work changes; counts are null for a binary file."""
+
+    path: str
+    added: int | None = None
+    removed: int | None = None
+
+
+class BringInDraft(BaseModel):
+    """The brief, its size, and whether the session's folder can come in with it."""
+
+    brief: str
+    chars: int
+    tokens: int
+    workspace: str | None
+    same_repo: bool
+    # Why only the brief can come in; null when the folder comes too.
+    brief_only_reason: str | None
+    # New or changed files that stay behind because they look like secrets.
+    withheld: list[str] = []
+    # What the folder held when reviewed; Start copies exactly this or refuses.
+    tree: str | None = None
+    # The files that come in, with their line counts, as the room's computer listed them.
+    files: list[BringInFile] = []
+
+
+class StartBringIn(BringInSource):
+    """A person's Start: the agent that takes the work on, and the brief they reviewed."""
+
+    harness: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    model: str | None = Field(default=None, min_length=1, max_length=64)
+    # The brief the person reviewed; an edited one over the cap is refused with its size.
+    brief: str = Field(min_length=1, max_length=BRIEF_CAP * 4)
+    # The preview's tree; required unless only the brief comes in.
+    tree: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+
+
+class TakeWork(BaseModel):
+    """What to take home, and the commits the caller's checkout already has."""
+
+    model_config = ConfigDict(extra="forbid")
+    # An agent's key or name; left out, the room's landed work.
+    agent: str | None = Field(default=None, min_length=1, max_length=120)
+    have: list[Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]] = Field(
+        min_length=1, max_length=64
+    )
 
 
 class RoomSettingsPatch(BaseModel):
@@ -363,6 +428,25 @@ def register_room_routes(
         refusal = "Undo in the browser, signed in." if needs_person(request, auth) else None
         return await changes.changes(conv, user_id, refusal=refusal)
 
+    @router.post("/sessions/{session_id}/take")
+    async def take_room_work(request: Request, session_id: str, body: TakeWork) -> TakenWork:
+        """One commit of the room's landed work, or an agent's, for the caller's own checkout."""
+        conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        if is_agent_connection(request):
+            # The work goes to a person's own checkout, never to an agent holding their token.
+            raise ZofNeutralError(
+                "An agent can't take a room's work. Run --take yourself.",
+                code=ErrorCode.FORBIDDEN,
+            )
+        require_rooms()
+        # The same rule as seeing the room's file names: taking changes nothing in the room.
+        if not await files_allowed(user_id, conv):
+            raise ZofNeutralError(
+                "You need edit access, or the owner's file sharing, to take this room's work.",
+                code=ErrorCode.FORBIDDEN,
+            )
+        return await take_work(changes, conv, body.agent, body.have)
+
     @router.get("/sessions/{session_id}/changes/file")
     async def room_changed_file(
         request: Request,
@@ -428,6 +512,7 @@ def register_room_routes(
             confirm=work.confirm,
             agents=[LandingAgent(**agent) for agent in work.agents],
             message=await land.default_message(conv, work.names),
+            withheld=list(work.withheld),
             **work.total,
         )
 
@@ -524,6 +609,45 @@ def register_room_routes(
             user_id,
             stop_background=body.stop_background,
             stop_turn=body.stop_turn,
+        )
+        owner = await asyncio.to_thread(rooms.owner, conv.id)
+        return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)
+
+    @router.post("/sessions/{session_id}/bring-in/preview")
+    async def preview_bring_in(
+        request: Request, session_id: str, body: BringInSource
+    ) -> BringInDraft:
+        """The brief from a session on the caller's own computer; nothing is stored."""
+        conv, user_id = await person_acting(request, session_id, "bring work into this room")
+        draft = await bring_in_preview(
+            rooms,
+            request.app,
+            conv,
+            user_id,
+            body.host_id,
+            body.source,
+            body.session_id,
+            brief_only=body.brief_only,
+        )
+        return BringInDraft(**draft)
+
+    @router.post("/sessions/{session_id}/bring-in", status_code=201)
+    async def start_room_bring_in(
+        request: Request, session_id: str, body: StartBringIn
+    ) -> dict[str, Any]:
+        """The person's Start: a new room agent begins on a copy of the session's work."""
+        conv, user_id = await person_acting(request, session_id, "bring work into this room")
+        target = HandoffTarget(body.harness, body.name, body.model)
+        agent = await start_bring_in(
+            rooms,
+            request,
+            conv,
+            user_id,
+            (body.host_id, body.source, body.session_id),
+            target,
+            body.brief,
+            tree=body.tree,
+            brief_only=body.brief_only,
         )
         owner = await asyncio.to_thread(rooms.owner, conv.id)
         return await asyncio.to_thread(rooms.describe, conv.id, agent, user_id, owner)

@@ -30,6 +30,7 @@ from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     MAIN_HANDED_LABEL,
     REPORTS_BACKGROUND_WORK,
+    SNAPSHOT_LABEL,
     RoomAgent,
     Turn,
     _display_names,
@@ -251,9 +252,18 @@ async def start_handoff(
                 )
             unmark_handed_off(source.session_id)
             raise
+        await _starts_from(rooms, created, saved["commit"])
         notice = await _announce(rooms, room, source, created, started_by)
     _first_turn(rooms, app, room, created, brief, started_by, notice)
     return created
+
+
+async def _starts_from(rooms: RoomService, created: RoomAgent, commit: str) -> None:
+    """Diff the successor's first turn from the work it took over, never crediting it that work."""
+    if created.session_id is not None:
+        await asyncio.to_thread(
+            rooms.store.set_labels, created.session_id, {SNAPSHOT_LABEL: commit}
+        )
 
 
 async def _announce(
@@ -412,6 +422,7 @@ async def _switch_chat_held(
                 # The snapshot's repository, where the branch was made.
                 workspace=fresh.workspace,
             )
+            await _starts_from(rooms, created, commit)
             # Only now do untagged messages go to it: it runs on the chat's work.
             await asyncio.to_thread(
                 _save_source, rooms, room, replace(source, idle=True, handed_to=created.key)
@@ -811,6 +822,12 @@ async def _push(rooms: RoomService, app: Any, source: RoomAgent, branch: str) ->
     pushed = await _step(rooms, app, source, "push_branch", {"branch": branch}, failed)
     if pushed.get("reason") == "no_remote":
         raise ZofNeutralError(HANDOFF_NEEDS_REMOTE, code=ErrorCode.CONFLICT)
+    if pushed.get("reason") == "secrets":
+        raise ZofNeutralError(
+            f"{failed} Its branch has a commit that changes a file that looks like a secret "
+            "(such as .env). Take that commit off the branch, then try again.",
+            code=ErrorCode.CONFLICT,
+        )
     if pushed.get("pushed") is not True:
         raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
     raise ZofNeutralError(OTHER_HOST_NOT_READY, code=ErrorCode.CONFLICT)

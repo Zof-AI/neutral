@@ -223,7 +223,7 @@ def test_child_agent_mutation_capability_requires_effective_owner(
     level: int,
 ) -> None:
     """An agent creator with inherited non-owner access cannot edit a child."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     parent = conv_store.create_conversation()
     child = conv_store.create_conversation(
         kind="sub_agent",
@@ -249,7 +249,7 @@ def test_child_agent_mutation_capability_inherits_owner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The parent owner and agent creator may edit the child agent."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     parent = conv_store.create_conversation()
     child = conv_store.create_conversation(
         kind="sub_agent",
@@ -396,7 +396,7 @@ def test_agent_owner_allows_creator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The recorded creator may mutate their session-scoped agent."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     perm_store.ensure_user(ALICE)
     # No raise == allowed.
     require_agent_owner(ALICE, _session_agent(created_by=ALICE), perm_store)
@@ -407,7 +407,7 @@ def test_agent_owner_rejects_non_creator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A different user (e.g. a shared editor) is refused with 403."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     perm_store.ensure_user(BOB)
     with pytest.raises(ZofNeutralError) as exc:
         require_agent_owner(BOB, _session_agent(created_by=ALICE), perm_store)
@@ -419,7 +419,7 @@ def test_agent_owner_admin_bypass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A workspace admin may mutate an agent they do not own."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     perm_store.ensure_user(BOB)
     perm_store.set_admin(BOB, True)
     require_agent_owner(BOB, _session_agent(created_by=ALICE), perm_store)
@@ -427,7 +427,7 @@ def test_agent_owner_admin_bypass(
 
 def test_agent_owner_disabled_auth_allows(monkeypatch: pytest.MonkeyPatch) -> None:
     """With no permission store (auth off), the check is a no-op."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     require_agent_owner(None, _session_agent(created_by=ALICE), None)
 
 
@@ -436,8 +436,23 @@ def test_agent_owner_single_user_allows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Local single-user mode short-circuits to allow (no second identity)."""
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: True)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: True)
     require_agent_owner(None, _session_agent(created_by=None), perm_store)
+
+
+def test_agent_owner_refuses_non_creator_on_started_accounts_server(
+    perm_store: SqlAlchemyPermissionStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`zof-neutral start` marks its server single-user; with accounts on, members are checked."""
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_OIDC_ISSUER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
+    perm_store.ensure_user(BOB)
+    with pytest.raises(ZofNeutralError) as exc:
+        require_agent_owner(BOB, _session_agent(created_by=ALICE), perm_store)
+    assert exc.value.code == ErrorCode.FORBIDDEN
 
 
 def test_agent_owner_legacy_null_is_admin_only(
@@ -451,7 +466,7 @@ def test_agent_owner_legacy_null_is_admin_only(
     deletion), so an unowned agent can only be mutated by an admin; the original
     owner must re-upload to get a properly owned agent.
     """
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
     conv = conv_store.create_conversation()
     perm_store.ensure_user(ALICE)
     perm_store.grant(ALICE, conv.id, LEVEL_OWNER)

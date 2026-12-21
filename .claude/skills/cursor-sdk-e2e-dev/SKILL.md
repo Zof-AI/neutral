@@ -127,7 +127,7 @@ that works, the full stack is good: key, egress, bridge, harness.
 - **Spawn env:** `_build_cursor_spawn_env` in `packages/neutral/src/zof_neutral/runtime/workflow.py`
 
 ```bash
-# Unit tests (use --frozen; the cwsandbox extra is unsatisfiable on public PyPI here)
+# Unit tests (use --frozen)
 uv run --frozen --group test python -m pytest \
   packages/neutral/tests/inner/test_cursor_executor.py \
   packages/neutral/tests/runtime/test_cursor_spawn_env.py \

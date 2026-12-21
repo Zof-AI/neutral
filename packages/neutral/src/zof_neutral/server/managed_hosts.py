@@ -33,9 +33,8 @@ stores into ``create_app``):
    ``<data_dir>/config.yaml``)::
 
        sandbox:
-         # lakebox|databricks|modal|daytona|blaxel|boxlite|cwsandbox|islo|
-         # e2b|openshell|kubernetes|microsandbox|gensee
-         provider: modal
+         # docker|kubernetes|agent_sandbox, or one added by a plugin package
+         provider: docker
          server_url: https://zof-neutral.example.com
          # For SEVERAL providers, replace `provider:` with a `providers:`
          # list (mutually exclusive); a create picks one by name via
@@ -74,116 +73,16 @@ stores into ``create_app``):
                  base_url: http://litellm.litellm.svc.cluster.local/v1
                  api_key_ref: env:LITELLM_API_KEY
                  wire_api: chat
-         modal:                   # optional block
-           image: docker.io/me/zof-neutral-host:latest  # default: official image
-           secrets: [zof-neutral-llm]  # Modal secrets injected as sandbox env
-                                     # (harness LLM keys, gateway URLs)
-         boxlite:                 # optional block (provider: boxlite)
-           image: docker.io/me/zof-neutral-host:latest    # shared; default: official
-           env: [OPENAI_API_KEY, GIT_TOKEN]            # shared; SERVER env var NAMES
-           disk_size_gb: 100                           # shared; default: SDK default
-           # exactly one mode (mutually exclusive):
-           cloud: {endpoint: https://boxlite.example.com:8100}  # CLOUD; key: BOXLITE_API_KEY env
-           # local: {home_dir: /data/boxlite, registry: {...}}  # LOCAL (default if omitted)
-         daytona:                 # optional block (provider: daytona)
-           # snapshot: host-release  # supplies the image, cpu, memory, and disk
-           image: docker.io/me/zof-neutral-host:latest  # default: official image
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES whose
-                                             # values are injected as
-                                             # sandbox env
-           cpu: 4                 # optional; default: 2
-           memory: 8              # optional; GiB, default: 4
-           disk: 20               # optional; GiB, default: Daytona's
-           auto_stop_minutes: 60  # optional; idle minutes before Daytona
-                                  # stops a sandbox (default: never)
-           auto_delete_interval: 60  # optional; minutes a STOPPED sandbox
-                                     # lingers before Daytona deletes it
-                                     # (default: never)
-           secrets: {ENV_VAR_NAME: daytona-secret-name}  # optional; pre-created Daytona secret
-         blaxel:                  # optional block (provider: blaxel)
-           image: blaxel/zof-neutral-host:TAG  # optional fixed tag override
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES
-           region: us-was-1       # optional
-           memory_mb: 4096        # optional; default: 4096
-           ttl: 24h               # optional; default maximum age: 24h
-         islo:                    # optional block (provider: islo)
-           image: docker.io/me/zof-neutral-host:latest  # default: official image
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES injected
-                                             # as sandbox env
-           base_url: https://api.islo.dev    # optional API override
-           gateway_profile: default          # optional Islo gateway profile
-           snapshot_name: warm-host          # optional Islo snapshot name
-           workdir: /root/workspace          # optional sandbox workdir
-           vcpus: 2
-           memory_mb: 4096
-           disk_gb: 20
-          idle_pause_after_s: 900           # optional; null disables idle pause
-         openshell:               # optional block (provider: openshell)
-           image: docker.io/me/zof-neutral-host:latest  # default: official image
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES injected
-                                             # as sandbox env
-           cluster: my-gateway              # optional OpenShell gateway name
-         microsandbox:            # optional block (provider: microsandbox)
-           image: docker.io/me/zof-neutral-host:latest  # default: official image
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES injected
-                                             # as sandbox env
-           cpus: 2                           # default 2
-           memory_mib: 4096                  # default 4096
-           idle_timeout_s: 86400             # default 24h; 0 disables draining
-           network: host                     # host (default)|public-only|all
-           host_ports: [8317]                # extra guest-to-host ports (the
-                                             # server_url port is always allowed)
-         gensee:                 # optional block (provider: gensee)
-           endpoint: https://sandbox.gensee.ai
-           api_token_env: GENSEE_CONTROLLER_API_TOKEN
-           workspace_root: /mnt/gensee-tclone/workspaces
-           env: [OPENAI_API_KEY, GIT_TOKEN]  # SERVER env var NAMES injected
-         lambda_microvm:          # optional block (provider: lambda_microvm)
-           region: us-east-1                 # AWS region (default: ambient boto3)
-           image_identifier: arn:aws:lambda:us-east-1:123:microvm-image:zof-neutral-host
-           image_version: "1.0"              # optional; default: latest
-           execution_role_arn: arn:aws:iam::123:role/zof-neutral-microvm-exec
-           env: [ANTHROPIC_API_KEY, GIT_TOKEN]  # SERVER env var NAMES injected
-                                                # as MicroVM env
+         docker:                  # optional block (provider: docker)
+           image: ghcr.io/zof-ai/zof-neutral-host:latest  # default: official image
+           env: [GIT_TOKEN]       # SERVER env var NAMES injected as sandbox env
 
-   Most providers default to a public prebaked host image, so
-   ``provider`` + ``server_url`` is a complete config. Gensee instead starts a
-   provider-managed runtime. Registry-backed
-   providers use ``ghcr.io/zof-ai/zof-neutral-host:latest`` (see
-   :data:`zof_neutral.onboarding.sandboxes.base.DEFAULT_HOST_IMAGE`); Blaxel uses
-   ``blaxel/zof-neutral-host:latest``, which adds its required ``sandbox-api``.
-   Both defaults remain overridable. Use a private immutable Blaxel image when
-   a production rollout must stay on fixed image contents.
-   Provider credentials are NOT in this file
-   (12-factor): the Modal launcher reads ``MODAL_TOKEN_ID`` /
-   ``MODAL_TOKEN_SECRET`` (or ``~/.modal.toml``) and the Daytona
-   launcher reads ``DAYTONA_API_KEY`` (plus optional
-   ``DAYTONA_API_URL`` / ``DAYTONA_TARGET`` /
-   ``DAYTONA_OUTBOUND_PROXY_URL``), and the Islo launcher
-   reads ``ISLO_API_KEY`` (plus optional ``ISLO_BASE_URL``) from the
-   server process environment. Gensee reads the environment variable named by
-   ``sandbox.gensee.api_token_env`` (``GENSEE_CONTROLLER_API_TOKEN`` by
-   default). The Blaxel launcher reads ``BL_WORKSPACE``
-   and ``BL_API_KEY`` or the local ``bl login`` profile. The OpenShell
-   launcher needs no API key:
-   it connects to the gateway made active with ``openshell gateway
-   select`` (``$OPENSHELL_GATEWAY`` / ``~/.config/openshell/active_gateway``,
-   or ``sandbox.openshell.cluster``), so the server process needs
-   OpenShell gateway access. The microsandbox launcher needs no
-   credentials at all: VMs run embedded on the server host itself
-   (Apple Silicon macOS / KVM Linux). The ``databricks`` launcher runs
-   each sandbox as the user who owns it, through that user's Databricks
-   account connection (``ZOF_NEUTRAL_DATABRICKS_CLIENT_ID`` /
-   ``_CLIENT_SECRET``), in the workspace ``sandbox.databricks.workspace_host`` names.
-   Behind the Databricks Apps OAuth proxy set
-   ``sandbox.databricks.proxy_bearer: true`` (see
-   :mod:`zof_neutral.util.proxy_bearer`).
-   The ``lambda_microvm`` launcher reads AWS credentials from the server's
-   ambient boto3 chain (profile / environment / instance role) and needs a
-   prebuilt MicroVM image (``sandbox.lambda_microvm.image_identifier``).
-   Every provider except
-   ``lakebox`` has managed-launch support; ``lakebox`` parses but
-   rejects at launch.
+   ``provider`` + ``server_url`` is a complete config: the built-in providers
+   default to the public prebaked host image (see
+   :data:`zof_neutral.onboarding.sandboxes.base.DEFAULT_HOST_IMAGE`). Provider
+   credentials are NOT in this file (12-factor): each launcher reads them from
+   the server process environment. Other providers come from packages that
+   register under the ``zof_neutral.sandbox_providers`` entry point group.
 
 2. **Direct construction** (embedding deployments): build
    :class:`ManagedSandboxConfig` with a custom
@@ -204,6 +103,7 @@ stores into ``create_app``):
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import ipaddress
 import itertools
 import logging
@@ -230,7 +130,6 @@ from zof_neutral.onboarding.sandboxes.base import (
     OwnerCredentialMissingError,
     SandboxCapabilityError,
     SandboxGoneError,
-    resolve_managed_keepalive_interval_s,
 )
 from zof_neutral.onboarding.sandboxes.profiles import PROFILE_ID_PATTERN
 
@@ -241,6 +140,7 @@ from zof_neutral.onboarding.sandboxes.types import GitCloneOptions, RepoWorkspac
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 
 if TYPE_CHECKING:
+    from zof_neutral.inner.git_token_sources import GitTokenSource
     from zof_neutral.onboarding.sandboxes import SandboxHostLauncher
     from zof_neutral.server.session_mcp_selection import SessionMcpSelection
     from zof_neutral.stores.agent_store import AgentStore
@@ -248,51 +148,12 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger(__name__)
 
-# Providers the YAML `sandbox:` section accepts. Parsing accepts all
-# known providers so a deployment can stage config ahead of support
-# landing, but only PROVIDERS_WITH_MANAGED_LAUNCH can actually serve a
-# managed session today. (Deployments that construct
-# ManagedSandboxConfig directly are not constrained by either set —
-# their launcher factory IS the support.)
-SUPPORTED_SANDBOX_PROVIDERS: frozenset[str] = frozenset(
-    {
-        "lakebox",
-        "databricks",
-        "modal",
-        "daytona",
-        "blaxel",
-        "boxlite",
-        "cwsandbox",
-        "islo",
-        "e2b",
-        "gensee",
-        "openshell",
-        "kubernetes",
-        "microsandbox",
-        "agent_sandbox",
-        "lambda_microvm",
-        "docker",
-    }
-)
-PROVIDERS_WITH_MANAGED_LAUNCH: frozenset[str] = frozenset(
-    {
-        "databricks",
-        "modal",
-        "daytona",
-        "blaxel",
-        "boxlite",
-        "cwsandbox",
-        "islo",
-        "e2b",
-        "gensee",
-        "openshell",
-        "kubernetes",
-        "microsandbox",
-        "agent_sandbox",
-        "lambda_microvm",
-        "docker",
-    }
-)
+# Built-in providers the YAML `sandbox:` section accepts; each can serve a managed
+# launch. Plugin providers are accepted too (see _community_sandbox_providers).
+# Deployments that construct ManagedSandboxConfig directly are not constrained
+# by this set — their launcher factory IS the support.
+SUPPORTED_SANDBOX_PROVIDERS: frozenset[str] = frozenset({"kubernetes", "agent_sandbox", "docker"})
+PROVIDERS_WITH_MANAGED_LAUNCH: frozenset[str] = SUPPORTED_SANDBOX_PROVIDERS
 
 
 # How long a managed launch waits for the sandboxed host to register
@@ -320,50 +181,14 @@ _ONLINE_POLL_INTERVAL_S = 1.0
 # Authenticated hosts renew halfway through their TTL.
 # Tokens expire after the last renewal; resume/relaunch rotates the token.
 
-# Modal's 24h sandbox cap plus an hour of slack.
-MODAL_MANAGED_TOKEN_TTL_S = 25 * 3600
-
-# Daytona has no platform lifetime cap. Seven days bounds disconnected
-# credentials while authenticated heartbeats keep active sandboxes usable.
-DAYTONA_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# The blaxel launch-token TTL is NOT a constant: Blaxel reaps a sandbox at its
-# configured max age (sandbox.blaxel.ttl, 24h by default), so the TTL is derived
-# from that age at parse time via blaxel.managed_token_ttl_s(). It always sits
-# above the age, so a live sandbox can re-authenticate its tunnel across
-# reconnects while a token leaked from a reaped sandbox cannot.
-
-# Launch-token lifetime for the YAML boxlite path. Boxlite boxes have no
-# platform lifetime cap and persist across restarts, so the bound is policy,
-# not platform: 7 days mirrors Daytona — long enough for a live box to
-# re-authenticate its tunnel across reconnects while still expiring tokens of
-# boxes nobody removed. A relaunch mints a fresh token.
-BOXLITE_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# Microsandbox VMs have no lifetime cap and drain when idle.
-# The seven-day policy keeps live VMs reconnecting while stale tokens expire.
-# A relaunch mints a fresh token.
-MICROSANDBOX_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# Launch-token lifetime for the YAML databricks path (resumable sandboxes).
-DATABRICKS_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# Launch-token lifetime for the YAML islo path. Islo sandboxes are
-# deleted by managed-session teardown; use the same 7-day policy bound
-# as Daytona for long-lived hosts and stale-token cleanup.
-ISLO_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# Launch-token lifetime for the YAML openshell path. OpenShell sandboxes
-# run until deleted (no platform lifetime cap), so the bound is policy,
-# not platform: the same 7-day window as Daytona/Islo keeps a long-lived
-# sandbox re-authenticating across tunnel reconnects while still expiring
-# tokens of sandboxes nobody deleted. A relaunch mints a fresh token.
-OPENSHELL_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
+# Fallback for a plugin provider that declares no managed_token_ttl_s: a
+# conservative day plus an hour of slack.
+DEFAULT_MANAGED_TOKEN_TTL_S = 25 * 3600
 
 # Launch-token lifetime for the YAML kubernetes path. Runner Pods have no
 # platform lifetime cap (they run until deleted by managed-session teardown),
-# so the bound is policy, not platform: the same 7-day window as
-# Daytona/Islo/OpenShell keeps a long-lived host re-authenticating across tunnel
+# so the bound is policy, not platform: a 7-day window keeps a long-lived host
+# re-authenticating across tunnel
 # reconnects while still expiring tokens of Pods nobody deleted. A relaunch
 # mints a fresh token (and the per-Pod token Secret is replaced).
 KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
@@ -371,12 +196,13 @@ KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 # Docker sandboxes run until managed-session teardown removes them, so the
 # bound is policy: the same 7-day window as the other self-hosted providers.
 DOCKER_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
-
-# The cwsandbox launch-token TTL is NOT a constant: CW Sandbox's lifetime is
-# operator-overridable (ZOF_NEUTRAL_CWSANDBOX_MAX_LIFETIME_S), so the TTL is
-# derived from the resolved lifetime at parse time via
-# cwsandbox.managed_token_ttl_s() — always above the cap, so a live sandbox
-# can re-authenticate its tunnel across reconnects while a leaked token can't.
+# How often the server sweeps docker sandboxes past max_lifetime_s.
+DOCKER_MAINTENANCE_INTERVAL_S = 60.0
+# Kubernetes ends Pods whose credential-proxy route a server restart took.
+_MAINTENANCE_INTERVALS_S: dict[str, float] = {
+    "docker": DOCKER_MAINTENANCE_INTERVAL_S,
+    "kubernetes": 60.0,
+}
 
 # Where the in-sandbox host process logs — named in launch-failure
 # errors so an operator knows where to look inside the sandbox.
@@ -910,27 +736,21 @@ class ManagedSandboxConfig:
     :param launcher_factory: Zero-argument factory producing the
         :class:`~zof_neutral.onboarding.sandboxes.base.SandboxLauncher`
         each launch uses, e.g.
-        ``lambda: ModalSandboxLauncher(image=…)``. Called per launch
+        ``lambda: DockerSandboxLauncher(image=…)``. Called per launch
         (launchers may cache provider handles internally). May raise
-        ``HTTPException`` to report an unusable backend — the YAML
-        path uses this for providers without managed support.
+        ``HTTPException`` to report an unusable backend.
     :param token_ttl_s: Launch-token validity window in seconds, e.g.
-        ``90000`` (25h) for Modal. Authenticated hosts renew halfway through
+        ``604800`` (7 days) for Docker. Authenticated hosts renew halfway through
         this window, allowing long-lived sandboxes to reconnect after an
         outage. Tokens expire after the last renewal plus this window.
     :param managed_launch_supported: Whether ``launcher_factory`` can
-        actually serve a managed launch. The YAML path sets this from
-        :data:`PROVIDERS_WITH_MANAGED_LAUNCH` — staged providers
-        (``lakebox``) parse but get ``False``, since their factory
-        rejects at launch. Defaults to ``True`` for
-        directly-constructed configs (an embedding deployment's
-        custom factory IS the support). Drives the unauthenticated
+        actually serve a managed launch. Every YAML-parsed provider can;
+        an embedding deployment may set ``False`` to stage a config. Drives the unauthenticated
         ``managed_sandboxes_enabled`` capability flag on
         ``GET /v1/info``, which gates the web UI's sandbox option.
     :param provider: Short provider name surfaced to the web UI so the
         new-session sandbox option can be labeled per provider (e.g.
-        ``"modal"`` → "Modal Sandbox", ``"lakebox"`` → "Databricks
-        Sandbox"). The YAML path sets it from the parsed
+        ``"docker"`` → "Docker Sandbox"). The YAML path sets it from the parsed
         ``sandbox.provider``. ``None`` for directly-constructed
         embedding configs that don't name a provider — the UI then
         falls back to the generic "New Sandbox" label. Exposed (when
@@ -972,6 +792,8 @@ class ManagedSandboxConfig:
         configures MCP servers inside the sandbox rather than through the
         server's registry. ``None`` uses the registry, as on a connected host.
         See :mod:`zof_neutral.server.session_mcp_selection`.
+    :param maintenance_interval_s: Seconds between the reaper's calls to the
+        launcher's ``run_maintenance``, e.g. docker's expiry sweep; ``None`` for none.
     """
 
     server_url: str
@@ -993,6 +815,7 @@ class ManagedSandboxConfig:
     default_profile_id: str | None = None
     stop_on_archive: bool = False
     mcp_selection: SessionMcpSelection | None = None
+    maintenance_interval_s: float | None = None
 
 
 class NoReachableModels(Exception):
@@ -1078,7 +901,6 @@ class ManagedSandboxDeployment:
         dataclass_field(default_factory=dict)
     )
     shutdown_drain_s: float = 0.0
-    daytona_snapshot_reactivation: Callable[[], bool] | None = None
 
     def __post_init__(self) -> None:
         # Enforce the "never empty" invariant the accessors rely on
@@ -1124,9 +946,8 @@ class ManagedSandboxDeployment:
 
         Prefers the first launch-capable provider, so the default
         launcher and the :attr:`managed_launch_supported` flag agree
-        even when a staged provider (e.g. ``lakebox``) is listed first.
-        Falls back to the first entry when none supports launch, so a
-        deployment of only staged providers still resolves.
+        even when a staged embedding config is listed first. Falls back
+        to the first entry when none supports launch.
 
         :returns: The default single-provider config.
         """
@@ -1148,7 +969,7 @@ class ManagedSandboxDeployment:
         """
         Resolve the config backing one provider name.
 
-        :param provider: Provider short name, e.g. ``"modal"``. ``None``
+        :param provider: Provider short name, e.g. ``"docker"``. ``None``
             selects the deployment :attr:`default`, which is what a
             request that names no provider gets.
         :returns: The matching single-provider config, or ``None`` when
@@ -1179,7 +1000,7 @@ class ManagedSandboxDeployment:
         """
         Names of every offered provider that can actually serve a launch.
 
-        Excludes staged providers (parse-but-reject, e.g. ``lakebox``) and
+        Excludes staged embedding configs (``managed_launch_supported=False``) and
         configs naming no provider, so this is exactly what a client may
         choose from.
 
@@ -1452,33 +1273,6 @@ def parse_project_repository(repository: object) -> RepoWorkspace:
     return parse_repo_workspace(f"{url}#{branch}" if branch else url)
 
 
-def _modal_launcher_factory(
-    image: str | None,
-    secrets: list[str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: modal`` path.
-
-    :param image: Registry image reference with zof-neutral pre-installed,
-        e.g. ``"docker.io/me/zof-neutral-host:latest"``, or ``None`` to
-        use the official prebaked host image (env-overridable; see
-        :func:`zof_neutral.onboarding.sandboxes.modal._build_sandbox_image`).
-    :param secrets: Modal secret names whose env vars (harness LLM
-        credentials, gateway URLs) are injected into every sandbox,
-        e.g. ``["zof-neutral-llm"]``, or ``None`` to resolve from the
-        launcher's env-var fallback / inject nothing.
-    :returns: A factory producing parameterized Modal launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the Modal launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.modal import ModalSandboxLauncher
-
-        return ModalSandboxLauncher(image=image, secrets=secrets)
-
-    return _build
-
-
 def _community_sandbox_providers() -> frozenset[str]:
     """Provider names contributed by packages, excluding every built-in.
 
@@ -1503,14 +1297,14 @@ def _registry_token_ttl_s(provider: str) -> int:
     """The contributed provider's declared managed-token TTL, or the default.
 
     :param provider: A contributed provider name.
-    :returns: Its ``managed_token_ttl_s``, falling back to the conservative
-        Modal TTL when it declares none.
+    :returns: Its ``managed_token_ttl_s``, falling back to
+        :data:`DEFAULT_MANAGED_TOKEN_TTL_S` when it declares none.
     """
     from zof_neutral.onboarding.sandboxes import registry as sandbox_registry
 
     meta = sandbox_registry.get_provider_metadata(provider)
     ttl = meta.managed_token_ttl_s if meta is not None else None
-    return ttl if ttl is not None else MODAL_MANAGED_TOKEN_TTL_S
+    return ttl if ttl is not None else DEFAULT_MANAGED_TOKEN_TTL_S
 
 
 def _parse_registry_config(provider: str, section: dict[str, object] | None) -> None:
@@ -1564,32 +1358,6 @@ def _registry_launcher_factory(
         return sandbox_registry.instantiate(provider, config=config)
 
     return _build
-
-
-def _unsupported_launcher_factory(provider: str) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build a factory that rejects launch for a not-yet-supported provider.
-
-    Lets a deployment stage ``sandbox:`` config for a provider before
-    managed-launch support lands: parsing succeeds, and the clear 400
-    only surfaces if a managed session is actually requested.
-
-    :param provider: The configured provider name, e.g. ``"daytona"``.
-    :returns: A factory that raises ``HTTPException`` 400 when called.
-    """
-
-    def _reject() -> SandboxHostLauncher:
-        """Reject the launch with the provider named."""
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"managed hosts are not yet supported for the "
-                f"'{provider}' sandbox provider — only "
-                f"{', '.join(sorted(PROVIDERS_WITH_MANAGED_LAUNCH))} is implemented"
-            ),
-        )
-
-    return _reject
 
 
 _MAX_KEEP_WARM_S = 30 * 24 * 3600  # 30 days; a finite, sane ceiling on runner.idle_timeout_s
@@ -1819,9 +1587,9 @@ def parse_sandbox_config(raw: object) -> ManagedSandboxDeployment | None:
         sandbox:
           server_url: https://zof-neutral.example.com
           providers:
-            - provider: modal
-              modal: {image: docker.io/me/zof-neutral-host:latest}
-            - provider: e2b
+            - provider: docker
+              docker: {image: ghcr.io/zof-ai/zof-neutral-host:latest}
+            - provider: kubernetes
 
     :param raw: The raw ``sandbox`` value from the server config YAML.
         ``None`` when the section is absent.
@@ -1921,7 +1689,7 @@ def _parse_multi_provider_sandbox_config(
     if not isinstance(entries, list) or not entries:
         raise ValueError(
             "server config 'sandbox.providers' must be a non-empty list of "
-            "provider mappings, e.g. [{provider: modal}, {provider: e2b}]"
+            "provider mappings, e.g. [{provider: docker}, {provider: kubernetes}]"
         )
     if "default_profile_id" in raw:
         raise ValueError(
@@ -1941,7 +1709,7 @@ def _parse_multi_provider_sandbox_config(
         if not isinstance(entry, dict):
             raise ValueError(
                 f"server config 'sandbox.providers[{index}]' must be a mapping "
-                "naming a provider, e.g. {provider: modal}"
+                "naming a provider, e.g. {provider: docker}"
             )
         if "providers" in entry:
             raise ValueError(
@@ -1981,8 +1749,19 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
     :returns: The parsed single-provider config.
     :raises ValueError: When the mapping is malformed.
     """
+    from zof_neutral.onboarding.sandboxes import registry as sandbox_registry
+
     provider = raw.get("provider")
     community = _community_sandbox_providers()
+    if (
+        isinstance(provider, str)
+        and provider in sandbox_registry.REMOVED_PROVIDERS
+        and provider not in community
+    ):
+        raise ValueError(
+            f"server config 'sandbox.provider': "
+            f"{sandbox_registry.unknown_provider_message(provider)}"
+        )
     if not isinstance(provider, str) or (
         provider not in SUPPORTED_SANDBOX_PROVIDERS and provider not in community
     ):
@@ -1999,7 +1778,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
             "of this server that sandboxed hosts connect back to"
         )
     # Validated regardless of provider (like server_url): a malformed
-    # host_config should stop startup even for staged/unsupported providers.
+    # host_config should stop startup before any provider block is read.
     host_config = _parse_host_config(raw)
     stop_on_archive = raw.get("stop_on_archive", False)
     if not isinstance(stop_on_archive, bool):
@@ -2025,231 +1804,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
     if provider == "agent_sandbox":
         host_config = _apply_keep_warm(host_config, _parse_keep_warm_s(raw))
     manages_profiles = False
-    if provider == "modal":
-        launcher_factory = _modal_launcher_factory(
-            _parse_modal_image(raw), _parse_modal_secrets(raw)
-        )
-        token_ttl_s = MODAL_MANAGED_TOKEN_TTL_S
-    elif provider == "daytona":
-        from zof_neutral.onboarding.sandboxes.daytona import minimum_auto_stop_minutes
-
-        section = _parse_provider_section(raw, "daytona")
-        snapshot = _parse_provider_string(raw, "daytona", "snapshot")
-        if section is not None:
-            _reject_unknown_keys(
-                section,
-                {
-                    "image",
-                    "snapshot",
-                    "env",
-                    "cpu",
-                    "memory",
-                    "disk",
-                    "auto_stop_minutes",
-                    "auto_delete_interval",
-                    "secrets",
-                },
-                "sandbox.daytona",
-            )
-            if snapshot is not None:
-                for field in ("image", "cpu", "memory", "disk"):
-                    if section.get(field) is not None:
-                        raise ValueError(
-                            f"sandbox.daytona.snapshot conflicts with sandbox.daytona.{field}"
-                        )
-        auto_stop_minutes = _parse_provider_nonnegative_int(raw, "daytona", "auto_stop_minutes")
-        min_auto_stop_minutes = minimum_auto_stop_minutes()
-        if auto_stop_minutes and auto_stop_minutes < min_auto_stop_minutes:
-            raise ValueError(
-                "server config 'sandbox.daytona.auto_stop_minutes' must be 0 (disabled) or at "
-                f"least {min_auto_stop_minutes} (twice the keepalive interval), "
-                f"got {auto_stop_minutes}"
-            )
-        launcher_factory = _daytona_launcher_factory(
-            image=_parse_provider_image(raw, "daytona"),
-            snapshot=snapshot,
-            env=_parse_provider_env(raw, "daytona"),
-            cpu=_parse_provider_positive_int(raw, "daytona", "cpu"),
-            memory=_parse_provider_positive_int(raw, "daytona", "memory"),
-            disk=_parse_provider_positive_int(raw, "daytona", "disk"),
-            auto_stop_minutes=auto_stop_minutes,
-            auto_delete_interval=_parse_provider_nonnegative_int(
-                raw, "daytona", "auto_delete_interval"
-            ),
-            secrets=_parse_provider_str_mapping(raw, "daytona", "secrets"),
-        )
-        token_ttl_s = DAYTONA_MANAGED_TOKEN_TTL_S
-    elif provider == "blaxel":
-        from zof_neutral.onboarding.sandboxes.blaxel import managed_token_ttl_s
-
-        section = _parse_provider_section(raw, "blaxel")
-        if section is not None:
-            _reject_unknown_keys(
-                section,
-                {"image", "env", "region", "memory_mb", "ttl"},
-                "sandbox.blaxel",
-            )
-        blaxel_ttl = _parse_provider_string(raw, "blaxel", "ttl")
-        launcher_factory = _blaxel_launcher_factory(
-            image=_parse_blaxel_image(raw),
-            env=_parse_provider_env(raw, "blaxel"),
-            region=_parse_provider_string(raw, "blaxel", "region"),
-            memory_mb=_parse_provider_positive_int(raw, "blaxel", "memory_mb"),
-            ttl=blaxel_ttl,
-        )
-        # Derived from sandbox.blaxel.ttl so the token always outlives the
-        # sandbox age at which Blaxel reaps the host.
-        try:
-            token_ttl_s = managed_token_ttl_s(blaxel_ttl)
-        except ValueError as exc:
-            raise ValueError(f"server config 'sandbox.blaxel.ttl' is invalid: {exc}") from exc
-    elif provider == "boxlite":
-        section = _boxlite_section(raw)
-        _reject_unknown_keys(
-            section, {"image", "env", "local", "cloud", "disk_size_gb"}, "sandbox.boxlite"
-        )
-        endpoint, home_dir, registry = _parse_boxlite_mode(section)
-        launcher_factory = _boxlite_launcher_factory(
-            endpoint,
-            _parse_boxlite_image(section),
-            _parse_boxlite_env(section),
-            home_dir,
-            registry,
-            _parse_provider_positive_int(raw, "boxlite", "disk_size_gb"),
-        )
-        token_ttl_s = BOXLITE_MANAGED_TOKEN_TTL_S
-    elif provider == "cwsandbox":
-        from zof_neutral.onboarding.sandboxes.cwsandbox import managed_token_ttl_s
-
-        launcher_factory = _cwsandbox_launcher_factory(
-            _parse_cwsandbox_image(raw), _parse_cwsandbox_env(raw)
-        )
-        # Derived from ZOF_NEUTRAL_CWSANDBOX_MAX_LIFETIME_S so the token always
-        # outlives the (operator-overridable) sandbox lifetime.
-        token_ttl_s = managed_token_ttl_s()
-    elif provider == "databricks":
-        section = _parse_provider_section(raw, "databricks")
-        if section is not None:
-            _reject_unknown_keys(
-                section,
-                {
-                    "sandbox_id_prefix",
-                    "inactivity_timeout_s",
-                    "bootstrap_command",
-                    "proxy_bearer",
-                    "workspace_host",
-                },
-                "sandbox.databricks",
-            )
-        workspace_host = _parse_provider_string(raw, "databricks", "workspace_host")
-        if workspace_host is None:
-            # Sandboxes are only reachable in the workspace that created them, so
-            # pin it: an owner reconnected elsewhere is then refused, not orphaned.
-            raise ValueError(
-                "server config 'sandbox.databricks.workspace_host' is required — the "
-                "workspace URL Sandboxes run in, e.g. https://<workspace>.cloud.databricks.com"
-            )
-        inactivity_timeout_s = _parse_provider_positive_int(
-            raw, "databricks", "inactivity_timeout_s"
-        )
-        # The keepalive must land before the idle stop, or a Sandbox stops mid-run.
-        min_timeout_s = 2 * resolve_managed_keepalive_interval_s("databricks")
-        if inactivity_timeout_s is not None and inactivity_timeout_s < min_timeout_s:
-            raise ValueError(
-                "server config 'sandbox.databricks.inactivity_timeout_s' must be at least "
-                f"{min_timeout_s:.0f} (twice the keepalive interval), got {inactivity_timeout_s}"
-            )
-        launcher_factory = _databricks_launcher_factory(
-            sandbox_id_prefix=_parse_provider_string(raw, "databricks", "sandbox_id_prefix"),
-            inactivity_timeout_s=inactivity_timeout_s,
-            bootstrap_command=_parse_provider_string(raw, "databricks", "bootstrap_command"),
-            proxy_bearer=bool(_parse_provider_bool(raw, "databricks", "proxy_bearer")),
-            workspace_host=workspace_host,
-        )
-        # Sandboxes stop on idle and resume under the same id; the token must
-        # outlive an idle weekend. A wake re-arms a fresh token anyway.
-        token_ttl_s = DATABRICKS_MANAGED_TOKEN_TTL_S
-    elif provider == "islo":
-        launcher_factory = _islo_launcher_factory(
-            image=_parse_provider_image(raw, "islo"),
-            env=_parse_provider_env(raw, "islo"),
-            base_url=_parse_provider_string(raw, "islo", "base_url"),
-            gateway_profile=_parse_provider_string(raw, "islo", "gateway_profile"),
-            snapshot_name=_parse_provider_string(raw, "islo", "snapshot_name"),
-            workdir=_parse_provider_string(raw, "islo", "workdir"),
-            vcpus=_parse_provider_positive_int(raw, "islo", "vcpus"),
-            memory_mb=_parse_provider_positive_int(raw, "islo", "memory_mb"),
-            disk_gb=_parse_provider_positive_int(raw, "islo", "disk_gb"),
-            idle_pause_after_s=_parse_islo_idle_pause_after_s(raw),
-        )
-        token_ttl_s = ISLO_MANAGED_TOKEN_TTL_S
-    elif provider == "e2b":
-        from zof_neutral.onboarding.sandboxes.e2b import managed_token_ttl_s
-
-        launcher_factory = _e2b_launcher_factory(
-            _parse_e2b_template(raw), _parse_provider_env(raw, "e2b")
-        )
-        # Derived from ZOF_NEUTRAL_E2B_MAX_LIFETIME_S so the token always
-        # outlives the (operator-overridable) sandbox lifetime — mirrors
-        # the cwsandbox path.
-        token_ttl_s = managed_token_ttl_s()
-    elif provider == "gensee":
-        from zof_neutral.onboarding.sandboxes.gensee import MANAGED_TOKEN_TTL_S
-
-        section = _parse_provider_section(raw, "gensee")
-        if section is not None:
-            _reject_unknown_keys(
-                section,
-                {
-                    "endpoint",
-                    "api_token_env",
-                    "workspace_root",
-                    "operation_timeout_s",
-                    "poll_interval_s",
-                    "request_timeout_s",
-                    "retry_timeout_s",
-                    "env",
-                },
-                "sandbox.gensee",
-            )
-        launcher_factory = _gensee_launcher_factory(
-            endpoint=_parse_provider_string(raw, "gensee", "endpoint"),
-            api_token_env=_parse_provider_string(raw, "gensee", "api_token_env"),
-            workspace_root=_parse_provider_string(raw, "gensee", "workspace_root"),
-            operation_timeout_s=_parse_provider_positive_int(raw, "gensee", "operation_timeout_s"),
-            poll_interval_s=_parse_provider_positive_int(raw, "gensee", "poll_interval_s"),
-            request_timeout_s=_parse_provider_positive_int(raw, "gensee", "request_timeout_s"),
-            retry_timeout_s=_parse_provider_nonnegative_int(raw, "gensee", "retry_timeout_s"),
-            env=_parse_provider_env(raw, "gensee"),
-        )
-        token_ttl_s = MANAGED_TOKEN_TTL_S
-    elif provider == "openshell":
-        openshell_section = _parse_provider_section(raw, "openshell")
-        if openshell_section is not None:
-            _reject_unknown_keys(
-                openshell_section,
-                {
-                    "image",
-                    "env",
-                    "cluster",
-                    "workspace",
-                    "providers",
-                    "node_selector",
-                    "runtime_class",
-                },
-                "sandbox.openshell",
-            )
-        launcher_factory = _openshell_launcher_factory(
-            image=_parse_provider_image(raw, "openshell"),
-            env=_parse_provider_env(raw, "openshell"),
-            cluster=_parse_provider_string(raw, "openshell", "cluster"),
-            workspace=_parse_provider_string(raw, "openshell", "workspace"),
-            providers=_parse_provider_string_list(raw, "openshell", "providers"),
-            node_selector=_parse_provider_str_mapping(raw, "openshell", "node_selector"),
-            runtime_class=_parse_provider_string(raw, "openshell", "runtime_class"),
-        )
-        token_ttl_s = OPENSHELL_MANAGED_TOKEN_TTL_S
-    elif provider in ("kubernetes", "agent_sandbox"):
+    if provider in ("kubernetes", "agent_sandbox"):
         # Both providers launch the same Pod and read the same
         # `sandbox.kubernetes` block, so switching `sandbox.provider` between
         # them needs no other config change. Only the enclosing workload kind
@@ -2274,6 +1829,8 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
                     "pod_ready_timeout_s",
                     "runtime_class",
                     "home_size_limit",
+                    "credential_proxy_port",
+                    "instance_id",
                 },
                 "sandbox.kubernetes",
             )
@@ -2300,85 +1857,30 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
             ),
             runtime_class=_parse_provider_string(raw, "kubernetes", "runtime_class"),
             home_size_limit=_parse_kubernetes_home_size_limit(raw),
+            credential_proxy_port=_parse_provider_positive_int(
+                raw, "kubernetes", "credential_proxy_port"
+            ),
+            instance_id=_parse_provider_string(raw, "kubernetes", "instance_id"),
         )
         token_ttl_s = KUBERNETES_MANAGED_TOKEN_TTL_S
     elif provider == "docker":
         launcher_factory = _docker_launcher_factory(raw)
         token_ttl_s = DOCKER_MANAGED_TOKEN_TTL_S
-    elif provider == "microsandbox":
-        microsandbox_section = _parse_provider_section(raw, "microsandbox")
-        if microsandbox_section is not None:
-            _reject_unknown_keys(
-                microsandbox_section,
-                {"image", "cpus", "memory_mib", "env", "idle_timeout_s", "network", "host_ports"},
-                "sandbox.microsandbox",
-            )
-        launcher_factory = _microsandbox_launcher_factory(
-            image=_parse_provider_image(raw, "microsandbox"),
-            env=_parse_provider_env(raw, "microsandbox"),
-            cpus=_parse_provider_positive_int(raw, "microsandbox", "cpus"),
-            memory_mib=_parse_provider_positive_int(raw, "microsandbox", "memory_mib"),
-            idle_timeout_s=_parse_microsandbox_idle_timeout_s(raw),
-            network=_parse_microsandbox_network(raw),
-            host_ports=_resolve_microsandbox_host_ports(raw, server_url),
-        )
-        token_ttl_s = MICROSANDBOX_MANAGED_TOKEN_TTL_S
-    elif provider == "lambda_microvm":
-        from zof_neutral.onboarding.sandboxes.lambda_microvm import managed_token_ttl_s
-
-        lambda_section = _parse_provider_section(raw, "lambda_microvm")
-        if lambda_section is not None:
-            _reject_unknown_keys(
-                lambda_section,
-                {
-                    "region",
-                    "image_identifier",
-                    "image_version",
-                    "execution_role_arn",
-                    "env",
-                    "egress_network_connectors",
-                },
-                "sandbox.lambda_microvm",
-            )
-        launcher_factory = _lambda_microvm_launcher_factory(
-            region=_parse_provider_string(raw, "lambda_microvm", "region"),
-            image_identifier=_parse_provider_string(raw, "lambda_microvm", "image_identifier"),
-            image_version=_parse_provider_string(raw, "lambda_microvm", "image_version"),
-            execution_role_arn=_parse_provider_string(raw, "lambda_microvm", "execution_role_arn"),
-            env=_parse_provider_env(raw, "lambda_microvm"),
-            egress_network_connectors=_parse_provider_string_list(
-                raw, "lambda_microvm", "egress_network_connectors"
-            ),
-        )
-        # Derived from ZOF_NEUTRAL_LAMBDA_MICROVM_MAX_LIFETIME_S so the token always
-        # outlives the (operator-overridable) 8 h MicroVM lifetime, mirroring the
-        # cwsandbox / e2b path. A resume that preserves the host keeps this token.
-        token_ttl_s = managed_token_ttl_s()
     elif provider in community:
         # A provider contributed through the `zof_neutral.sandbox_providers`
         # entry point group. The registry has validated it (name not shadowing
         # a built-in, launcher class under `zof_neutral.community.sandbox.*`) at
         # import time, so this only has to validate the config block and build
         # the factory.
-        #
-        # Deliberately below every built-in branch and gated on `community`,
-        # which excludes anything in SUPPORTED_SANDBOX_PROVIDERS. Built-ins
-        # that are listed but have no branch - `lakebox` today - must keep
-        # falling through to the staged rejection below rather than silently
-        # gaining a launcher.
         section = _parse_provider_section(raw, provider)
         _parse_registry_config(provider, section)
         launcher_factory = _registry_launcher_factory(provider, section)
         token_ttl_s = _registry_token_ttl_s(provider)
-        from zof_neutral.onboarding.sandboxes import registry as sandbox_registry
-
         metadata = sandbox_registry.get_provider_metadata(provider)
         manages_profiles = metadata is not None and metadata.manages_profiles
     else:
-        launcher_factory = _unsupported_launcher_factory(provider)
-        # Never consulted (the factory rejects before any token is
-        # minted); the conservative modal TTL keeps the field total.
-        token_ttl_s = MODAL_MANAGED_TOKEN_TTL_S
+        # Unreachable: the provider check above admits only built-ins and plugins.
+        raise ValueError(sandbox_registry.unknown_provider_message(provider))
     configured_token_ttl_s = raw.get("token_ttl_s")
     if configured_token_ttl_s is not None:
         if (
@@ -2409,9 +1911,6 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         server_url=server_url.strip().rstrip("/"),
         launcher_factory=launcher_factory,
         token_ttl_s=token_ttl_s,
-        managed_launch_supported=(
-            provider in PROVIDERS_WITH_MANAGED_LAUNCH or provider in community
-        ),
         provider=provider,
         host_config=host_config,
         model_discovery=model_discovery,
@@ -2419,239 +1918,8 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         manages_profiles=manages_profiles,
         default_profile_id=default_profile_id,
         stop_on_archive=stop_on_archive,
+        maintenance_interval_s=_MAINTENANCE_INTERVALS_S.get(provider),
     )
-
-
-def _parse_modal_image(raw: dict[str, object]) -> str | None:
-    """
-    Extract and validate the modal image from the raw ``sandbox`` dict.
-
-    The ``modal`` section and its ``image`` field are OPTIONAL — when
-    absent, sandboxes boot from the official prebaked host image
-    (env-overridable; see
-    :func:`zof_neutral.onboarding.sandboxes.modal._build_sandbox_image`).
-    A present-but-malformed value still fails loud.
-
-    :param raw: The raw ``sandbox`` mapping (provider already known to
-        be ``"modal"``).
-    :returns: The validated image reference, or ``None`` to use the
-        official default.
-    :raises ValueError: When ``sandbox.modal`` is present but not a
-        mapping, or ``sandbox.modal.image`` is present but not a
-        non-empty string.
-    """
-    modal_raw = raw.get("modal")
-    if modal_raw is None:
-        return None
-    if not isinstance(modal_raw, dict):
-        raise ValueError("server config 'sandbox.modal' must be a mapping")
-    image = modal_raw.get("image")
-    if image is None:
-        return None
-    if not isinstance(image, str) or not image.strip():
-        raise ValueError(
-            "server config 'sandbox.modal.image' must be a registry image "
-            "reference with zof-neutral pre-installed, e.g. "
-            "'docker.io/me/zof-neutral-host:latest' (omit it to use the "
-            "official image)"
-        )
-    return image.strip()
-
-
-def _parse_modal_secrets(raw: dict[str, object]) -> list[str] | None:
-    """
-    Extract and validate the modal secret names from the ``sandbox`` dict.
-
-    ``sandbox.modal.secrets`` names the Modal secrets whose env vars
-    (harness LLM credentials, gateway base URLs) are injected into
-    every managed sandbox. OPTIONAL — absent means the launcher's
-    env-var fallback applies (or nothing is injected). A
-    present-but-malformed value fails loud.
-
-    :param raw: The raw ``sandbox`` mapping (provider already known to
-        be ``"modal"``).
-    :returns: The validated secret names, e.g. ``["zof-neutral-llm"]``,
-        or ``None`` when not configured.
-    :raises ValueError: When ``sandbox.modal`` is present but not a
-        mapping, or ``sandbox.modal.secrets`` is present but not a
-        list of non-empty strings.
-    """
-    modal_raw = raw.get("modal")
-    if modal_raw is None:
-        return None
-    if not isinstance(modal_raw, dict):
-        raise ValueError("server config 'sandbox.modal' must be a mapping")
-    secrets = modal_raw.get("secrets")
-    if secrets is None:
-        return None
-    if not isinstance(secrets, list) or not all(
-        isinstance(name, str) and name.strip() for name in secrets
-    ):
-        raise ValueError(
-            "server config 'sandbox.modal.secrets' must be a list of Modal "
-            "secret names, e.g. ['zof-neutral-llm']"
-        )
-    return [name.strip() for name in secrets]
-
-
-def _daytona_launcher_factory(
-    *,
-    image: str | None,
-    snapshot: str | None,
-    env: list[str] | None,
-    cpu: int | None,
-    memory: int | None,
-    disk: int | None,
-    auto_stop_minutes: int | None,
-    auto_delete_interval: int | None,
-    secrets: dict[str, str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: daytona`` path.
-
-    :param image: Registry image reference with zof-neutral pre-installed,
-        e.g. ``"docker.io/me/zof-neutral-host:latest"``, or ``None`` to
-        use the official prebaked host image (env-overridable; see
-        :class:`zof_neutral.onboarding.sandboxes.daytona.DaytonaSandboxLauncher`).
-    :param snapshot: Registered Daytona snapshot name, or ``None`` for image-based creation.
-    :param env: Names of server-process environment variables (harness
-        LLM credentials, gateway URLs, ``GIT_TOKEN``) injected into
-        every sandbox, e.g. ``["OPENAI_API_KEY", "GIT_TOKEN"]``, or
-        ``None`` to resolve from the launcher's env-var fallback /
-        inject nothing.
-    :param cpu: vCPUs per sandbox, or ``None`` for the launcher default.
-    :param memory: Memory in GiB per sandbox, or ``None`` for the
-        launcher default.
-    :param disk: Disk in GiB per sandbox, or ``None`` for Daytona's own
-        default.
-    :param auto_stop_minutes: Idle minutes before Daytona stops a
-        sandbox, or ``None`` / ``0`` to keep idle auto-stop disabled.
-    :param auto_delete_interval: Minutes a STOPPED sandbox lingers
-        before Daytona deletes it server-side, or ``None`` to leave
-        auto-delete disabled.
-    :param secrets: Sandbox environment variable names mapped to pre-created
-        Daytona secret names, or ``None`` to attach no secrets.
-    :returns: A factory producing parameterized Daytona launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the Daytona launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.daytona import DaytonaSandboxLauncher
-
-        return DaytonaSandboxLauncher(
-            image=image,
-            snapshot=snapshot,
-            env=env,
-            cpu=cpu,
-            memory=memory,
-            disk=disk,
-            auto_stop_minutes=auto_stop_minutes,
-            auto_delete_interval=auto_delete_interval,
-            secrets=secrets,
-        )
-
-    return _build
-
-
-def _blaxel_launcher_factory(
-    *,
-    image: str | None,
-    env: list[str] | None,
-    region: str | None,
-    memory_mb: int | None,
-    ttl: str | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """Build the launcher factory for the YAML ``provider: blaxel`` path."""
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the Blaxel launcher; the optional SDK remains lazy."""
-        from zof_neutral.onboarding.sandboxes.blaxel import BlaxelSandboxLauncher
-
-        return BlaxelSandboxLauncher(
-            image=image,
-            env=env,
-            region=region,
-            memory_mb=memory_mb,
-            ttl=ttl,
-        )
-
-    return _build
-
-
-def _parse_blaxel_image(raw: dict[str, object]) -> str | None:
-    """Extract an optional Blaxel image override for the public default."""
-    section = _parse_provider_section(raw, "blaxel")
-    if section is None:
-        return None
-    image = section.get("image")
-    if image is None:
-        return None
-    if not isinstance(image, str) or not image.strip():
-        raise ValueError(
-            "server config 'sandbox.blaxel.image' must be a non-empty Blaxel image id, "
-            "e.g. 'blaxel/zof-neutral-host:<tag>' (or omit it to use the "
-            "public image or ZOF_NEUTRAL_BLAXEL_HOST_IMAGE override)"
-        )
-    return image.strip()
-
-
-def _boxlite_launcher_factory(
-    endpoint: str | None,
-    image: str | None,
-    env: list[str] | None,
-    home_dir: str | None,
-    registry: dict[str, object] | None,
-    disk_size_gb: int | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: boxlite`` path.
-
-    :param endpoint: Remote ``boxlite serve`` URL (cloud mode), or ``None`` for
-        LOCAL mode — boxes run on the zof-neutral-server host as embedded micro-VMs
-        (no daemon, no ``boxlite serve``).
-    :param image: Registry image reference with zof-neutral pre-installed, or
-        ``None`` to use the official prebaked host image (env-overridable; see
-        :class:`zof_neutral.onboarding.sandboxes.boxlite.BoxliteSandboxLauncher`).
-    :param env: Names of server-process environment variables (harness LLM
-        credentials, gateway URLs, ``GIT_TOKEN``) injected into every box, e.g.
-        ``["OPENAI_API_KEY", "GIT_TOKEN"]``, or ``None``.
-    :param home_dir: LOCAL-mode boxlite data directory, or ``None`` for the
-        default (``~/.boxlite``).
-    :param registry: LOCAL-mode private-registry config for the host image
-        (``host`` + optional ``transport`` / ``skip_verify`` / ``*_env``
-        credential names), or ``None`` for anonymous pulls.
-    :param disk_size_gb: Box disk size in GB, or ``None`` for the SDK default.
-    :returns: A factory producing parameterized boxlite launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the boxlite launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.boxlite import BoxliteSandboxLauncher
-
-        return BoxliteSandboxLauncher(
-            endpoint=endpoint,
-            image=image,
-            env=env,
-            home_dir=home_dir,
-            registry=registry,
-            disk_size_gb=disk_size_gb,
-        )
-
-    return _build
-
-
-def _boxlite_section(raw: dict[str, object]) -> dict[str, object]:
-    """
-    Return the validated ``sandbox.boxlite`` mapping (empty when absent).
-
-    :raises ValueError: When ``sandbox.boxlite`` is present but not a mapping.
-    """
-    section = raw.get("boxlite")
-    if section is None:
-        return {}
-    if not isinstance(section, dict):
-        raise ValueError("server config 'sandbox.boxlite' must be a mapping")
-    return section
 
 
 def _reject_unknown_keys(mapping: dict[str, object], allowed: set[str], path: str) -> None:
@@ -2669,487 +1937,15 @@ def _reject_unknown_keys(mapping: dict[str, object], allowed: set[str], path: st
         )
 
 
-def _parse_boxlite_mode(
-    section: dict[str, object],
-) -> tuple[str | None, str | None, dict[str, object] | None]:
-    """
-    Resolve the boxlite runtime MODE from the mutually-exclusive ``local`` /
-    ``cloud`` sub-blocks and return the launcher's ``(endpoint, home_dir,
-    registry)``.
-
-    - ``cloud:`` present → CLOUD mode (a remote ``boxlite serve``).
-      ``cloud.endpoint`` is required; the API key is read from
-      ``BOXLITE_API_KEY`` in the server env (12-factor, not config).
-    - else → LOCAL mode (embedded micro-VMs on the server host). The optional
-      ``local:`` block carries ``home_dir`` / ``registry``.
-
-    Setting both ``local`` and ``cloud`` is rejected — they are two different
-    configurations and a session runs in exactly one mode.
-
-    :returns: ``(endpoint, home_dir, registry)`` — only *endpoint* (cloud) or
-        the *home_dir*/*registry* pair (local) is ever populated.
-    :raises ValueError: On a malformed or ambiguous mode config.
-    """
-    # Test for KEY PRESENCE, not value: a bare `cloud:`/`local:` YAML key
-    # parses to None, which must be rejected as malformed — not silently
-    # fall through to LOCAL mode (a `cloud:` typo would then run locally).
-    local_present = "local" in section
-    cloud_present = "cloud" in section
-    local_block = section.get("local")
-    cloud_block = section.get("cloud")
-    if local_present and cloud_present:
-        raise ValueError(
-            "server config 'sandbox.boxlite' must set at most one of 'local' or "
-            "'cloud' — the two modes are mutually exclusive"
-        )
-    if cloud_present:
-        if not isinstance(cloud_block, dict):
-            raise ValueError("server config 'sandbox.boxlite.cloud' must be a mapping")
-        _reject_unknown_keys(cloud_block, {"endpoint"}, "sandbox.boxlite.cloud")
-        endpoint = cloud_block.get("endpoint")
-        if not isinstance(endpoint, str) or not endpoint.strip():
-            raise ValueError(
-                "server config 'sandbox.boxlite.cloud.endpoint' is required — the "
-                "boxlite REST URL, e.g. 'https://boxlite.example.com:8100'"
-            )
-        return endpoint.strip(), None, None
-    # Local mode (the default when neither block is present).
-    if not local_present:
-        return None, None, None
-    if not isinstance(local_block, dict):
-        raise ValueError("server config 'sandbox.boxlite.local' must be a mapping")
-    _reject_unknown_keys(local_block, {"home_dir", "registry"}, "sandbox.boxlite.local")
-    return None, _parse_boxlite_home_dir(local_block), _parse_boxlite_registry(local_block)
-
-
-def _parse_boxlite_image(section: dict[str, object]) -> str | None:
-    """
-    Extract the optional shared ``sandbox.boxlite.image`` (default: official
-    host image). Shared by both modes.
-
-    :returns: The validated image reference, or ``None`` to use the default.
-    :raises ValueError: When present but not a non-empty string.
-    """
-    image = section.get("image")
-    if image is None:
-        return None
-    if not isinstance(image, str) or not image.strip():
-        raise ValueError(
-            "server config 'sandbox.boxlite.image' must be a registry image "
-            "reference with zof-neutral pre-installed, e.g. "
-            "'docker.io/me/zof-neutral-host:latest' (omit it to use the official image)"
-        )
-    return image.strip()
-
-
-def _parse_boxlite_env(section: dict[str, object]) -> list[str] | None:
-    """
-    Extract the optional shared ``sandbox.boxlite.env`` — SERVER-process
-    environment variable NAMES whose values are injected into every box (names
-    only, so secret values never live in the config file). Shared by both modes.
-
-    :returns: The validated env var names, or ``None`` when not configured.
-    :raises ValueError: When present but not a list of non-empty strings.
-    """
-    env = section.get("env")
-    if env is None:
-        return None
-    if not isinstance(env, list) or not all(
-        isinstance(name, str) and name.strip() for name in env
-    ):
-        raise ValueError(
-            "server config 'sandbox.boxlite.env' must be a list of server "
-            "environment variable NAMES to inject, e.g. ['OPENAI_API_KEY', 'GIT_TOKEN']"
-        )
-    return [name.strip() for name in env]
-
-
-def _parse_boxlite_home_dir(local: dict[str, object]) -> str | None:
-    """
-    Extract the optional ``sandbox.boxlite.local.home_dir`` (boxlite data dir).
-
-    :returns: The validated path, or ``None`` to use boxlite's default.
-    :raises ValueError: When present but not a non-empty string.
-    """
-    home_dir = local.get("home_dir")
-    if home_dir is None:
-        return None
-    if not isinstance(home_dir, str) or not home_dir.strip():
-        raise ValueError(
-            "server config 'sandbox.boxlite.local.home_dir' must be a non-empty path string"
-        )
-    return home_dir.strip()
-
-
-def _parse_boxlite_registry(local: dict[str, object]) -> dict[str, object] | None:
-    """
-    Extract the optional ``sandbox.boxlite.local.registry`` block — private-
-    registry config for pulling the host image in LOCAL mode.
-
-    Shape: ``host`` (required) plus optional ``transport`` / ``skip_verify`` and
-    the credential-NAME keys ``username_env`` / ``password_env`` / ``token_env``
-    (which name server env vars holding the values — 12-factor, so secrets never
-    live in the config file).
-
-    :returns: The validated registry mapping, or ``None`` when not configured.
-    :raises ValueError: When present but malformed.
-    """
-    registry = local.get("registry")
-    if registry is None:
-        return None
-    if not isinstance(registry, dict):
-        raise ValueError("server config 'sandbox.boxlite.local.registry' must be a mapping")
-    _reject_unknown_keys(
-        registry,
-        {"host", "transport", "skip_verify", "username_env", "password_env", "token_env"},
-        "sandbox.boxlite.local.registry",
-    )
-    host = registry.get("host")
-    if not isinstance(host, str) or not host.strip():
-        raise ValueError(
-            "server config 'sandbox.boxlite.local.registry.host' is required — the "
-            "registry hostname, e.g. 'ghcr.io'"
-        )
-    out: dict[str, object] = {"host": host.strip()}
-    for key in ("transport", "username_env", "password_env", "token_env"):
-        value = registry.get(key)
-        if value is None:
-            continue
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(
-                f"server config 'sandbox.boxlite.local.registry.{key}' must be a non-empty string"
-            )
-        out[key] = value.strip()
-    skip_verify = registry.get("skip_verify")
-    if skip_verify is not None:
-        if not isinstance(skip_verify, bool):
-            raise ValueError(
-                "server config 'sandbox.boxlite.local.registry.skip_verify' must be a boolean"
-            )
-        out["skip_verify"] = skip_verify
-    if "token_env" in out and ("username_env" in out or "password_env" in out):
-        raise ValueError(
-            "server config 'sandbox.boxlite.local.registry': token_env is mutually "
-            "exclusive with username_env/password_env — boxlite uses the bearer token "
-            "and silently ignores basic auth, so set exactly one auth method"
-        )
-    return out
-
-
-def _cwsandbox_launcher_factory(
-    image: str | None,
-    env: list[str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """Build the launcher factory for the YAML ``provider: cwsandbox`` path."""
-
-    def _build() -> SandboxHostLauncher:
-        from zof_neutral.onboarding.sandboxes.cwsandbox import CWSandboxLauncher
-
-        return CWSandboxLauncher(image=image, env=env)
-
-    return _build
-
-
-def _parse_cwsandbox_image(raw: dict[str, object]) -> str | None:
-    """Extract and validate ``sandbox.cwsandbox.image`` (optional)."""
-    section = raw.get("cwsandbox")
-    if section is None:
-        return None
-    if not isinstance(section, dict):
-        raise ValueError("server config 'sandbox.cwsandbox' must be a mapping")
-    image = section.get("image")
-    if image is None:
-        return None
-    if not isinstance(image, str) or not image.strip():
-        raise ValueError(
-            "server config 'sandbox.cwsandbox.image' must be a registry image "
-            "reference with zof-neutral pre-installed (omit it to use the official image)"
-        )
-    return image.strip()
-
-
-def _parse_cwsandbox_env(raw: dict[str, object]) -> list[str] | None:
-    """Extract and validate ``sandbox.cwsandbox.env`` — server env var NAMES (optional)."""
-    section = raw.get("cwsandbox")
-    if section is None:
-        return None
-    if not isinstance(section, dict):
-        raise ValueError("server config 'sandbox.cwsandbox' must be a mapping")
-    env = section.get("env")
-    if env is None:
-        return None
-    if not isinstance(env, list) or not all(
-        isinstance(name, str) and name.strip() for name in env
-    ):
-        raise ValueError(
-            "server config 'sandbox.cwsandbox.env' must be a list of server "
-            "environment variable NAMES to inject, e.g. ['ANTHROPIC_API_KEY', 'GIT_TOKEN']"
-        )
-    return [name.strip() for name in env]
-
-
-def _e2b_launcher_factory(
-    template: str | None,
-    env: list[str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: e2b`` path.
-
-    :param template: E2B template NAME the Zof Neutral host image was built
-        into (``e2b template build``), or ``None`` to use the launcher's
-        env-var fallback / the default template. Unlike the other
-        providers' ``image`` field this is NOT a registry reference —
-        E2B boots from templates (see
-        :class:`zof_neutral.onboarding.sandboxes.e2b.E2BSandboxLauncher`).
-    :param env: Names of server-process environment variables (harness
-        LLM credentials, gateway URLs, ``GIT_TOKEN``) injected into
-        every sandbox, e.g. ``["OPENAI_API_KEY", "GIT_TOKEN"]``, or
-        ``None`` to resolve from the launcher's env-var fallback /
-        inject nothing.
-    :returns: A factory producing parameterized E2B launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the E2B launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.e2b import E2BSandboxLauncher
-
-        return E2BSandboxLauncher(template=template, env=env)
-
-    return _build
-
-
-def _gensee_launcher_factory(
-    *,
-    endpoint: str | None,
-    api_token_env: str | None,
-    workspace_root: str | None,
-    operation_timeout_s: int | None,
-    poll_interval_s: int | None,
-    request_timeout_s: int | None,
-    retry_timeout_s: int | None,
-    env: list[str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """Build the launcher factory for the YAML ``provider: gensee`` path."""
-    from zof_neutral.onboarding.sandboxes.gensee import (
-        API_TOKEN_ENV_VAR,
-        DEFAULT_OPERATION_TIMEOUT_S,
-        DEFAULT_POLL_INTERVAL_S,
-        DEFAULT_REQUEST_TIMEOUT_S,
-        DEFAULT_RETRY_TIMEOUT_S,
-        DEFAULT_WORKSPACE_ROOT,
-        GenseeSandboxLauncher,
-    )
-
-    def _build() -> SandboxHostLauncher:
-        return GenseeSandboxLauncher(
-            endpoint=endpoint,
-            api_token_env=api_token_env or API_TOKEN_ENV_VAR,
-            workspace_root=workspace_root or DEFAULT_WORKSPACE_ROOT,
-            operation_timeout_s=operation_timeout_s or DEFAULT_OPERATION_TIMEOUT_S,
-            poll_interval_s=poll_interval_s or DEFAULT_POLL_INTERVAL_S,
-            request_timeout_s=request_timeout_s or DEFAULT_REQUEST_TIMEOUT_S,
-            retry_timeout_s=(
-                retry_timeout_s if retry_timeout_s is not None else DEFAULT_RETRY_TIMEOUT_S
-            ),
-            env=env,
-        )
-
-    try:
-        _build()
-    except ValueError as exc:
-        raise ValueError(f"server config 'sandbox.gensee' is invalid: {exc}") from exc
-
-    return _build
-
-
-def _parse_e2b_template(raw: dict[str, object]) -> str | None:
-    """
-    Extract and validate the e2b template from the ``sandbox`` dict.
-
-    ``sandbox.e2b.template`` names the pre-built E2B template the
-    Zof Neutral host image was built into — NOT a registry image reference
-    (the wording every other provider's ``image`` field uses), because
-    E2B cannot boot an arbitrary registry image. OPTIONAL — when absent,
-    the launcher resolves :data:`~zof_neutral.onboarding.sandboxes.e2b.TEMPLATE_ENV_VAR`
-    then the default template. A present-but-malformed value fails loud.
-
-    :param raw: The raw ``sandbox`` mapping (provider already known to
-        be ``"e2b"``).
-    :returns: The validated template name, or ``None`` to use the
-        launcher's fallback / default.
-    :raises ValueError: When ``sandbox.e2b`` is present but not a
-        mapping, or ``sandbox.e2b.template`` is present but not a
-        non-empty string.
-    """
-    section = _parse_provider_section(raw, "e2b")
-    if section is None:
-        return None
-    template = section.get("template")
-    if template is None:
-        return None
-    if not isinstance(template, str) or not template.strip():
-        raise ValueError(
-            "server config 'sandbox.e2b.template' must be the NAME of a pre-built "
-            "E2B template the zof-neutral host image was built into (e.g. "
-            "'zof-neutral-host'; see deploy/e2b/README.md) — NOT a registry image "
-            "reference (omit it to use the default template)"
-        )
-    return template.strip()
-
-
-def _parse_islo_idle_pause_after_s(raw: dict[str, object]) -> int | None:
-    """
-    Extract Islo's managed idle-pause policy.
-
-    Omitted keeps the Islo launcher's default. Explicit YAML ``null``
-    disables provider-managed idle pause for operators who want manual
-    lifecycle control.
-    """
-    from zof_neutral.onboarding.sandboxes.islo import DEFAULT_IDLE_PAUSE_AFTER_S
-
-    section = _parse_provider_section(raw, "islo")
-    if section is None or "idle_pause_after_s" not in section:
-        return DEFAULT_IDLE_PAUSE_AFTER_S
-    value = section["idle_pause_after_s"]
-    if value is None:
-        return None
-    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-        raise ValueError(
-            "server config 'sandbox.islo.idle_pause_after_s' must be a positive integer or null"
-        )
-    return value
-
-
-def _databricks_launcher_factory(
-    *,
-    sandbox_id_prefix: str | None,
-    inactivity_timeout_s: int | None,
-    bootstrap_command: str | None,
-    proxy_bearer: bool = False,
-    workspace_host: str | None = None,
-) -> Callable[[], SandboxHostLauncher]:
-    """Build the launcher factory for the YAML ``provider: databricks`` path."""
-
-    def _build() -> SandboxHostLauncher:
-        from zof_neutral.onboarding.sandboxes.databricks_sandbox import DatabricksSandboxLauncher
-
-        return DatabricksSandboxLauncher(
-            sandbox_id_prefix=sandbox_id_prefix,
-            inactivity_timeout_s=inactivity_timeout_s,
-            bootstrap_command=bootstrap_command,
-            proxy_bearer=proxy_bearer,
-            workspace_host=workspace_host,
-        )
-
-    return _build
-
-
-def _islo_launcher_factory(
-    *,
-    image: str | None,
-    env: list[str] | None,
-    base_url: str | None,
-    gateway_profile: str | None,
-    snapshot_name: str | None,
-    workdir: str | None,
-    vcpus: int | None,
-    memory_mb: int | None,
-    disk_gb: int | None,
-    idle_pause_after_s: int | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: islo`` path.
-
-    :param image: Registry image reference with zof-neutral pre-installed,
-        e.g. ``"docker.io/me/zof-neutral-host:latest"``, or ``None`` to
-        use the official prebaked host image (env-overridable; see
-        :class:`zof_neutral.onboarding.sandboxes.islo.IsloSandboxLauncher`).
-    :param env: Names of server-process environment variables injected
-        into every sandbox, e.g. ``["OPENAI_API_KEY", "GIT_TOKEN"]``,
-        or ``None`` to resolve from the launcher's env-var fallback /
-        inject nothing.
-    :param base_url: Optional Islo API base URL override.
-    :param gateway_profile: Optional Islo gateway profile name.
-    :param snapshot_name: Optional Islo snapshot name.
-    :param workdir: Optional sandbox working directory.
-    :param vcpus: Optional vCPU count.
-    :param memory_mb: Optional memory allocation in MiB.
-    :param disk_gb: Optional disk allocation in GiB.
-    :param idle_pause_after_s: Idle seconds before Islo pauses the sandbox,
-        or ``None`` to disable provider-managed idle pause.
-    :returns: A factory producing parameterized Islo launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the Islo launcher."""
-        from zof_neutral.onboarding.sandboxes.islo import IsloSandboxLauncher
-
-        return IsloSandboxLauncher(
-            image=image,
-            env=env,
-            base_url=base_url,
-            gateway_profile=gateway_profile,
-            snapshot_name=snapshot_name,
-            workdir=workdir,
-            vcpus=vcpus,
-            memory_mb=memory_mb,
-            disk_gb=disk_gb,
-            idle_pause_after_s=idle_pause_after_s,
-        )
-
-    return _build
-
-
-def _openshell_launcher_factory(
-    *,
-    image: str | None,
-    env: list[str] | None,
-    cluster: str | None,
-    workspace: str | None,
-    providers: list[str] | None,
-    node_selector: dict[str, str] | None,
-    runtime_class: str | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: openshell`` path.
-
-    :param image: Registry image reference with zof-neutral pre-installed,
-        e.g. ``"docker.io/me/zof-neutral-host:latest"``, or ``None`` to use
-        the official prebaked host image (env-overridable).
-    :param env: Names of server-process environment variables injected
-        into every sandbox, e.g. ``["OPENAI_API_KEY", "GIT_TOKEN"]``, or
-        ``None`` to resolve from the launcher's env-var fallback.
-    :param cluster: OpenShell gateway name to connect to, or ``None`` to
-        use the active gateway (``$OPENSHELL_GATEWAY`` /
-        ``~/.config/openshell/active_gateway``).
-    :param workspace: OpenShell workspace for sandbox lifecycle, or
-        ``None`` to resolve from ``$ZOF_NEUTRAL_OPENSHELL_WORKSPACE``
-        then ``"default"``.
-    :param providers: OpenShell credential provider names attached to
-        every created sandbox.
-    :returns: A factory producing parameterized OpenShell launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the OpenShell launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.openshell import OpenShellSandboxLauncher
-
-        return OpenShellSandboxLauncher(
-            image=image,
-            env=env,
-            cluster=cluster,
-            workspace=workspace,
-            providers=providers,
-            node_selector=node_selector,
-            runtime_class=runtime_class,
-        )
-
-    return _build
-
-
 def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHostLauncher]:
     """Validate the ``sandbox.docker`` block and build its launcher factory."""
-    from zof_neutral.onboarding.sandboxes.docker import NETWORK_MODES, RUNTIME_MODES
+    from zof_neutral.onboarding.sandboxes.docker import (
+        MAX_LIFETIME_LIMIT_S,
+        NETWORK_MODES,
+        RUNTIME_MODES,
+        credential_env_message,
+        credential_env_names,
+    )
 
     section = _parse_provider_section(raw, "docker")
     if section is not None:
@@ -3168,6 +1964,10 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "docker_host",
                 "allow_insecure_tcp",
                 "deny_addresses",
+                "allow_shared_kernel",
+                "max_lifetime_s",
+                "egress_allow_hosts",
+                "max_concurrent",
             },
             "sandbox.docker",
         )
@@ -3188,6 +1988,22 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
         raise ValueError("server config 'sandbox.docker.cpus' must be a positive number")
     image = _parse_provider_image(raw, "docker")
     env = _parse_provider_env(raw, "docker")
+    refused = credential_env_names(env or ())
+    if refused:
+        raise ValueError(f"server config {credential_env_message(refused)}")
+    allow_shared_kernel = _parse_provider_bool(raw, "docker", "allow_shared_kernel")
+    max_lifetime_s = _parse_provider_positive_int(raw, "docker", "max_lifetime_s")
+    if max_lifetime_s is not None and max_lifetime_s > MAX_LIFETIME_LIMIT_S:
+        raise ValueError(
+            f"server config 'sandbox.docker.max_lifetime_s' must be at most {MAX_LIFETIME_LIMIT_S}"
+        )
+    max_concurrent = (section or {}).get("max_concurrent")
+    if max_concurrent is not None and (
+        isinstance(max_concurrent, bool)
+        or not isinstance(max_concurrent, int)
+        or not 0 <= max_concurrent <= 1000
+    ):
+        raise ValueError("server config 'sandbox.docker.max_concurrent' must be 0 to 1000")
     memory_mb = _parse_provider_positive_int(raw, "docker", "memory_mb")
     pids_limit = _parse_provider_positive_int(raw, "docker", "pids_limit")
     instance = _parse_provider_string(raw, "docker", "instance")
@@ -3195,6 +2011,20 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
     docker_host = _parse_provider_string(raw, "docker", "docker_host")
     allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
     deny_addresses = _parse_provider_string_list(raw, "docker", "deny_addresses")
+    egress_allow_hosts = _parse_provider_string_list(raw, "docker", "egress_allow_hosts")
+    if egress_allow_hosts is not None:
+        from zof_neutral.onboarding.sandboxes.docker import (
+            DockerSandboxError,
+            DockerSandboxLauncher,
+        )
+
+        try:
+            # Validates the list and its network mode at load; touches no daemon.
+            DockerSandboxLauncher(
+                network=network, egress_allow_hosts=egress_allow_hosts, instance="config-check"
+            )
+        except DockerSandboxError as exc:
+            raise ValueError(f"server config {exc.message}") from None
     for item in deny_addresses or ():
         try:
             ipaddress.ip_network(item, strict=False)
@@ -3220,196 +2050,10 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             docker_host=docker_host,
             allow_insecure_tcp=allow_insecure_tcp,
             deny_addresses=deny_addresses,
-        )
-
-    return _build
-
-
-def _microsandbox_launcher_factory(
-    *,
-    image: str | None,
-    env: list[str] | None,
-    cpus: int | None,
-    memory_mib: int | None,
-    idle_timeout_s: int | None,
-    network: str | None,
-    host_ports: list[int],
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: microsandbox`` path.
-
-    :param image: Registry image reference with zof-neutral pre-installed, or
-        ``None`` to use the official prebaked host image (env-overridable; see
-        :mod:`zof_neutral.onboarding.sandboxes.microsandbox`).
-    :param env: Names of server-process environment variables (harness LLM
-        credentials, gateway URLs, ``GIT_TOKEN``) injected into every VM, or
-        ``None`` to resolve from the launcher's env-var fallback / inject
-        nothing.
-    :param cpus: vCPUs per VM, or ``None`` for the launcher default (2).
-    :param memory_mib: Memory per VM in MiB, or ``None`` for the launcher
-        default (4096).
-    :param idle_timeout_s: Idle-drain timeout in seconds (``0`` disables), or
-        ``None`` for the launcher default (24h).
-    :param network: Network mode (``host`` / ``public-only`` / ``all``), or
-        ``None`` for the launcher default (``host``).
-    :param host_ports: Guest-to-host TCP port allowlist for the ``host``
-        network mode - see :func:`_resolve_microsandbox_host_ports`.
-    :returns: A factory producing parameterized microsandbox launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the microsandbox launcher (lazy SDK import inside)."""
-        from zof_neutral.onboarding.sandboxes.microsandbox import MicrosandboxSandboxLauncher
-
-        return MicrosandboxSandboxLauncher(
-            image=image,
-            env=env,
-            cpus=cpus,
-            memory_mib=memory_mib,
-            idle_timeout_s=idle_timeout_s,
-            network=network,
-            host_ports=host_ports,
-        )
-
-    return _build
-
-
-def _parse_microsandbox_idle_timeout_s(raw: dict[str, object]) -> int | None:
-    """
-    Extract the microsandbox idle-drain timeout.
-
-    Omitted keeps the launcher's default (24h). ``0`` disables idle draining
-    entirely - VMs then run until explicitly terminated.
-
-    :param raw: The raw ``sandbox`` mapping.
-    :returns: The timeout in seconds, or ``None`` when omitted.
-    :raises ValueError: When the value is not a non-negative integer.
-    """
-    section = _parse_provider_section(raw, "microsandbox")
-    if section is None:
-        return None
-    value = section.get("idle_timeout_s")
-    if value is None:
-        return None
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise ValueError(
-            "server config 'sandbox.microsandbox.idle_timeout_s' must be a "
-            "non-negative integer (0 disables idle draining)"
-        )
-    return value
-
-
-def _resolve_microsandbox_host_ports(raw: dict[str, object], server_url: str) -> list[int]:
-    """
-    Resolve the guest-to-host TCP port allowlist for managed microsandbox VMs.
-
-    Managed VMs run untrusted agent code on the SAME machine as the server,
-    so their default ``host`` network mode is scoped to explicit ports rather
-    than the whole host: the port of *server_url* when it targets the host
-    gateway, plus any operator-listed ``sandbox.microsandbox.host_ports``
-    (e.g. a local LLM gateway). Public server URLs need only public egress and
-    do not implicitly expose the same port on the host machine.
-
-    :param raw: The raw ``sandbox`` mapping.
-    :param server_url: The validated ``sandbox.server_url`` value.
-    :returns: De-duplicated host port list, containing the server port only
-        when the URL targets ``host.microsandbox.internal``.
-    :raises ValueError: When ``host_ports`` is present but not a list of
-        integers in 1-65535, or the server URL carries no resolvable port.
-    """
-    from urllib.parse import urlsplit
-
-    from zof_neutral.onboarding.sandboxes.microsandbox import HOST_GATEWAY_NAME
-
-    split = urlsplit(server_url.strip())
-    server_port = split.port
-    if server_port is None:
-        server_port = {"http": 80, "https": 443}.get(split.scheme or "")
-    # `not` also rejects an explicit :0, which would otherwise pass through
-    # as a nonsensical allow-rule.
-    if not server_port:
-        raise ValueError(
-            "server config 'sandbox.server_url' must carry a resolvable "
-            "non-zero port for the microsandbox provider (an explicit :port, "
-            "or an http/https scheme)"
-        )
-    ports = [server_port] if (split.hostname or "").lower() == HOST_GATEWAY_NAME else []
-    section = _parse_provider_section(raw, "microsandbox")
-    extra = section.get("host_ports") if section is not None else None
-    if extra is not None:
-        if not isinstance(extra, list) or not all(
-            isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= 65535 for p in extra
-        ):
-            raise ValueError(
-                "server config 'sandbox.microsandbox.host_ports' must be a "
-                "list of TCP ports (1-65535), e.g. [8317]"
-            )
-        ports.extend(p for p in extra if p not in ports)
-    return ports
-
-
-def _parse_microsandbox_network(raw: dict[str, object]) -> str | None:
-    """
-    Extract and validate the microsandbox network mode.
-
-    :param raw: The raw ``sandbox`` mapping.
-    :returns: The validated mode, or ``None`` when omitted (launcher defaults
-        to ``host``).
-    :raises ValueError: When the value is not a recognized mode.
-    """
-    from zof_neutral.onboarding.sandboxes.microsandbox import NETWORK_MODES
-
-    value = _parse_provider_string(raw, "microsandbox", "network")
-    if value is not None and value not in NETWORK_MODES:
-        raise ValueError(
-            "server config 'sandbox.microsandbox.network' must be one of: "
-            f"{', '.join(NETWORK_MODES)} (got {value!r})"
-        )
-    return value
-
-
-def _lambda_microvm_launcher_factory(
-    *,
-    region: str | None,
-    image_identifier: str | None,
-    image_version: str | None,
-    execution_role_arn: str | None,
-    env: list[str] | None,
-    egress_network_connectors: list[str] | None,
-) -> Callable[[], SandboxHostLauncher]:
-    """
-    Build the launcher factory for the YAML ``provider: lambda_microvm`` path.
-
-    :param region: AWS region MicroVMs run in, or ``None`` for the launcher's
-        env-var fallback / ambient boto3 region.
-    :param image_identifier: Prebuilt MicroVM image ARN the host was
-        built into via ``create-microvm-image``, or ``None`` for the launcher's
-        env-var fallback (required at launch).
-    :param image_version: Specific MicroVM image version, or ``None`` for the
-        account's latest.
-    :param execution_role_arn: IAM role the running MicroVM assumes, or ``None``
-        for the launcher's env-var fallback (required at launch).
-    :param env: Names of server-process environment variables (harness LLM
-        credentials, gateway URLs, ``GIT_TOKEN``) injected into every MicroVM,
-        e.g. ``["ANTHROPIC_API_KEY", "GIT_TOKEN"]``, or ``None``.
-    :param egress_network_connectors: VPC egress network-connector ARNs attached
-        at ``run-microvm`` so the MicroVM reaches a private server / private
-        resources over the customer VPC, or ``None`` for the launcher's env-var
-        fallback / the account default (public internet egress).
-    :returns: A factory producing parameterized Lambda MicroVM launchers.
-    """
-
-    def _build() -> SandboxHostLauncher:
-        """Construct the Lambda MicroVM launcher (lazy boto3 import inside)."""
-        from zof_neutral.onboarding.sandboxes.lambda_microvm import LambdaMicroVMSandboxLauncher
-
-        return LambdaMicroVMSandboxLauncher(
-            region=region,
-            image_identifier=image_identifier,
-            image_version=image_version,
-            execution_role_arn=execution_role_arn,
-            env=env,
-            egress_network_connectors=egress_network_connectors,
+            allow_shared_kernel=allow_shared_kernel,
+            max_lifetime_s=max_lifetime_s,
+            egress_allow_hosts=egress_allow_hosts,
+            max_concurrent=max_concurrent,
         )
 
     return _build
@@ -3420,7 +2064,7 @@ def _parse_provider_section(raw: dict[str, object], provider: str) -> dict[str, 
     Extract a provider-specific optional config block.
 
     :param raw: The raw ``sandbox`` mapping.
-    :param provider: Provider block name, e.g. ``"islo"``.
+    :param provider: Provider block name, e.g. ``"docker"``.
     :returns: The provider mapping, or ``None`` when omitted.
     :raises ValueError: When the block is present but not a mapping.
     """
@@ -3437,7 +2081,7 @@ def _parse_provider_image(raw: dict[str, object], provider: str) -> str | None:
     Extract and validate a provider image from the raw ``sandbox`` dict.
 
     :param raw: The raw ``sandbox`` mapping.
-    :param provider: Provider block name, e.g. ``"islo"``.
+    :param provider: Provider block name, e.g. ``"docker"``.
     :returns: The validated image reference, or ``None`` to use the
         official default.
     :raises ValueError: When the provider block or image value is
@@ -3464,7 +2108,7 @@ def _parse_provider_env(raw: dict[str, object], provider: str) -> list[str] | No
     Extract and validate provider env passthrough names.
 
     :param raw: The raw ``sandbox`` mapping.
-    :param provider: Provider block name, e.g. ``"islo"``.
+    :param provider: Provider block name, e.g. ``"docker"``.
     :returns: Validated environment variable names, or ``None`` when
         not configured.
     :raises ValueError: When the provider block or env list is
@@ -3511,7 +2155,7 @@ def _parse_provider_string(raw: dict[str, object], provider: str, key: str) -> s
     Extract and validate an optional provider string field.
 
     :param raw: The raw ``sandbox`` mapping.
-    :param provider: Provider block name, e.g. ``"islo"``.
+    :param provider: Provider block name, e.g. ``"docker"``.
     :param key: Field name under the provider block.
     :returns: The stripped string, or ``None`` when omitted.
     :raises ValueError: When the field is present but not a non-empty
@@ -3533,7 +2177,7 @@ def _parse_provider_positive_int(raw: dict[str, object], provider: str, key: str
     Extract and validate an optional positive integer provider field.
 
     :param raw: The raw ``sandbox`` mapping.
-    :param provider: Provider block name, e.g. ``"islo"``.
+    :param provider: Provider block name, e.g. ``"docker"``.
     :param key: Field name under the provider block.
     :returns: The integer, or ``None`` when omitted.
     :raises ValueError: When the field is present but is not a positive
@@ -4178,6 +2822,8 @@ def _kubernetes_launcher_factory(
     pod_ready_timeout_s: int | None,
     runtime_class: str | None,
     home_size_limit: str | None,
+    credential_proxy_port: int | None = None,
+    instance_id: str | None = None,
 ) -> Callable[[], SandboxHostLauncher]:
     """
     Build the launcher factory for the YAML ``provider: kubernetes`` path.
@@ -4219,6 +2865,9 @@ def _kubernetes_launcher_factory(
         isolation), or ``None`` for the cluster's default runtime.
     :param home_size_limit: Resolved ``sizeLimit`` for every runner Pod's
         writable-HOME emptyDir, or ``None`` for an unbounded emptyDir.
+    :param credential_proxy_port: Port Pods reach this server's credential proxy on, or
+        ``None`` for the default.
+    :param instance_id: This server's label on its proxied Pods, or ``None`` to derive one.
     :returns: A factory producing parameterized Kubernetes launchers.
     :raises ValueError: When a name or node-selector label is malformed.
     """
@@ -4231,6 +2880,12 @@ def _kubernetes_launcher_factory(
         from zof_neutral.onboarding.sandboxes.kubernetes import KubernetesSandboxLauncher
 
         launcher_cls: Callable[..., SandboxHostLauncher] = KubernetesSandboxLauncher
+        if credential_proxy_port is not None or instance_id is not None:
+            launcher_cls = partial(
+                KubernetesSandboxLauncher,
+                credential_proxy_port=credential_proxy_port,
+                instance_id=instance_id,
+            )
         if agent_sandbox:
             from zof_neutral.onboarding.sandboxes.agent_sandbox_warm_pool import (
                 AgentSandboxWarmPoolLauncher,
@@ -4311,9 +2966,6 @@ def build_owner_launcher(
     :returns: A ready launcher.
     """
     launcher = entry.launcher_factory()
-    bind_reactivation = getattr(launcher, "bind_snapshot_reactivation", None)
-    if bind_reactivation is not None and deployment is not None:
-        bind_reactivation(deployment.daytona_snapshot_reactivation)
     # getattr: embedding deployments may inject duck-typed launchers.
     bind_owner = getattr(launcher, "bind_owner", None)
     if bind_owner is not None:
@@ -4441,10 +3093,9 @@ async def launch_managed_host(
         the working directory is the parent that holds them. Private
         repositories authenticate via the host image's git credential
         helper when the sandbox env carries ``GIT_TOKEN`` (injected
-        through Modal secrets — see deploy/modal/README.md "Git
-        credentials").
+        through the provider's ``env`` list).
     :param provider: Which configured provider to launch on, e.g.
-        ``"modal"``. ``None`` takes the deployment's default (first)
+        ``"docker"``. ``None`` takes the deployment's default (first)
         provider — what a request that names none gets.
     :param agent_name: Server-resolved built-in agent name the session runs,
         stamped as the runner Pod's ``neutral.zof.ai/agent`` classifier by
@@ -4741,8 +3392,25 @@ async def _start_sandbox_host(
     host_config: dict[str, object] | None,
     agent_name: str | None = None,
     on_stage: SandboxStageObserver | None = None,
+    git_tokens: GitTokenSource | None = None,
 ) -> str:
     """Start a host without sending absent optional arguments to legacy launchers."""
+    if _uses_credential_proxy(launcher):
+        # A proxied launcher is in-tree and current, so it takes every keyword.
+        start_proxied = cast(Callable[..., str], launcher.start_host)
+        return await asyncio.to_thread(
+            start_proxied,
+            sandbox_id,
+            token=token,
+            host_id=host_id,
+            host_name=host_name,
+            server_url=server_url,
+            repos=repos,
+            host_config=host_config,
+            on_stage=on_stage,
+            agent_name=agent_name,
+            git_tokens=git_tokens,
+        )
     # Gated on the capability, not on the value: start_host is side-effecting and
     # non-idempotent, so we never probe the signature by passing then retrying.
     # `agent_name` is declared on the classifying launcher's `start_host` alone,
@@ -4808,6 +3476,51 @@ async def _start_sandbox_host(
         host_config=host_config,
         on_stage=on_stage,
     )
+
+
+def _uses_credential_proxy(launcher: SandboxHostLauncher) -> bool:
+    # getattr: embedding deployments may inject duck-typed launchers.
+    capabilities = getattr(launcher, "capabilities", None)
+    return bool(getattr(capabilities, "uses_credential_proxy", False))
+
+
+async def _git_token_source(
+    launcher: SandboxHostLauncher,
+    owner: str,
+    owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
+    repos: Sequence[RepoWorkspace] = (),
+) -> GitTokenSource | None:
+    """Zof-connected servers mint one-repo tokens; others use the owner's GitHub connection.
+
+    :raises CredentialProxyUnavailableError: When a Control Plane is configured but unusable
+        and the launch needs GitHub; the owner's full-scope token is never the fallback.
+    """
+    if not _uses_credential_proxy(launcher):
+        return None
+    from zof_neutral.db.db_models import current_workspace_id
+    from zof_neutral.inner.git_token_sources import ControlPlaneGitTokens, OwnerGitTokens
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        CredentialProxyUnavailableError,
+        github_repository,
+    )
+    from zof_neutral.server import zof_repository_binding as binding
+
+    lookup = await binding.lookup_from_env()
+    if isinstance(lookup, binding.ControlPlaneRepositories):
+        return ControlPlaneGitTokens(lookup.post, current_workspace_id())
+    if os.environ.get(binding.CONTROL_PLANE_URL_ENV, "").strip():
+        if any(github_repository(repo.url) for repo in repos):
+            raise CredentialProxyUnavailableError(
+                "this server is set up for Zof but cannot reach its Zof connection, so it "
+                "cannot get a repository token; an admin needs to check the Zof connection"
+            )
+        return None
+    resolver = (owner_credentials or {}).get("github")
+    if resolver is None:
+        return None
+    # The proxy calls from its own thread; the launch's workspace scope must go with it.
+    context = contextvars.copy_context()
+    return OwnerGitTokens(lambda: context.copy().run(resolver, owner))
 
 
 async def _register_and_start_host(
@@ -4907,6 +3620,7 @@ async def _register_and_start_host(
             )
         # Arm the token before the host starts so its first dial-back authenticates.
         # Providers may replace the reserved sandbox ID during startup.
+        git_tokens = await _git_token_source(launcher, owner, owner_credentials, repos)
         workspace = await _start_sandbox_host(
             launcher,
             sandbox_id,
@@ -4920,6 +3634,7 @@ async def _register_and_start_host(
             ),
             agent_name=agent_name,
             on_stage=on_stage,
+            git_tokens=git_tokens,
         )
         # Some providers assign the real sandbox id only at start (Lambda
         # MicroVMs' run-microvm returns a microvmId unknowable at provision
@@ -5202,7 +3917,7 @@ async def resume_managed_host(
     :func:`_resume_preserving_host`.
 
     No-op when the host is already online, is unknown, or its provider cannot
-    resume (e.g. Modal — the caller falls through to its normal host-offline
+    resume (e.g. Docker — the caller falls through to its normal host-offline
     behavior, i.e. the user starts a new session). ``force=True`` is reserved
     for the route path that has already proven this server process has no live
     host tunnel even though the cross-replica DB row is still fresh.
@@ -5256,7 +3971,7 @@ async def resume_managed_host(
         if host is None:
             return
         # Provider-matched launcher (None if config dropped / provider changed).
-        # Non-resumable providers (e.g. Modal) fall through to a fresh relaunch.
+        # Non-resumable providers (e.g. Docker) fall through to a fresh relaunch.
         launcher = _launcher_for_teardown(host, config)
         if launcher is None or not launcher.capabilities.resume_stopped or host.sandbox_id is None:
             return
