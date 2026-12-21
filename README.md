@@ -123,7 +123,7 @@ ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start
 $env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral start
 ```
 
-`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have. To stop everything, run `zof-neutral stop`.
+`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have, also with `--no-open` or without a terminal. With `--non-interactive` it stops instead and says what to do. To stop everything, run `zof-neutral stop`.
 
 The command prints the server's address, like `server: http://127.0.0.1:6767`. Port 6767 is used when it is free; otherwise the command picks another, and a restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins. Add `--no-open` to skip opening the browser, for example over SSH.
 
@@ -247,7 +247,7 @@ An agent stops after 15 idle minutes to free memory. The room says so, and your 
 
 `zof-neutral room` lists the rooms you can open; `--json` prints them for scripts. `zof-neutral room "Checkout retry"` (a name or an ID) opens one in the chat screen: messages with who wrote them, the agents and what each is doing (working, idle, offline, or waiting for your approval), and who gets what you type. A message goes to the room's own agent unless it starts with an agent's name, like `@Codex`. `/people` lists everyone in the room. The server applies the same rules as in the browser.
 
-`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring --browser` opens the bring-in review in your browser instead of asking here, for shells without a terminal such as a coding agent's.
+`zof-neutral waiting` lists what waits for you across your rooms and chats: agents asking for your OK and teammates' requests to your agents, each with the page to answer on (`--json` for scripts). `zof-neutral room "Checkout retry" --bring` brings your own Claude Code or Codex work into a room (see [Bring your work into a room](#bring-your-work-into-a-room)); in a shell without a terminal, such as a coding agent's, the review opens in your browser.
 
 From Claude Code, install the `neutral` plugin (`/plugin marketplace add Zof-AI/claude-plugins`, then `/plugin install neutral@zof`) to get `/neutral:rooms`, `/neutral:status` and `/neutral:bring "Checkout retry"`, plus a one-line note when something waits for you. Codex gets the same skill from the same repository.
 
@@ -263,13 +263,16 @@ Work you started in Claude Code or Codex on your own computer can join a room as
 zof-neutral room "Checkout retry" --bring
 ```
 
-Inside Claude Code, type `!zof-neutral room "Checkout retry" --bring`. Neutral finds the most recent Claude Code or Codex session for that folder and shows a brief of the work. If the folder is a git checkout of the room's repository on the room's computer, your files come too; files that look like secrets, such as `.env` or key files, are left out and listed. You read it and answer yes. On a server with sign-in, the room opens in your browser instead: check the brief there and press **Start**.
+Neutral picks your most recent Claude Code or Codex session in that folder. It skips the sessions Neutral runs itself, such as a room's own agents, and prints the other sessions it found as `--from … --session …` options. For Codex it finds interactive sessions and `codex exec` runs, but not Codex's sub-agent threads. It then shows a brief of the work: what was asked, the replies, and the files that changed.
 
-A new agent joins the room as Claude Code or Codex, with its own copy of the work. Your folder and your session are not changed.
+Your files come too only when the folder is a git checkout of the room's repository on the room's computer. Files that look like secrets, such as `.env` or key files, are left out and listed. You read the brief and answer yes. If there's no terminal to answer in, as with `!zof-neutral room "Checkout retry" --bring` inside Claude Code, or on a server with sign-in, the room opens in your browser instead: check the brief there and press **Start**. Nothing starts until you do.
+
+A new agent joins the room as Claude Code or Codex, with its own copy of the work. Your folder's files, its current branch and your session are not changed. Neutral does add to the repository, as it does for every room agent: a branch `neutral/<room>/…` and refs under `refs/neutral/` for each agent's copy, and a `<project>-worktrees` folder next to your project that holds the copies.
 
 - `--from claude` or `--from codex` picks which agent's session to bring.
 - `--session <id>` picks one session; use it with `--from`.
-- `--brief-only` sends only the brief, without the folder's files. Use it when the folder is not the room's repository, or is on another computer.
+- `--brief-only` sends only the brief, without the folder's files; the brief then lists no files. Use it when the folder is not the room's repository, or is on another computer.
+- `--browser` opens the review in your browser even at a terminal.
 
 ### Take a room's work home
 
