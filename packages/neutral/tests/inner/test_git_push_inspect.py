@@ -153,3 +153,42 @@ async def test_a_truncated_pack_is_refused(repos):
     body = _push_body(work, new)
     with pytest.raises(PushUnreadable):
         await _found(upstream, body[: len(body) - 30])
+
+
+async def test_a_push_with_too_many_commits_is_refused(repos):
+    upstream, work = repos
+    for n in range(3):
+        _commit(work, {"app.py": f"change {n}\n"}, f"change {n}")
+    body = _push_body(work, _git(work, "rev-parse", "HEAD"))
+    with pytest.raises(PushUnreadable):
+        await secret_paths(body, remote=str(upstream), token=None, max_commits=2)
+    assert await secret_paths(body, remote=str(upstream), token=None, max_commits=3) == []
+
+
+async def test_the_whole_check_has_one_deadline(repos):
+    upstream, work = repos
+    new = _commit(work, {"app.py": "changed\n"})
+    with pytest.raises(PushUnreadable):
+        await secret_paths(_push_body(work, new), remote=str(upstream), token=None, deadline_s=0)
+
+
+async def test_a_malformed_object_in_the_pack_is_refused(repos):
+    upstream, work = repos
+    blob = _git(work, "hash-object", "-w", "--stdin", stdin=b"x\n")
+    entry = b"100644 a.txt\0" + bytes.fromhex(blob)
+    # The same name twice: git fsck's duplicateEntries, which only a strict index-pack checks.
+    tree = (
+        subprocess.run(
+            ["git", "hash-object", "-t", "tree", "-w", "--literally", "--stdin"],
+            cwd=work,
+            input=entry + entry,
+            check=True,
+            capture_output=True,
+        )
+        .stdout.decode()
+        .strip()
+    )
+    parent = _git(work, "rev-parse", "HEAD")
+    new = _git(work, "commit-tree", tree, "-p", parent, "-m", "bad tree")
+    with pytest.raises(PushUnreadable):
+        await _found(upstream, _push_body(work, new))

@@ -434,6 +434,47 @@ async def test_a_push_bigger_than_the_limit_is_refused() -> None:
     assert upstream.requests == []
 
 
+# --- nothing is buffered without a window ---
+
+PUSH = ("POST", "git-receive-pack", "")
+
+
+def test_no_window_means_no_push_body_is_read() -> None:
+    gate = _gate(_Tokens())
+    assert gate.head_limit(*PUSH) == 0
+    assert gate.head_limit("GET", "info/refs", "service=git-receive-pack") == 0
+
+
+async def test_only_one_push_body_is_read_at_a_time_per_window() -> None:
+    gate = _gate(_Tokens(), max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    assert gate.head_limit(*PUSH) == 1001
+    # A second push while the first is being read gets nothing buffered, and is refused.
+    assert gate.head_limit(*PUSH) == 0
+    assert await gate.admit(*PUSH, {}, b"") is None
+
+
+async def test_a_refused_push_frees_the_window_for_the_real_one() -> None:
+    gate = _gate(_Tokens(), max_push_bytes=1000)
+    await gate.open(LAND, REF, OLD, NEW)
+    assert gate.head_limit(*PUSH) == 1001
+    assert await gate.admit(*PUSH, {}, _push_body((OLD, NEW, "refs/heads/main"))) is None
+    assert gate.head_limit(*PUSH) == 1001
+    assert await gate.admit(*PUSH, {}, _push_body((OLD, NEW, REF))) is not None
+    assert gate.head_limit(*PUSH) == 0
+
+
+async def test_an_expired_or_closed_window_reads_no_body() -> None:
+    clock = _Clock()
+    gate = _gate(_Tokens(), clock)
+    await gate.open(LAND, REF, OLD, NEW, ttl=5)
+    clock.now += 6
+    assert gate.head_limit(*PUSH) == 0
+    await gate.open("land-2", REF, OLD, NEW)
+    gate.close("land-2")
+    assert gate.head_limit(*PUSH) == 0
+
+
 # --- the token ends with its window ---
 
 

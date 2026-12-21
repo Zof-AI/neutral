@@ -8,13 +8,17 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Final
 
 from zof_neutral.runner.neutral_room_secrets import looks_secret
 
 _SHA: Final = re.compile(r"[0-9a-f]{40}\Z")
-_GIT_TIMEOUT_S: Final = 60.0
+# The whole check, every git step together; a push that takes longer is refused.
+DEADLINE_S: Final = 60.0
+# A Land push is one combined commit over the agents' work; far more is not a Land.
+MAX_COMMITS: Final = 1000
 
 
 class PushUnreadable(Exception):
@@ -64,7 +68,10 @@ def _env(scratch: str, remote: str, token: str | None) -> dict[str, str]:
     return env
 
 
-def _git(env: dict[str, str], *args: str, stdin: bytes | None = None) -> bytes:
+def _git(env: dict[str, str], deadline: float, *args: str, stdin: bytes | None = None) -> bytes:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise PushUnreadable("the check ran out of time")
     try:
         done = subprocess.run(
             ["git", *args],
@@ -72,7 +79,7 @@ def _git(env: dict[str, str], *args: str, stdin: bytes | None = None) -> bytes:
             env=env,
             cwd=env["HOME"],
             capture_output=True,
-            timeout=_GIT_TIMEOUT_S,
+            timeout=left,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -83,10 +90,19 @@ def _git(env: dict[str, str], *args: str, stdin: bytes | None = None) -> bytes:
     return done.stdout
 
 
-def _secret_paths_sync(pack: bytes, remote: str, token: str | None) -> list[str]:
+def _secret_paths_sync(
+    pack: bytes, remote: str, token: str | None, deadline: float, max_commits: int
+) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="neutral-push-") as scratch:
         env = _env(scratch, remote, token)
-        _git({k: v for k, v in env.items() if k != "GIT_DIR"}, "init", "-q", "--bare", scratch)
+        _git(
+            {k: v for k, v in env.items() if k != "GIT_DIR"},
+            deadline,
+            "init",
+            "-q",
+            "--bare",
+            scratch,
+        )
         for key, value in (
             ("core.repositoryformatversion", "1"),
             ("extensions.partialClone", "origin"),
@@ -94,18 +110,21 @@ def _secret_paths_sync(pack: bytes, remote: str, token: str | None) -> list[str]
             ("remote.origin.promisor", "true"),
             ("remote.origin.partialclonefilter", "blob:none"),
         ):
-            _git(env, "config", key, value)
+            _git(env, deadline, "config", key, value)
         # Thin packs name bases the remote holds; a partial clone fetches only those.
-        indexed = _git(env, "index-pack", "--stdin", "--fix-thin", stdin=pack).decode()
+        indexed = _git(
+            env, deadline, "index-pack", "--stdin", "--fix-thin", "--fsck-objects", stdin=pack
+        ).decode()
         # Fetched bases land in packs of their own; only the pushed pack's objects are new.
         name = indexed.strip().rpartition("\t")[2]
         index = Path(scratch) / "objects" / "pack" / f"pack-{name}.idx"
         if not re.fullmatch(r"[0-9a-f]{40,64}", name) or not index.is_file():
             raise PushUnreadable("no pack index")
-        listed = _git(env, "show-index", stdin=index.read_bytes()).decode()
+        listed = _git(env, deadline, "show-index", stdin=index.read_bytes()).decode()
         objects = [line.split()[1] for line in listed.splitlines() if len(line.split()) >= 2]
         typed = _git(
             env,
+            deadline,
             "cat-file",
             "--batch-check=%(objectname) %(objecttype)",
             stdin="".join(f"{sha}\n" for sha in objects).encode(),
@@ -113,17 +132,19 @@ def _secret_paths_sync(pack: bytes, remote: str, token: str | None) -> list[str]
         commits = [line[:40] for line in typed.splitlines() if line.endswith(" commit")]
         if not all(_SHA.fullmatch(sha) for sha in commits):
             raise PushUnreadable("bad object id")
+        if len(commits) > max_commits:
+            raise PushUnreadable("too many commits")
         in_pack = set(commits)
         parents: set[str] = set()
         for commit in commits:
-            text = _git(env, "cat-file", "commit", commit).decode("utf-8", "replace")
+            text = _git(env, deadline, "cat-file", "commit", commit).decode("utf-8", "replace")
             for line in text.split("\n\n", 1)[0].splitlines():
                 if line.startswith("parent "):
                     parents.add(line[7:47])
         outside = sorted(parents - in_pack)
         if outside:
             # The trees each new commit is compared with, in one round trip, without blobs.
-            _git(env, "fetch", "-q", "--no-tags", "--depth=1", "origin", *outside)
+            _git(env, deadline, "fetch", "-q", "--no-tags", "--depth=1", "origin", *outside)
         found: set[str] = set()
         for commit in commits:
             names = _git(
@@ -137,17 +158,26 @@ def _secret_paths_sync(pack: bytes, remote: str, token: str | None) -> list[str]
         return sorted(found)
 
 
-async def secret_paths(body: bytes, *, remote: str, token: str | None) -> list[str]:
+async def secret_paths(
+    body: bytes,
+    *,
+    remote: str,
+    token: str | None,
+    deadline_s: float = DEADLINE_S,
+    max_commits: int = MAX_COMMITS,
+) -> list[str]:
     """Secret-looking paths that any commit in the pushed pack adds or changes.
 
     *remote* is the upstream repo the pack builds on, read with *token* on this server only.
 
-    :raises PushUnreadable: When the pack or its bases can't be read, so nothing is pushed.
+    :raises PushUnreadable: When the pack or its bases can't be read in *deadline_s*, or it
+        holds more than *max_commits* commits, so nothing is pushed.
     """
     pack = pack_of(body)
     if not pack:
         return []
-    return await asyncio.to_thread(_secret_paths_sync, pack, remote, token)
+    deadline = time.monotonic() + deadline_s
+    return await asyncio.to_thread(_secret_paths_sync, pack, remote, token, deadline, max_commits)
 
 
-__all__ = ["PushUnreadable", "pack_of", "secret_paths"]
+__all__ = ["DEADLINE_S", "MAX_COMMITS", "PushUnreadable", "pack_of", "secret_paths"]

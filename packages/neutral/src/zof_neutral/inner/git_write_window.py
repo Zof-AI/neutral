@@ -98,6 +98,8 @@ class _Window:
     token: str = field(repr=False)
     used: bool = False
     revoked: bool = False
+    # A push body is being read for this window; only one at a time.
+    reading: bool = False
 
 
 class GitWriteGate:
@@ -219,8 +221,16 @@ class GitWriteGate:
         return method == "POST" and path == "git-receive-pack" and not query
 
     def head_limit(self, method: str, path: str, query: str) -> int:
+        """Read a push body only for a live, unused window, and one body at a time."""
+        if not self._is_push(method, path, query):
+            return 0
+        with self._lock:
+            window = self._live()
+            if window is None or window.used or window.reading:
+                return 0
+            window.reading = True
         # The whole push, plus one byte to tell a body that is too big.
-        return self._max_push_bytes + 1 if self._is_push(method, path, query) else 0
+        return self._max_push_bytes + 1
 
     async def admit(
         self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
@@ -235,8 +245,10 @@ class GitWriteGate:
                 return None
             if method == "GET" and path == "info/refs" and query == "service=git-receive-pack":
                 return Admission(window.token)
-            if not self._is_push(method, path, query):
+            if not self._is_push(method, path, query) or not head or not window.reading:
+                # No body was read for it: no window then, or another push holds the read.
                 return None
+            window.reading = False
             if head == b"0000":
                 return Admission(window.token)
             why = (
