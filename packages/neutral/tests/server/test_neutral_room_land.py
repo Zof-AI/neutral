@@ -1206,3 +1206,32 @@ def test_the_default_message_stays_within_what_land_accepts():
     lines = message.splitlines()
     assert lines[-1] == f"- and {40 - MESSAGE_FILES} more"
     assert all(len(line) <= 200 for line in lines[3:])
+
+
+def test_the_preview_shows_what_land_leaves_out_as_secrets(store, no_zof):
+    room = _room(store)
+    withheld = {**LOCAL, "withheld": [".env", "secrets/prod.key"]}
+    service = _LandRoom(store, _local_runner(room, [withheld]), [])
+    work = _work(service, store, room)
+    assert work.withheld == (".env", "secrets/prod.key")
+    # A runner that predates it sends none.
+    service.runner = _local_runner(room, [LOCAL])
+    assert _work(service, store, room).withheld == ()
+
+
+def test_the_default_message_never_lists_secret_files(store):
+    room = _room(store)
+    service = _LandRoom(store, None, [])
+    service.changed_paths = lambda _room: {"claude": [".env", "secrets/prod.key", "a.py"]}
+    message = asyncio.run(RoomLand(service).default_message(store.get_conversation(room)))
+    assert message == "Land work from Claude Code\n\nFiles:\n- a.py"
+
+
+def test_the_landed_notice_says_which_files_were_left_out(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    one = {"landed": SQUASHED, "combined": COMBINED, "branch": "main", "withheld": [".env"]}
+    service = _LandRoom(store, _runner(room, land=one), ["passed"])
+    _start(service, store, room)
+    assert "Left out because they look like secrets: .env" in _room_texts(store, room)[-1]

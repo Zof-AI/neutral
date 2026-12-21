@@ -1,0 +1,382 @@
+"""A secretless local proxy: harnesses reach model and git upstreams without holding a key.
+
+The real credential stays in this (parent) process. The harness gets a loopback base URL
+and a per-session token that works only here; the proxy checks the token, drops every
+client credential header and attaches the real one for the named upstream.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import hmac
+import ipaddress
+import logging
+import os
+import re
+import secrets
+import socket
+import stat
+import threading
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal
+from urllib.parse import urlsplit
+
+import httpx
+import uvicorn
+from starlette.background import BackgroundTask
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.types import Receive, Scope, Send
+
+from zof_neutral.model_relay.redact import RedactingFilter
+
+logger = logging.getLogger(__name__)
+logger.addFilter(RedactingFilter())
+
+UpstreamAuth = Literal["bearer", "x-api-key", "basic"]
+
+_NAME_RE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
+_HEADER_VALUE_RE: Final = re.compile(r"[\x21-\x7e]+\Z")
+# Client credentials never pass through; the proxy sets the upstream's own.
+_CREDENTIAL_HEADERS: Final = frozenset(
+    {"authorization", "x-api-key", "api-key", "proxy-authorization", "cookie"}
+)
+_HOP_BY_HOP: Final = frozenset(
+    {
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-connection",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "host",
+    }
+)
+_UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
+
+
+@dataclass(frozen=True)
+class Upstream:
+    """One named upstream; ``secret`` is called per request so refreshing sources stay current."""
+
+    name: str
+    base_url: str
+    auth: UpstreamAuth
+    secret: Callable[[], str]
+    username: str | None = None
+
+    def __post_init__(self) -> None:
+        if _NAME_RE.fullmatch(self.name) is None:
+            raise ValueError("upstream name must be lower-case letters, digits and dashes")
+        parts = urlsplit(self.base_url)
+        if parts.scheme != "https" and not (
+            parts.scheme == "http" and _is_loopback(parts.hostname)
+        ):
+            # A key sent over plain HTTP to a remote host is a leak; only local test upstreams may.
+            raise ValueError(f"upstream {self.name!r} must use https")
+        if not parts.hostname or parts.query or parts.fragment or parts.username:
+            raise ValueError(f"upstream {self.name!r} base_url must be a plain origin and path")
+        if self.auth == "basic" and not self.username:
+            raise ValueError(f"upstream {self.name!r} uses basic auth and needs a username")
+
+
+def openai_compatible(name: str, base_url: str, secret: Callable[[], str]) -> Upstream:
+    """Any OpenAI-compatible endpoint, including a hosted gateway, with a bearer key."""
+    return Upstream(name=name, base_url=base_url, auth="bearer", secret=secret)
+
+
+def anthropic(
+    name: str, secret: Callable[[], str], base_url: str = "https://api.anthropic.com"
+) -> Upstream:
+    """The Messages API, which takes its key in ``x-api-key``."""
+    return Upstream(name=name, base_url=base_url, auth="x-api-key", secret=secret)
+
+
+def git_https(
+    name: str,
+    secret: Callable[[], str],
+    base_url: str = "https://github.com",
+    username: str = "x-access-token",
+) -> Upstream:
+    """Git smart HTTP with a token as the basic-auth password."""
+    return Upstream(name=name, base_url=base_url, auth="basic", secret=secret, username=username)
+
+
+class CredentialProxyApp:
+    """The ASGI app; unknown upstreams, bad tokens and unresolvable secrets are refused."""
+
+    def __init__(
+        self,
+        upstreams: Iterable[Upstream],
+        *,
+        session_token: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        table: dict[str, Upstream] = {}
+        for upstream in upstreams:
+            if upstream.name in table:
+                raise ValueError(f"duplicate upstream name {upstream.name!r}")
+            table[upstream.name] = upstream
+        if len(session_token) < 32:
+            raise ValueError("session token is too short")
+        self._upstreams: Mapping[str, Upstream] = table
+        self._session_token = session_token.encode()
+        self._transport = transport
+        self._client: httpx.AsyncClient | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+            return
+        if scope["type"] != "http":
+            return
+        response = await self._handle(Request(scope, receive))
+        await response(scope, receive, send)
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                await self.aclose()
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    def _client_for_requests(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                transport=self._transport,
+                timeout=_UPSTREAM_TIMEOUT,
+                follow_redirects=False,
+                trust_env=False,
+            )
+        return self._client
+
+    def _authorized(self, request: Request) -> bool:
+        presented = _presented_token(request.headers)
+        return presented is not None and hmac.compare_digest(
+            presented.encode(), self._session_token
+        )
+
+    async def _handle(self, request: Request) -> Response:
+        # Token first, so a caller without one learns nothing about the upstream table.
+        if not self._authorized(request):
+            return _refuse(401, "session_token_invalid")
+        # Route and check the raw path and forward that same string, so no decoding step
+        # (ours or the upstream's) can turn an accepted path into one that leaves base_url.
+        raw_path = request.scope.get("raw_path") or request.url.path.encode()
+        name, _, rest = raw_path.decode("latin-1").lstrip("/").partition("/")
+        upstream = self._upstreams.get(name)
+        if upstream is None:
+            return _refuse(404, "unknown_upstream")
+        if not _safe_path(rest):
+            return _refuse(400, "path_invalid")
+        try:
+            real = upstream.secret().strip()
+        except Exception:  # noqa: BLE001 - any source failure must refuse, not crash
+            # The source's message may quote what it read, so only the code goes out.
+            logger.warning("credential unavailable for upstream %s", upstream.name)
+            return _refuse(503, "credential_unavailable", retry_after=True)
+        if _HEADER_VALUE_RE.fullmatch(real) is None:
+            return _refuse(503, "credential_unavailable", retry_after=True)
+
+        url = upstream.base_url.rstrip("/") + "/" + rest
+        query = request.scope.get("query_string", b"").decode("latin-1")
+        if query:
+            url += "?" + query
+        headers = [
+            (key, value)
+            for key, value in request.headers.items()
+            if key.lower() not in _CREDENTIAL_HEADERS and key.lower() not in _HOP_BY_HOP
+        ]
+        headers.append(_auth_header(upstream, real))
+        client = self._client_for_requests()
+        outbound = client.build_request(
+            request.method,
+            url,
+            headers=headers,
+            content=_body(request) if _has_body(request) else None,
+        )
+        try:
+            upstream_response = await client.send(outbound, stream=True)
+        except httpx.HTTPError:
+            logger.warning("upstream %s unreachable", upstream.name)
+            return _refuse(502, "upstream_unreachable", retry_after=True)
+        logger.info("%s %s -> %d", request.method, upstream.name, upstream_response.status_code)
+        return StreamingResponse(
+            upstream_response.aiter_raw(),
+            status_code=upstream_response.status_code,
+            headers={
+                key: value
+                for key, value in upstream_response.headers.items()
+                if key.lower() not in _HOP_BY_HOP and key.lower() != "set-cookie"
+            },
+            background=BackgroundTask(upstream_response.aclose),
+        )
+
+
+def _safe_path(rest: str) -> bool:
+    """No percent-encoding, backslashes or dot segments; model and git paths need none."""
+    if not rest.isascii() or "%" in rest or "\\" in rest:
+        return False
+    return all(segment not in (".", "..") for segment in rest.split("/"))
+
+
+def _has_body(request: Request) -> bool:
+    length = request.headers.get("content-length")
+    return "transfer-encoding" in request.headers or (length is not None and length != "0")
+
+
+async def _body(request: Request) -> AsyncIterator[bytes]:
+    async for chunk in request.stream():
+        if chunk:
+            yield chunk
+
+
+def _presented_token(headers: Mapping[str, str]) -> str | None:
+    """Accept the session token where each client kind sends its key."""
+    api_key = headers.get("x-api-key")
+    if api_key:
+        return api_key
+    authorization = headers.get("authorization", "")
+    scheme, _, value = authorization.partition(" ")
+    if scheme.lower() == "bearer" and value:
+        return value.strip()
+    if scheme.lower() == "basic" and value:
+        try:
+            decoded = base64.b64decode(value.strip(), validate=True).decode()
+        except (ValueError, UnicodeDecodeError):
+            return None
+        return decoded.partition(":")[2] or None
+    return None
+
+
+def _auth_header(upstream: Upstream, real: str) -> tuple[str, str]:
+    if upstream.auth == "x-api-key":
+        return ("x-api-key", real)
+    if upstream.auth == "basic":
+        pair = f"{upstream.username}:{real}".encode()
+        return ("authorization", "Basic " + base64.b64encode(pair).decode())
+    return ("authorization", f"Bearer {real}")
+
+
+def _refuse(status: int, code: str, *, retry_after: bool = False) -> Response:
+    headers = {"retry-after": "2"} if retry_after else None
+    return JSONResponse({"error": {"code": code}}, status_code=status, headers=headers)
+
+
+def _is_loopback(host: str | None) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return host is not None and ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def bind_loopback(port: int = 0) -> socket.socket:
+    """A TCP socket on 127.0.0.1 only; the session token is the second lock."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", port))
+    return sock
+
+
+def bind_unix(path: Path) -> socket.socket:
+    """A Unix socket in a private 0700 directory of this uid; it is never chmod-ed by path.
+
+    The directory check means no other user can swap the path between our checks and the
+    bind, and the umask creates the socket 0600 without a later chmod that could follow a link.
+    """
+    parent = path.parent
+    try:
+        info = os.lstat(parent)
+    except FileNotFoundError:
+        raise ValueError("socket directory does not exist") from None
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise ValueError("socket directory must be a real directory, not a symlink")
+    if info.st_uid != os.geteuid():
+        raise ValueError("socket directory must be owned by this user")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError("socket directory must be mode 0700")
+    with contextlib.suppress(FileNotFoundError):
+        if not stat.S_ISSOCK(os.lstat(path).st_mode):
+            raise ValueError("socket path exists and is not a socket")
+        path.unlink()
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old = os.umask(0o177)
+    try:
+        sock.bind(os.fspath(path))
+    except OSError:
+        sock.close()
+        raise
+    finally:
+        os.umask(old)
+    return sock
+
+
+class LocalCredentialProxy:
+    """One proxy per session, served on its own thread; stop() closes the socket."""
+
+    def __init__(
+        self,
+        upstreams: Iterable[Upstream],
+        *,
+        sock: socket.socket | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.session_token = secrets.token_urlsafe(32)
+        self._app = CredentialProxyApp(
+            upstreams, session_token=self.session_token, transport=transport
+        )
+        self._sock = sock if sock is not None else bind_loopback()
+        self._server = uvicorn.Server(
+            uvicorn.Config(self._app, log_config=None, access_log=False, lifespan="on")
+        )
+        self._thread: threading.Thread | None = None
+
+    @property
+    def base_url(self) -> str:
+        if self._sock.family == socket.AF_UNIX:
+            return "http://localhost"
+        host, port = self._sock.getsockname()[:2]
+        return f"http://{host}:{port}"
+
+    def url_for(self, upstream: str) -> str:
+        return f"{self.base_url}/{upstream}"
+
+    def start(self) -> None:
+        self._sock.listen(128)
+        self._thread = threading.Thread(
+            target=self._server.run, kwargs={"sockets": [self._sock]}, daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+        self._sock.close()
+
+
+__all__ = [
+    "CredentialProxyApp",
+    "LocalCredentialProxy",
+    "Upstream",
+    "anthropic",
+    "bind_loopback",
+    "bind_unix",
+    "git_https",
+    "openai_compatible",
+]

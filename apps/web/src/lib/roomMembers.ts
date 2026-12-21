@@ -272,6 +272,8 @@ export interface RoomLandPreview {
   removed: number;
   /** The Land commit's message the person starts from. */
   message: string;
+  /** Secret-looking files the agents changed, which Land leaves out. */
+  withheld: string[];
 }
 
 const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
@@ -313,6 +315,9 @@ export async function previewRoomLand(sessionId: string): Promise<RoomLandStart>
     files: countOf(body.files),
     added: countOf(body.added),
     removed: countOf(body.removed),
+    withheld: Array.isArray(body.withheld)
+      ? body.withheld.filter((path): path is string => typeof path === "string")
+      : [],
   };
 }
 

@@ -18,7 +18,7 @@ import pytest
 
 from tests._helpers.bwrap import bwrap_usable
 from tests._helpers.egress_ca import prepare_isolated_egress_ca
-from zof_neutral.inner import credential_proxy as credential_module
+from zof_neutral.inner import credential_proxy_databricks as credential_module
 from zof_neutral.inner import os_env as os_module
 from zof_neutral.inner.claude_model_access import ClaudeAuthRequired, ClaudeModelAccess
 from zof_neutral.inner.datamodel import (

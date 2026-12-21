@@ -21,6 +21,7 @@ from uuid import uuid4
 
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runner.neutral_room_git import COLLABORATION_OFF
+from zof_neutral.runner.neutral_room_secrets import looks_secret
 from zof_neutral.runtime import session_stream
 from zof_neutral.server.auth import RESERVED_USER_LOCAL
 from zof_neutral.server.neutral_room_folder import RetryLater
@@ -132,6 +133,8 @@ class LocalWork:
     total: dict[str, int]
     # Names exactly this work on exactly this folder, so a person confirms what they saw.
     confirm: str
+    # Secret-looking files the agents changed, which Land leaves out.
+    withheld: tuple[str, ...] = ()
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -172,7 +175,14 @@ class RoomLand:
             if (agent.name in names if names else agent.session_id and not agent.default)
         ]
         changed = self.rooms.changed_paths(conv.id)
-        paths = sorted({path for agent in agents for path in changed.get(agent.key, [])})
+        paths = sorted(
+            {
+                path
+                for agent in agents
+                for path in changed.get(agent.key, [])
+                if not looks_secret(path)
+            }
+        )
         return land_message(names or tuple(agent.name for agent in agents), paths)
 
     async def start(
@@ -519,6 +529,7 @@ class RoomLand:
         # The folder moved: from here the end is "landed", whatever the bookkeeping does.
         land.landed = (_said(names, "Someone", checked=checked), commit, checked)
         sentence = await self._landed_sentence(names, actor, checked=checked)
+        sentence += _left_out(answer.get("withheld"))
         land.landed = (sentence, commit, checked)
         try:
             await self.rooms.post_zof(room, sentence)
@@ -707,6 +718,17 @@ def land_message(names: tuple[str, ...], paths: list[str]) -> str:
     return "\n".join(lines)[:MAX_LAND_MESSAGE]
 
 
+def _left_out(withheld: object) -> str:
+    """The landed notice's last sentence: the secret-looking files Land didn't commit."""
+    if not isinstance(withheld, list):
+        return ""
+    paths = [path for path in withheld if isinstance(path, str)]
+    if not paths:
+        return ""
+    more = f" and {len(paths) - MESSAGE_FILES} more" if len(paths) > MESSAGE_FILES else ""
+    return f" Left out because they look like secrets: {', '.join(paths[:MESSAGE_FILES])}{more}."
+
+
 def _shorter(line: str) -> str:
     return line if len(line) <= _LISTED_CHARS else line[: _LISTED_CHARS - 1] + "…"
 
@@ -761,7 +783,11 @@ def _parse_local_work(
     # Trees, not commits: snapshotting the same files again makes a new commit.
     identity = json.dumps([room, folder, branch, head, tree, sorted(changed)])
     confirm = hashlib.sha256(identity.encode()).hexdigest()
-    return LocalWork(folder, head, commit, branch, agents, total, confirm)
+    raw = answer.get("withheld")
+    withheld = (
+        tuple(path for path in raw if isinstance(path, str)) if isinstance(raw, list) else ()
+    )
+    return LocalWork(folder, head, commit, branch, agents, total, confirm, withheld)
 
 
 def _refusal(answer: dict[str, Any] | None, commit: str) -> str | None:

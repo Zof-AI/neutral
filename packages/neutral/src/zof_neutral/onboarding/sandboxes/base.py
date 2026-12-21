@@ -516,6 +516,8 @@ class SandboxLifecycle(ABC):
     supports_cli_bootstrap: ClassVar[bool] = True
     can_resume: ClassVar[bool] = False
     supports_managed_launch: ClassVar[bool] = True
+    # Seconds between server-run ``run_maintenance`` calls; None runs none.
+    maintenance_interval_s: ClassVar[float | None] = None
 
     @property
     def capabilities(self) -> _sandbox_types.SandboxCapabilities:
@@ -1027,6 +1029,9 @@ class SandboxHostLauncher(SandboxLifecycle):
         A previous list_profiles result is not proof of current authorization.
         """
         raise self._capability_error("select provider-managed sandbox profiles")
+
+    def run_maintenance(self) -> None:
+        """Periodic upkeep the server runs every ``maintenance_interval_s``; a no-op by default."""
 
     def prepare_for_launch(self, *, agent_name: str | None = None) -> None:
         """Set request context before provider preparation, allocation, or resume.

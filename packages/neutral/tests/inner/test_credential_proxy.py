@@ -20,9 +20,11 @@ from zof_neutral.errors import ZofNeutralError
 from zof_neutral.inner.credential_proxy import (
     SYNTHETIC_CREDENTIAL_PREFIX,
     CredentialProxyRuntime,
+    prepare_credential_proxy_runtime,
+)
+from zof_neutral.inner.credential_proxy_databricks import (
     DatabricksProfileTokenProvider,
     _prepare_databricks_runtime,
-    prepare_credential_proxy_runtime,
 )
 from zof_neutral.inner.datamodel import (
     CredentialProxyEntry,

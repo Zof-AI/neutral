@@ -926,3 +926,56 @@ async def test_replicas_started_together_sweep_at_independent_random_times() -> 
 
     for reaper in reapers:
         await reaper.shutdown()
+
+
+class _MaintainedLauncher(_RecordingLauncher):
+    def __init__(self, provider: str, *, fail_first: bool = False) -> None:
+        super().__init__(provider)
+        self.maintenance_runs = 0
+        self.fail_first = fail_first
+
+    def run_maintenance(self) -> None:
+        self.maintenance_runs += 1
+        if self.fail_first and self.maintenance_runs == 1:
+            raise RuntimeError("daemon unreachable")
+
+
+async def test_provider_maintenance_runs_on_its_interval_without_launches() -> None:
+    """A provider with a maintenance interval (docker expiry) runs it on a timer."""
+    docker = _MaintainedLauncher("docker", fail_first=True)
+    deployment = _deployment([docker, _RecordingLauncher("modal")])
+    deployment = replace(
+        deployment,
+        configs=(replace(deployment.configs[0], maintenance_interval_s=60), deployment.configs[1]),
+    )
+    sleep = _ParkedSleep()
+    reaper = ManagedSandboxReaper(
+        host_store=_FakeHostStore({}),  # type: ignore[arg-type]
+        sandbox_config=deployment,
+        sleep=_ParkedSleep(),
+        maintenance_sleep=sleep,
+    )
+    await reaper.start()
+    for _ in range(3):
+        (await sleep.next_parked()).set()
+    await sleep.next_parked()
+    assert sleep.delays == [60, 60, 60, 60]
+    # The first run failed and was logged; later runs still happened.
+    assert docker.maintenance_runs == 3
+    await reaper.shutdown()
+
+
+async def test_no_maintenance_task_without_an_interval() -> None:
+    modal = _MaintainedLauncher("modal")
+    sleep = _ParkedSleep()
+    reaper = ManagedSandboxReaper(
+        host_store=_FakeHostStore({}),  # type: ignore[arg-type]
+        sandbox_config=_deployment([modal]),
+        sleep=_ParkedSleep(),
+        maintenance_sleep=sleep,
+    )
+    await reaper.start()
+    await asyncio.sleep(0)
+    assert sleep.delays == []
+    assert modal.factory_calls == 0
+    await reaper.shutdown()

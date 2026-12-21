@@ -16,13 +16,15 @@ refuse to issue a request without a local credential (e.g. ``gh``); the
 proxy then recognises the placeholder and swaps it, rejecting a
 placeholder replayed to a different host with HTTP 403.
 
-This module owns two pieces:
+This module owns the provider-neutral pieces:
 
 - :func:`prepare_credential_proxy_runtime` — parent-side: resolve
   secrets, mint placeholders for ``inject_env`` entries, and build the
   helper env updates plus the proxy rewrite rules.
 - :class:`CredentialRewriteRule` — the host-scoped real-credential
   mapping the proxy enforces.
+- :class:`CredentialProxyPlugin` — the seam a provider uses to add its
+  own bindings, so no provider is named here.
 """
 
 from __future__ import annotations
@@ -35,17 +37,12 @@ import stat
 import subprocess
 import threading
 import time
-from collections.abc import Buffer, Callable
+from collections.abc import Buffer, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from urllib.parse import urlsplit
+from typing import Protocol
 
-from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.inner.datamodel import (
-    CredentialProxySpec,
-    CredentialSourceSpec,
-    DatabricksProxySpec,
-)
+from zof_neutral.inner.datamodel import CredentialProxySpec, CredentialSourceSpec
 from zof_neutral.inner.sandbox import SandboxPolicy, protect_credential_source
 
 # Prefix on every minted placeholder. The proxy uses it to recognise a
@@ -115,8 +112,8 @@ class CredentialRewriteRule:
         ``command`` sources default to resolving once at helper start).
     :param secret_provider: A zero-arg callable returning the *current*
         real credential, re-resolved on each swap. Used for sources whose
-        secret expires and must be refreshed for long sessions (e.g. a
-        Databricks OAuth profile). Takes precedence over
+        secret expires and must be refreshed for long sessions (e.g. an
+        OAuth access token). Takes precedence over
         :attr:`real_secret` when set.
     :param inject_on_missing: Attach the credential to bare requests by default.
     :param https_only: Reject plain HTTP requests to this host.
@@ -160,19 +157,19 @@ class CredentialRewriteRule:
 class MaterializedFile:
     """A file the parent writes into the sandbox scratch dir at start.
 
-    Used by the ``databricks_cli`` policy to place a ``.databrickscfg``
-    that lists the proxied profiles with **placeholder** tokens (never a
-    real secret). The parent writes :attr:`content` to
-    ``<scratch>/<name>`` and, when :attr:`env_var` is set, points that
-    environment variable at the absolute path so the tool discovers it.
+    Used by a plug-in to place a tool config file that lists the proxied
+    accounts with **placeholder** tokens (never a real secret). The parent
+    writes :attr:`content` to ``<scratch>/<name>`` and, when
+    :attr:`env_var` is set, points that environment variable at the
+    absolute path so the tool discovers it.
 
     :param name: File name relative to the sandbox scratch directory,
-        e.g. ``"databrickscfg"``.
+        e.g. ``"toolcfg"``.
     :param content: Full file contents (placeholders only — no real
         secret ever lands in the sandbox).
     :param mode: POSIX file mode, e.g. ``0o600``.
     :param env_var: Environment variable pointed at the written file's
-        absolute path, e.g. ``"DATABRICKS_CONFIG_FILE"``. ``None`` to
+        absolute path, e.g. ``"TOOL_CONFIG_FILE"``. ``None`` to
         write the file without exporting a pointer.
     """
 
@@ -194,12 +191,25 @@ class CredentialProxyRuntime:
     :param rewrites: Host-scoped real-credential rewrite rules the egress
         proxy enforces.
     :param sandbox_files: Placeholder-only files the parent materializes
-        into the sandbox scratch dir (e.g. a ``.databrickscfg``).
+        into the sandbox scratch dir (e.g. a tool config file).
     """
 
     helper_env_updates: dict[str, str] = field(default_factory=dict)
     rewrites: list[CredentialRewriteRule] = field(default_factory=list)
     sandbox_files: list[MaterializedFile] = field(default_factory=list)
+
+
+class CredentialProxyPlugin(Protocol):
+    """A provider that adds its own bindings; it raises rather than add a partial one."""
+
+    def prepare(self, spec: CredentialProxySpec, runtime: CredentialProxyRuntime) -> None: ...
+
+
+def default_credential_plugins() -> tuple[CredentialProxyPlugin, ...]:
+    """The built-in plug-ins, imported late because they build on this module's types."""
+    from zof_neutral.inner.credential_proxy_plugins import BUILTIN_PLUGINS
+
+    return BUILTIN_PLUGINS
 
 
 def prepare_credential_proxy_runtime(
@@ -208,6 +218,7 @@ def prepare_credential_proxy_runtime(
     parent_env: dict[str, str],
     sandbox: SandboxPolicy | None = None,
     cwd: Path | None = None,
+    plugins: Sequence[CredentialProxyPlugin] | None = None,
 ) -> CredentialProxyRuntime:
     """
     Resolve secrets, mint placeholders, and build the proxy rewrite rules.
@@ -225,6 +236,8 @@ def prepare_credential_proxy_runtime(
         filesystem directly.
     :param sandbox: Effective sandbox policy, required for renewable and socket sources.
     :param cwd: Sandbox workspace, including when it is mounted read-only.
+    :param plugins: Provider plug-ins run before the plain entries;
+        ``None`` uses :func:`default_credential_plugins`.
     :returns: A :class:`CredentialProxyRuntime` with helper env updates
         (only for ``inject_env`` entries) and the proxy rewrite rules.
     :raises ValueError: If any configured source cannot be resolved to a
@@ -234,8 +247,8 @@ def prepare_credential_proxy_runtime(
     if spec is None:
         return runtime
 
-    if spec.databricks is not None:
-        _prepare_databricks_runtime(spec.databricks, runtime)
+    for plugin in default_credential_plugins() if plugins is None else plugins:
+        plugin.prepare(spec, runtime)
 
     synthetic_by_env: dict[str, str] = {}
     providers: dict[int, RefreshingSecretProvider] = {}
@@ -425,225 +438,14 @@ def _resolve_secret(source: CredentialSourceSpec, *, parent_env: dict[str, str])
     raise ValueError(f"unsupported credential_proxy source kind: {source.kind!r}")
 
 
-# Default seconds between re-authentications for a Databricks profile. The
-# OAuth token lives ~1h and the SDK refreshes it in-memory near expiry, so a
-# short throttle keeps per-request overhead negligible while still picking up
-# a refreshed token well before it expires.
-_DATABRICKS_REFRESH_INTERVAL_SECONDS = 60.0
-
-
-class DatabricksProfileTokenProvider:
-    """Refreshing bearer-token source for one ``~/.databrickscfg`` profile.
-
-    Resolves a Databricks workspace profile via the ``databricks`` SDK in
-    the (trusted) parent. The workspace URL / host are read once from the
-    profile at construction; the bearer token is minted lazily on first
-    use and re-minted via ``Config.authenticate()`` at most once per
-    :attr:`_refresh_interval` so a long agent session survives OAuth
-    access-token expiry (the SDK caches in-memory and only re-shells the
-    CLI near expiry). Thread-safe: the egress proxy resolves from its own
-    event-loop thread.
-
-    The real token never leaves the parent — only a synthetic placeholder
-    is written into the sandbox ``.databrickscfg``.
-    """
-
-    def __init__(
-        self,
-        profile: str,
-        *,
-        refresh_interval: float = _DATABRICKS_REFRESH_INTERVAL_SECONDS,
-        config_factory: Callable[[str], object] | None = None,
-        authenticate: Callable[[object], str] | None = None,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        """
-        Build a provider for *profile*, resolving its workspace host now.
-
-        :param profile: The ``~/.databrickscfg`` profile (section) name.
-        :param refresh_interval: Minimum seconds between re-authentications.
-        :param config_factory: Test seam returning an object exposing a
-            ``host`` attribute for *profile* (defaults to the SDK ``Config``).
-        :param authenticate: Test seam minting a bearer from the config
-            object (defaults to ``Config.authenticate()`` unpacking).
-        :param clock: Monotonic clock, injectable for tests.
-        :raises ZofNeutralError: If the SDK is unavailable or the profile has
-            no ``host``.
-        """
-        self.profile = profile
-        self._refresh_interval = refresh_interval
-        self._authenticate = authenticate or _databricks_authenticate
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._token: str | None = None
-        self._next_refresh = 0.0
-
-        factory = config_factory or _databricks_config
-        self._config = factory(profile)
-        host = getattr(self._config, "host", None)
-        if not host or not str(host).strip():
-            raise ZofNeutralError(
-                f"Databricks profile {profile!r} has no 'host'; add it to "
-                "~/.databrickscfg (e.g. `databricks auth login --profile "
-                f"{profile}`).",
-                code=ErrorCode.INVALID_INPUT,
-            )
-        self.workspace_url = str(host).strip().rstrip("/")
-        hostname = urlsplit(self.workspace_url).hostname
-        if not hostname:
-            raise ZofNeutralError(
-                f"Databricks profile {profile!r} host {self.workspace_url!r} is not a valid URL.",
-                code=ErrorCode.INVALID_INPUT,
-            )
-        self.hostname = hostname.lower()
-        # Unified hosts front many workspaces under one hostname; the profile's
-        # recorded workspace id is the selector their APIs route by.
-        self.workspace_id = str(getattr(self._config, "workspace_id", "") or "").strip() or None
-
-    def resolve(self) -> str:
-        """
-        Return the current bearer token, re-minting past the throttle window.
-
-        :returns: A live workspace bearer token.
-        :raises ZofNeutralError: If authentication fails.
-        """
-        with self._lock:
-            now = self._clock()
-            if self._token is not None and now < self._next_refresh:
-                return self._token
-            token = self._authenticate(self._config)
-            if not token:
-                raise ZofNeutralError(
-                    f"Databricks profile {self.profile!r} produced an empty token.",
-                    code=ErrorCode.INVALID_INPUT,
-                )
-            self._token = token
-            self._next_refresh = now + self._refresh_interval
-            return token
-
-
-def _databricks_config(profile: str) -> object:
-    """
-    Build a ``databricks.sdk.config.Config`` for *profile* (SDK required).
-
-    :param profile: The ``~/.databrickscfg`` profile name.
-    :returns: A configured SDK ``Config`` instance.
-    :raises ZofNeutralError: If the ``databricks`` extra is not installed or
-        the profile cannot be loaded.
-    """
-    try:
-        from databricks.sdk.config import Config
-    except ImportError as exc:
-        raise ZofNeutralError(
-            "os_env.sandbox.credential_proxy type 'databricks_cli' requires the "
-            "Databricks SDK. Install the 'databricks' extra (e.g. "
-            "`pip install zof-neutral[databricks]`).",
-            code=ErrorCode.INVALID_INPUT,
-        ) from exc
-    try:
-        return Config(profile=profile)
-    except Exception as exc:
-        raise ZofNeutralError(
-            f"Failed to load Databricks profile {profile!r}: {exc}",
-            code=ErrorCode.INVALID_INPUT,
-        ) from exc
-
-
-def _databricks_authenticate(config: object) -> str:
-    """
-    Mint a fresh bearer from an SDK ``Config`` via ``authenticate()``.
-
-    :param config: An SDK ``Config`` instance.
-    :returns: The bearer token (``Authorization`` value minus ``Bearer ``).
-    :raises ZofNeutralError: If authentication fails or returns a non-Bearer
-        scheme.
-    """
-    try:
-        headers = config.authenticate()  # type: ignore[attr-defined]
-    except Exception as exc:
-        raise ZofNeutralError(
-            f"Databricks authentication failed: {exc}",
-            code=ErrorCode.INVALID_INPUT,
-        ) from exc
-    auth = (headers or {}).get("Authorization", "")
-    if not isinstance(auth, str) or not auth.startswith("Bearer "):
-        raise ZofNeutralError(
-            "Databricks authentication returned a non-Bearer scheme; only "
-            "Bearer tokens (PAT / OAuth) are supported by the credential proxy.",
-            code=ErrorCode.INVALID_INPUT,
-        )
-    return auth.removeprefix("Bearer ").strip()
-
-
-def _prepare_databricks_runtime(
-    spec: DatabricksProxySpec,
-    runtime: CredentialProxyRuntime,
-    *,
-    provider_factory: Callable[[str], DatabricksProfileTokenProvider] | None = None,
-) -> None:
-    """
-    Resolve Databricks profiles into rewrite rules + a placeholder cfg.
-
-    For each profile the parent resolves the workspace host, mints one
-    ``oa_cred_*`` placeholder, and adds a refreshing bearer rewrite rule
-    bound to that host. A ``.databrickscfg`` naming every profile with its
-    placeholder token is materialized into the sandbox. Reaching the
-    workspace still requires the operator to list its host in
-    ``egress_rules`` — the same as every other credential-proxy type.
-
-    :param spec: The parsed Databricks proxy policy.
-    :param runtime: The runtime being assembled (mutated in place).
-    :param provider_factory: Test seam building a provider per profile.
-    :raises ZofNeutralError: If a profile can't be resolved or two profiles
-        resolve to the same workspace host (they'd collide in the proxy's
-        host-keyed rewrite table).
-    """
-    factory = provider_factory or DatabricksProfileTokenProvider
-    sections: list[str] = []
-    seen_hosts: dict[str, str] = {}
-    for binding in spec.profiles:
-        provider = factory(binding.profile)
-        host = provider.hostname
-        if host in seen_hosts:
-            raise ZofNeutralError(
-                f"Databricks profiles {seen_hosts[host]!r} and "
-                f"{binding.profile!r} both resolve to workspace host {host!r}; "
-                "the credential proxy binds one credential per host. Proxy only "
-                "one profile per workspace.",
-                code=ErrorCode.INVALID_INPUT,
-            )
-        seen_hosts[host] = binding.profile
-        synthetic = f"{SYNTHETIC_CREDENTIAL_PREFIX}{secrets.token_urlsafe(24)}"
-        runtime.rewrites.append(
-            CredentialRewriteRule(
-                host=host,
-                scheme="bearer",
-                secret_provider=provider.resolve,
-                synthetic=synthetic,
-            )
-        )
-        sections.append(
-            f"[{binding.profile}]\nhost = {provider.workspace_url}\ntoken = {synthetic}\n"
-        )
-    runtime.sandbox_files.append(
-        MaterializedFile(
-            name="databrickscfg",
-            content="\n".join(sections),
-            mode=0o600,
-            env_var=spec.config_env,
-        )
-    )
-    if spec.default is not None:
-        runtime.helper_env_updates["DATABRICKS_CONFIG_PROFILE"] = spec.default
-
-
 __all__ = [
     "SYNTHETIC_CREDENTIAL_PREFIX",
+    "CredentialProxyPlugin",
     "CredentialProxyRuntime",
     "CredentialRewriteRule",
     "CredentialSourceUnavailable",
-    "DatabricksProfileTokenProvider",
     "MaterializedFile",
     "RefreshingSecretProvider",
+    "default_credential_plugins",
     "prepare_credential_proxy_runtime",
 ]

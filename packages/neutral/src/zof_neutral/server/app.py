@@ -3648,9 +3648,9 @@ def create_app(
     _public_max_env = public_sharing_max_level_env_default()
 
     def _resolve_public_sharing_max_level() -> PublicSharingMaxLevel:
-        from zof_neutral.server.auth import local_single_user_enabled
+        from zof_neutral.server.auth import single_user_server
 
-        if not app.state.public_edit_available or local_single_user_enabled():
+        if not app.state.public_edit_available or single_user_server():
             return PublicSharingMaxLevel.READ
         if public_sharing_max_level is None:
             override = read_public_sharing_max_level_override()
@@ -4697,7 +4697,7 @@ def create_app(
         sandbox option with, and the installed
         ``server_version`` (already public via ``/api/version``).
         """
-        from zof_neutral.server.auth import local_single_user_enabled
+        from zof_neutral.server.auth import single_user_server
 
         # Same helper as the manifest's auth.mode, so the two never disagree.
         accounts_enabled = auth_mode(auth_provider) == "accounts"
@@ -4709,7 +4709,7 @@ def create_app(
         # X-Forwarded-Email) — both report accounts_enabled=false / login_url
         # null. The SPA uses it to hide account/sharing chrome that has no
         # meaning without other users.
-        single_user = local_single_user_enabled()
+        single_user = single_user_server()
         # needs_setup drives the SPA's first-run "Create admin" form:
         # true only in accounts mode while no password-having account
         # exists yet. Same predicate bootstrap_admin uses, computed
