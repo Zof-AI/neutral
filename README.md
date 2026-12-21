@@ -120,47 +120,48 @@ The same commands work in PowerShell. `uv sync` builds the web app the first tim
 
 ### 2. Run it
 
-Use two terminals.
-
-Terminal 1, the server, with accounts turned on:
+One command starts Neutral, with accounts turned on:
 
 ```bash
 # macOS or Linux
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server
+ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start
 ```
 
 ```powershell
 # Windows (PowerShell)
-$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral server
+$env:ZOF_NEUTRAL_AUTH_ENABLED="1"; zof-neutral start
 ```
 
-The server prints the address it listens on, like `Starting zof-neutral server on 127.0.0.1:6767`. Open it in your browser with `http://` in front: `http://127.0.0.1:6767`. If port 6767 is taken, the server prints a warning that port 6767 is busy and which port it uses instead; use that port everywhere below. A restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins, and apps you connect return to the printed address.
+`zof-neutral start` runs the server and connects this computer as a host (a machine where agents run), both in the background, then opens Neutral in your browser, already signed in. The first time, there is no account yet, so the browser shows a "Create admin" form: choose your admin username and password there, and the command carries on once you have. To stop everything, run `zof-neutral stop`.
 
-The server serves the web app at that URL and opens it in your browser. On first start there is no account yet, so the page shows a "Create admin" form where you choose your admin username and password. Add `--no-open` to the server command to skip opening the browser, for example over SSH.
+The command prints the server's address, like `server: http://127.0.0.1:6767`. Port 6767 is used when it is free; otherwise the command picks another, and a restart keeps the same port when it is free. Always use `127.0.0.1`, as printed: `localhost` and `127.0.0.1` are separate sign-ins. Add `--no-open` to skip opening the browser, for example over SSH.
 
-Terminal 2: sign in from the CLI, then register this machine as a host. The commands are the same on macOS, Linux and Windows:
+The browser is signed in for you only on a server on this computer. Because that sign-in didn't come from your password, Neutral asks for your password before you invite a member or change a password.
+
+#### Run the server and host yourself
+
+To watch the server's output, or to connect this computer to a server elsewhere, run them separately. Terminal 1 runs the server (`ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server`, which opens the "Create admin" form on first start). Terminal 2 signs in and registers this computer as a host:
 
 ```bash
 zof-neutral login http://127.0.0.1:6767
 zof-neutral host --server http://127.0.0.1:6767
 ```
 
-`zof-neutral login` asks for the username and password you chose on the "Create admin" form. A host is a machine where agents run. `zof-neutral login` also saves this server as your default in `~/.zof-neutral/config.yaml`.
+`zof-neutral login` asks for the username and password you chose on the "Create admin" form, and saves this server as your default in `~/.zof-neutral/config.yaml`.
 
 To change the web app itself, run its dev server with hot reload: `pnpm install --frozen-lockfile --filter web`, then `cd apps/web && ZOF_NEUTRAL_URL=http://127.0.0.1:6767 pnpm run dev`, and open the URL it prints. Set `ZOF_NEUTRAL_URL` to your server's URL: the dev server sends API calls there, and to port 6767 when it is unset.
 
 #### Run a separate test setup
 
-Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.yaml`. To try Neutral without touching them, give both terminals their own folder and a free port:
+Your data lives in `~/.zof-neutral` and your settings in `~/.zof-neutral/config.yaml`. To try Neutral without touching them, give it its own folders:
 
 ```bash
 export ZOF_NEUTRAL_DATA_DIR=/tmp/neutral-test/data     # database, accounts, sign-ins, logs
 export ZOF_NEUTRAL_CONFIG_HOME=/tmp/neutral-test/config # config.yaml, including the default server
-ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral server --port 6800   # terminal 1
-zof-neutral login http://127.0.0.1:6800 && zof-neutral host --server http://127.0.0.1:6800   # terminal 2, same exports
+ZOF_NEUTRAL_AUTH_ENABLED=1 zof-neutral start            # stop it with `zof-neutral stop`, same exports
 ```
 
-The test server starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
+The test setup starts with no account, so you create a new admin. A few agent session folders stay in `~/.zof-neutral` either way; [docs/DATA_DIR_LAYOUT.md](docs/DATA_DIR_LAYOUT.md) lists them. Delete `/tmp/neutral-test` to start again.
 
 ### 3. Connect a coding agent
 
