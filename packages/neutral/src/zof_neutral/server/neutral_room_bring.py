@@ -298,6 +298,7 @@ async def bring_in_preview(
         "brief_only_reason": reason,
         "withheld": withheld,
         "tree": tree if reason is None else None,
+        "files": files,
     }
 
 
@@ -368,7 +369,7 @@ async def start_bring_in(
             raise ZofNeutralError(OTHER_REPO, code=ErrorCode.CONFLICT)
         if copied.get("changed") is True:
             # Nothing was written; the person reviews the new listing before any copy.
-            raise ZofNeutralError(CHANGED, code=ErrorCode.CONFLICT)
+            raise ZofNeutralError(CHANGED, code=ErrorCode.FOLDER_CHANGED)
         made = copied.get("commit")
         if not isinstance(made, str) or not _SHA.fullmatch(made):
             raise ZofNeutralError(

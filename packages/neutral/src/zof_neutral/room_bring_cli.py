@@ -1,11 +1,13 @@
 """``zof-neutral room ROOM --bring``: bring this folder's Claude Code or Codex work into a room.
 
 The server reads the session from this computer and builds the brief; the person reads it and
-says yes before anything starts. This folder and the session are never changed.
+says yes before anything starts. On a server with sign-in only a signed-in browser may say yes,
+so the room opens there with the bring-in to review. This folder and the session never change.
 """
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,9 +15,12 @@ from typing import Any
 
 import click
 
+from zof_neutral.cli_diagnostics import SUPPRESS_RECOVERY_HINT_ATTR
+
 _HARNESS = {"claude": "claude-native", "codex": "codex-native"}
 _NAMES = {"claude": "Claude Code", "codex": "Codex"}
 _RECENT = 20
+_FOLDER_CHANGED = "folder_changed"
 # The room command's exit codes (docs: needs a person, sign in, refused, unreachable).
 NEEDS_PERSON, SIGN_IN, REFUSED, UNREACHABLE = 3, 4, 5, 6
 
@@ -27,20 +32,31 @@ class LocalPick:
     workspace: str | None
 
 
-class _NeedsPerson(click.ClickException):
+class _Stop(click.ClickException):
+    """A refusal that already says why; stopping hosts can't fix it, so no hint is added."""
+
+
+setattr(_Stop, SUPPRESS_RECOVERY_HINT_ATTR, True)
+
+
+class _NeedsPerson(_Stop):
     exit_code = NEEDS_PERSON
 
 
-class _SignIn(click.ClickException):
+class _SignIn(_Stop):
     exit_code = SIGN_IN
 
 
-class _Refused(click.ClickException):
+class _Refused(_Stop):
     exit_code = REFUSED
 
 
-class _Unreachable(click.ClickException):
+class _Unreachable(_Stop):
     exit_code = UNREACHABLE
+
+
+class _Changed(_Refused):
+    """The folder changed since its preview; the person reviews the new listing."""
 
 
 _STOPS: dict[int, type[click.ClickException]] = {
@@ -52,7 +68,7 @@ _STOPS: dict[int, type[click.ClickException]] = {
 
 
 def _stop(message: str, code: int) -> click.ClickException:
-    return _STOPS.get(code, click.ClickException)(message)
+    return _STOPS.get(code, _Stop)(message)
 
 
 def newest_here(picks: list[LocalPick], here: Path) -> LocalPick | None:
@@ -113,9 +129,50 @@ def _post(base_url: str, path: str, body: dict[str, Any]) -> Any:
         raise _stop("Sign in first: zof-neutral login", SIGN_IN)
     if result.status_code >= 400:
         said = _message(result.body) or "The server refused to bring this work in."
+        error = result.body.get("error") if isinstance(result.body, dict) else None
+        if isinstance(error, dict) and error.get("code") == _FOLDER_CHANGED:
+            raise _Changed(said)
         code = REFUSED if result.status_code in (400, 403, 404, 409, 422) else 1
         raise _stop(said, code)
     return result.body
+
+
+def _needs_browser(base_url: str) -> bool:
+    """Whether people sign in on this server, so only their signed-in browser may say yes."""
+    from zof_neutral import cli as _cli
+
+    result = _cli._host_http_json(base_url=base_url, method="GET", path="/v1/info")
+    info = result.body if result.status_code == 200 and isinstance(result.body, dict) else {}
+    return info.get("accounts_enabled") is True or bool(info.get("login_url"))
+
+
+def bring_in_page(
+    base_url: str, room_id: str, pick: LocalPick, host_id: str, brief_only: bool
+) -> str:
+    """The room's web page, opening the review of this bring-in; it names no secret."""
+    from urllib.parse import urlencode, urlsplit, urlunsplit
+
+    from zof_neutral.conversation_browser import conversation_url
+
+    parts = urlsplit(conversation_url(base_url, room_id))
+    asked = urlencode(
+        {
+            "bring": pick.source,
+            "session": pick.session_id,
+            "host": host_id,
+            **({"brief_only": "1"} if brief_only else {}),
+        }
+    )
+    query = f"{parts.query}&{asked}" if parts.query else asked
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+
+
+def _open_in_browser(url: str) -> None:
+    from zof_neutral.conversation_browser import open_conversation_url
+
+    # The link is printed too, so the person can open it themselves.
+    with contextlib.suppress(OSError):
+        open_conversation_url(url)
 
 
 def bring(
@@ -142,16 +199,42 @@ def bring(
         sources = (source,) if source else tuple(_HARNESS)
         found = newest_here(_recent_picks(sources), Path.cwd().resolve())
         if found is None:
-            raise click.ClickException(
+            raise _Stop(
                 "No Claude Code or Codex session worked in this folder on this computer. "
                 "Pass --session ID to pick one."
             )
         pick = found
+    if _needs_browser(base_url):
+        link = bring_in_page(base_url, room_id, pick, host_id, brief_only)
+        _open_in_browser(link)
+        click.echo(f"Review the brief and press Start in your browser: {link}")
+        click.echo("Only your signed-in browser can bring work in on this server.", err=True)
+        return
     chosen = {"host_id": host_id, "source": pick.source, "session_id": pick.session_id}
+    while True:
+        try:
+            agent = _review_and_start(base_url, room_id, title, pick, chosen, brief_only)
+            break
+        except _Changed as changed:
+            # Nothing was copied: show what the folder holds now and ask again.
+            click.echo(f"{changed.message}\n", err=True)
+    name = agent.get("name") if isinstance(agent, dict) else None
+    click.echo(f"✓ {name or 'The agent'} joined {title} with your work.")
+    click.echo("  Your folder and your session are unchanged.")
+
+
+def _review_and_start(
+    base_url: str,
+    room_id: str,
+    title: str,
+    pick: LocalPick,
+    chosen: dict[str, str],
+    brief_only: bool,
+) -> Any:
     draft = _post(base_url, f"/v1/sessions/{room_id}/bring-in/preview", chosen)
     brief = draft.get("brief") if isinstance(draft, dict) else None
     if not isinstance(brief, str):
-        raise click.ClickException("The server sent no brief. Nothing was started.")
+        raise _Stop("The server sent no brief. Nothing was started.")
     click.echo(brief)
     click.echo(
         f"\n{draft.get('chars', len(brief)):,} characters · about {draft.get('tokens', 0):,} "
@@ -173,8 +256,8 @@ def bring(
     kind = _NAMES.get(pick.source, pick.source)
     what = "this brief" if brief_only else f"this {kind} work and its brief"
     if not click.confirm(f"Start a room agent in {title} with {what}?", err=True):
-        raise click.ClickException("Nothing was started.")
-    agent = _post(
+        raise _Stop("Nothing was started.")
+    return _post(
         base_url,
         f"/v1/sessions/{room_id}/bring-in",
         {
@@ -186,6 +269,3 @@ def bring(
             "brief_only": brief_only,
         },
     )
-    name = agent.get("name") if isinstance(agent, dict) else None
-    click.echo(f"✓ {name or 'The agent'} joined {title} with your work.")
-    click.echo("  Your folder and your session are unchanged.")

@@ -2577,6 +2577,35 @@ async def test_bring_in_needs_person_start(collaboration, accounts_app, db_uri, 
     assert started == []
 
 
+async def test_bring_in_preview_in_the_browser_lists_the_files(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    files = [{"path": "api/retry.py", "added": 12, "removed": 3}]
+
+    async def preview(*args, **kwargs):
+        return {
+            "brief": "Brought-in work",
+            "chars": 15,
+            "tokens": 4,
+            "workspace": "/work/shop",
+            "same_repo": True,
+            "brief_only_reason": None,
+            "withheld": [".env"],
+            "tree": "f" * 40,
+            "files": files,
+        }
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", preview)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        draft = await client.post(f"{base}/bring-in/preview", headers=cookies[leila], json=pick)
+        assert draft.status_code == 200, draft.text
+        assert (draft.json()["files"], draft.json()["withheld"]) == (files, [".env"])
+
+
 async def test_bring_in_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)
@@ -2624,4 +2653,42 @@ async def test_bring_in_start_needs_the_brief_the_person_reviewed(
             f"{base}/bring-in", headers=cookies[leila], json={**BRING_IN, "brief": ""}
         )
         assert empty.status_code in (400, 422), empty.text
+    assert started == []
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
+async def test_bring_in_start_refuses_a_cross_site_request(
+    collaboration, accounts_app, db_uri, monkeypatch, content_type
+):
+    # A page elsewhere can only send a simple request with the person's cookie; Start must not run.
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", start)
+    evil = "https://evil.example"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        headers = {**cookies[leila], "Origin": evil}
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        for url, body in ((f"{base}/bring-in", BRING_IN), (f"{base}/bring-in/preview", pick)):
+            sent = await client.post(url, headers=headers, content=json.dumps(body))
+            assert sent.status_code == 422, sent.text
+            assert "access-control-allow-origin" not in sent.headers
+            # A JSON request needs a preflight, and the server grants no other site one.
+            preflight = await client.options(
+                url,
+                headers={
+                    "Origin": evil,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert "access-control-allow-origin" not in preflight.headers
     assert started == []

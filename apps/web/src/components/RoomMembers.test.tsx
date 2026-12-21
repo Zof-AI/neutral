@@ -59,12 +59,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderButton(props: { compact?: boolean } = {}, info = collaborationOn) {
+function renderButton(
+  props: { compact?: boolean } = {},
+  info = collaborationOn,
+  entry = `/c/${ROOM}`,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <CapabilitiesProvider info={info}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[entry]}>
           <TooltipProvider>
             <RoomMembersButton sessionId={ROOM} {...props} />
           </TooltipProvider>
@@ -85,6 +89,20 @@ async function shownPanel() {
 }
 
 describe("RoomMembersButton", () => {
+  it("opens the bring-in review the command line linked to, and Cancel closes it", async () => {
+    vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) =>
+      String(path).endsWith("/bring-in/preview")
+        ? Response.json({ brief: "Brought-in work", same_repo: true, files: [], withheld: [] })
+        : Response.json(members),
+    );
+    renderButton({}, collaborationOn, `/c/${ROOM}?bring=codex&session=c-1&host=host_mine`);
+
+    expect(await screen.findByTestId("room-bring-in-dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByTestId("room-bring-in-dialog")).toBeNull());
+  });
+
   describe("hand off", () => {
     // The viewer added Codex, so the server shows them its session.
     const handable = {
