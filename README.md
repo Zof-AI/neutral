@@ -58,7 +58,8 @@ Neutral lets you:
   your own machine, or anywhere with one `docker compose up`, and each session
   gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
   built into Neutral: free, no sandbox vendor or cloud account to sign up for,
-  and no keys inside the box. Scale out on [Kubernetes](https://kubernetes.io),
+  and no model keys or git tokens inside the box. Scale out on
+  [Kubernetes](https://kubernetes.io) (it doesn't have this key protection yet),
   or [plug in another provider](#add-your-own-sandbox-provider) if you prefer.
   You are never locked in.
 
