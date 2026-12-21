@@ -229,7 +229,7 @@ def take(base_url: str, room_id: str, title: str, *, agent: str | None) -> None:
 
 def _review_and_branch(
     top: Path,
-    path: Path,
+    bundle: Path,
     aside: Path,
     taken: dict[str, Any],
     title: str,
@@ -238,7 +238,7 @@ def _review_and_branch(
     withheld: list[str],
 ) -> None:
     commit, base = str(taken["commit"]), str(taken["base"])
-    ref, tree, changed = inspect(top, path, commit, base, aside)
+    ref, tree, changed = inspect(top, bundle, commit, base, aside)
     key = taken.get("agent")
     branch, held = branch_name(top, title, key if agent and isinstance(key, str) else None, tree)
     if held:
@@ -247,8 +247,8 @@ def _review_and_branch(
     on = _git(top, "log", "-1", "--format=%h %s", base).out
     count = len(changed)
     click.echo(f"{whose} from {title}: {count} file{'s' * (count != 1)}, on {on}")
-    for status, path in changed[:_SHOWN]:
-        click.echo(f"  {status:<{_STATUS_WIDTH}} {path}")
+    for status, name in changed[:_SHOWN]:
+        click.echo(f"  {status:<{_STATUS_WIDTH}} {name}")
     if count > _SHOWN:
         click.echo(f"  and {count - _SHOWN} more")
     if withheld:
@@ -265,7 +265,7 @@ def _review_and_branch(
         )
     if not click.confirm(f"Create {branch}?", err=True):
         raise _Stop("Nothing was changed.")
-    _fetch(top, path, ref)
+    _fetch(top, bundle, ref)
     made = _git(top, "branch", "--no-track", branch, commit)
     if made.code != 0:
         raise _Stop(f"Git couldn't make {branch}. Nothing else was changed.")
