@@ -390,6 +390,23 @@ def test_handoff_other_host_without_remote_refused(store):
     assert created == [] and _member(store, conv.id, "claude").idle is False
 
 
+def test_handoff_other_host_refuses_a_branch_with_a_secret_commit(store):
+    conv, _, _, _ = _room(store)
+    service = _HandoffRoom(
+        store, {"checkpoint": CHECKPOINT, "push_branch": {"pushed": False, "reason": "secrets"}}
+    )
+    created: list = []
+    with pytest.raises(ZofNeutralError) as refused:
+        _start(service, store, conv, host_id=OTHER_HOST, created=created)
+    assert refused.value.code == "conflict"
+    assert refused.value.message == (
+        "Couldn't push Claude Code's work to the remote, so nothing was handed off. Its "
+        "branch has a commit that changes a file that looks like a secret (such as .env). "
+        "Take that commit off the branch, then try again."
+    )
+    assert created == [] and _member(store, conv.id, "claude").idle is False
+
+
 def test_handoff_other_host_pushes_then_refuses_until_that_computer_has_a_copy(store):
     # The other computer has no copy of the room's folder to fetch into yet, so nothing
     # starts there; the pushed branch keeps the work safe on the remote.

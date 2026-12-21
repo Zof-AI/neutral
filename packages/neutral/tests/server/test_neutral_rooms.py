@@ -1486,6 +1486,19 @@ def test_a_refused_push_is_said_once_and_the_turn_still_counts(store):
     assert len(_room_texts(store, room)) == 2
 
 
+def test_work_with_secret_looking_commits_is_not_shared_and_says_why(store):
+    from zof_neutral.server.neutral_rooms import PUSHED_LABEL
+
+    room, member = _room_with_members(store, push=True)
+    service = _ShareRoom(store, _merge_runner(pushed=False, reason="secrets"))
+    asyncio.run(service._share(room, member, SNAP))
+    assert _room_texts(store, room) == [
+        "Couldn't share Claude Code's work: its branch has a commit that changes a file "
+        "that looks like a secret (such as .env), so Zof didn't push it."
+    ]
+    assert store.get_labels(member.session_id, (PUSHED_LABEL,)) == {}
+
+
 def test_a_folder_without_a_remote_is_said_once(store):
     room, member = _room_with_members(store, push=True)
     service = _ShareRoom(store, _merge_runner(pushed=False, reason="no_remote"))

@@ -822,6 +822,12 @@ async def _push(rooms: RoomService, app: Any, source: RoomAgent, branch: str) ->
     pushed = await _step(rooms, app, source, "push_branch", {"branch": branch}, failed)
     if pushed.get("reason") == "no_remote":
         raise ZofNeutralError(HANDOFF_NEEDS_REMOTE, code=ErrorCode.CONFLICT)
+    if pushed.get("reason") == "secrets":
+        raise ZofNeutralError(
+            f"{failed} Its branch has a commit that changes a file that looks like a secret "
+            "(such as .env). Take that commit off the branch, then try again.",
+            code=ErrorCode.CONFLICT,
+        )
     if pushed.get("pushed") is not True:
         raise ZofNeutralError(f"{failed} Try again.", code=ErrorCode.CONFLICT)
     raise ZofNeutralError(OTHER_HOST_NOT_READY, code=ErrorCode.CONFLICT)

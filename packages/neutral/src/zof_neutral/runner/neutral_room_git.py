@@ -57,7 +57,8 @@ _NOT_CACHES = tuple(
         ".DS_Store",
     )
 )
-_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES]
+# Secret-looking files stay the person's own: no snapshot or checkpoint records them.
+_ADD_WORK = ["add", "--all", "--", ".", *_NOT_CACHES, *NOT_SECRETS]
 # Secret-looking files in a folder are the person's own: they neither block Land nor move.
 _FOLDER_STATUS = [
     "status",
@@ -538,6 +539,21 @@ def _push_reason(result: _Result) -> str | None:
     return "stale" if "(stale info)" in result.stderr else "rejected"
 
 
+def _pushes_secrets(top: Path, commit: str) -> bool:
+    """Whether a push of *commit* would send a commit, not yet on ``origin``, that touches a
+    secret-looking file; an agent can commit one itself, and history keeps it after removal."""
+    found = _git_sync(
+        [
+            *("log", "-m", "--format=", "--name-only", "-z", "--no-renames", commit),
+            *("--not", "--remotes=origin", "--", *SECRETS),
+        ],
+        top,
+    )
+    if found.code != 0:
+        raise RoomGitError("Git couldn't read the agents' work.")
+    return bool(found.stdout.strip("\0\n"))
+
+
 def _check_lease(lease: str | None) -> None:
     if lease is not None and not _SHA.fullmatch(lease):
         raise RoomGitError("Invalid revision.")
@@ -611,6 +627,8 @@ async def combine(
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": None}
     if not await _has_origin(top):
         return {"commit": combined, "conflicts": [], "pushed": False, "reason": "no_remote"}
+    if await asyncio.to_thread(_pushes_secrets, top, combined):
+        return {"commit": combined, "conflicts": [], "pushed": False, "reason": "secrets"}
     result = await asyncio.to_thread(_lease_push, top, combined, branch, lease)
     reason = _push_reason(result)
     return {"commit": combined, "conflicts": [], "pushed": reason is None, "reason": reason}
@@ -668,6 +686,8 @@ async def publish(
     top = await _top_level(workspace)
     if not await _has_origin(top):
         return {"pushed": False, "sha": None, "reason": "no_remote"}
+    if await asyncio.to_thread(_pushes_secrets, top, commit):
+        return {"pushed": False, "sha": None, "reason": "secrets"}
     reason = _push_reason(await asyncio.to_thread(_lease_push, top, commit, branch, lease))
     if reason is not None:
         return {"pushed": False, "sha": None, "reason": reason}
@@ -731,6 +751,8 @@ async def push_branch(workspace: Path, branch: str) -> dict[str, Any]:
         raise RoomGitError("There is no branch with that name here.")
     if not await _has_origin(top):
         return {"pushed": False, "reason": "no_remote"}
+    if await asyncio.to_thread(_pushes_secrets, top, f"refs/heads/{branch}"):
+        return {"pushed": False, "reason": "secrets"}
     ref = f"refs/heads/{branch}"
     result = await asyncio.to_thread(
         _git_sync, ["push", "--no-recurse-submodules", "origin", f"{ref}:{ref}"], top

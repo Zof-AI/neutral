@@ -109,6 +109,9 @@ def test_land_leaves_out_secret_files_an_agent_wrote(room):
     head = _git(folder, "rev-parse", "HEAD")
     _write(lane, ".env", DUMMY)
     _write(lane, "secrets/prod.key", KEY)
+    # Snapshots leave secrets out, so only an agent's own commit can carry them here.
+    _git(lane, "add", "-f", ".env", "secrets/prod.key")
+    _git(lane, "commit", "-q", "-m", "agent's own commit")
     _write(lane, "app/pricing.py", "PRICE = 3\n")
     commit = asyncio.run(snapshot(lane, "refs/neutral/r1/claude"))["commit"]
 
@@ -125,11 +128,22 @@ def test_land_leaves_out_secret_files_an_agent_wrote(room):
 def test_combine_with_only_secret_files_has_nothing_to_land(room):
     plain, folder, lane = room
     _write(lane, ".env", DUMMY)
+    _git(lane, "add", "-f", ".env")
+    _git(lane, "commit", "-q", "-m", "agent's own commit")
     commit = asyncio.run(snapshot(lane, "refs/neutral/r1/claude"))["commit"]
 
     found = asyncio.run(combine_local(plain, folder, {"claude": commit}))
 
     assert (found["agents"], found["commit"], found["withheld"]) == ({}, None, [".env"])
+
+
+def test_a_snapshot_of_only_secret_files_changes_nothing(room):
+    _, _, lane = room
+    _write(lane, ".env", DUMMY)
+
+    snap = asyncio.run(snapshot(lane, "refs/neutral/r1/claude"))
+
+    assert snap["commit"] == snap["head"]
 
 
 @pytest.mark.parametrize("message", [None, "Land work"])
