@@ -2272,6 +2272,7 @@ _CLICK_SUBCOMMANDS: frozenset[str] = frozenset(
         "upgrade",
         "usage",
         "version",
+        "waiting",
     }
 )
 
@@ -16079,6 +16080,10 @@ _register_native_commands(cli)
 from zof_neutral.room_cli import room as _room_command  # noqa: E402 — registered beside its peers
 
 cli.add_command(_room_command)
+
+from zof_neutral.room_waiting_cli import waiting as _waiting_command  # noqa: E402 — beside room
+
+cli.add_command(_waiting_command)
 
 
 if __name__ == "__main__":

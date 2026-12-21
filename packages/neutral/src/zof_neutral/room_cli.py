@@ -151,6 +151,12 @@ def own_session_refusal(labels: dict[str, Any]) -> str | None:
     default=False,
     help="With --bring: send only the brief, without the folder's files.",
 )
+@click.option(
+    "--browser",
+    is_flag=True,
+    default=False,
+    help="With --bring: review the brief and press Start in your browser, not here.",
+)
 def room(
     room: str | None,
     server: str | None,
@@ -159,6 +165,7 @@ def room(
     source: str | None,
     session_id: str | None,
     brief_only: bool,
+    browser: bool,
 ) -> None:
     """List the rooms you can open, or open one by name or ID.
 
@@ -171,8 +178,8 @@ def room(
     """
     import time
 
-    if not bring and (source or session_id or brief_only):
-        raise click.UsageError("--from, --session and --brief-only go with --bring.")
+    if not bring and (source or session_id or brief_only or browser):
+        raise click.UsageError("--from, --session, --brief-only and --browser go with --bring.")
     if bring and room is None:
         raise click.UsageError("Name the room to bring work into.")
     if session_id and not source:
@@ -221,6 +228,7 @@ def room(
             source=source,
             session_id=session_id,
             brief_only=brief_only,
+            browser=browser,
         )
         return
     from zof_neutral.chat import run_attach
