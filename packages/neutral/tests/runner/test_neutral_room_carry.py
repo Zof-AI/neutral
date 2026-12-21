@@ -76,6 +76,36 @@ def test_a_clean_room_folder_carries_nothing(room):
     assert _status(lane) == ""
 
 
+def _cache(path: Path) -> None:
+    (path / "__pycache__").mkdir()
+    (path / "__pycache__" / "app.cpython-313.pyc").write_bytes(b"\x00")
+    (path / ".DS_Store").write_bytes(b"\x00")
+
+
+def test_cache_files_alone_carry_nothing_and_stay_in_the_room_folder(room):
+    """Tools write caches without a .gitignore; Land ignores them, so moving them isn't news."""
+    folder, lane = room
+    _cache(folder)
+
+    assert asyncio.run(carry_edits(lane, folder, REF)) == {"carried": False}
+    assert (folder / "__pycache__" / "app.cpython-313.pyc").exists()
+    assert not (lane / "__pycache__").exists()
+
+
+def test_edits_move_without_the_cache_files_beside_them(room):
+    folder, lane = room
+    _edit(folder)
+    _cache(folder)
+    _cache(lane)
+
+    result = asyncio.run(carry_edits(lane, folder, REF))
+
+    assert result["carried"] is True and result["cleared"] is True
+    assert (lane / "app.py").read_text() == "print('v2')\n"
+    assert (folder / ".DS_Store").exists()
+    assert "__pycache__" not in _git(folder, "show", "--stat", "--format=", REF)
+
+
 def test_a_copy_with_its_own_changes_is_refused_and_nothing_moves(room):
     folder, lane = room
     _edit(folder)

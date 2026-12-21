@@ -16,6 +16,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from zof_neutral.runner.neutral_room_git import (
+    _ADD_WORK,
+    _FOLDER_STATUS,
+    _NOT_CACHES,
     _REF,
     _TIMEOUT_S,
     RoomGitError,
@@ -24,7 +27,6 @@ from zof_neutral.runner.neutral_room_git import (
     _run_git,
 )
 
-_STATUS = ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"]
 _NOT_FOLDER = "The folder to move edits from must be the room's folder."
 _PATCH = [
     "diff",
@@ -49,17 +51,17 @@ def _common_dir(top: Path) -> str | None:
 
 
 def _status(top: Path) -> str:
-    found = _git_sync(_STATUS, top)
+    found = _git_sync(_FOLDER_STATUS, top)
     if found.code != 0:
         raise RoomGitError(_KEPT)
     return found.stdout.strip()
 
 
 def _tree(top: Path, head: str) -> str:
-    """The working tree, untracked files included, as a tree; the real index isn't touched."""
+    """The working tree, untracked files but not caches included, as a tree; the index is kept."""
     with tempfile.TemporaryDirectory(prefix="neutral-carry-") as scratch:
         index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        for args in (["read-tree", head], ["add", "--all", "--", "."]):
+        for args in (["read-tree", head], _ADD_WORK):
             if _git_sync(args, top, env=index).code != 0:
                 raise RoomGitError(_KEPT)
         tree = _git_sync(["write-tree"], top, env=index)
@@ -122,7 +124,8 @@ def _carry_sync(workspace: Path, folder: Path, ref: str) -> dict[str, Any]:
         return {"carried": True, "cleared": False, "commit": commit}
     cleared = (
         _git_sync(["reset", "-q", "--hard", head], source).code == 0
-        and _git_sync(["clean", "-fdq"], source).code == 0
+        # Caches weren't moved, so they stay, as Land leaves them.
+        and _git_sync(["clean", "-fdq", "--", ".", *_NOT_CACHES], source).code == 0
     )
     return {"carried": True, "cleared": cleared, "commit": commit}
 
