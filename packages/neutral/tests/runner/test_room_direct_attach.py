@@ -132,3 +132,24 @@ async def test_an_answer_the_runner_cant_get_sends_typing_through_the_relay(
 ) -> None:
     typing = _typing({_PLAIN: answer})
     assert await typing.direct_typing_refusal(_PLAIN) == DIRECT_TYPING_REFUSED
+
+
+async def test_an_open_attach_stops_asking_once_the_join_window_has_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Labels are saved within a join; later joins close typing through the runner instead."""
+    monkeypatch.setattr(direct_attach, "TYPING_RECHECK_S", 0.01)
+    monkeypatch.setattr(direct_attach, "TYPING_RECHECK_WINDOW_S", 0.05)
+    asked: list[str] = []
+
+    async def refused(session_id: str) -> str | None:
+        asked.append(session_id)
+        return None
+
+    ended: list[str] = []
+    await asyncio.wait_for(direct_attach._watch_typing(_PLAIN, refused, ended), timeout=1.0)
+    asked_in_window = len(asked)
+    await asyncio.sleep(0.05)
+    assert 0 < asked_in_window <= 6
+    assert len(asked) == asked_in_window
+    assert ended == []
