@@ -1824,6 +1824,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
                     "pod_ready_timeout_s",
                     "runtime_class",
                     "home_size_limit",
+                    "credential_proxy_port",
                 },
                 "sandbox.kubernetes",
             )
@@ -1850,6 +1851,9 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
             ),
             runtime_class=_parse_provider_string(raw, "kubernetes", "runtime_class"),
             home_size_limit=_parse_kubernetes_home_size_limit(raw),
+            credential_proxy_port=_parse_provider_positive_int(
+                raw, "kubernetes", "credential_proxy_port"
+            ),
         )
         token_ttl_s = KUBERNETES_MANAGED_TOKEN_TTL_S
     elif provider == "docker":
@@ -2811,6 +2815,7 @@ def _kubernetes_launcher_factory(
     pod_ready_timeout_s: int | None,
     runtime_class: str | None,
     home_size_limit: str | None,
+    credential_proxy_port: int | None = None,
 ) -> Callable[[], SandboxHostLauncher]:
     """
     Build the launcher factory for the YAML ``provider: kubernetes`` path.
@@ -2852,6 +2857,8 @@ def _kubernetes_launcher_factory(
         isolation), or ``None`` for the cluster's default runtime.
     :param home_size_limit: Resolved ``sizeLimit`` for every runner Pod's
         writable-HOME emptyDir, or ``None`` for an unbounded emptyDir.
+    :param credential_proxy_port: Port Pods reach this server's credential proxy on, or
+        ``None`` for the default.
     :returns: A factory producing parameterized Kubernetes launchers.
     :raises ValueError: When a name or node-selector label is malformed.
     """
@@ -2864,6 +2871,10 @@ def _kubernetes_launcher_factory(
         from zof_neutral.onboarding.sandboxes.kubernetes import KubernetesSandboxLauncher
 
         launcher_cls: Callable[..., SandboxHostLauncher] = KubernetesSandboxLauncher
+        if credential_proxy_port is not None:
+            launcher_cls = partial(
+                KubernetesSandboxLauncher, credential_proxy_port=credential_proxy_port
+            )
         if agent_sandbox:
             from zof_neutral.onboarding.sandboxes.agent_sandbox_warm_pool import (
                 AgentSandboxWarmPoolLauncher,
