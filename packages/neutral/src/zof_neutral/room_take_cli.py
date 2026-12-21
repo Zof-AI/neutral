@@ -17,11 +17,11 @@ from typing import Any
 
 import click
 
+from zof_neutral import room_bring_cli
 from zof_neutral.room_bring_cli import (
     NEEDS_PERSON,
     REFUSED,
     SIGN_IN,
-    _at_terminal,
     _message,
     _Stop,
     _stop,
@@ -193,7 +193,7 @@ def take(base_url: str, room_id: str, title: str, *, agent: str | None) -> None:
         "as they are.",
         err=True,
     )
-    if not _at_terminal():
+    if not room_bring_cli._at_terminal():
         raise _stop(
             "Taking work home needs a person at a terminal: run this again in a terminal.",
             NEEDS_PERSON,
