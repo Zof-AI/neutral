@@ -121,3 +121,45 @@ async def test_start_passes_the_source_to_a_proxied_launcher_only() -> None:
         )
     assert proxied.calls[0]["git_tokens"] is source
     assert "git_tokens" not in plain.calls[0]
+
+
+async def test_a_configured_but_unusable_control_plane_refuses_instead_of_the_owner_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        CredentialProxyUnavailableError,
+    )
+    from zof_neutral.onboarding.sandboxes.types import RepoWorkspace
+
+    async def not_configured() -> binding.FixedRepositories:
+        return binding.FixedRepositories(None, binding.CouldntCheck("not_configured"))
+
+    monkeypatch.setattr(binding, "lookup_from_env", not_configured)
+    monkeypatch.setenv(binding.CONTROL_PLANE_URL_ENV, "https://cp.example")
+    asked: list[str] = []
+
+    def owner_token(owner: str) -> dict[str, object]:
+        asked.append(owner)
+        return {"token": "gho_owner_full_scope_fake"}
+
+    repo = RepoWorkspace(url="https://github.com/acme/widgets.git", branch=None, repo_name="w")
+    with pytest.raises(CredentialProxyUnavailableError) as caught:
+        await managed_hosts._git_token_source(
+            _Launcher(proxied=True),  # type: ignore[arg-type]
+            "alice@example.com",
+            {"github": owner_token},
+            [repo],
+        )
+    assert "credential_proxy_unavailable" in str(caught.value)
+    assert asked == []
+    # A launch with no GitHub repo needs no token, so it is not refused.
+    assert (
+        await managed_hosts._git_token_source(
+            _Launcher(proxied=True),  # type: ignore[arg-type]
+            "alice@example.com",
+            {"github": owner_token},
+            [],
+        )
+        is None
+    )
+    assert asked == []

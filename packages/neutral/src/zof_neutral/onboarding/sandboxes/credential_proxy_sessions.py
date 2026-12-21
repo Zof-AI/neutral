@@ -12,6 +12,7 @@ from typing import Final
 
 from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstream
 from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream
+from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
 
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
 # Providers whose boxes reach GitHub only through the proxy; the host credential route
@@ -22,6 +23,15 @@ DOCKER_DESKTOP_HOST: Final = "host.docker.internal"
 _GITHUB_HTTPS: Final = re.compile(
     r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}?)(?:\.git)?/?\Z"
 )
+
+
+class CredentialProxyUnavailableError(SandboxConfigError):
+    """A launch that would need a credential the proxy cannot get safely; nothing is started."""
+
+    reason = REASON_CREDENTIAL_PROXY_UNAVAILABLE
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"{message} (reason: {REASON_CREDENTIAL_PROXY_UNAVAILABLE})")
 
 
 @dataclass(frozen=True)
@@ -156,6 +166,7 @@ __all__ = [
     "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
+    "CredentialProxyUnavailableError",
     "ProxyPlacement",
     "SandboxCredentialProxies",
     "git_proxy_config",

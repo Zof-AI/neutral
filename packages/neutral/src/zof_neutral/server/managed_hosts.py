@@ -3466,17 +3466,33 @@ async def _git_token_source(
     launcher: SandboxHostLauncher,
     owner: str,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
+    repos: Sequence[RepoWorkspace] = (),
 ) -> GitTokenSource | None:
-    """Zof-connected servers mint one-repo tokens; others use the owner's GitHub connection."""
+    """Zof-connected servers mint one-repo tokens; others use the owner's GitHub connection.
+
+    :raises CredentialProxyUnavailableError: When a Control Plane is configured but unusable
+        and the launch needs GitHub; the owner's full-scope token is never the fallback.
+    """
     if not _uses_credential_proxy(launcher):
         return None
     from zof_neutral.db.db_models import current_workspace_id
     from zof_neutral.inner.git_token_sources import ControlPlaneGitTokens, OwnerGitTokens
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        CredentialProxyUnavailableError,
+        github_repository,
+    )
     from zof_neutral.server import zof_repository_binding as binding
 
     lookup = await binding.lookup_from_env()
     if isinstance(lookup, binding.ControlPlaneRepositories):
         return ControlPlaneGitTokens(lookup.post, current_workspace_id())
+    if os.environ.get(binding.CONTROL_PLANE_URL_ENV, "").strip():
+        if any(github_repository(repo.url) for repo in repos):
+            raise CredentialProxyUnavailableError(
+                "this server is set up for Zof but cannot reach its Zof connection, so it "
+                "cannot get a repository token; an admin needs to check the Zof connection"
+            )
+        return None
     resolver = (owner_credentials or {}).get("github")
     if resolver is None:
         return None
@@ -3582,7 +3598,7 @@ async def _register_and_start_host(
             )
         # Arm the token before the host starts so its first dial-back authenticates.
         # Providers may replace the reserved sandbox ID during startup.
-        git_tokens = await _git_token_source(launcher, owner, owner_credentials)
+        git_tokens = await _git_token_source(launcher, owner, owner_credentials, repos)
         workspace = await _start_sandbox_host(
             launcher,
             sandbox_id,

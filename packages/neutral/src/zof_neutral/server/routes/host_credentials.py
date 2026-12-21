@@ -81,11 +81,10 @@ def create_host_credentials_router(host_store: HostStore) -> APIRouter:
         )
         if managed is None:
             raise HTTPException(status_code=401, detail="unauthenticated")
-        if provider == "github" and getattr(managed, "sandbox_provider", None) in (
-            PROXIED_SANDBOX_PROVIDERS
-        ):
-            # Git reaches GitHub through the server-side proxy, so the owner's token never
-            # goes into the box; "not connected" also keeps the host from wiring a helper.
+        if getattr(managed, "sandbox_provider", None) in PROXIED_SANDBOX_PROVIDERS:
+            # No owner credential (GitHub, Databricks or any other) ever goes into such a
+            # box: git and models reach their upstreams through the server-side proxy.
+            # "Not connected" also keeps the host from wiring a helper or a config file.
             return {"connected": False, "reason": "credential_proxy"}
         # Resolve provider only after auth so the endpoint reveals nothing to an
         # unauthenticated caller. A resolver with no configured store on this

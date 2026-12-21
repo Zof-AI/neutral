@@ -163,3 +163,36 @@ def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> Non
     assert "ghu_live" not in resp.text
     # Auth still comes first for a proxied host.
     assert tc.get("/v1/hosts/host1/credentials/github").status_code == 401
+
+
+class _RecordingStore:
+    """A connection store that records reads; a proxied host must never cause one."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def get(self, *args, **kwargs):
+        self.reads += 1
+        raise AssertionError("a proxied host must not read the owner's connection")
+
+
+def test_a_proxied_sandbox_gets_no_owner_credential_of_any_provider(db_uri: str) -> None:
+    store = GithubConnectionStore(db_uri, SecretBox("enc-secret"))
+    app = FastAPI()
+    app.state.github_store = store
+    app.state.github_client = None
+    databricks = _RecordingStore()
+    app.state.databricks_store = databricks
+    app.state.databricks_client = None
+    app.include_router(
+        create_host_credentials_router(
+            _ProxiedHostStore("host1", "launch-tok", "alice@example.com")
+        ),  # type: ignore[arg-type]
+        prefix="/v1",
+    )
+    tc = TestClient(app)
+    for provider in ("databricks", "github"):
+        resp = tc.get(f"/v1/hosts/host1/credentials/{provider}", headers=_HDR)
+        assert resp.status_code == 200
+        assert resp.json() == {"connected": False, "reason": "credential_proxy"}
+    assert databricks.reads == 0
