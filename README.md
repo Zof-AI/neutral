@@ -251,11 +251,26 @@ In a room, `/land` shows whose work would land and `/land yes` lands it (owner a
 
 Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
 
+### Bring your work into a room
+
+Work you started in Claude Code or Codex on your own computer can join a room as a new agent. From the project folder where you worked, run:
+
+```bash
+zof-neutral room "Checkout retry" --bring
+```
+
+Inside Claude Code, type `!zof-neutral room "Checkout retry" --bring`. Neutral finds the most recent Claude Code or Codex session for that folder and shows a brief of the work. If the folder is a git checkout of the room's repository on the room's computer, your files come too; files that look like secrets, such as `.env` or key files, are left out and listed. You read it and answer yes. On a server with sign-in, the room opens in your browser instead: check the brief there and press **Start**.
+
+A new agent joins the room as Claude Code or Codex, with its own copy of the work. Your folder and your session are not changed.
+
+- `--from claude` or `--from codex` picks which agent's session to bring.
+- `--session <id>` picks one session; use it with `--from`.
+- `--brief-only` sends only the brief, without the folder's files. Use it when the folder is not the room's repository, or is on another computer.
+
 ### What isn't there yet
 
 - Agents that run on each person's own computer.
 - Asking you before a teammate's message reaches the room's first agent, while it is the only agent.
-- Adding a Claude Code or Codex session you started outside Neutral to an existing room. You can import one as a new chat in **Settings → Import sessions**.
 
 ## Connectors on your machine
 
