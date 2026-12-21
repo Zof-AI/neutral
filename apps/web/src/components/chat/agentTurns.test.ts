@@ -118,6 +118,30 @@ describe("agentRunMarks", () => {
     expect(marks.get(1)).toMatchObject({ switched: false, agent: { name: "Codex" } });
   });
 
+  it("never calls the room's own agent streaming its turn a switch after a hand-off", () => {
+    const claude = turnAgentResolver(
+      sessionTurnAgent({ agentName: "claude-native-ui", harness: "claude-native", model: null }),
+    );
+    const room = (n: string, agent: string, key: string, name: string) => ({
+      ...reply("room_agent_" + n.repeat(32), agent),
+      roomAgent: { key, name, failed: false },
+    });
+    const marks = agentRunMarks(
+      [
+        reply("resp_claude_" + "a".repeat(32), "claude-native-ui"),
+        room("b", "codex-native-ui", "codex", "Codex"),
+        // The own agent's live turn streams under its native id, not a room id.
+        reply("resp_claude_" + "c".repeat(32), "claude-native-ui"),
+        // A card the next agent streams before its first reply lands.
+        reply("resp_" + "e".repeat(24)),
+        room("d", "codex-native-ui", "codex-2", "Codex 2"),
+      ],
+      claude,
+    );
+    expect([...marks.values()].some((mark) => mark.switched)).toBe(false);
+    expect(marks.get(4)?.agent.name).toBe("Codex 2");
+  });
+
   it("tells two room agents of one kind apart", () => {
     const room = (n: string, key: string, name: string) => ({
       ...reply("room_agent_" + n.repeat(32), "codex-native-ui"),
