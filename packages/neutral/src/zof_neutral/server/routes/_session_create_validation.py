@@ -20,7 +20,7 @@ from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.factory.session_overlay import SANDBOX_HOST_CHOICE
 from zof_neutral.models.model_override import validate_model_override
 from zof_neutral.runtime.agent_cache import AgentCache
-from zof_neutral.server.auth import LEVEL_EDIT, RESERVED_USER_LOCAL, local_single_user_enabled
+from zof_neutral.server.auth import LEVEL_EDIT, RESERVED_USER_LOCAL, single_user_server
 from zof_neutral.server.proactive_agent import reject_proactive_agent_id
 from zof_neutral.server.routes._auth_helpers import require_access
 from zof_neutral.stores import AgentStore, ConversationStore, PermissionStore
@@ -402,7 +402,7 @@ def require_user_agent_visible(agent: Any, user_id: str | None) -> None:
     uses: those are authorized against that session instead.
     """
     # Single-user schedules store the local owner as None; installs stamp "local".
-    if user_id is None and local_single_user_enabled():
+    if user_id is None and single_user_server():
         user_id = RESERVED_USER_LOCAL
     if not agent.operator_authored and agent.session_id is None and agent.created_by != user_id:
         raise ZofNeutralError(f"Agent not found: {agent.id!r}", code=ErrorCode.NOT_FOUND)
@@ -436,7 +436,7 @@ async def validate_session_agent(
         # require_access unauthenticated guard. Multi-user servers leave None as
         # None, which still correctly 401s.
         access_user = user_id
-        if access_user is None and local_single_user_enabled():
+        if access_user is None and single_user_server():
             access_user = RESERVED_USER_LOCAL
         if agent.created_by is not None and agent.created_by == access_user:
             return agent  # Its owner can always use it.

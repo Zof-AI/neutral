@@ -20,7 +20,7 @@ from zof_neutral.harness_aliases import canonicalize_harness
 from zof_neutral.native.permission_modes import APPROVAL_SKIPPING_PERMISSION_MODES
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.runtime.workflow import _find_spec_by_name
-from zof_neutral.server.auth import RESERVED_USER_LOCAL, local_single_user_enabled
+from zof_neutral.server.auth import RESERVED_USER_LOCAL, single_user_server
 from zof_neutral.spec import AgentSpec
 from zof_neutral.stores import AgentStore
 from zof_neutral.stores.agent_store import is_original_agent
@@ -64,7 +64,7 @@ def find_agent(factory: AgentSource, agent_id: str) -> Agent | None:
 
 def agent_owner(project: Project) -> str | None:
     """Who owns *project*'s agents: its owner, or the local user on a single-user server."""
-    if project.user_id is None and local_single_user_enabled():
+    if project.user_id is None and single_user_server():
         return RESERVED_USER_LOCAL
     return project.user_id
 

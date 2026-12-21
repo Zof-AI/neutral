@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import Request
 
-from zof_neutral.server.auth import RESERVED_USER_LOCAL, local_single_user_enabled
+from zof_neutral.server.auth import RESERVED_USER_LOCAL, single_user_server
 from zof_neutral.server.mcp_gateway import gateway_backend
 from zof_neutral.server.mcp_registry import McpRegistry, McpService, McpUpstreamError
 from zof_neutral.server.routes.connections_base import ConnectionError
@@ -34,7 +34,7 @@ def registry_user(actor: dict[str, str] | None) -> str:
     user_id = (actor or {}).get("run_as")
     if user_id:
         return user_id
-    if local_single_user_enabled():
+    if single_user_server():
         return RESERVED_USER_LOCAL
     raise ConnectionError("An authenticated user is required for registry MCP services")
 

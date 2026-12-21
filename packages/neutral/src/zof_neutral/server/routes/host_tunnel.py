@@ -113,6 +113,7 @@ from zof_neutral.telemetry.debug_logging import debug_event, set_current_user_id
 if TYPE_CHECKING:
     from zof_neutral.runner.chrome_browser_profile import ChromeBrowserProfileSetup
     from zof_neutral.server.managed_hosts import ManagedSandboxDeployment
+    from zof_neutral.stores import PermissionStore
 
 _logger = logging.getLogger(__name__)
 
@@ -180,6 +181,7 @@ def create_host_tunnel_router(
     on_session_recovery: Callable[[HostConnection, list[str]], Coroutine[Any, Any, None]]
     | None = None,
     local_single_user: bool | None = None,
+    permission_store: PermissionStore | None = None,
     runner_exit_reports: RunnerExitReports | None = None,
     harness_install: HarnessInstallGate = False,
     sandbox_config: ManagedSandboxDeployment | None = None,
@@ -224,6 +226,8 @@ def create_host_tunnel_router(
         ``None`` (the default) resolves from ``ZOF_NEUTRAL_LOCAL_SINGLE_USER``
         so the deployed multi-user server (which never sets it) keeps the
         W2-class host-hijack boundary. Tests pass an explicit bool.
+    :param permission_store: Admin lookup for a started server with accounts on, where
+        only an admin may re-own the host left by the no-login ``local`` owner.
     :param runner_exit_reports: Shared store for ``host.runner_exited``
         reports, read by the runner status endpoint. ``None`` (e.g.
         minimal test wiring) drops the reports.
@@ -236,11 +240,22 @@ def create_host_tunnel_router(
         sends nothing, so hosts fall back to their own environment.
     :returns: A FastAPI router with the host tunnel endpoint.
     """
-    from zof_neutral.server.auth import local_single_user_enabled
+    from zof_neutral.server.auth import local_single_user_enabled, single_user_server
 
-    allow_host_id_reown = (
-        local_single_user if local_single_user is not None else local_single_user_enabled()
+    reown_any_host = local_single_user if local_single_user is not None else single_user_server()
+    # `zof-neutral start` with accounts keeps the marker: only an admin may move the
+    # machine's host from the no-login "local" owner, so members can't claim it.
+    reown_local_host = (
+        local_single_user is None and not reown_any_host and local_single_user_enabled()
     )
+
+    async def _may_reown(existing_owner: str, tunnel_owner: str) -> bool:
+        if not reown_local_host or existing_owner != RESERVED_USER_LOCAL:
+            return False
+        if permission_store is None:
+            return False
+        return await asyncio.to_thread(permission_store.is_admin, tunnel_owner)
+
     router = APIRouter()
 
     @router.websocket("/hosts/{host_id}/tunnel")
@@ -353,9 +368,16 @@ def create_host_tunnel_router(
         # refusal clean and fatal. Skipped for the single-user local server
         # (allow_host_id_reown re-owns in place); the IntegrityError stays
         # the backstop for the connect/connect race this can't lock.
+        allow_host_id_reown = reown_any_host
         if not allow_host_id_reown:
             existing = await asyncio.to_thread(host_store.get_host, host_id)
             if existing is not None and existing.user_id != tunnel_owner:
+                allow_host_id_reown = await _may_reown(existing.user_id, tunnel_owner)
+            if (
+                existing is not None
+                and existing.user_id != tunnel_owner
+                and not allow_host_id_reown
+            ):
                 _logger.warning(
                     "Refusing host %s: registered to owner %r but the "
                     "connecting peer authenticated as %r. Cross-owner "

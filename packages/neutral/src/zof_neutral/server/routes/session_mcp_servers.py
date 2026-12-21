@@ -25,7 +25,7 @@ from zof_neutral.server.auth import (
     LEVEL_OWNER,
     LEVEL_READ,
     AuthProvider,
-    local_single_user_enabled,
+    single_user_server,
 )
 from zof_neutral.server.bundles import bundle_location, validate_agent_bundle
 from zof_neutral.server.routes._auth_helpers import (
@@ -97,7 +97,7 @@ def assert_mcp_server_request_safe(body: UpsertMCPServerRequest) -> None:
     :raises ZofNeutralError: ``FORBIDDEN`` when the declaration is not permitted.
     """
     if body.transport == "stdio":
-        if not local_single_user_enabled():
+        if not single_user_server():
             raise ZofNeutralError(
                 "stdio MCP servers are not permitted on this server; use an http transport.",
                 code=ErrorCode.FORBIDDEN,
@@ -109,7 +109,7 @@ def assert_mcp_server_request_safe(body: UpsertMCPServerRequest) -> None:
         # A single-user / local server has no other tenant to protect and is
         # expected to reach its own loopback services, so it may target internal
         # endpoints — mirroring the stdio carve-out above.
-        if local_single_user_enabled():
+        if single_user_server():
             return
         try:
             host = urlsplit(body.url).hostname
