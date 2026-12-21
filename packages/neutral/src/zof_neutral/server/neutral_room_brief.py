@@ -86,7 +86,11 @@ def build_brief(
 
 
 def render_brief(
-    brief: Brief, *, with_diff: bool = False, diff_files: Sequence[FileDiff] | None = None
+    brief: Brief,
+    *,
+    with_diff: bool = False,
+    diff_files: Sequence[FileDiff] | None = None,
+    header: str = _HEADER,
 ) -> str:
     """Render the brief within ``BRIEF_CAP``; full patches only when the person asks for them."""
     sections = [
@@ -103,9 +107,9 @@ def render_brief(
         ),
     ]
     if with_diff:
-        used = len("\n\n".join([_HEADER, *sections, CLOSING_LINE])) + 2
+        used = len("\n\n".join([header, *sections, CLOSING_LINE])) + 2
         sections.append(_section("Full diff", _diff_lines(diff_files), BRIEF_CAP - used))
-    return "\n\n".join([_HEADER, *sections, CLOSING_LINE])
+    return "\n\n".join([header, *sections, CLOSING_LINE])
 
 
 def estimate_tokens(text: str) -> int:

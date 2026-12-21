@@ -2536,3 +2536,68 @@ async def test_only_the_owner_in_the_web_app_stops_the_rooms_agents(
     assert answer.status_code == 403, answer.text
     assert "web app" in answer.text or "browser" in answer.text
     assert sent == []
+
+
+BRING_IN = {
+    "host_id": "a" * 32,
+    "source": "claude",
+    "session_id": "s-1",
+    "harness": "codex-native",
+    "brief": "Carry on with the retry change.",
+}
+
+
+async def test_bring_in_needs_person_start(collaboration, accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", start)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        url = f"{base}/bring-in"
+        # An agent's request, even with its person's sign-in, never brings work in.
+        by_agent = await client.post(
+            url, headers={**cookies[leila], **AGENT_HEADER}, json=BRING_IN
+        )
+        assert by_agent.status_code == 403, by_agent.text
+        assert "To bring work into this room, sign in to the web app" in by_agent.text
+        by_runner = await client.post(url, headers=cookies["runner"], json=BRING_IN)
+        assert by_runner.status_code == 403, by_runner.text
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        draft = await client.post(
+            f"{url}/preview", headers={**cookies[leila], **AGENT_HEADER}, json=pick
+        )
+        assert draft.status_code == 403, draft.text
+    assert started == []
+
+
+async def test_bring_in_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        refused = await client.post(f"{base}/bring-in", headers=cookies[leila], json=BRING_IN)
+        assert refused.status_code == 409, refused.text
+        assert "Room collaboration is turned off on this server." in refused.text
+
+
+async def test_bring_in_from_another_persons_computer_is_refused(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        refused = await client.post(f"{base}/bring-in/preview", headers=cookies[theo], json=pick)
+        assert refused.status_code == 404, refused.text
+        assert "That computer isn't one of yours." in refused.text
+        unknown = await client.post(
+            f"{base}/bring-in/preview", headers=cookies[theo], json={**pick, "source": "nope"}
+        )
+        assert unknown.status_code in (400, 422), unknown.text
