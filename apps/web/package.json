@@ -84,7 +84,7 @@
     "dom-accessibility-api": "^0.6.3",
     "emoji-mart": "^5.6.0",
     "gemoji": "^8.1.0",
-    "hast-util-to-html": "^9.0.5",
+    "hast-util-to-html": "^9.0.7",
     "hast-util-to-jsx-runtime": "^2.3.6",
     "hyparquet": "^1.32.0",
     "katex": "catalog:",
