@@ -23,23 +23,24 @@ data:
       # host_config:               # verbatim in-sandbox ~/.zof-neutral/config.yaml content,
       #   providers:               # merged in before `zof-neutral host` starts — e.g. route
       #     litellm:               # the `pi` harness through a self-hosted gateway.
-      #       kind: gateway        # Keep secrets out: api_key_ref: env: resolves inside
-      #       default: [pi]        # the runner Pod against the secret_name Secret below.
+      #       kind: gateway        # Keys never enter the runner Pod: the server keeps
+      #       default: [pi]        # them and serves them through its credential proxy.
       #       openai:
       #         base_url: http://litellm.litellm.svc.cluster.local/v1
-      #         api_key_ref: env:LITELLM_API_KEY
-      #         wire_api: chat
+      #         api_key_ref: env:LITELLM_API_KEY   # resolved on the SERVER; the Pod
+      #         wire_api: chat                     # gets a credential-proxy URL instead
       kubernetes:
-        # Runner-Pod namespace (secret_name / service_account resolve here).
+        # Runner-Pod namespace (service_account resolves here).
         namespace: zof-neutral-sandboxes
-        # Harness LLM/git creds projected into every Pod via envFrom. Created out
-        # of band (see README "Apply") — separate from the per-Pod launch-token Secret.
-        secret_name: zof-neutral-creds
+        # secret_name / secret_mounts are refused: they would put real keys in the Pod.
+        # Port runner Pods reach the server's credential proxy on (default 8788); keep it
+        # in step with service-patch.yaml and networkpolicy.yaml.
+        # credential_proxy_port: 8788
         # ServiceAccount the runner Pods run as (deliberately powerless).
         service_account: zof-neutral-runner
         # ── all optional below ──
         # image: ghcr.io/your-org/zof-neutral-host:latest  # default: official multi-arch (amd64/arm64) host image
-        # env: [PROXY_URL]           # SERVER env vars injected as literal Pod env (prefer secret_name for creds)
+        # env: [PROXY_URL]           # SERVER env vars injected as literal Pod env (never credentials)
         # node_selector:             # extra node labels; default kubernetes.io/arch: amd64, override to arm64 to run there
         #   disktype: ssd
         # resources:                 # runner Pod sizing (defaults: 0.5-2 cpu / 1-4Gi; ephemeral-storage unset)
