@@ -64,6 +64,9 @@ _BOOT_STORE_CLASSES = (
     "zof_neutral.stores.policy_store.sqlalchemy_store.SqlAlchemyPolicyStore",
     "zof_neutral.stores.project_store.sqlalchemy_store.SqlAlchemyProjectStore",
     "zof_neutral.stores.scheduled_task_store.sqlalchemy_store.SqlAlchemyScheduledTaskStore",
+    # The MCP registry binds the credential store by name and builds it only with a cipher.
+    "zof_neutral.server.mcp_registry.CredentialStore",
+    "zof_neutral.stores.connector_store.ConnectorStore",
 )
 
 
@@ -80,6 +83,10 @@ def boot_exit_codes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator
     config.write_text("{}\n")
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(config))
     monkeypatch.delenv("ZOF_NEUTRAL_MCP_REGISTRY", raising=False)
+    # A local `server` run in an earlier test on this worker can leave a cipher
+    # selected, which sends boot through a real credential store on a mock engine.
+    monkeypatch.delenv("ZOF_NEUTRAL_CREDENTIAL_CIPHER", raising=False)
+    monkeypatch.delenv("ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE", raising=False)
     for key, val in _BOOT_ENV.items():
         monkeypatch.setenv(key, val)
     # The module setdefault()s these into os.environ; registering them with
