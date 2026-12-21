@@ -3894,6 +3894,11 @@ def _ensure_host_daemon(server_url: str | None) -> bool:
         rather than continue this command mid-restart. ``False`` for a plain
         reuse, a transparent tunnel-health heal, or a first spawn.
     """
+    if not server_url:
+        from zof_neutral.host.local_server import keep_stored_accounts_on
+
+        # Before the signature check, so a later command doesn't respawn it without sign-in.
+        keep_stored_accounts_on()
     ensure_started_at = time.monotonic()
     target = _normalize_daemon_target(server_url)
     existing_before = _find_daemon_record(target)
@@ -5031,6 +5036,13 @@ def server(
         and not port_was_explicit
     )
 
+    from zof_neutral.host.local_server import keep_stored_accounts_on
+
+    # A database with accounts keeps them, so this server never starts it without sign-in.
+    keep_stored_accounts_on(
+        database_uri or _load_config(config_path).get("database_uri") or _default_db_uri()
+    )
+
     # Resolve auth defaults from the bind interface. MUST run before
     # create_auth_provider() below, which reads the vars this sets.
     # See _apply_bind_auth_defaults for the full decision matrix.
@@ -5749,6 +5761,97 @@ def server_status(json_output: bool) -> None:
     click.echo(f"  host daemon attached: {'yes' if daemon_attached else 'no'}")
 
 
+def _choose_local_accounts(accounts: bool | None, *, yes: bool) -> None:
+    """Pick the local server's auth mode for ``start``: flag, then env, then data folder, then on.
+
+    A folder already used without accounts stays that way, since turning sign-in on would
+    lock its one user out until they make an admin.
+    """
+    from zof_neutral.host.local_server import auth_pinned, local_accounts_stored
+
+    _guard_local_accounts_off(accounts, yes=yes)
+    if accounts is not None:
+        os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1" if accounts else "0"
+        return
+    if auth_pinned():
+        return
+    if local_accounts_stored() is False:
+        click.echo(
+            "Running without accounts, as before. To require sign-in, run "
+            f"`{cli_invocation()} start --accounts` (or set ZOF_NEUTRAL_AUTH_ENABLED=1).",
+            err=True,
+        )
+        return
+    os.environ["ZOF_NEUTRAL_AUTH_ENABLED"] = "1"
+
+
+_SIGN_IN_PROVIDERS = frozenset({"accounts", "oidc"})
+
+
+def _accounts_off_source(accounts: bool | None) -> str | None:
+    """What would run the local server without sign-in, e.g. ``"--no-accounts"``, else ``None``.
+
+    The local server always marks itself single-user, so any provider but accounts or oidc
+    means no sign-in there.
+    """
+    from zof_neutral.server.auth import env_var_is_truthy
+
+    provider = os.environ.get("ZOF_NEUTRAL_AUTH_PROVIDER", "").strip()
+    if provider and provider.lower() not in _SIGN_IN_PROVIDERS:
+        if accounts:
+            raise click.UsageError(
+                f"--accounts conflicts with ZOF_NEUTRAL_AUTH_PROVIDER={provider}, which has no "
+                "sign-in. Unset it or set it to accounts."
+            )
+        return f"ZOF_NEUTRAL_AUTH_PROVIDER={provider}"
+    if accounts is not None:
+        return None if accounts else "--no-accounts"
+    if provider:
+        return None
+    enabled = os.environ.get("ZOF_NEUTRAL_AUTH_ENABLED", "").strip()
+    if enabled and not env_var_is_truthy("ZOF_NEUTRAL_AUTH_ENABLED"):
+        return f"ZOF_NEUTRAL_AUTH_ENABLED={enabled}"
+    return None
+
+
+def _guard_local_accounts_off(accounts: bool | None, *, yes: bool) -> None:
+    """Refuse, unless confirmed, to run a local database that has accounts without sign-in."""
+    from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE, stored_account_count
+
+    source = _accounts_off_source(accounts)
+    if source is None:
+        return
+    count = stored_account_count()
+    if count == ACCOUNTS_UNREADABLE or (count or 0) > 0:
+        _confirm_accounts_off(count, source=source, yes=yes)
+
+
+def _confirm_accounts_off(count: int | None, *, source: str, yes: bool) -> None:
+    """Warn before turning accounts off serves every account's data to anything on this computer.
+
+    :param source: What asked for it, e.g. ``"--no-accounts"``, named in the warning.
+    """
+    from zof_neutral.host.local_server import ACCOUNTS_UNREADABLE
+
+    if count == ACCOUNTS_UNREADABLE:
+        accounts = "accounts (Neutral could not count them)"
+    else:
+        accounts = f"{count} account" + ("" if count == 1 else "s")
+    click.echo(
+        f"WARNING: this data folder has {accounts}. With {source} there is no sign-in: "
+        "any program or person on this computer can read and act on every account's data.",
+        err=True,
+    )
+    if yes:
+        return
+    if not _stdin_is_tty():
+        raise click.ClickException(
+            "Refusing to turn accounts off without a terminal to confirm. Add --yes to do so."
+        )
+    if not click.confirm("Turn accounts off anyway?", default=False, err=True):
+        raise click.ClickException("Accounts stay on. Nothing was started.")
+
+
 @cli.command("start")
 @click.option("--server", default=None, help="Neutral server URL to host on.")
 @click.option(
@@ -5776,7 +5879,32 @@ def server_status(json_output: bool) -> None:
         "launching the browser login flow. Use this in scripts and CI."
     ),
 )
-def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interactive: bool) -> None:
+@click.option(
+    "--accounts/--no-accounts",
+    "accounts",
+    default=None,
+    help=(
+        "Require sign-in (the default for a new data folder) or run single-user with no "
+        "sign-in. Wins over ZOF_NEUTRAL_AUTH_ENABLED."
+    ),
+)
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help=(
+        "Run without sign-in (--no-accounts or the auth env vars) without asking, "
+        "even if accounts exist."
+    ),
+)
+def start(
+    server: str | None,
+    no_open: bool,
+    open_in_desktop: bool,
+    non_interactive: bool,
+    accounts: bool | None,
+    yes: bool,
+) -> None:
     """Start Neutral on this machine, in the background.
 
     The on switch, and the counterpart of ``zof-neutral stop``: brings up the
@@ -5798,10 +5926,16 @@ def start(server: str | None, no_open: bool, open_in_desktop: bool, non_interact
     :param non_interactive: When ``True``, never launch the browser login for
         an un-authed remote server — fail with the ``zof-neutral login`` hint
         instead.
+    :param accounts: ``True``/``False`` forces accounts on/off for the local server;
+        ``None`` uses ``ZOF_NEUTRAL_AUTH_ENABLED``, then the data folder, then on.
+    :param yes: Skip the question before ``--no-accounts`` drops sign-in on existing accounts.
     :returns: None.
     """
+    target = _resolve_host_server(server)
+    if not target:
+        _choose_local_accounts(accounts, yes=yes)
     _run_background_host(
-        _resolve_host_server(server),
+        target,
         stop_command=f"{cli_invocation()} stop",
         non_interactive=non_interactive,
         no_open=no_open,
@@ -8796,6 +8930,8 @@ _RESUME_SKIP_PARAMS: frozenset[str] = frozenset(
         # The resumed session already has its agent, and --agent is
         # rejected alongside --resume.
         "agent",
+        # Running without sign-in is confirmed per run, never carried into a resume hint.
+        "yes",
     }
 )
 
@@ -9742,6 +9878,12 @@ def attach(
         f"(inline equivalent of `{cli_invocation()} host`). Requires --server."
     ),
 )
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="If the auth env turns sign-in off on a local server with accounts, don't ask first.",
+)
 def run(
     target: str | None,
     tools: str | None,
@@ -9761,6 +9903,7 @@ def run(
     databricks_profile: str | None,
     debug_events: bool,
     register_host: bool,
+    yes: bool,
 ) -> None:
     """Start a session with a Neutral agent.
 
@@ -9881,6 +10024,8 @@ def run(
         target = _resolve_default_agent_target(_global_cfg.get("default_agent"), harness)
     if server is None and not local_server_requested:
         server = _global_cfg.get("server")
+    if not server and not (target or "").startswith(("http://", "https://")):
+        _guard_local_accounts_off(None, yes=yes)
     if model is None and not direct_server_cli:
         model = _global_cfg.get("model")
     if harness is None and not direct_server_cli:
@@ -10693,6 +10838,12 @@ def _reset_chrome_browser_command() -> None:
         "host first; a running host resets from the Chrome browser tab's menu."
     ),
 )
+@click.option(
+    "--yes",
+    "-y",
+    is_flag=True,
+    help="If the auth env turns sign-in off on a local server with accounts, don't ask first.",
+)
 @click.pass_context
 def host(
     ctx: click.Context,
@@ -10703,6 +10854,7 @@ def host(
     non_interactive: bool,
     chrome_browser: bool,
     reset_chrome_browser: bool,
+    yes: bool,
 ) -> None:
     """
     Register this machine as a host with a server.
@@ -10747,6 +10899,7 @@ def host(
         Chrome for the Chrome browser tab.
     :param reset_chrome_browser: When ``True``, delete the host-owned Chrome's
         profile and exit without starting a host.
+    :param yes: Skip the question before a local server with accounts runs without sign-in.
     """
     ctx.ensure_object(dict)
     ctx.obj["server"] = server
@@ -10779,6 +10932,8 @@ def host(
     # ``server`` to the spawned loopback URL — only a remote target needs
     # the sign-in pre-flight.
     remote_mode = bool(server)
+    if not remote_mode:
+        _guard_local_accounts_off(None, yes=yes)
 
     if background and chrome_browser:
         raise click.UsageError(

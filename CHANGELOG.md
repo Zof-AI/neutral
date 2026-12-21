@@ -9,6 +9,9 @@ Unreleased until it ships to `main`.
 
 ### Changed
 
+- `zof-neutral start` turns accounts on by default. A data folder already used
+  without accounts keeps running without them; `--accounts` / `--no-accounts`
+  choose either way.
 - The repository layout changed. If you run from a git clone, run `uv sync
   --extra all --group dev` after `git pull` (or `pip install -e .` again if you
   installed with pip). Until then `zof-neutral` fails with
