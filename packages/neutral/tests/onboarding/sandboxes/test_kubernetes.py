@@ -2472,7 +2472,7 @@ def _labelled_pod(job: str, phase: str) -> SimpleNamespace:
 def test_only_a_pod_with_a_route_is_labelled_for_the_restart_sweep(
     proxied: tuple[_FakeCore, _FakeBatch],
 ) -> None:
-    _core, batch = proxied
+    core, batch = proxied
     _proxied_start(_launcher(), "zof-neutral-job-label")
     try:
         job = batch.created_jobs[0]
@@ -2480,6 +2480,7 @@ def test_only_a_pod_with_a_route_is_labelled_for_the_restart_sweep(
         assert job["spec"]["template"]["metadata"]["labels"][k8s._PROXY_LABEL] == "1"
     finally:
         PROXIES.stop("zof-neutral-job-label")
+    _setup_pod_discovery(core)
     _launcher().start_host(
         "zof-neutral-job-plain",
         token=_TOKEN,
