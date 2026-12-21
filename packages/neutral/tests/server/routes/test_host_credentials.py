@@ -132,3 +132,67 @@ def test_resolver_fault_degrades_to_connected_false() -> None:
     resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
     assert resp.status_code == 200
     assert resp.json() == {"connected": False}
+
+
+@dataclass
+class _ProxiedManaged:
+    user_id: str
+    sandbox_provider: str
+
+
+class _ProxiedHostStore(_FakeHostStore):
+    """A host in a docker sandbox, whose git goes through the server-side proxy."""
+
+    def resolve_launch_token(self, host_id: str, token: str) -> _ProxiedManaged | None:
+        managed = super().resolve_launch_token(host_id, token)
+        return None if managed is None else _ProxiedManaged(managed.user_id, "docker")
+
+
+def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> None:
+    store = GithubConnectionStore(db_uri, SecretBox("enc-secret"))
+    store.upsert(
+        "alice@example.com",
+        github_login="octocat",
+        github_user_id=42,
+        tokens=GitHubTokenSet("ghu_live", "ghr_x", None, None, "repo"),
+    )
+    tc = _app(_ProxiedHostStore("host1", "launch-tok", "alice@example.com"), github_store=store)
+    resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
+    assert resp.status_code == 200
+    assert resp.json() == {"connected": False, "reason": "credential_proxy"}
+    assert "ghu_live" not in resp.text
+    # Auth still comes first for a proxied host.
+    assert tc.get("/v1/hosts/host1/credentials/github").status_code == 401
+
+
+class _RecordingStore:
+    """A connection store that records reads; a proxied host must never cause one."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def get(self, *args, **kwargs):
+        self.reads += 1
+        raise AssertionError("a proxied host must not read the owner's connection")
+
+
+def test_a_proxied_sandbox_gets_no_owner_credential_of_any_provider(db_uri: str) -> None:
+    store = GithubConnectionStore(db_uri, SecretBox("enc-secret"))
+    app = FastAPI()
+    app.state.github_store = store
+    app.state.github_client = None
+    databricks = _RecordingStore()
+    app.state.databricks_store = databricks
+    app.state.databricks_client = None
+    app.include_router(
+        create_host_credentials_router(
+            _ProxiedHostStore("host1", "launch-tok", "alice@example.com")
+        ),  # type: ignore[arg-type]
+        prefix="/v1",
+    )
+    tc = TestClient(app)
+    for provider in ("databricks", "github"):
+        resp = tc.get(f"/v1/hosts/host1/credentials/{provider}", headers=_HDR)
+        assert resp.status_code == 200
+        assert resp.json() == {"connected": False, "reason": "credential_proxy"}
+    assert databricks.reads == 0

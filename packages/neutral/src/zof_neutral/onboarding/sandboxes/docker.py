@@ -660,6 +660,23 @@ def build_container_spec(
     }
 
 
+GH_OFF_MESSAGE = (
+    "gh is off in this sandbox: it never holds a GitHub token. Git clone, fetch and pull go "
+    "through Neutral's credential proxy; gh commands, including opening pull requests, do not "
+    "work here yet."
+)
+_SHIM_DIR = f"{_HOME_DIR}/.zof-neutral/bin"
+
+
+def _gh_shim_command() -> str:
+    """Put a ``gh`` first on PATH that explains why GitHub CLI calls fail here."""
+    shim = f"#!/bin/sh\necho {shlex.quote(GH_OFF_MESSAGE)} >&2\nexit 1\n"
+    return (
+        f"mkdir -p {_SHIM_DIR} && printf '%s' {shlex.quote(shim)} > {_SHIM_DIR}/gh "
+        f"&& chmod 0755 {_SHIM_DIR}/gh\nexport PATH={_SHIM_DIR}:$PATH\n"
+    )
+
+
 def _host_command(
     *,
     server_url: str,
@@ -679,7 +696,9 @@ def _host_command(
     # the host keeps the old default rather than fail every key session.
     script = (
         f"bash -c {shlex.quote(prep)} || exit $?\n"
-        f"if [ -w {_STATE_DIR} ]; then "
+        # The server never gives a docker box the owner's GitHub token, so gh cannot work.
+        + _gh_shim_command()
+        + f"if [ -w {_STATE_DIR} ]; then "
         f"export {_KEY_BRIDGE_ROOT_ENV_VAR}={_KEY_BRIDGE_ROOT}; fi\n"
         # timeout ends the sandbox at its lifetime even if the server never comes back.
         f"exec timeout -s TERM -k {_LIFETIME_KILL_AFTER_S} {max_lifetime_s} "
