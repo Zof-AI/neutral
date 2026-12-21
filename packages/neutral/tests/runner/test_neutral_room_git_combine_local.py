@@ -105,7 +105,7 @@ def test_work_that_conflicts_with_the_folder_names_the_agent(room):
 def test_a_folder_with_its_own_changes_is_refused(room):
     _, folder, _ = room
     (folder / "stray.txt").write_text("x")
-    with pytest.raises(RoomGitError, match="changes that aren't landed work"):
+    with pytest.raises(RoomGitError, match="uncommitted changes no agent in the room made"):
         _combine(room)
 
 

@@ -1045,6 +1045,26 @@ def _without_secrets(top: Path, base: str, work: str) -> tuple[str, list[str]]:
     return written.stdout.strip(), withheld[:MAX_PATHS]
 
 
+UNLANDED_CHANGES = (
+    "Land is blocked: the room's folder has uncommitted changes no agent in the room made"
+)
+UNLANDED_HOW = (
+    "If that's your own work in progress, commit it or set it aside with `git stash -u`, "
+    "then press Land again."
+)
+_UNLANDED_NAMED = 3
+
+
+def _unlanded_changes(status: str) -> RoomGitError:
+    """Land never mixes in work no agent made; name some of it and say how to set it aside."""
+    paths = [line[3:].strip() for line in status.splitlines() if len(line) > 3]
+    named = ", ".join(paths[:_UNLANDED_NAMED])
+    more = len(paths) - _UNLANDED_NAMED
+    if more > 0:
+        named += f" and {more} more"
+    return RoomGitError(f"{UNLANDED_CHANGES} ({named}). {UNLANDED_HOW}")
+
+
 async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) -> dict[str, Any]:
     """Combine agents' snapshots onto the room folder's commit; the folder isn't touched.
 
@@ -1062,9 +1082,7 @@ async def combine_local(workspace: Path, folder: Path, commits: dict[str, str]) 
     top = await asyncio.to_thread(_land_folder, workspace, folder)
     status = await _git(_FOLDER_STATUS, top)
     if status.strip():
-        raise RoomGitError(
-            "The room folder has changes that aren't landed work. Commit or clear them first."
-        )
+        raise _unlanded_changes(status)
     head = (await _git(["rev-parse", "--verify", "HEAD^{commit}"], top)).strip()
     head_tree = (await _git(["rev-parse", "HEAD^{tree}"], top)).strip()
     branch = await asyncio.to_thread(
@@ -1561,9 +1579,7 @@ def _land_sync(
     if status.code != 0:
         raise unreadable
     if status.stdout.strip():
-        raise RoomGitError(
-            "The room folder has changes that aren't landed work. Commit or clear them first."
-        )
+        raise _unlanded_changes(status.stdout)
     head = _git_sync(["rev-parse", "--verify", "HEAD^{commit}"], top)
     if head.code != 0:
         raise unreadable
