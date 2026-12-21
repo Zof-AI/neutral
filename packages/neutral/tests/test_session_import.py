@@ -3397,7 +3397,9 @@ def test_list_recent_sessions_across_harnesses_merges_by_global_recency(
         "codex": [("x_mid", 50.0), ("x_older", 5.0)],
     }
 
-    def fake_recency(source: str, *, limit: int) -> list[tuple[str, float]]:
+    def fake_recency(
+        source: str, *, limit: int, include_exec: bool = False
+    ) -> list[tuple[str, float]]:
         return per_source.get(source, [])[:limit]
 
     monkeypatch.setattr(local_import, "_recent_local_sessions_with_recency", fake_recency)
@@ -3418,7 +3420,9 @@ def test_list_recent_sessions_across_harnesses_normalizes_millisecond_recency(
         "claude": [("c1", 1_700_000_500.0)],
     }
 
-    def fake_recency(source: str, *, limit: int) -> list[tuple[str, float]]:
+    def fake_recency(
+        source: str, *, limit: int, include_exec: bool = False
+    ) -> list[tuple[str, float]]:
         return per_source.get(source, [])[:limit]
 
     monkeypatch.setattr(local_import, "_recent_local_sessions_with_recency", fake_recency)
