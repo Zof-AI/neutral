@@ -145,6 +145,7 @@ def test_external_database_decides(data_dir: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("ZOF_NEUTRAL_DATABASE_URI", f"sqlite:///{external / 'chat.db'}")
     enabled, _ = _start(monkeypatch)
     assert enabled == "1"
+    monkeypatch.setenv(_ENABLED, "")  # the first start set it in this process
     _single_user_dir(data_dir.parent / "single")
     monkeypatch.setenv(
         "ZOF_NEUTRAL_DATABASE_URI", f"sqlite:///{data_dir.parent / 'single' / 'chat.db'}"
