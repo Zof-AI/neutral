@@ -2271,6 +2271,20 @@ class _GitTokens:
         return GitToken(token=_REAL_GIT, expires_at=1e12)
 
 
+def _written_configs(script: str) -> list[dict[str, object]]:
+    """The host configs the init script writes; they travel base64-encoded in its args."""
+    import base64
+    import binascii
+
+    configs = []
+    for blob in re.findall(r"[A-Za-z0-9+/]{40,}={0,2}", script):
+        try:
+            configs.append(json.loads(base64.b64decode(blob)))
+        except (binascii.Error, ValueError):
+            continue
+    return configs
+
+
 def _proxied_start(launcher: KubernetesSandboxLauncher, sandbox_id: str) -> None:
     launcher.start_host(
         sandbox_id,
@@ -2342,7 +2356,18 @@ def test_a_proxied_pod_spec_holds_no_real_key(proxied: tuple[_FakeCore, _FakeBat
         assert "http://zof-neutral.zof-neutral.svc.cluster.local:" in script
         assert ".insteadOf" in script and "https://github.com/org/private.git" in script
         assert f"${{{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}}}" in script
-        assert script.count(f"env:{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}") == 2
+        (config,) = _written_configs(script)
+        assert all(real not in json.dumps(config) for real in (_REAL_MODEL, _REAL_ENV_MODEL))
+        families = [
+            config["providers"]["upstream"]["openai"],
+            config["providers"]["fromenv"]["anthropic"],
+        ]
+        for family in families:
+            assert "api_key" not in family
+            assert family["api_key_ref"] == f"env:{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}"
+            assert family["base_url"].startswith(
+                "http://zof-neutral.zof-neutral.svc.cluster.local:"
+            )
     finally:
         PROXIES.stop("zof-neutral-job-proxied")
 
