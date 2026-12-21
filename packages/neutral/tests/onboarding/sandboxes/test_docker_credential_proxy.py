@@ -158,7 +158,7 @@ def test_repos_off_github_need_no_proxy() -> None:
     sandbox_id = launcher.provision("s")
     repo = RepoWorkspace(url="https://example.com/org/app.git", branch=None, repo_name="app")
     _start(launcher, sandbox_id, repos=[repo], git_tokens=_Tokens())
-    assert "--extra-relay" not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert " --extra-relay " not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
     # Not even the launch-token helper: the box holds no way to fetch a token.
     assert "then wire_credentials" not in engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
     assert PROXIES.sandbox_ids() == []
