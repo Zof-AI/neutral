@@ -171,7 +171,7 @@ def test_select_modal_offers_the_managed_sandbox_alongside_real_hosts() -> None:
             agents=[{"id": "ag_1", "name": "Helper"}],
             online_hosts=[{"host_id": "h1", "name": "Host One"}],
             managed_hosts=True,
-            managed_host_provider="modal",
+            managed_host_provider="docker",
         ),
     )
     blocks = {b["block_id"]: b for b in view["blocks"] if "block_id" in b}
@@ -179,7 +179,7 @@ def test_select_modal_offers_the_managed_sandbox_alongside_real_hosts() -> None:
     # The managed sandbox leads the menu, so a user with nothing online sees a
     # usable choice first; their own hosts follow.
     assert [o["value"] for o in host_opts] == [MANAGED_HOST_VALUE, "h1"]
-    assert "modal" in host_opts[0]["text"]["text"]
+    assert "docker" in host_opts[0]["text"]["text"]
     # The workspace field stops being required — a managed sandbox has no path.
     assert blocks[WORKSPACE_BLOCK]["optional"] is True
 
@@ -293,7 +293,7 @@ async def test_setup_offers_managed_sandbox_instead_of_dead_end(tmp_path: Path) 
     respx.get(_SERVER + "/v1/hosts").mock(
         return_value=httpx.Response(200, json={"hosts": [{"host_id": "h", "status": "offline"}]})
     )
-    _mock_info(managed=True, provider="modal")
+    _mock_info(managed=True, provider="docker")
     pool = ZofNeutralClientPool(auth_resolver=resolve_test_auth)
     flow = _flow(await _store(tmp_path), pool)
     client = FakeSetupClient()
@@ -1259,7 +1259,7 @@ def _validated(
         agents=agents if agents is not None else [{"id": "ag_1", "name": "Helper"}],
         online_hosts=[{"host_id": "h1", "name": "Host One"}],
         managed_hosts=managed,
-        managed_host_provider="modal" if managed else None,
+        managed_host_provider="docker" if managed else None,
         managed_support_known=managed_support_known,
     )
 
@@ -1462,7 +1462,7 @@ async def test_setup_preselects_defaults_resolved_as_the_authenticated_user(
             {"data": [{"name": ".x", "path": "/home/bob/.x", "type": "file"}]}
         )
     )
-    _mock_info(managed=True, provider="modal")
+    _mock_info(managed=True, provider="docker")
     pool, auth = await _authenticated_pool(tmp_path)
     flow = _flow(
         await _store(tmp_path), pool, auth, default_agent_id="ag_2", default_host_type="managed"

@@ -426,7 +426,7 @@ async def test_force_import_replaces_existing_session(
             name="import-sandbox",
             user_id="local",
             token="import-token",
-            provider="modal",
+            provider="docker",
             sandbox_id="import-sandbox",
             token_expires_at=now_epoch() + 3600,
         )

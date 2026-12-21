@@ -1282,7 +1282,7 @@ def test_pod_ready_timeout_config_wins_over_env_var(monkeypatch: pytest.MonkeyPa
 
 
 def test_pod_ready_timeout_env_var_accepts_float_string(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A float-looking env value is accepted, matching the E2B lifetime resolver."""
+    """A float-looking env value is accepted."""
     monkeypatch.setenv(k8s._POD_READY_TIMEOUT_ENV_VAR, "120.0")
     assert k8s._resolve_pod_ready_timeout_s(None) == 120
 

@@ -253,7 +253,7 @@ async def test_managed_session_turn_never_posts_a_runner_launch(tmp_path: Path) 
     and the create carries ``host_type`` without a host id or workspace."""
     server = FakeZofNeutralServer(_SERVER)
     server.managed_sandboxes_enabled = True
-    server.sandbox_provider = "modal"
+    server.sandbox_provider = "docker"
     server.install(respx.mock)
 
     store = await _store(tmp_path)

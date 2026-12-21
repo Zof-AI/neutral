@@ -147,8 +147,8 @@ const SANDBOX_SERVER: Partial<ServerInfo> = {
   sandbox_provider: "docker",
   sandbox_providers: ["docker"],
   sandbox_provider_capabilities: {
-    modal: { accepts_session_move: true },
-    e2b: { accepts_session_move: true },
+    docker: { accepts_session_move: true },
+    kubernetes: { accepts_session_move: true },
   },
   request_managed_sandbox_host_id: true,
 };
@@ -880,7 +880,7 @@ describe("SwitchHostDialog", () => {
             ...SANDBOX_SERVER,
             sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
-              modal: { accepts_session_move: true },
+              docker: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
             },
           },
@@ -897,7 +897,7 @@ describe("SwitchHostDialog", () => {
             ...SANDBOX_SERVER,
             sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
-              modal: { accepts_session_move: true },
+              docker: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
             },
           },
@@ -989,7 +989,7 @@ describe("SwitchHostDialog", () => {
             ...SANDBOX_SERVER,
             sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
-              modal: { accepts_session_move: true },
+              docker: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
             },
           },
@@ -1051,7 +1051,7 @@ describe("SwitchHostDialog", () => {
           ...SANDBOX_SERVER,
           sandbox_providers: ["docker", "profiled", "unreported"],
           sandbox_provider_capabilities: {
-            modal: { accepts_session_move: true },
+            docker: { accepts_session_move: true },
             // Manages sandbox profiles, which the server won't move a session onto.
             profiled: { accepts_session_move: false },
             // Says nothing about moves, so it is left out too.

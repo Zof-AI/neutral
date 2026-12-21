@@ -31,7 +31,7 @@ from tests.deploy.test_databricks_app_lakebase_cold_start import (  # noqa: F401
 )
 from zof_neutral.server.managed_hosts import ManagedSandboxDeployment
 
-_SANDBOX = {"provider": "modal", "server_url": "https://zof-neutral.example.com"}
+_SANDBOX = {"provider": "docker", "server_url": "https://zof-neutral.example.com"}
 
 
 def _boot_with_config(

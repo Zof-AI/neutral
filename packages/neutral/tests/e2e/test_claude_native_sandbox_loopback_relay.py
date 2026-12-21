@@ -2,7 +2,7 @@
 
 Reproduces the user-reported bug: a ``claude-native`` session running inside a
 sandbox backend whose SSRF hardening **unconditionally denies loopback / link-
-local / metadata destinations** (OpenShell here, but a standard hardened-sandbox
+local / metadata destinations** (a standard hardened-sandbox
 posture) fails every prompt with a ``policy_denied`` error, because
 ``packages/neutral/src/zof_neutral/harnesses/claude_native/bridge.py``'s internal Claude Code hook relay
 (``start_tool_relay`` / ``_start_http_ingress``) hardcodes ``127.0.0.1`` as its
@@ -33,12 +33,12 @@ It stands up the REAL components a claude-native prompt submit flows through:
   its target from the relay's own ``tool_relay.json``.
 
 The sandbox's loopback-filtering network layer is emulated by an in-process
-forward proxy (``_SsrfHardenedProxy``) standing in for the OpenShell sandbox we
+forward proxy (``_SsrfHardenedProxy``) standing in for a hardened sandbox we
 cannot provision in CI: it denies loopback / link-local / unspecified / metadata
-destinations with OpenShell's exact ``policy_denied`` body and status, and
+destinations with a hardened sandbox's ``policy_denied`` body and status, and
 forwards routable destinations untouched — the two behaviours the ticket's OCSF
 log documents. This is a **stand-in** for the reported environment (a real
-OpenShell-managed ``zof-neutral-host``); the mechanism it exercises — the hardcoded
+sandbox-managed ``zof-neutral-host``); the mechanism it exercises — the hardcoded
 loopback relay bind — is the genuine product defect.
 
 ## Polarity (fail now → pass after the fix)
@@ -153,14 +153,14 @@ def _wait_http_ok(url: str, deadline: float) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The sandbox stand-in: a forward proxy applying OpenShell-style SSRF hardening.
+# The sandbox stand-in: a forward proxy applying sandbox-style SSRF hardening.
 # ---------------------------------------------------------------------------
 def _is_always_blocked(host: str) -> bool:
     """Whether *host* is in the class a hardened sandbox blocks unconditionally.
 
     Loopback / link-local / unspecified / cloud-metadata — the exact class the
     ticket's OCSF log names ("SSRF hardening — loopback/link-local/unspecified/
-    metadata"), which OpenShell will not even *offer* to add to policy.
+    metadata"), which a hardened sandbox will not even *offer* to add to policy.
 
     :param host: Destination host from the proxied request line.
     :returns: ``True`` when the destination is unconditionally blocked.
@@ -173,9 +173,9 @@ def _is_always_blocked(host: str) -> bool:
 
 
 class _SsrfHardenedProxy:
-    """An in-process forward proxy standing in for the OpenShell sandbox layer.
+    """An in-process forward proxy standing in for a hardened sandbox layer.
 
-    Denies loopback/link-local/metadata destinations with OpenShell's exact
+    Denies loopback/link-local/metadata destinations with a hardened sandbox's
     ``403 {"error":"policy_denied"}`` body; forwards everything else untouched.
     Records each denial so the test can surface the reproduced OCSF signature.
     """
@@ -213,7 +213,7 @@ class _SsrfHardenedProxy:
                     return
                 # Routable destination: normal policy-evaluable traffic -> forward.
                 #
-                # A real OpenShell-managed sandbox routes the host's routable IP
+                # A real hardened sandbox routes the host's routable IP
                 # to the relay socket. This CI netns has ONLY loopback, so we
                 # model that routing by rewriting the (non-blocked) advertised
                 # host to the loopback the relay socket actually lives on,
