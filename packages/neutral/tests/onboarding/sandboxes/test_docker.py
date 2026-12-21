@@ -1240,8 +1240,19 @@ def test_is_running_reports_the_container_state() -> None:
     assert launcher.is_running(sandbox_id) is True
     engine.containers[sandbox_id]["State"] = "exited"
     assert launcher.is_running(sandbox_id) is False
-    launcher.terminate(sandbox_id)
+    engine.containers[sandbox_id]["State"] = "dead"
     assert launcher.is_running(sandbox_id) is False
+
+
+def test_is_running_is_unknown_for_a_sandbox_this_daemon_does_not_hold() -> None:
+    """Another replica's daemon may hold it, so a miss here must not read as stopped."""
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    assert launcher.is_running(sandbox_id) is None
+    _start(launcher, sandbox_id)
+    launcher.terminate(sandbox_id)
+    assert launcher.is_running(sandbox_id) is None
 
 
 def test_is_running_is_unknown_when_the_daemon_is_unreachable(

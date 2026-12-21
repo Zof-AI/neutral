@@ -1489,7 +1489,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             )
 
     def is_running(self, sandbox_id: str) -> bool | None:
-        """Whether the sandbox container runs; ``None`` when the daemon can't say."""
+        """Whether the sandbox container runs; ``None`` when this daemon can't say.
+
+        Only a container this daemon holds can be reported stopped. A missing one may
+        live on another replica's daemon, so it is unknown and callers keep relying on
+        the host's heartbeat.
+        """
         if not _NAME_RE.fullmatch(sandbox_id):
             return None
         try:
@@ -1497,7 +1502,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         except (DockerApiError, DockerUnavailableError):
             return None
         if details is None:
-            return False
+            return None
         return (details.get("State") or {}).get("Status") == "running"
 
     # ── orphan sweep ────────────────────────────────────

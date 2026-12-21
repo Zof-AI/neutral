@@ -141,7 +141,7 @@ def managed_wake(
             name="managed-wake-host",
             user_id=OWNER,
             token="tok-managed-wake",
-            provider="kubernetes",
+            provider="docker",
             sandbox_id="sb-managed-wake",
             token_expires_at=2**31 - 1,
         )
