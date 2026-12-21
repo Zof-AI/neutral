@@ -2460,3 +2460,87 @@ def test_only_the_job_launcher_uses_the_credential_proxy() -> None:
 
     assert _launcher().capabilities.uses_credential_proxy is True
     assert AgentSandboxLauncher().capabilities.uses_credential_proxy is False
+
+
+def _labelled_pod(job: str, phase: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        metadata=SimpleNamespace(name=f"{job}-abcde", labels={"job-name": job}),
+        status=SimpleNamespace(phase=phase),
+    )
+
+
+def test_only_a_pod_with_a_route_is_labelled_for_the_restart_sweep(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    _core, batch = proxied
+    _proxied_start(_launcher(), "zof-neutral-job-label")
+    try:
+        job = batch.created_jobs[0]
+        assert job["metadata"]["labels"][k8s._PROXY_LABEL] == "1"
+        assert job["spec"]["template"]["metadata"]["labels"][k8s._PROXY_LABEL] == "1"
+    finally:
+        PROXIES.stop("zof-neutral-job-label")
+    _launcher().start_host(
+        "zof-neutral-job-plain",
+        token=_TOKEN,
+        host_id="host_plain",
+        host_name="managed-1",
+        server_url="http://srv.example.com",
+    )
+    assert k8s._PROXY_LABEL not in batch.created_jobs[1]["metadata"]["labels"]
+
+
+def test_maintenance_ends_running_pods_whose_route_a_restart_took(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """Without this a restarted server strands the session on 401s; the next message relaunches."""
+    core, batch = proxied
+    launcher = _launcher()
+    _proxied_start(launcher, "zof-neutral-job-live")
+    try:
+        core.pod_list_items = [
+            _labelled_pod("zof-neutral-job-live", "Running"),
+            _labelled_pod("zof-neutral-job-stale", "Running"),
+            _labelled_pod("zof-neutral-job-pending", "Pending"),
+            _labelled_pod("zof-neutral-job-done", "Succeeded"),
+        ]
+        launcher.run_maintenance()
+        assert sorted(batch.deleted_jobs) == ["zof-neutral-job-pending", "zof-neutral-job-stale"]
+        assert f"{k8s._PROXY_LABEL}=1" in core.last_label_selector
+        assert "zof-neutral-job-live" in PROXIES.sandbox_ids()
+    finally:
+        PROXIES.stop("zof-neutral-job-live")
+
+
+def test_maintenance_retries_later_when_pods_cannot_be_listed(
+    fake_clients: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    core, batch = fake_clients
+    core.list_pod_error = _FakeApiException(status=500, reason="Internal Server Error")
+    _launcher().run_maintenance()
+    assert batch.deleted_jobs == []
+
+
+def test_a_failure_before_the_job_is_created_stops_the_route(
+    proxied: tuple[_FakeCore, _FakeBatch], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launcher = _launcher()
+
+    def _no_client() -> None:
+        raise click.ClickException("could not load Kubernetes configuration")
+
+    monkeypatch.setattr(launcher, "_load_core", _no_client)
+    with pytest.raises(click.ClickException):
+        _proxied_start(launcher, "zof-neutral-job-noclient")
+    assert "zof-neutral-job-noclient" not in PROXIES.sandbox_ids()
+
+
+def test_a_sensitive_env_name_points_at_the_proxy_not_a_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    launcher = KubernetesSandboxLauncher(in_cluster=True, env=["OPENAI_API_KEY"])
+    with pytest.raises(click.ClickException) as excinfo:
+        launcher._resolve_sandbox_env()
+    assert "secret_name" not in str(excinfo.value)
+    assert "credential proxy" in str(excinfo.value)

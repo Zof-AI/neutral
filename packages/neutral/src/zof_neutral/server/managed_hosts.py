@@ -198,6 +198,11 @@ KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 DOCKER_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 # How often the server sweeps docker sandboxes past max_lifetime_s.
 DOCKER_MAINTENANCE_INTERVAL_S = 60.0
+# Kubernetes ends Pods whose credential-proxy route a server restart took.
+_MAINTENANCE_INTERVALS_S: dict[str, float] = {
+    "docker": DOCKER_MAINTENANCE_INTERVAL_S,
+    "kubernetes": 60.0,
+}
 
 # Where the in-sandbox host process logs — named in launch-failure
 # errors so an operator knows where to look inside the sandbox.
@@ -1911,7 +1916,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         manages_profiles=manages_profiles,
         default_profile_id=default_profile_id,
         stop_on_archive=stop_on_archive,
-        maintenance_interval_s=DOCKER_MAINTENANCE_INTERVAL_S if provider == "docker" else None,
+        maintenance_interval_s=_MAINTENANCE_INTERVALS_S.get(provider),
     )
 
 

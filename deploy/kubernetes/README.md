@@ -235,6 +235,8 @@ kubectl apply -k deploy/kubernetes/overlays/sandbox-runners
 - **Model keys and git tokens** stay on the server. Runner Pods reach them through the
   server's credential proxy with a per-Pod token; no key enters the Pod (see the
   overlay README, [Credentials](overlays/sandbox-runners/README.md#credentials-no-key-in-the-pod)).
+  This needs **one server replica** with a `Recreate` rollout (the overlay sets both), and
+  a CNI that enforces NetworkPolicy for the overlay's policies to take effect.
 
 Both are detailed in
 [`overlays/sandbox-runners/README.md`](overlays/sandbox-runners/README.md#server-auth-managed-hosts).

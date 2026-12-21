@@ -162,6 +162,10 @@ _HOME_SIZE_LIMIT_DEFAULT: str = "8Gi"
 CREDENTIAL_PROXY_PORT_DEFAULT: int = 8788
 # The box's proxy token rides the per-Job Secret like the launch token, never the Pod spec.
 CREDENTIAL_PROXY_TOKEN_ENV_VAR: str = "ZOF_NEUTRAL_CREDENTIAL_PROXY_TOKEN"
+# Marks a Pod whose route lives in this server process, so a restarted server can end it.
+_PROXY_LABEL: str = "neutral.zof.ai/credential-proxy"
+# Seconds between sweeps for proxied Pods whose route a server restart took.
+MAINTENANCE_INTERVAL_S: float = 60.0
 
 # Labels stamped on every managed runner Pod + its token Secret, so an operator
 # (or a future reconciler) can select zof-neutral-managed objects for GC.
@@ -1081,6 +1085,8 @@ def build_job_manifest(
     # never coerced, since a lossy collision would map two agents onto one
     # credential an admission policy injects.
     labels = {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _ROLE_LABEL: _ROLE_VALUE}
+    if proxy_token_in_secret:
+        labels[_PROXY_LABEL] = "1"
     if agent_name:
         if _is_valid_label_value(agent_name):
             labels[_AGENT_LABEL] = agent_name
@@ -1384,6 +1390,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
 
     provider: ClassVar[str] = "kubernetes"
     can_resume: ClassVar[bool] = True
+    maintenance_interval_s: ClassVar[float | None] = MAINTENANCE_INTERVAL_S
 
     workload_kind: ClassVar[str] = "job"
     """What ``start_host`` calls the object it creates, for progress output.
@@ -1627,9 +1634,10 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                 raise click.ClickException(
                     f"sandbox env passthrough names '{name}', which looks like a "
                     "credential — its value would be stored in the Pod spec (and "
-                    "etcd). Put it in the Secret named by "
-                    "sandbox.kubernetes.secret_name (projected via envFrom) "
-                    "instead, or rename it if it is not actually sensitive."
+                    "etcd). Keep keys on the server: a model key goes in "
+                    "sandbox.host_config as api_key_ref: env:VAR and reaches the "
+                    "sandbox through the credential proxy. Rename it if it is not "
+                    "actually sensitive."
                 )
             value = os.environ.get(name)
             if value is None:
@@ -1724,90 +1732,137 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         harness_secret = self._resolve_secret()
         secret_mounts = self._secret_mounts
         proxy = _PodProxy()
-        if self.capabilities.uses_credential_proxy:
-            if harness_secret or secret_mounts:
-                raise CredentialProxyUnavailableError(
-                    "sandbox.kubernetes.secret_name and secret_mounts would put real keys in "
-                    "the sandbox; keep model keys in this server's config and connect GitHub, "
-                    "and the sandbox reaches both through the credential proxy"
-                )
-            host_config, proxy = self._start_credential_proxy(
-                sandbox_id, repos, git_tokens, server_url, host_config, host_id
-            )
-        if on_stage is not None:
-            on_stage("starting")
-        core = self._load_core()
-        click.echo(
-            f"▸ Creating Kubernetes {self.workload_kind} '{sandbox_id}' in "
-            f"namespace '{namespace}' from {image}"
-        )
         try:
-            try:
-                manifest = build_job_manifest(
-                    job_name=sandbox_id,
-                    namespace=namespace,
-                    image=image,
-                    service_account=self._resolve_service_account(),
-                    host_id=host_id,
-                    host_name=host_name,
-                    server_url=server_url,
-                    token_secret_name=secret_name,
-                    harness_secret=harness_secret,
-                    env_literals=env_literals,
-                    node_selector=self._node_selector,
-                    workspace=workspace,
-                    repos=repos,
-                    host_config=host_config,
-                    resources=self._resources,
-                    pvc_mounts=self._pvc_mounts,
-                    secret_mounts=secret_mounts,
-                    tolerations=self._tolerations,
-                    agent_name=agent_name,
-                    runtime_class=self._runtime_class,
-                    home_size_limit=self._home_size_limit,
-                    git_config=proxy.git_config,
-                    proxy_header_url=proxy.url,
-                    proxy_token_in_secret=proxy.token is not None,
+            if self.capabilities.uses_credential_proxy:
+                if harness_secret or secret_mounts:
+                    raise CredentialProxyUnavailableError(
+                        "sandbox.kubernetes.secret_name and secret_mounts would put real keys in "
+                        "the sandbox; keep model keys in this server's config and connect GitHub, "
+                        "and the sandbox reaches both through the credential proxy"
+                    )
+                host_config, proxy = self._start_credential_proxy(
+                    sandbox_id, repos, git_tokens, server_url, host_config, host_id
                 )
-                # Secret before Job so the Pod's secretKeyRef resolves
-                # immediately.
-                core.create_namespaced_secret(
-                    namespace,
-                    cast(
-                        "k8s_client.V1Secret",
-                        build_token_secret_manifest(
-                            secret_name=secret_name,
-                            namespace=namespace,
-                            token=token,
-                            proxy_token=proxy.token,
+            if on_stage is not None:
+                on_stage("starting")
+            core = self._load_core()
+            click.echo(
+                f"▸ Creating Kubernetes {self.workload_kind} '{sandbox_id}' in "
+                f"namespace '{namespace}' from {image}"
+            )
+            try:
+                try:
+                    manifest = build_job_manifest(
+                        job_name=sandbox_id,
+                        namespace=namespace,
+                        image=image,
+                        service_account=self._resolve_service_account(),
+                        host_id=host_id,
+                        host_name=host_name,
+                        server_url=server_url,
+                        token_secret_name=secret_name,
+                        harness_secret=harness_secret,
+                        env_literals=env_literals,
+                        node_selector=self._node_selector,
+                        workspace=workspace,
+                        repos=repos,
+                        host_config=host_config,
+                        resources=self._resources,
+                        pvc_mounts=self._pvc_mounts,
+                        secret_mounts=secret_mounts,
+                        tolerations=self._tolerations,
+                        agent_name=agent_name,
+                        runtime_class=self._runtime_class,
+                        home_size_limit=self._home_size_limit,
+                        git_config=proxy.git_config,
+                        proxy_header_url=proxy.url,
+                        proxy_token_in_secret=proxy.token is not None,
+                    )
+                    # Secret before Job so the Pod's secretKeyRef resolves
+                    # immediately.
+                    core.create_namespaced_secret(
+                        namespace,
+                        cast(
+                            "k8s_client.V1Secret",
+                            build_token_secret_manifest(
+                                secret_name=secret_name,
+                                namespace=namespace,
+                                token=token,
+                                proxy_token=proxy.token,
+                            ),
                         ),
-                    ),
-                    _request_timeout=_POD_READY_REQUEST_TIMEOUT_S,
-                )
-                self._create_workload(namespace, manifest)
-            except (ApiException, HTTPError) as exc:
-                self._best_effort_delete(namespace, sandbox_id, secret_name)
-                PROXIES.stop(sandbox_id)
-                if isinstance(exc, ApiException):
+                        _request_timeout=_POD_READY_REQUEST_TIMEOUT_S,
+                    )
+                    self._create_workload(namespace, manifest)
+                except (ApiException, HTTPError) as exc:
+                    self._best_effort_delete(namespace, sandbox_id, secret_name)
+                    if isinstance(exc, ApiException):
+                        raise click.ClickException(
+                            _format_api_error("create sandbox job", sandbox_id, exc)
+                        ) from exc
                     raise click.ClickException(
-                        _format_api_error("create sandbox job", sandbox_id, exc)
+                        f"timed out creating Kubernetes job '{sandbox_id}' ({_api_reason(exc)})"
                     ) from exc
-                raise click.ClickException(
-                    f"timed out creating Kubernetes job '{sandbox_id}' ({_api_reason(exc)})"
-                ) from exc
 
-            try:
-                self._wait_for_pod_running(namespace, sandbox_id)
-            except BaseException:
-                self._best_effort_delete(namespace, sandbox_id, secret_name)
-                PROXIES.stop(sandbox_id)
-                raise
+                try:
+                    self._wait_for_pod_running(namespace, sandbox_id)
+                except BaseException:
+                    self._best_effort_delete(namespace, sandbox_id, secret_name)
+                    raise
+            finally:
+                self._close_clients()
+            click.echo(f"  → {self.workload_kind} '{sandbox_id}' is starting the host")
+            # One repo → drop the agent straight into it; several (or none) → the
+            # workspace root that parents every clone.
+            return f"{workspace}/{repos[0].repo_name}" if len(repos) == 1 else workspace
+        except BaseException:
+            # A route started for this box must not outlive a launch that failed anywhere.
+            PROXIES.stop(sandbox_id)
+            raise
+
+    def run_maintenance(self) -> None:
+        """End proxied Pods whose route this process does not hold, so their sessions relaunch.
+
+        A server restart drops every route; a Pod left running would only get 401s. Assumes one
+        server replica, since another replica's routes are not visible here.
+        """
+        if not self.capabilities.uses_credential_proxy:
+            return
+        _ensure_sdk()
+        from kubernetes.client.rest import ApiException
+        from urllib3.exceptions import HTTPError
+
+        namespace = self._resolve_namespace()
+        try:
+            pods = self._load_core().list_namespaced_pod(
+                namespace,
+                label_selector=f"{_MANAGED_BY_LABEL}={_MANAGED_BY_VALUE},{_PROXY_LABEL}=1",
+                _request_timeout=_POD_READY_REQUEST_TIMEOUT_S,
+            )
+        except (ApiException, HTTPError):
+            _logger.warning("could not list proxied sandbox pods; retrying later")
+            return
         finally:
             self._close_clients()
-        click.echo(f"  → {self.workload_kind} '{sandbox_id}' is starting the host")
-        # One repo → drop the agent straight into it; several (or none) → the
-        # workspace root that parents every clone.
-        return f"{workspace}/{repos[0].repo_name}" if len(repos) == 1 else workspace
+        live = set(PROXIES.sandbox_ids())
+        stale: set[str] = set()
+        for pod in getattr(pods, "items", None) or ():
+            if _pod_phase(pod) not in ("Pending", "Running"):
+                continue
+            pod_labels = getattr(getattr(pod, "metadata", None), "labels", None) or {}
+            job = pod_labels.get("batch.kubernetes.io/job-name") or pod_labels.get("job-name")
+            if job and job not in live:
+                stale.add(job)
+        for job in sorted(stale):
+            _logger.warning(
+                "kubernetes sandbox %s has no credential proxy route in this server (it "
+                "restarted); ending it so its session relaunches a working sandbox",
+                job,
+            )
+            try:
+                self.terminate(job)
+            except click.ClickException:
+                _logger.warning("could not end kubernetes sandbox %s; retrying later", job)
 
     def _start_credential_proxy(
         self,

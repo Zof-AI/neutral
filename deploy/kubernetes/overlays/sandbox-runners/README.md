@@ -184,8 +184,15 @@ the per-Job Secret next to the launch token, never in the Pod spec.
   (`credential_proxy_unavailable`), because they would put keys in the Pod.
 - **Network.** `networkpolicy.yaml` lets runner Pods reach only the server (tunnel +
   proxy), DNS and public addresses, and opens the proxy port to runner Pods only.
-- **Server restart.** The routes live in the server process, so a restart ends them:
-  running Pods get `401` from the proxy until their session relaunches.
+- **One server replica.** Each Pod's route lives in the server process that launched
+  it, so run exactly one replica with a `Recreate` rollout (this overlay sets both).
+  With several replicas, or a surge rollout, a Pod's traffic can land on a replica
+  that doesn't hold its route, and each replica's sweep would end the others' Pods.
+  The server can't detect replicas without more RBAC, so this is on you.
+- **Server restart.** A restart drops every route. Every 60 s the server ends running
+  proxied Pods it holds no route for, so their sessions relaunch on the next message.
+- **NetworkPolicies need an enforcing CNI** (Calico, Cilium, ...). Without one they are
+  accepted but do nothing, and only the per-Pod token protects the proxy port.
 
 `provider: agent_sandbox` does not use the proxy yet and still reads `secret_name`.
 
@@ -404,7 +411,8 @@ config inside the runner Pod.
 - **403 on launch:** the server SA is missing the Role — re-apply this overlay
   and confirm the cross-namespace RoleBinding subject namespace is `zof-neutral`.
 - **Clone or model calls get `401` from the proxy:** the server restarted since the
-  Pod started; start a new session. A refused connection means the proxy port is
+  Pod started (the sweep ends it within a minute), or more than one server replica
+  is running; see [Credentials](#credentials-no-key-in-the-pod). A refused connection means the proxy port is
   missing from the Service or blocked by a NetworkPolicy.
 - **Host comes online but the session hangs / 403s on the first message:** the
   server is using the built-in `accounts` provider, which doesn't support the

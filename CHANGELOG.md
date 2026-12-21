@@ -13,8 +13,9 @@ Unreleased until it ships to `main`.
   reach both through the server's credential proxy on port 8788
   (`sandbox.kubernetes.credential_proxy_port`). Put model keys in the server's env
   (`api_key_ref: env:VAR`); `secret_name` and `secret_mounts` now refuse the launch.
-  Re-apply `deploy/kubernetes/overlays/sandbox-runners` for the Service port and
-  NetworkPolicies.
+  Re-apply `deploy/kubernetes/overlays/sandbox-runners` for the Service port,
+  NetworkPolicies (enforced only by a CNI that supports them) and a single-replica
+  `Recreate` rollout; the proxy needs exactly one server replica.
 - `zof-neutral start` turns accounts on by default. A data folder already used
   without accounts keeps running without them; `--accounts` / `--no-accounts`
   choose either way.
