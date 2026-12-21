@@ -1502,3 +1502,64 @@ def test_capacity_check_fails_closed_when_the_daemon_cannot_list() -> None:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "docker_api_error"
     assert not engine.containers
+
+
+# ── egress allow-list ──────────────────────────────────
+
+
+def test_egress_allow_list_reaches_the_gateway() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress", egress_allow_hosts=["github.com", "*.pypi.org"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--restrict-hosts --allow-host github.com --allow-host '*.pypi.org'" in cmd
+
+
+def test_no_allow_list_passes_no_allow_flag() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    args = cmd.rpartition("--relay-port")[2]
+    assert "--allow-host" not in args and "--restrict-hosts" not in args
+
+
+def test_empty_allow_list_restricts_to_nothing() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress", egress_allow_hosts=[])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    args = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1].rpartition("--relay-port")[2]
+    assert "--restrict-hosts" in args and "--allow-host" not in args
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "",
+        "*",
+        "*.",
+        "http://github.com",
+        "git hub.com",
+        "a/b",
+        "**.x.org",
+        "x.*.org",
+        "1.1.1.1",
+        "*.0.0.1",
+        "*.10",
+        "::1",
+    ],
+)
+def test_bad_allow_list_entry_is_a_config_error(pattern: str) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), network="egress", egress_allow_hosts=[pattern])
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_allow_list_needs_egress_mode() -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), egress_allow_hosts=["github.com"])
+    assert excinfo.value.reason == "config_invalid"
+    assert "network: egress" in excinfo.value.message
