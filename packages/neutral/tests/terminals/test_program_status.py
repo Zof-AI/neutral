@@ -300,6 +300,55 @@ def test_stop_signal_releases_relay_blocked_on_unread_input(
         os.close(slave)
 
 
+def test_stop_signal_ends_a_relay_whose_pane_stopped_reading(tmp_path: Path) -> None:
+    """A relay blocked writing to a pane nobody reads still exits on SIGTERM."""
+    ready = tmp_path / "ready"
+    command = [
+        sys.executable,
+        "-c",
+        "import os; from pathlib import Path; "
+        f"Path({str(ready)!r}).write_text(str(os.getpid())); "
+        "exec('while True: os.write(1, bytes(4096))')",
+    ]
+    master, slave = os.openpty()
+    tty.setraw(slave)
+    try:
+        with subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "from zof_neutral.terminals.program_status import main; main()",
+                "--state-file",
+                str(tmp_path / "status.json"),
+                "--app",
+                "claude-code",
+                "--",
+                *command,
+            ],
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.DEVNULL,
+        ) as process:
+            try:
+                _wait_for_file(ready, process)
+                child = int(ready.read_text())
+                # Nothing reads *master*, so the relay's own output backs up and blocks.
+                time.sleep(1.0)
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pytest.fail("relay ignored SIGTERM while its pane was backed up")
+                with pytest.raises(ProcessLookupError):
+                    os.kill(child, 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
 def test_backed_up_input_reaches_the_child_intact(tmp_path: Path) -> None:
     """Input and a query reply queued while the child is not reading arrive once, in order."""
     ready = tmp_path / "ready"

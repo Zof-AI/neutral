@@ -449,6 +449,8 @@ _ORPHAN_REAP_INTERVAL_S = 2.0
 _RUNNER_SHUTDOWN_GRACE_S = 10.0
 # What a runner started gets this long after its runner exits, before SIGKILL.
 _RUNNER_CHILD_SHUTDOWN_GRACE_S = 2.0
+# The same on a stop signal, which must fit the signal exit's deadline.
+_SIGNAL_EXIT_CHILD_GRACE_S = 1.0
 
 
 def _install_child_subreaper() -> bool:
@@ -1705,6 +1707,45 @@ class HostProcess:
         )
         return pids
 
+    def stop_runners_on_signal_exit(self) -> None:
+        """Stop the runners and, as Ctrl-C does, what they started, before a stop signal exits.
+
+        Runs on the signal-exit thread, so it never asks the zygote. Only processes under
+        runners this host checked as its own are snapshotted, and each is signalled only
+        while its start time still matches; the runners themselves get SIGTERM alone.
+        """
+        runner_pids = self._signal_exit_runner_pids()
+        zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
+        roots = [*runner_pids, *([zygote_pid] if isinstance(zygote_pid, int) else [])]
+        tree: dict[int, float] = {}
+        for pid in roots:
+            with contextlib.suppress(Exception):
+                tree.update(_proc.snapshot_process_tree(pid))
+        for pid in roots:
+            tree.pop(pid, None)
+        self.signal_runners_stop()
+        if tree:
+            left = _proc.stop_process_identities(tree, grace=_SIGNAL_EXIT_CHILD_GRACE_S)
+            if left:
+                _logger.warning("Killed %d process(es) the runners left running", left)
+
+    def _signal_exit_runner_pids(self) -> list[int]:
+        """Live runners that are provably this host's, read without blocking."""
+        zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
+        pids: list[int] = []
+        for handle in list(self._runners.values()):
+            proc = handle.proc
+            pid = proc.pid
+            code = proc.returncode if isinstance(proc, ZygoteRunnerProc) else proc.poll()
+            if code is not None or pid == zygote_pid:
+                continue
+            if isinstance(proc, ZygoteRunnerProc) and (
+                handle.create_time is None or _proc.process_create_time(pid) != handle.create_time
+            ):
+                continue
+            pids.append(pid)
+        return pids
+
     def signal_runners_stop(self, kill: Callable[[int, int], None] = os.kill) -> None:
         """Ask live runners to stop because this host is exiting on a stop signal.
 
@@ -1718,17 +1759,7 @@ class HostProcess:
 
         :param kill: Signal sender, defaults to :func:`os.kill`; injectable for tests.
         """
-        zygote_pid = self._zygote.unreaped_pid if self._zygote is not None else None
-        for handle in list(self._runners.values()):
-            proc = handle.proc
-            pid = proc.pid
-            code = proc.returncode if isinstance(proc, ZygoteRunnerProc) else proc.poll()
-            if code is not None or pid == zygote_pid:
-                continue
-            if isinstance(proc, ZygoteRunnerProc) and (
-                handle.create_time is None or _proc.process_create_time(pid) != handle.create_time
-            ):
-                continue
+        for pid in self._signal_exit_runner_pids():
             with contextlib.suppress(OSError):
                 kill(pid, signal.SIGTERM)
 
@@ -7360,7 +7391,7 @@ def _serve_host_until_exit(
     def _stop_on_signal_exit() -> None:
         # A stop signal (SIGTERM, or SIGHUP when the terminal closes) skips the
         # async teardown, so stop what the host started here.
-        host.signal_runners_stop()
+        host.stop_runners_on_signal_exit()
         if chrome_browser_host is not None:
             chrome_browser_host.stop_for_signal_exit()
 
