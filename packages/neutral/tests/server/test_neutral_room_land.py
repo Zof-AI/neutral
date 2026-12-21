@@ -215,6 +215,33 @@ def test_land_after_pass_fast_forwards(store, monkeypatch):
     }
 
 
+class _HandedOffRoom(_LandRoom):
+    """Claude Code handed its work to Codex 2, whose branch now holds Claude Code's edits."""
+
+    def room_agents(self, conv):
+        return [
+            RoomAgent("codex", "codex-native", "leila", "main-session", default=True),
+            RoomAgent(
+                "claude", "claude-native", "theo", "claude-session", idle=True, handed_to="codex-2"
+            ),
+            RoomAgent("codex-2", "codex-native", "theo", "member-session"),
+        ]
+
+
+def test_land_credits_the_agent_that_handed_its_work_on(store, monkeypatch):
+    _bind(monkeypatch)
+    monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)
+    room = _room(store)
+    service = _HandedOffRoom(store, _runner(room), ["passed"])
+    _start(service, store, room)
+    assert _room_texts(store, room)[-1] == (
+        "Leila landed Codex, Claude Code and Codex 2's work after Zof's check."
+    )
+    assert _land_payloads(service)[0]["message"].splitlines()[0] == (
+        "Land work from Codex, Claude Code and Codex 2"
+    )
+
+
 def test_land_after_fail_writes_nothing(store, monkeypatch):
     _bind(monkeypatch)
     monkeypatch.setattr("zof_neutral.server.neutral_rooms._CHECK_POLL_S", 0)

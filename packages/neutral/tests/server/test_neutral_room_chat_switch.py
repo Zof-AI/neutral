@@ -13,6 +13,7 @@ from zof_neutral.server.neutral_room_handoff import HandoffTarget
 from zof_neutral.server.neutral_room_mode import member_start
 from zof_neutral.server.neutral_rooms import (
     MAIN_HANDED_LABEL,
+    SNAPSHOT_LABEL,
     Turn,
     default_agent,
     member_label,
@@ -111,6 +112,12 @@ def test_chat_switch_branches_the_new_agent_from_a_snapshot_of_the_folder(store,
     assert service.joined == [("theo", "codex", False)]
     assert service.runs == [("theo", [Turn("agent", "codex", BRIEF)], ["codex"])]
     assert service.posted == ["theo switched this room's agent from Claude Code to Codex."]
+
+
+def test_chat_switch_never_credits_the_chats_edits_to_the_new_agent(store, monkeypatch):
+    conv = _chat(store)
+    agent = _switch(_service(store, monkeypatch), store, conv)
+    assert store.get_labels(agent.session_id, (SNAPSHOT_LABEL,)) == {SNAPSHOT_LABEL: SNAPSHOT}
 
 
 def test_chat_switch_sends_untagged_messages_to_the_new_agent(store, monkeypatch):

@@ -21,6 +21,7 @@ from zof_neutral.server.neutral_rooms import (
     HANDED_OFF_LABEL,
     MEMBER_KEY_LABEL,
     MEMBER_ROOM_LABEL,
+    SNAPSHOT_LABEL,
     RoomAgent,
     RoomService,
     Turn,
@@ -214,6 +215,13 @@ def test_handoff_sends_the_brief_as_the_first_turn(store):
     agent = _start(service, store, conv)
     assert service.runs == [("theo", [Turn("agent", agent.key, BRIEF)], [agent.key])]
     assert service.posted == ["theo handed Claude Code's work to Codex 2."]
+
+
+def test_the_successors_first_card_counts_only_its_own_edits(store):
+    """Its first turn diffs from the handed-off work, not from the branch's start."""
+    conv, _, _, _ = _room(store)
+    agent = _start(_HandoffRoom(store, {"checkpoint": CHECKPOINT}), store, conv)
+    assert store.get_labels(agent.session_id, (SNAPSHOT_LABEL,)) == {SNAPSHOT_LABEL: COMMIT}
 
 
 def test_handoff_marks_source_idle_not_removed(store):
