@@ -72,6 +72,8 @@ class Upstream:
     auth: UpstreamAuth
     secret: Callable[[], str | Awaitable[str]]
     username: str | None = None
+    # (method, path after the upstream name, query) -> whether the request may use the key.
+    permits: Callable[[str, str, str], bool] | None = None
 
     def __post_init__(self) -> None:
         if _NAME_RE.fullmatch(self.name) is None:
@@ -185,6 +187,9 @@ class CredentialProxyApp:
             return _refuse(404, "unknown_upstream")
         if not _safe_path(rest):
             return _refuse(400, "path_invalid")
+        query = request.scope.get("query_string", b"").decode("latin-1")
+        if upstream.permits is not None and not upstream.permits(request.method, rest, query):
+            return _refuse(403, "request_not_permitted")
         try:
             value = upstream.secret()
             real = (value if isinstance(value, str) else await value).strip()
@@ -196,7 +201,6 @@ class CredentialProxyApp:
             return _refuse(503, "credential_unavailable", retry_after=True)
 
         url = upstream.base_url.rstrip("/") + "/" + rest
-        query = request.scope.get("query_string", b"").decode("latin-1")
         if query:
             url += "?" + query
         headers = [

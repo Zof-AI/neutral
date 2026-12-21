@@ -148,10 +148,27 @@ class OwnerGitTokens:
         return GitToken(token=token, expires_at=self._clock() + 60)
 
 
+def read_only_git(method: str, path: str, query: str) -> bool:
+    """Clone and fetch only: no ``git-receive-pack``, so a box cannot push with the token."""
+    if "receive-pack" in path or "receive-pack" in query:
+        return False
+    if method == "GET":
+        return True
+    return method == "POST" and path == "git-upload-pack"
+
+
 def repository_upstream(
-    name: str, repository: str, source: GitTokenSource, *, origin: str = "https://github.com"
+    name: str,
+    repository: str,
+    source: GitTokenSource,
+    *,
+    origin: str = "https://github.com",
+    write: bool = False,
 ) -> Upstream:
-    """A proxy upstream for one repo: paths outside ``<owner>/<name>.git`` have no route."""
+    """A proxy upstream for one repo: paths outside ``<owner>/<name>.git`` have no route.
+
+    Read-only unless *write* is set on purpose, whatever the token itself could do.
+    """
     if REPOSITORY.fullmatch(repository) is None:
         raise ValueError("repository must be owner/name")
 
@@ -164,6 +181,7 @@ def repository_upstream(
         auth="basic",
         secret=secret,
         username=GIT_USERNAME,
+        permits=None if write else read_only_git,
     )
 
 
@@ -174,5 +192,6 @@ __all__ = [
     "GitTokenSource",
     "GitTokenUnavailable",
     "OwnerGitTokens",
+    "read_only_git",
     "repository_upstream",
 ]

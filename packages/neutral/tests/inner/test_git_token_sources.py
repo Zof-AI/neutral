@@ -230,3 +230,53 @@ async def test_a_refused_mint_is_a_503_at_the_proxy_without_the_cause() -> None:
 def test_repository_upstream_refuses_a_malformed_repository() -> None:
     with pytest.raises(ValueError, match="owner/name"):
         repository_upstream("repo-1", "acme/../x", ControlPlaneGitTokens(_ControlPlane().post, 1))
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "allowed"),
+    [
+        ("GET", "/repo-1/info/refs?service=git-upload-pack", True),
+        ("POST", "/repo-1/git-upload-pack", True),
+        ("GET", "/repo-1/objects/info/packs", True),
+        ("GET", "/repo-1/info/refs?service=git-receive-pack", False),
+        ("POST", "/repo-1/git-receive-pack", False),
+        ("PUT", "/repo-1/objects/ab/cdef", False),
+        ("DELETE", "/repo-1/info/refs", False),
+    ],
+)
+async def test_a_repo_route_is_read_only_so_a_box_cannot_push(
+    method: str, path: str, allowed: bool
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def github(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, stream=_Body())
+
+    class _Fixed:
+        async def token(self, repository: str) -> GitToken:
+            return GitToken(token=MINTED, expires_at=1e12)
+
+    app = CredentialProxyApp(
+        [repository_upstream("repo-1", REPO, _Fixed())],
+        session_token=SESSION,
+        transport=httpx.MockTransport(github),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://proxy"
+    ) as client:
+        response = await client.request(
+            method, path, headers={"authorization": f"Bearer {SESSION}"}
+        )
+    if allowed:
+        assert response.status_code == 200
+        assert len(seen) == 1
+    else:
+        assert response.status_code == 403
+        assert response.json() == {"error": {"code": "request_not_permitted"}}
+        assert seen == []
+
+
+async def test_write_is_allowed_only_when_asked_for() -> None:
+    upstream = repository_upstream("repo-1", REPO, OwnerGitTokens(lambda: None), write=True)
+    assert upstream.permits is None
