@@ -22,8 +22,10 @@ The model is entrypoint-as-host, like the Kubernetes launcher:
 Both containers run non-root with a read-only root filesystem, tmpfs scratch
 space, every capability dropped, ``no-new-privileges``, Docker's default
 seccomp and AppArmor profiles, pids, memory and CPU limits, no host network or
-namespaces, no bind mounts and so no Docker socket. gVisor (``runsc``) runs
-the sandbox when the daemon has it.
+namespaces, no bind mounts and so no Docker socket. They run under gVisor
+(``runsc``), rootless Docker or user namespaces; a plain rootful daemon is
+refused unless ``allow_shared_kernel`` accepts the shared kernel. No credential
+reaches a sandbox through ``env``, and every sandbox has a maximum lifetime.
 
 Every object carries the server instance label, so :meth:`terminate` and the
 orphan sweep find them again after a restart. Removing an object that is
@@ -74,6 +76,9 @@ SANDBOX_ENV_PASSTHROUGH_ENV_VAR = "ZOF_NEUTRAL_DOCKER_SANDBOX_ENV"
 """Comma-separated server env var names injected into every sandbox when
 ``sandbox.docker.env`` is unset."""
 
+ALLOW_SHARED_KERNEL_ENV_VAR = "ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL"
+"""Accepts plain rootful Docker when ``sandbox.docker.allow_shared_kernel`` is unset."""
+
 INSTANCE_ENV_VAR = "ZOF_NEUTRAL_DOCKER_INSTANCE"
 """Server instance label when ``sandbox.docker.instance`` is unset; otherwise a random
 id is minted on first start and kept in the server data dir."""
@@ -86,6 +91,8 @@ REASON_DOCKER_UNAVAILABLE = "docker_unavailable"
 REASON_DOCKER_API_ERROR = "docker_api_error"
 REASON_IMAGE_PULL_FAILED = "image_pull_failed"
 REASON_RUNTIME_UNAVAILABLE = "runtime_unavailable"
+REASON_ISOLATION_UNAVAILABLE = "isolation_unavailable"
+REASON_CREDENTIAL_ENV_REFUSED = "credential_env_refused"
 REASON_SERVER_CONTAINER_NOT_FOUND = "server_container_not_found"
 REASON_SERVER_URL_UNREACHABLE = "server_url_unreachable"
 REASON_CONFIG_INVALID = "config_invalid"
@@ -108,6 +115,16 @@ _KEY_BRIDGE_ROOT = f"{_STATE_DIR}/codex-native-key"
 # server doesn't import a harness module.
 _KEY_BRIDGE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"
 
+_DEFAULT_MAX_LIFETIME_S = 24 * 60 * 60
+MAX_LIFETIME_LIMIT_S = 30 * 24 * 60 * 60
+# Seconds between timeout's TERM and its KILL at the end of a sandbox's lifetime.
+_LIFETIME_KILL_AFTER_S = 30
+
+ISOLATION_GVISOR = "gVisor"
+ISOLATION_ROOTLESS = "rootless"
+ISOLATION_USERNS = "user namespaces"
+ISOLATION_SHARED_KERNEL = "shared kernel"
+
 _DEFAULT_CPUS = 2.0
 _DEFAULT_MEMORY_MB = 4096
 _DEFAULT_PIDS_LIMIT = 1024
@@ -125,6 +142,7 @@ _SANDBOX_LABEL = f"{_LABEL_PREFIX}/sandbox"
 _ROLE_LABEL = f"{_LABEL_PREFIX}/role"
 _ROLE_VALUE = "sandbox-host"
 _AGENT_LABEL = f"{_LABEL_PREFIX}/agent"
+_EXPIRES_LABEL = f"{_LABEL_PREFIX}/expires-at"
 _GATEWAY_ROLE = "sandbox-gateway"
 _GATEWAY_NETWORK_ROLE = "gateway-network"
 
@@ -168,6 +186,39 @@ _STOPPED_STATES: frozenset[str] = frozenset({"created", "exited", "dead"})
 _API_TIMEOUT_S = 30.0
 _PULL_TIMEOUT_S = 900.0
 
+# Name parts and fragments that mark a credential. Matching is deliberately broad:
+# a refused harmless name costs a rename, a passed key costs a leak.
+_CREDENTIAL_PARTS: frozenset[str] = frozenset(
+    {
+        "KEY",
+        "KEYS",
+        "TOKEN",
+        "TOKENS",
+        "SECRET",
+        "SECRETS",
+        "PASSWORD",
+        "PASSWD",
+        "PAT",
+        "CREDENTIAL",
+        "CREDENTIALS",
+        "CREDS",
+        "AUTH",
+        "BEARER",
+        "COOKIE",
+        "PRIVATE",
+        "SESSION",
+    }
+)
+_CREDENTIAL_FRAGMENTS: tuple[str, ...] = (
+    "APIKEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "PRIVATEKEY",
+)
+
 _sweep_lock = threading.Lock()
 _last_sweep: dict[str, float] = {}
 
@@ -176,6 +227,35 @@ def reset_sweep_state_for_tests() -> None:
     """Forget when each instance last swept, so tests start fresh."""
     with _sweep_lock:
         _last_sweep.clear()
+
+
+def is_credential_env_name(name: str) -> bool:
+    """Whether an env var name looks like it holds a key, token or password."""
+    upper = name.upper()
+    if any(fragment in upper for fragment in _CREDENTIAL_FRAGMENTS):
+        return True
+    return any(part in _CREDENTIAL_PARTS for part in re.split(r"[^A-Z0-9]+", upper))
+
+
+def credential_env_names(names: Sequence[str]) -> list[str]:
+    """The names in ``names`` that may not be passed into a sandbox."""
+    from zof_neutral.runner.model_relay_session import HOST_MODEL_CREDENTIAL_ENV_NAMES
+
+    return [n for n in names if n in HOST_MODEL_CREDENTIAL_ENV_NAMES or is_credential_env_name(n)]
+
+
+def credential_env_message(names: Sequence[str]) -> str:
+    """Why credential names in ``sandbox.docker.env`` are refused, and what to do instead."""
+    return (
+        f"sandbox.docker.env names {', '.join(names)}, which look like credentials. Keys and "
+        "tokens never enter a Docker sandbox through env, because the agent can read them. "
+        "Keep model keys on the server and give harnesses a model endpoint that needs no key "
+        "inside the sandbox; remove these names (rename a variable that is not a secret)"
+    )
+
+
+def _parse_truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 # ── Errors ─────────────────────────────────────────────
@@ -547,6 +627,7 @@ def _host_command(
     host_id: str,
     repos: Sequence[RepoWorkspace],
     host_config: dict[str, object] | None,
+    max_lifetime_s: int = _DEFAULT_MAX_LIFETIME_S,
 ) -> list[str]:
     """Prepare the workspace in a child shell, then exec the host under Docker's init."""
     prep = _render_workspace_prep_command(_WORKSPACE, repos, server_url, host_id, host_config)[2]
@@ -558,7 +639,9 @@ def _host_command(
         f"bash -c {shlex.quote(prep)} || exit $?\n"
         f"if [ -w {_STATE_DIR} ]; then "
         f"export {_KEY_BRIDGE_ROOT_ENV_VAR}={_KEY_BRIDGE_ROOT}; fi\n"
-        f"exec zof-neutral host --server {shlex.quote(server_url)}"
+        # timeout ends the sandbox at its lifetime even if the server never comes back.
+        f"exec timeout -s TERM -k {_LIFETIME_KILL_AFTER_S} {max_lifetime_s} "
+        f"zof-neutral host --server {shlex.quote(server_url)}"
     )
     return ["bash", "-lc", script]
 
@@ -753,8 +836,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         docker_host: str | None = None,
         allow_insecure_tcp: bool = False,
         deny_addresses: Sequence[str] | None = None,
+        allow_shared_kernel: bool | None = None,
+        max_lifetime_s: int | None = None,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         """Validate config without touching the daemon; ``engine`` lets tests inject a fake."""
         network = network or "none"
@@ -786,9 +872,26 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                     REASON_CONFIG_INVALID,
                     f"sandbox.docker.deny_addresses entry '{item}' is not an address or CIDR",
                 ) from None
+        if max_lifetime_s is not None and not 1 <= max_lifetime_s <= MAX_LIFETIME_LIMIT_S:
+            raise DockerSandboxError(
+                REASON_CONFIG_INVALID,
+                f"sandbox.docker.max_lifetime_s must be 1 to {MAX_LIFETIME_LIMIT_S} seconds",
+            )
+        refused = credential_env_names(env or ())
+        if refused:
+            raise DockerSandboxError(
+                REASON_CREDENTIAL_ENV_REFUSED, credential_env_message(refused)
+            )
         self._deny_addresses = tuple(deny_addresses or ())
         self._image = image
         self._env_names = tuple(env) if env is not None else None
+        self._allow_shared_kernel = (
+            allow_shared_kernel
+            if allow_shared_kernel is not None
+            else _parse_truthy(os.environ.get(ALLOW_SHARED_KERNEL_ENV_VAR))
+        )
+        self._max_lifetime_s = max_lifetime_s or _DEFAULT_MAX_LIFETIME_S
+        self._clock = clock
         self._network = network
         self._runtime = runtime
         self._cpus = cpus or _DEFAULT_CPUS
@@ -824,6 +927,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         else:
             raw = os.environ.get(SANDBOX_ENV_PASSTHROUGH_ENV_VAR, "")
             names = [name.strip() for name in raw.split(",") if name.strip()]
+        refused = credential_env_names(names)
+        if refused:
+            raise DockerSandboxError(
+                REASON_CREDENTIAL_ENV_REFUSED, credential_env_message(refused)
+            )
         resolved: dict[str, str] = {}
         for name in names:
             if name in _RESERVED_ENV_NAMES:
@@ -875,6 +983,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             )
 
     def _resolve_runtime(self, engine: DockerEngine) -> str | None:
+        return self._resolve_isolation(engine)[0]
+
+    def _resolve_isolation(self, engine: DockerEngine) -> tuple[str | None, str]:
+        """The runtime to request and the isolation it gives; refuses a bare shared kernel."""
         try:
             info = engine.info()
         except DockerUnavailableError as exc:
@@ -889,15 +1001,34 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             ) from None
         runtimes = info.get("Runtimes") or {}
         has_gvisor = isinstance(runtimes, dict) and "runsc" in runtimes
-        if self._runtime == "default":
-            return None
+        options = info.get("SecurityOptions") or []
+        names = {
+            str(opt).split(",", 1)[0].removeprefix("name=")
+            for opt in options
+            if isinstance(opt, str)
+        }
         if self._runtime == "runsc" and not has_gvisor:
             raise DockerSandboxError(
                 REASON_RUNTIME_UNAVAILABLE,
                 "sandbox.docker.runtime is 'runsc' but the Docker daemon has no runsc runtime; "
                 "install gVisor and register it in daemon.json, or use runtime: auto",
             )
-        return "runsc" if has_gvisor else None
+        if has_gvisor and self._runtime != "default":
+            return "runsc", ISOLATION_GVISOR
+        if "rootless" in names:
+            return None, ISOLATION_ROOTLESS
+        if "userns" in names:
+            return None, ISOLATION_USERNS
+        if self._allow_shared_kernel:
+            return None, ISOLATION_SHARED_KERNEL
+        raise DockerSandboxError(
+            REASON_ISOLATION_UNAVAILABLE,
+            "the Docker daemon runs containers as root on a kernel they share with the server, "
+            "which holds the Docker socket. Install gVisor (runsc) and register it in "
+            "daemon.json, run Docker rootless, or enable userns-remap. On a machine only you "
+            "use, set sandbox.docker.allow_shared_kernel: true (or "
+            f"{ALLOW_SHARED_KERNEL_ENV_VAR}=1) to accept the shared kernel",
+        )
 
     def _resolve_server_container(self, engine: DockerEngine) -> str | None:
         """The server's container name, or None when the server runs outside Docker."""
@@ -977,8 +1108,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     # ── lifecycle ───────────────────────────────────────
 
     def prepare(self) -> None:
-        """Check the daemon is reachable and the requested runtime exists."""
-        self._resolve_runtime(self._client())
+        """Check the daemon is reachable and offers isolation we accept."""
+        _runtime, isolation = self._resolve_isolation(self._client())
+        _logger.info("docker sandboxes run with isolation: %s", isolation)
 
     def provision(self, name: str) -> str:
         """Reserve a unique, Docker-safe name; nothing is created until :meth:`start_host`."""
@@ -1013,7 +1145,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         }
         secret_values = [token, *passthrough.values()]
         command = _host_command(
-            server_url=server_url, host_id=host_id, repos=repos, host_config=host_config
+            server_url=server_url,
+            host_id=host_id,
+            repos=repos,
+            host_config=host_config,
+            max_lifetime_s=self._max_lifetime_s,
         )
         self._launch(
             sandbox_id,
@@ -1039,13 +1175,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     ) -> None:
         server_host, server_port = self._server_endpoint(server_url)
         engine = self._client()
-        runtime = self._resolve_runtime(engine)
+        runtime, isolation = self._resolve_isolation(engine)
         self._maybe_sweep_orphans()
         server_container = self._resolve_server_container(engine)
         egress = self._network == "egress"
         if egress:
             env = env | self._proxy_env(server_host)
         labels = self._labels(sandbox_id)
+        labels[_EXPIRES_LABEL] = str(int(self._clock()) + self._max_lifetime_s)
         if agent_name and _NAME_RE.fullmatch(agent_name):
             labels[_AGENT_LABEL] = agent_name
         image = self._resolve_image()
@@ -1068,7 +1205,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         )
         click.echo(
             f"▸ Creating Docker sandbox '{sandbox_id}' from {image} "
-            f"(network: {self._network}, runtime: {runtime or 'default'})"
+            f"(network: {self._network}, runtime: {runtime or 'default'}, isolation: {isolation})"
         )
         try:
             gateway_network = self._ensure_gateway_network(engine, server_container)
@@ -1245,6 +1382,18 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 "the orphan sweep retries stopped sandboxes",
             )
 
+    def is_running(self, sandbox_id: str) -> bool | None:
+        """Whether the sandbox container runs; ``None`` when the daemon can't say."""
+        if not _NAME_RE.fullmatch(sandbox_id):
+            return None
+        try:
+            details = self._client().inspect_container(sandbox_id)
+        except (DockerApiError, DockerUnavailableError):
+            return None
+        if details is None:
+            return False
+        return (details.get("State") or {}).get("Status") == "running"
+
     # ── orphan sweep ────────────────────────────────────
 
     def _maybe_sweep_orphans(self) -> None:
@@ -1291,6 +1440,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 stopped = container.get("State") in _STOPPED_STATES
                 if stopped and created_at is not None and created_at <= cutoff:
                     candidates.add(sandbox_id)
+                expires = str(labels.get(_EXPIRES_LABEL) or "")
+                if expires.isdigit() and int(expires) <= now:
+                    candidates.add(sandbox_id)
             else:
                 leftovers.append((sandbox_id, created_at))
         for item, created_key in (
@@ -1324,16 +1476,24 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         results: list[tuple[bool, str]] = []
         engine = self._client()
         try:
-            runtime = self._resolve_runtime(engine)
+            _runtime, isolation = self._resolve_isolation(engine)
         except DockerSandboxError as exc:
             return [(False, exc.message)]
         results.append((True, "Docker daemon is reachable"))
         results.append(
             (
                 True,
-                "gVisor (runsc) will isolate sandboxes"
-                if runtime == "runsc"
-                else "sandboxes use the default runtime (install gVisor for stronger isolation)",
+                {
+                    ISOLATION_GVISOR: "gVisor (runsc) will isolate sandboxes",
+                    ISOLATION_ROOTLESS: "rootless Docker isolates sandboxes "
+                    "(install gVisor for stronger isolation)",
+                    ISOLATION_USERNS: "user namespaces isolate sandboxes "
+                    "(install gVisor for stronger isolation)",
+                }.get(
+                    isolation,
+                    "sandboxes run on a shared kernel with the server, as allow_shared_kernel "
+                    "accepts; use this only on a machine you alone use",
+                ),
             )
         )
         try:

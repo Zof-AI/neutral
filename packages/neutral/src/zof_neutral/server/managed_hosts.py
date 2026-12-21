@@ -3149,7 +3149,13 @@ def _openshell_launcher_factory(
 
 def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHostLauncher]:
     """Validate the ``sandbox.docker`` block and build its launcher factory."""
-    from zof_neutral.onboarding.sandboxes.docker import NETWORK_MODES, RUNTIME_MODES
+    from zof_neutral.onboarding.sandboxes.docker import (
+        MAX_LIFETIME_LIMIT_S,
+        NETWORK_MODES,
+        RUNTIME_MODES,
+        credential_env_message,
+        credential_env_names,
+    )
 
     section = _parse_provider_section(raw, "docker")
     if section is not None:
@@ -3168,6 +3174,8 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "docker_host",
                 "allow_insecure_tcp",
                 "deny_addresses",
+                "allow_shared_kernel",
+                "max_lifetime_s",
             },
             "sandbox.docker",
         )
@@ -3188,6 +3196,15 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
         raise ValueError("server config 'sandbox.docker.cpus' must be a positive number")
     image = _parse_provider_image(raw, "docker")
     env = _parse_provider_env(raw, "docker")
+    refused = credential_env_names(env or ())
+    if refused:
+        raise ValueError(f"server config {credential_env_message(refused)}")
+    allow_shared_kernel = _parse_provider_bool(raw, "docker", "allow_shared_kernel")
+    max_lifetime_s = _parse_provider_positive_int(raw, "docker", "max_lifetime_s")
+    if max_lifetime_s is not None and max_lifetime_s > MAX_LIFETIME_LIMIT_S:
+        raise ValueError(
+            f"server config 'sandbox.docker.max_lifetime_s' must be at most {MAX_LIFETIME_LIMIT_S}"
+        )
     memory_mb = _parse_provider_positive_int(raw, "docker", "memory_mb")
     pids_limit = _parse_provider_positive_int(raw, "docker", "pids_limit")
     instance = _parse_provider_string(raw, "docker", "instance")
@@ -3220,6 +3237,8 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             docker_host=docker_host,
             allow_insecure_tcp=allow_insecure_tcp,
             deny_addresses=deny_addresses,
+            allow_shared_kernel=allow_shared_kernel,
+            max_lifetime_s=max_lifetime_s,
         )
 
     return _build

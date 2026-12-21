@@ -26,8 +26,14 @@ SERVER_URL = "http://zof-neutral:8000"
 class FakeEngine:
     """Records every Engine API call and keeps containers, networks and volumes in memory."""
 
-    def __init__(self, *, runtimes: tuple[str, ...] = ("runc",)) -> None:
+    def __init__(
+        self,
+        *,
+        runtimes: tuple[str, ...] = ("runc",),
+        security_options: tuple[str, ...] = ("name=seccomp,profile=builtin", "name=rootless"),
+    ) -> None:
         self.runtimes = runtimes
+        self.security_options = security_options
         self.calls: list[tuple[str, str]] = []
         self.containers: dict[str, dict[str, Any]] = {}
         self.networks: dict[str, dict[str, Any]] = {}
@@ -47,7 +53,10 @@ class FakeEngine:
 
     def info(self) -> dict[str, Any]:
         self._maybe_fail("info")
-        return {"Runtimes": {name: {} for name in self.runtimes}}
+        return {
+            "Runtimes": {name: {} for name in self.runtimes},
+            "SecurityOptions": list(self.security_options),
+        }
 
     def pull_image(self, image: str) -> None:
         self._maybe_fail("pull_image")
@@ -332,7 +341,7 @@ def test_host_puts_provider_key_bridges_on_the_state_volume_when_writable() -> N
         f"{CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR}=/var/lib/zof-neutral/codex-native-key; fi"
     )
     assert export in script
-    assert script.index(export) < script.index("exec zof-neutral host")
+    assert script.index(export) < script.index("zof-neutral host --server")
 
 
 def test_gateway_container_is_locked_down() -> None:
@@ -445,7 +454,7 @@ def test_start_host_runtime_auto_picks_gvisor_when_installed() -> None:
     assert engine.containers[sandbox_id]["Spec"]["HostConfig"]["Runtime"] == "runsc"
 
 
-def test_start_host_runtime_auto_falls_back_without_gvisor() -> None:
+def test_start_host_runtime_auto_falls_back_to_rootless_without_gvisor() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
@@ -508,10 +517,10 @@ def test_start_host_daemon_unreachable_is_a_clear_error() -> None:
 def test_start_host_host_exits_immediately_reports_logs_without_secrets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("EXAMPLE_API_KEY", "secret-model-key")
+    monkeypatch.setenv("EXAMPLE_REGION", "passed-through-value")
     engine = FakeEngine()
-    engine.exit_after_start = (1, "boom: bad token launch-token-value key=secret-model-key\n")
-    launcher = _launcher(engine, env=["EXAMPLE_API_KEY"])
+    engine.exit_after_start = (1, "boom: bad token launch-token-value at=passed-through-value\n")
+    launcher = _launcher(engine, env=["EXAMPLE_REGION"])
     sandbox_id = launcher.provision("s")
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, sandbox_id)
@@ -519,7 +528,7 @@ def test_start_host_host_exits_immediately_reports_logs_without_secrets(
     assert err.reason == "host_exited"
     assert "boom" in err.message
     assert "launch-token-value" not in err.message
-    assert "secret-model-key" not in err.message
+    assert "passed-through-value" not in err.message
     assert sandbox_id not in engine.containers
     assert _no_session_objects(engine)
 
@@ -616,12 +625,12 @@ def test_gateway_exit_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_start_host_env_passthrough_reads_server_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EXAMPLE_API_KEY", "value-1")
+    monkeypatch.setenv("EXAMPLE_REGION", "value-1")
     engine = FakeEngine()
-    launcher = _launcher(engine, env=["EXAMPLE_API_KEY"])
+    launcher = _launcher(engine, env=["EXAMPLE_REGION"])
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
-    assert "EXAMPLE_API_KEY=value-1" in engine.containers[sandbox_id]["Spec"]["Env"]
+    assert "EXAMPLE_REGION=value-1" in engine.containers[sandbox_id]["Spec"]["Env"]
 
 
 def test_start_host_env_passthrough_missing_name_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -965,3 +974,296 @@ def test_docker_check_runs_the_probe_and_prints_config(
     assert "gVisor" in result.output
     assert "cloud metadata" in result.output
     assert "provider: docker" in result.output
+
+
+# ── isolation ──────────────────────────────────────────
+
+_ROOTFUL = ("name=seccomp,profile=builtin", "name=cgroupns")
+
+
+@pytest.mark.parametrize(
+    ("runtimes", "options", "runtime", "isolation"),
+    [
+        (("runc", "runsc"), _ROOTFUL, "runsc", "gVisor"),
+        (("runc", "runsc"), ("name=rootless",), "runsc", "gVisor"),
+        (("runc",), ("name=seccomp,profile=builtin", "name=rootless"), None, "rootless"),
+        (("runc",), ("name=userns",), None, "user namespaces"),
+    ],
+)
+def test_auto_picks_the_strongest_isolation_the_daemon_has(
+    runtimes: tuple[str, ...],
+    options: tuple[str, ...],
+    runtime: str | None,
+    isolation: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    engine = FakeEngine(runtimes=runtimes, security_options=options)
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert engine.containers[sandbox_id]["Spec"]["HostConfig"].get("Runtime") == runtime
+    assert f"isolation: {isolation}" in capsys.readouterr().out
+
+
+def test_plain_rootful_docker_is_refused_before_anything_is_created(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", raising=False)
+    engine = FakeEngine(security_options=_ROOTFUL)
+    launcher = _launcher(engine)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    err = excinfo.value
+    assert err.reason == "isolation_unavailable"
+    for remedy in ("gVisor", "rootless", "userns-remap", "allow_shared_kernel"):
+        assert remedy in err.message
+    assert not engine.containers
+    assert not engine.volumes
+
+
+def test_prepare_refuses_plain_rootful_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", raising=False)
+    launcher = _launcher(FakeEngine(security_options=_ROOTFUL))
+    with pytest.raises(DockerSandboxError) as excinfo:
+        launcher.prepare()
+    assert excinfo.value.reason == "isolation_unavailable"
+
+
+def test_runtime_default_still_needs_rootless_or_userns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", raising=False)
+    engine = FakeEngine(runtimes=("runc", "runsc"), security_options=_ROOTFUL)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _launcher(engine, runtime="default").prepare()
+    assert excinfo.value.reason == "isolation_unavailable"
+
+
+def test_shared_kernel_runs_only_when_explicitly_allowed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    engine = FakeEngine(security_options=_ROOTFUL)
+    launcher = _launcher(engine, allow_shared_kernel=True)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert "Runtime" not in engine.containers[sandbox_id]["Spec"]["HostConfig"]
+    assert "isolation: shared kernel" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes"])
+def test_shared_kernel_allowed_by_env(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", value)
+    _launcher(FakeEngine(security_options=_ROOTFUL)).prepare()
+
+
+@pytest.mark.parametrize("value", ["", "0", "false", "maybe"])
+def test_shared_kernel_env_other_values_keep_refusing(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", value)
+    with pytest.raises(DockerSandboxError):
+        _launcher(FakeEngine(security_options=_ROOTFUL)).prepare()
+
+
+def test_diagnose_names_the_isolation_and_the_shared_kernel_risk() -> None:
+    launcher = _launcher(FakeEngine(security_options=_ROOTFUL), allow_shared_kernel=True)
+    messages = " ".join(message for _, message in launcher.diagnose(probe=False))
+    assert "shared kernel" in messages
+    rootless = _launcher(FakeEngine())
+    assert "rootless" in " ".join(m for _, m in rootless.diagnose(probe=False))
+
+
+def test_gateway_is_never_given_the_docker_socket_or_host_mounts() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    for name in (sandbox_id, f"{sandbox_id}-gw"):
+        spec = engine.containers[name]["Spec"]
+        host = spec["HostConfig"]
+        assert "docker.sock" not in repr(spec)
+        assert not host.get("Binds")
+        assert all(mount["Type"] == "volume" for mount in host["Mounts"])
+        assert host["CapDrop"] == ["ALL"]
+        assert "no-new-privileges:true" in host["SecurityOpt"]
+        assert host["ReadonlyRootfs"] is True
+        assert spec["User"] == "1000660000:1000660000"
+        assert host["PidsLimit"] > 0 and host["Memory"] > 0 and host["NanoCpus"] > 0
+
+
+# ── no credentials through env ─────────────────────────
+
+_CREDENTIAL_NAMES = [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "AZURE_OPENAI_AD_TOKEN",
+    "GEMINI_API_KEY",
+    "ZOF_HOST_MODEL_TOKEN",
+    "GIT_TOKEN",
+    "GH_TOKEN",
+    "GITHUB_PAT",
+    "AWS_SECRET_ACCESS_KEY",
+    "DB_PASSWORD",
+    "SOME_CREDENTIALS",
+    "OPENAIAPIKEY",
+    "my_private_key",
+    "SERVICE_BEARER",
+]
+
+
+@pytest.mark.parametrize("name", _CREDENTIAL_NAMES)
+def test_env_passthrough_refuses_credential_names(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "value-that-must-stay-out")
+    engine = FakeEngine()
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=engine, env=[name])
+    err = excinfo.value
+    assert err.reason == "credential_env_refused"
+    assert name in err.message
+    assert "value-that-must-stay-out" not in err.message
+
+
+@pytest.mark.parametrize("name", _CREDENTIAL_NAMES[:3])
+def test_env_passthrough_from_server_env_refuses_credential_names(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "value-that-must-stay-out")
+    monkeypatch.setenv("ZOF_NEUTRAL_DOCKER_SANDBOX_ENV", f"EXAMPLE_REGION,{name}")
+    monkeypatch.setenv("EXAMPLE_REGION", "eu")
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "credential_env_refused"
+    assert not engine.containers
+
+
+@pytest.mark.parametrize(
+    "name", ["EXAMPLE_REGION", "GIT_AUTHOR_NAME", "NODE_OPTIONS", "TZ", "PIP_INDEX_URL"]
+)
+def test_env_passthrough_allows_plain_settings(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, "x")
+    engine = FakeEngine()
+    launcher = _launcher(engine, env=[name])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert f"{name}=x" in engine.containers[sandbox_id]["Spec"]["Env"]
+
+
+@pytest.mark.parametrize("network", ["none", "egress"])
+def test_no_model_key_reaches_any_container_env(
+    monkeypatch: pytest.MonkeyPatch, network: str
+) -> None:
+    for name in _CREDENTIAL_NAMES:
+        monkeypatch.setenv(name, f"server-side-{name}")
+    engine = FakeEngine()
+    launcher = _launcher(engine, network=network)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    for container in engine.containers.values():
+        env = _env(container["Spec"])
+        assert not set(env) & set(_CREDENTIAL_NAMES)
+        assert not any(value.startswith("server-side-") for value in env.values())
+    # The launch token is the only credential left; step 7b moves it out of env.
+    host_env = _env(engine.containers[sandbox_id]["Spec"])
+    credentials = {n for n in host_env if docker_sbx.is_credential_env_name(n)}
+    assert credentials == {"ZOF_NEUTRAL_HOST_TOKEN"}
+    gateway_env = _env(engine.containers[f"{sandbox_id}-gw"]["Spec"])
+    assert "ZOF_NEUTRAL_HOST_TOKEN" not in gateway_env
+
+
+# ── lifetime and liveness ──────────────────────────────
+
+
+def test_sandbox_has_a_default_lifetime_enforced_inside_and_labelled() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, clock=lambda: 1_000.0)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    spec = engine.containers[sandbox_id]["Spec"]
+    assert "exec timeout -s TERM -k 30 86400 zof-neutral host --server" in spec["Cmd"][-1]
+    assert spec["Labels"]["neutral.zof.ai/expires-at"] == str(1_000 + 86_400)
+
+
+def test_lifetime_is_configurable() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_lifetime_s=3_600, clock=lambda: 50.0)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    spec = engine.containers[sandbox_id]["Spec"]
+    assert "exec timeout -s TERM -k 30 3600 zof-neutral host" in spec["Cmd"][-1]
+    assert spec["Labels"]["neutral.zof.ai/expires-at"] == "3650"
+
+
+@pytest.mark.parametrize("value", [0, -1, 30 * 24 * 3600 + 1])
+def test_lifetime_out_of_range_is_a_config_error(value: int) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), max_lifetime_s=value)
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_sweep_removes_running_sandboxes_past_their_lifetime() -> None:
+    engine = FakeEngine()
+    _orphan(engine, "zof-neutral-old-1", state="running")
+    _orphan(engine, "zof-neutral-young-1", state="running")
+    _orphan(engine, "zof-neutral-unlabelled-1", state="running")
+    for name, expires in (("zof-neutral-old-1", "1000"), ("zof-neutral-young-1", "5000")):
+        engine.containers[name]["Labels"]["neutral.zof.ai/expires-at"] = expires
+    removed = _launcher(engine).sweep_orphans(now=2_000)
+    assert removed == ["zof-neutral-old-1"]
+    assert "zof-neutral-young-1" in engine.containers
+    assert "zof-neutral-unlabelled-1" in engine.containers
+
+
+def test_sweep_ignores_a_malformed_expiry_label() -> None:
+    engine = FakeEngine()
+    _orphan(engine, "zof-neutral-odd-1", state="running")
+    engine.containers["zof-neutral-odd-1"]["Labels"]["neutral.zof.ai/expires-at"] = "soon"
+    assert _launcher(engine).sweep_orphans(now=10**12) == []
+
+
+def test_is_running_reports_the_container_state() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert launcher.is_running(sandbox_id) is True
+    engine.containers[sandbox_id]["State"] = "exited"
+    assert launcher.is_running(sandbox_id) is False
+    launcher.terminate(sandbox_id)
+    assert launcher.is_running(sandbox_id) is False
+
+
+def test_is_running_is_unknown_when_the_daemon_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+
+    def down(_name: str) -> None:
+        raise DockerUnavailableError("connection refused")
+
+    monkeypatch.setattr(engine, "inspect_container", down)
+    assert launcher.is_running("zof-neutral-s-1") is None
+    assert launcher.is_running("../bad") is None
+
+
+def test_docker_check_accepts_allow_shared_kernel(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli_sandbox import sandbox
+
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: tmp_path)
+    monkeypatch.delenv("ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL", raising=False)
+    engine = FakeEngine(security_options=_ROOTFUL)
+    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", _fake_engine_factory(engine))
+    args = ["docker-check", "--server-container", "server-container", "--no-probe"]
+    refused = CliRunner().invoke(sandbox, args)
+    assert refused.exit_code == 1
+    assert "isolation_unavailable" in refused.output
+    allowed = CliRunner().invoke(sandbox, [*args, "--allow-shared-kernel"])
+    assert allowed.exit_code == 0, allowed.output
+    assert "allow_shared_kernel: true" in allowed.output
