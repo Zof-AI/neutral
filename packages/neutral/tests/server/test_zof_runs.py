@@ -320,8 +320,11 @@ def test_chat_reply_for_a_choice_lists_the_options() -> None:
 
 
 class FakeRoomRuns:
-    def __init__(self, *, editable: bool = True, started: bool = True) -> None:
-        self.editable, self.started = editable, started
+    def __init__(
+        self, *, editable: bool = True, started: bool = True, level: str = "edit"
+    ) -> None:
+        self.editable, self.started, self.level = editable, started, level
+        self.started_checks: list[str] = []
         self.starts: list[tuple[str, str, RunRequest, str]] = []
         self.collected: list[str] = []
 
@@ -334,7 +337,11 @@ class FakeRoomRuns:
         return zof_runs.RunAnswer(outcome="started", message="Started.", run_id="jrun_1")
 
     async def started_in(self, session_id: str, run_id: str) -> bool:
+        self.started_checks.append(session_id)
         return self.started and session_id == "room-1"
+
+    async def access(self, user_id: str, session_id: str) -> str:
+        return self.level
 
     def collect(self, session_id: str, run_id: str, run_kind: str, user_id: str) -> None:
         self.collected.append(run_id)
@@ -430,3 +437,32 @@ async def test_at_zof_run_in_chat_starts_as_the_asker_and_returns_the_room_items
     assert "Started Checkout." in reply.text
     assert calls == [("room-1", "person-1", RunRequest(kind="routine", name="checkout"), "m1")]
     assert checked == [True]
+
+
+def test_route_hides_a_rooms_runs_from_someone_who_cant_read_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def never(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("no console read for a stranger")
+
+    monkeypatch.setattr(zof_runs, "read", never)
+    rooms = FakeRoomRuns(level="none")
+    response = _client(rooms).get("/v1/zof/runs/jrun_1?session_id=room-1")
+    assert response.status_code == 404
+    assert rooms.started_checks == []
+    assert rooms.collected == []
+
+
+def test_route_lets_a_reader_see_a_room_run_but_only_an_editor_resumes_its_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def running(*_args: object, **_kwargs: object) -> zof_runs.RunResult:
+        return zof_runs.RunResult(state="running", summary="Running.")
+
+    monkeypatch.setattr(zof_runs, "read", running)
+    reader = FakeRoomRuns(level="read")
+    assert _client(reader).get("/v1/zof/runs/jrun_1?session_id=room-1").status_code == 200
+    assert reader.collected == []
+    editor = FakeRoomRuns(level="edit")
+    assert _client(editor).get("/v1/zof/runs/jrun_1?session_id=room-1").status_code == 200
+    assert editor.collected == ["jrun_1"]

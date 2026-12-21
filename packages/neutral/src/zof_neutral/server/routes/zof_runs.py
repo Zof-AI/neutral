@@ -69,12 +69,19 @@ def create_zof_runs_router(
         if not zof_runs.valid_run_id(run_id):
             return _json(404, {"outcome": "refused", "message": "We can't find that run."})
         if session_id is not None:
-            # A room shows only its own runs; reading one also resumes its Result receipt.
-            if room_runs is None or not await room_runs.started_in(session_id, run_id):
+            # Someone who can't read the room learns nothing about its runs: the same 404.
+            access = await room_runs.access(user_id, session_id) if room_runs else "none"
+            if (
+                room_runs is None
+                or access == "none"
+                or not await room_runs.started_in(session_id, run_id)
+            ):
                 return _json(
                     404, {"outcome": "refused", "message": "This run wasn't started here."}
                 )
-            room_runs.collect(session_id, run_id, kind, user_id)
+            # Only someone who could have started it here may make Zof post its Result receipt.
+            if access == "edit":
+                room_runs.collect(session_id, run_id, kind, user_id)
         answer = await zof_runs.read(run_id, kind, user_id)
         return _json(200, answer.model_dump(mode="json", exclude_none=True))
 

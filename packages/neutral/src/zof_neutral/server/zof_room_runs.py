@@ -16,7 +16,7 @@ from typing import Any, Final, Literal
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.runtime import session_stream
 from zof_neutral.server import zof_runs
-from zof_neutral.server.auth import LEVEL_EDIT
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
 from zof_neutral.server.permissions import check_session_access
 from zof_neutral.server.schemas import OutputItemDoneEvent
 from zof_neutral.stores.conversation_store import ConversationStore
@@ -122,6 +122,19 @@ class RoomRuns:
         return check_session_access(
             user_id, session_id, LEVEL_EDIT, self._permissions, self._store
         )
+
+    def _level(self, user_id: str, session_id: str) -> Literal["none", "read", "edit"]:
+        if self._can_edit(user_id, session_id):
+            return "edit"
+        assert self._permissions is not None  # _can_edit is True without a permission store.
+        readable = check_session_access(
+            user_id, session_id, LEVEL_READ, self._permissions, self._store
+        )
+        return "read" if readable else "none"
+
+    async def access(self, user_id: str, session_id: str) -> Literal["none", "read", "edit"]:
+        """What *user_id* may do with *session_id*'s runs: nothing, see them, or start them."""
+        return await asyncio.to_thread(self._level, user_id, session_id)
 
     async def _append(self, session_id: str, item: NewConversationItem) -> ConversationItem:
         (saved,) = await asyncio.to_thread(self._store.append, session_id, [item])

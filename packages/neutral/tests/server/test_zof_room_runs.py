@@ -137,3 +137,14 @@ async def test_started_in_refuses_a_bad_run_id(
     store, grants, session_id = room
     assert not await RoomRuns(store, grants).started_in(session_id, "a/b")
     await asyncio.sleep(0)
+
+
+async def test_access_reads_the_rooms_grants(
+    room: tuple[SqlAlchemyConversationStore, SqlAlchemyPermissionStore, str],
+) -> None:
+    store, grants, session_id = room
+    grants.ensure_user("stranger@example.test")
+    runs = RoomRuns(store, grants)
+    assert await runs.access(EDITOR, session_id) == "edit"
+    assert await runs.access(VIEWER, session_id) == "read"
+    assert await runs.access("stranger@example.test", session_id) == "none"
