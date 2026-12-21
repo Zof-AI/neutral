@@ -63,6 +63,10 @@ class _Changed(_Refused):
     """The folder changed since its preview; the person reviews the new listing."""
 
 
+class _Invalid(_Refused):
+    """The server couldn't read the request, as an older one can't read a newer field."""
+
+
 _STOPS: dict[int, type[click.ClickException]] = {
     NEEDS_PERSON: _NeedsPerson,
     SIGN_IN: _SignIn,
@@ -208,7 +212,9 @@ def _post(base_url: str, path: str, body: dict[str, Any]) -> Any:
         error = result.body.get("error") if isinstance(result.body, dict) else None
         if isinstance(error, dict) and error.get("code") == _FOLDER_CHANGED:
             raise _Changed(said)
-        code = REFUSED if result.status_code in (400, 403, 404, 409, 422) else 1
+        if result.status_code == 422:
+            raise _Invalid(said)
+        code = REFUSED if result.status_code in (400, 403, 404, 409) else 1
         raise _stop(said, code)
     return result.body
 
@@ -317,6 +323,17 @@ def bring(
     click.echo("  Your folder and your session are unchanged.")
 
 
+def _preview(base_url: str, room_id: str, chosen: dict[str, str], brief_only: bool) -> Any:
+    path = f"/v1/sessions/{room_id}/bring-in/preview"
+    if brief_only:
+        try:
+            # The brief then neither lists the files nor points to them.
+            return _post(base_url, path, {**chosen, "brief_only": True})
+        except _Invalid:
+            pass  # An older server builds the brief as it always has.
+    return _post(base_url, path, chosen)
+
+
 def _review_and_start(
     base_url: str,
     room_id: str,
@@ -325,7 +342,7 @@ def _review_and_start(
     chosen: dict[str, str],
     brief_only: bool,
 ) -> Any:
-    draft = _post(base_url, f"/v1/sessions/{room_id}/bring-in/preview", chosen)
+    draft = _preview(base_url, room_id, chosen, brief_only)
     brief = draft.get("brief") if isinstance(draft, dict) else None
     if not isinstance(brief, str):
         raise _Stop("The server sent no brief. Nothing was started.")

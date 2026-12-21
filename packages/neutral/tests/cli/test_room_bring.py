@@ -210,7 +210,24 @@ def test_another_repository_needs_brief_only(server: dict[str, Any]) -> None:
         room_cli.room, ["Checkout retry", "--bring", "--brief-only"], input="y\n"
     )
     assert sent.exit_code == 0, sent.output
+    assert _posts(server)[-2][1]["brief_only"] is True  # the brief lists no files
     assert _posts(server)[-1][1]["brief_only"] is True
+
+
+def test_brief_only_on_an_older_server_still_previews(server: dict[str, Any]) -> None:
+    def older(path: str) -> Any:
+        sent = server["sent"][-1][2]
+        return _Result(422, {"detail": "extra"}) if "brief_only" in sent else _Result(200, DRAFT)
+
+    server["answers"]["/v1/sessions/conv_room/bring-in/preview"] = lambda: older("")
+
+    result = CliRunner().invoke(
+        room_cli.room, ["Checkout retry", "--bring", "--brief-only"], input="y\n"
+    )
+
+    assert result.exit_code == 0, result.output
+    previews = [body for path, body in _posts(server) if path.endswith("/preview")]
+    assert [("brief_only" in body) for body in previews] == [True, False]
 
 
 def test_no_session_for_this_folder_says_so(

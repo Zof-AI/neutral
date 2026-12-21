@@ -225,7 +225,27 @@ def test_bring_in_other_repo_flagged(store, monkeypatch, read):
     draft = _preview(service, store, conv)
 
     assert (draft["same_repo"], draft["brief_only_reason"]) == (False, OTHER_REPO)
-    assert "Files changed\nNo files changed." in draft["brief"]
+    # Only the brief can come, so it lists no files and doesn't send the agent to a copy.
+    assert "## Files changed" not in draft["brief"]
+    assert "Read files in your copy" not in draft["brief"]
+
+
+def test_a_brief_only_preview_matches_what_is_sent(store, monkeypatch, read):
+    conv = _conv(store)
+    service = _bring_service(store, monkeypatch)
+
+    draft = asyncio.run(
+        bring_in_preview(
+            service, _app(store, []), conv, "theo", ROOM_HOST, "claude", "s-1", brief_only=True
+        )
+    )
+
+    brief = draft["brief"]
+    assert "api/retry.py" not in brief and "## Files changed" not in brief
+    assert "Read files in your copy" not in brief and "stayed on the person's computer" in brief
+    assert (draft["same_repo"], draft["tree"], draft["files"]) == (False, None, [])
+    # The folder isn't read for a brief alone.
+    assert _copies(service) == []
 
 
 def test_a_session_on_another_computer_comes_in_as_its_brief_only(store, monkeypatch, read):
