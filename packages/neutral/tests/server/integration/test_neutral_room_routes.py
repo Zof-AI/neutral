@@ -2577,6 +2577,35 @@ async def test_bring_in_needs_person_start(collaboration, accounts_app, db_uri, 
     assert started == []
 
 
+async def test_bring_in_preview_in_the_browser_lists_the_files(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    leila, theo = "leila@example.test", "theo@example.test"
+    files = [{"path": "api/retry.py", "added": 12, "removed": 3}]
+
+    async def preview(*args, **kwargs):
+        return {
+            "brief": "Brought-in work",
+            "chars": 15,
+            "tokens": 4,
+            "workspace": "/work/shop",
+            "same_repo": True,
+            "brief_only_reason": None,
+            "withheld": [".env"],
+            "tree": "f" * 40,
+            "files": files,
+        }
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", preview)
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        draft = await client.post(f"{base}/bring-in/preview", headers=cookies[leila], json=pick)
+        assert draft.status_code == 200, draft.text
+        assert (draft.json()["files"], draft.json()["withheld"]) == (files, [".env"])
+
+
 async def test_bring_in_is_refused_while_collaboration_is_off(accounts_app, db_uri, monkeypatch):
     leila, theo = "leila@example.test", "theo@example.test"
     transport = httpx.ASGITransport(app=accounts_app.app)

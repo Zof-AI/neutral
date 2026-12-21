@@ -199,6 +199,14 @@ class BringInSource(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
 
 
+class BringInFile(BaseModel):
+    """One file the folder's work changes; counts are null for a binary file."""
+
+    path: str
+    added: int | None = None
+    removed: int | None = None
+
+
 class BringInDraft(BaseModel):
     """The brief, its size, and whether the session's folder can come in with it."""
 
@@ -213,6 +221,8 @@ class BringInDraft(BaseModel):
     withheld: list[str] = []
     # What the folder held when reviewed; Start copies exactly this or refuses.
     tree: str | None = None
+    # The files that come in, with their line counts, as the room's computer listed them.
+    files: list[BringInFile] = []
 
 
 class StartBringIn(BringInSource):

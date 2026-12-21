@@ -460,6 +460,110 @@ export async function postHandoff(
   if (!response.ok) throw await apiErrorFromResponse(response);
 }
 
+/** The server's code for a Start refused because the folder changed since its review. */
+export const FOLDER_CHANGED = "folder_changed";
+
+/** A Claude Code or Codex session on the person's own computer, as the CLI named it. */
+export interface BringInPick {
+  hostId: string;
+  source: "claude" | "codex";
+  sessionId: string;
+}
+
+export interface BringInFile {
+  path: string;
+  added: number | null;
+  removed: number | null;
+}
+
+export interface BringInDraft {
+  brief: string;
+  sameRepo: boolean;
+  /** Why only the brief can come in; null when the folder's files come too. */
+  briefOnlyReason: string | null;
+  files: BringInFile[];
+  /** New or changed files that stay on the person's computer because they look like secrets. */
+  withheld: string[];
+  /** What the folder held when reviewed; Start copies exactly this or is refused. */
+  tree: string | null;
+}
+
+const BRING_SOURCES = new Set(["claude", "codex"]);
+
+/** The bring-in a room link asks to review, or null when the link names none. */
+export function bringInPickFrom(params: URLSearchParams): BringInPick | null {
+  const source = params.get("bring");
+  const sessionId = params.get("session");
+  const hostId = params.get("host");
+  if (!source || !BRING_SOURCES.has(source) || !nonEmpty(sessionId) || !nonEmpty(hostId)) {
+    return null;
+  }
+  return { hostId, source: source as BringInPick["source"], sessionId };
+}
+
+const bringInPath = (sessionId: string) => `${membersPath(sessionId)}/bring-in`;
+
+const pickBody = (pick: BringInPick) => ({
+  host_id: pick.hostId,
+  source: pick.source,
+  session_id: pick.sessionId,
+});
+
+/** The brief and file listing the server builds from the session; nothing is stored. */
+export async function fetchBringInPreview(
+  sessionId: string,
+  pick: BringInPick,
+  signal?: AbortSignal,
+): Promise<BringInDraft> {
+  const response = await authenticatedFetch(`${bringInPath(sessionId)}/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(pickBody(pick)),
+    signal,
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+  const body = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  if (typeof body.brief !== "string")
+    throw new Error("The server didn't send the brief. Try again.");
+  const strings = (raw: unknown) =>
+    Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+  const count = (raw: unknown) => (typeof raw === "number" ? raw : null);
+  const files = Array.isArray(body.files)
+    ? body.files.flatMap((row: unknown) => {
+        const { path, added, removed } = (row ?? {}) as Record<string, unknown>;
+        return nonEmpty(path) ? [{ path, added: count(added), removed: count(removed) }] : [];
+      })
+    : [];
+  return {
+    brief: body.brief,
+    sameRepo: body.same_repo === true,
+    briefOnlyReason: typeof body.brief_only_reason === "string" ? body.brief_only_reason : null,
+    files,
+    withheld: strings(body.withheld),
+    tree: nonEmpty(body.tree) ? body.tree : null,
+  };
+}
+
+/** The signed-in person's Start: a new room agent begins on a copy of the reviewed work. */
+export async function postBringIn(
+  sessionId: string,
+  pick: BringInPick,
+  start: { brief: string; tree: string | null; briefOnly: boolean },
+): Promise<void> {
+  const response = await authenticatedFetch(bringInPath(sessionId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...pickBody(pick),
+      harness: pick.source === "codex" ? "codex-native" : "claude-native",
+      brief: start.brief,
+      tree: start.briefOnly ? null : start.tree,
+      brief_only: start.briefOnly,
+    }),
+  });
+  if (!response.ok) throw await apiErrorFromResponse(response);
+}
+
 /** What each agent's work changes so far, by agent key. */
 export type RoomWorkPaths = Record<string, string[]>;
 

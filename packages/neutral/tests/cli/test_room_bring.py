@@ -52,6 +52,7 @@ def server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
 
     answers: dict[str, Any] = {
         "/v1/me": _Result(200, {"user_id": "u_me"}),
+        "/v1/info": _Result(200, {"accounts_enabled": False, "login_url": None}),
         "/v1/sessions": _Result(200, {"data": [{**ROOM, "owner": "u_me"}]}),
         "/v1/sessions/conv_room": _Result(200, ROOM),
         "/v1/sessions/conv_room/bring-in/preview": _Result(200, DRAFT),
@@ -63,7 +64,8 @@ def server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
         base_url: str, method: str, path: str, params: Any = None, json_body: Any = None, **_: Any
     ) -> _Result:
         sent.append((method, path, json_body))
-        return answers.get(path, _Result(404, {}))
+        found = answers.get(path, _Result(404, {}))
+        return found() if callable(found) else found
 
     monkeypatch.setattr(cli, "_resolve_attach_server", lambda s, c: "http://s")
     monkeypatch.setattr(cli, "_load_effective_config", dict)
@@ -76,7 +78,9 @@ def server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     )
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(room_bring_cli, "_at_terminal", lambda: True)
-    return {"answers": answers, "sent": sent}
+    opened: list[str] = []
+    monkeypatch.setattr(room_bring_cli, "_open_in_browser", opened.append)
+    return {"answers": answers, "sent": sent, "opened": opened}
 
 
 def _posts(server: dict[str, Any]) -> list[tuple[str, Any]]:
@@ -197,3 +201,65 @@ def test_bring_options_need_bring(server: dict[str, Any]) -> None:
     result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--brief-only"])
 
     assert result.exit_code == 2 and "--bring" in result.output
+
+
+def test_with_accounts_the_signed_in_browser_reviews_and_starts(server: dict[str, Any]) -> None:
+    server["answers"]["/v1/info"] = _Result(200, {"accounts_enabled": True, "login_url": None})
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"])
+
+    assert result.exit_code == 0, result.output
+    # Only a signed-in browser may decide, so the terminal sends nothing and opens the room.
+    assert _posts(server) == []
+    link = f"http://s/c/conv_room?bring=codex&session=c-1&host={HOST}"
+    assert server["opened"] == [link]
+    assert link in result.output
+    assert "press Start in your browser" in result.output
+
+
+def test_with_sign_in_brief_only_is_carried_to_the_browser(server: dict[str, Any]) -> None:
+    server["answers"]["/v1/info"] = _Result(
+        200, {"accounts_enabled": False, "login_url": "https://idp.example.com/login"}
+    )
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring", "--brief-only"])
+
+    assert result.exit_code == 0, result.output
+    assert server["opened"] == [
+        f"http://s/c/conv_room?bring=codex&session=c-1&host={HOST}&brief_only=1"
+    ]
+
+
+def test_a_folder_that_changed_shows_the_new_listing_and_asks_again(
+    server: dict[str, Any],
+) -> None:
+    changed = "The folder changed since you reviewed it. Review it again, then press Start."
+    starts = iter(
+        [
+            _Result(409, {"error": {"code": "folder_changed", "message": changed}}),
+            _Result(201, {"key": "codex-2", "name": "Codex 2"}),
+        ]
+    )
+    drafts = iter(
+        [
+            _Result(200, DRAFT),
+            _Result(200, {**DRAFT, "withheld": [".env.local"], "tree": "e" * 40}),
+        ]
+    )
+
+    server["answers"]["/v1/sessions/conv_room/bring-in"] = lambda: next(starts)
+    server["answers"]["/v1/sessions/conv_room/bring-in/preview"] = lambda: next(drafts)
+
+    result = CliRunner().invoke(room_cli.room, ["Checkout retry", "--bring"], input="y\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert changed in result.output
+    assert "Not brought in (looks like secrets): .env.local" in result.output
+    starts_sent = [body for path, body in _posts(server) if path.endswith("/bring-in")]
+    assert [body["tree"] for body in starts_sent] == ["f" * 40, "e" * 40]
+
+
+def test_a_refusal_carries_no_stale_host_hint() -> None:
+    from zof_neutral.cli_diagnostics import suppresses_recovery_hint
+
+    assert suppresses_recovery_hint(room_bring_cli._stop("Refused.", room_bring_cli.REFUSED))

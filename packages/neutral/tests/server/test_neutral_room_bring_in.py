@@ -432,6 +432,7 @@ def test_the_preview_lists_files_that_stay_because_they_look_like_secrets(
 
     assert draft["withheld"] == [".env", "deploy/server.pem"]
     assert draft["tree"] == TREE
+    assert draft["files"] == [{"path": "api/retry.py", "added": 12, "removed": 3}]
 
 
 def test_start_copies_exactly_the_reviewed_tree(store, monkeypatch, read):
@@ -452,7 +453,8 @@ def test_a_folder_that_changed_since_the_preview_is_refused(store, monkeypatch, 
     with pytest.raises(ZofNeutralError, match="changed since you reviewed it") as refused:
         _start(service, store, conv)
 
-    assert refused.value.code == ErrorCode.CONFLICT
+    # Its own code, so a client fetches and shows the new listing instead of only refusing.
+    assert refused.value.code == ErrorCode.FOLDER_CHANGED
     assert (service.joined, service.posted) == ([], [])
 
 
