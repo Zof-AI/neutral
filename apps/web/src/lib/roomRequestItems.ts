@@ -1,6 +1,8 @@
 /** A teammate's message to someone else's agent, as the person who added it must see it. */
 export interface RoomRequest {
   id: string;
+  /** The message's own item, which this card shows in place of; null when the card doesn't say. */
+  source: string | null;
   agentName: string;
   /** The only person who can decide. */
   adder: string;
@@ -51,6 +53,7 @@ export function roomRequestItem(item: Record<string, unknown>): RoomRequest | nu
   if (Number.isNaN(expiresAt) || !nonEmpty(raw.request_digest)) return null;
   return {
     id: id as string,
+    source: nonEmpty(raw.source) ? raw.source : null,
     agentName: agentName as string,
     adder: adder as string,
     adderName: adderName as string,
