@@ -970,6 +970,8 @@ Grids wait for account identity; if it is unavailable, use Reload to retry.
 Failed sends restore text and supported attachments unless the cell has a newer draft.
 Quoted replies recover as serialized text.
 
+To bring a Claude Code or Codex session into a room as a new agent instead, run `zof-neutral room "<room>" --bring` from its folder; see [Bring your work into a room](../../README.md#bring-your-work-into-a-room).
+
 **Import:** open Settings → Import sessions, or choose **Import your recent
 sessions** on the empty landing. The X beside the landing button dismisses the
 suggestion and keeps it hidden after reload in this browser; Settings → Import
