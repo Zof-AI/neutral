@@ -55,12 +55,14 @@ import click
 
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
 from zof_neutral.host.identity_env import MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.inner.local_credential_proxy import Upstream
 from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     REASON_CREDENTIAL_PROXY_UNAVAILABLE,
     BoxModels,
     ProxyPlacement,
+    RelayUpstreamFactory,
     git_proxy_config,
     github_repository,
     model_routes,
@@ -72,6 +74,12 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
 )
 from zof_neutral.onboarding.sandboxes.docker_gateway import gateway_source
 from zof_neutral.onboarding.sandboxes.kubernetes import _render_workspace_prep_command
+from zof_neutral.onboarding.sandboxes.relay_tokens import (
+    RelayTokens,
+    relay_is_ready,
+    relay_models,
+    relay_upstream,
+)
 from zof_neutral.onboarding.sandboxes.types import SandboxCapabilities, SandboxError
 
 if TYPE_CHECKING:
@@ -1439,8 +1447,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if repositories and git_tokens is not None
             else []
         )
+        relay, relay_cleanups = self._relay_upstreams(sandbox_id, host_config)
         try:
-            routes = model_routes(host_config)
+            routes = model_routes(host_config, relay)
         except ValueError as exc:
             raise DockerSandboxError(
                 REASON_CREDENTIAL_PROXY_UNAVAILABLE,
@@ -1458,6 +1467,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 bind_host=placement.bind_host,
                 instance=self._instance_id(),
                 host_id=host_id,
+                on_stop=relay_cleanups,
             )
         except (OSError, ValueError, DockerApiError, DockerUnavailableError):
             _logger.warning("credential proxy for sandbox %s did not start", sandbox_id)
@@ -1482,6 +1492,56 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         PROXIES.set_models(sandbox_id, BoxModels(proxy_url, proxy.session_token, tuple(routes)))
         relays = [(port, f"{placement.relay_host}:{port}")]
         return git_config, relays, host_config, proxy.session_token, probe_address(placement, port)
+
+    def _relay_upstreams(
+        self, sandbox_id: str, host_config: dict[str, object] | None
+    ) -> tuple[RelayUpstreamFactory | None, list[Callable[[], None]]]:
+        """Relay providers go through this server's own model relay; the box never sees it.
+
+        Returns no factory when the config has no relay provider or this server has no relay,
+        so ``model_routes`` refuses a relay provider with nothing to serve it.
+        """
+        providers = (host_config or {}).get("providers")
+        if not isinstance(providers, dict) or not any(
+            isinstance(raw, dict) and raw.get("relay") in (True, "true")
+            for raw in providers.values()
+        ):
+            return None, []
+        assert host_config is not None
+        # Imported lazily: provider config pulls in most of onboarding.
+        from zof_neutral.onboarding.provider_config import (
+            ModelRelayConfigError,
+            load_model_relay_settings,
+        )
+
+        try:
+            settings = load_model_relay_settings()
+        except ModelRelayConfigError:
+            raise DockerSandboxError(
+                REASON_CREDENTIAL_PROXY_UNAVAILABLE,
+                "this server's model_relay settings can't be read, so a relay provider has "
+                "no route; the sandbox was not created",
+            ) from None
+        if settings is None:
+            return None, []
+        if not relay_is_ready(settings):
+            raise DockerSandboxError(
+                REASON_CREDENTIAL_PROXY_UNAVAILABLE,
+                "this server's model relay isn't running or can't reach its credential; "
+                "start it, then retry. The sandbox was not created",
+            )
+        cleanups: list[Callable[[], None]] = []
+
+        def upstream(name: str, provider: str) -> Upstream:
+            models = relay_models(host_config, provider)
+            if not models:
+                raise ValueError(f"providers.{provider} names no model for the relay to serve")
+            # One relay session per provider: registering a session again revokes its token.
+            tokens = RelayTokens(settings, f"sandbox:{sandbox_id}:{provider}", models)
+            cleanups.append(tokens.revoke)
+            return relay_upstream(name, settings, tokens)
+
+        return upstream, cleanups
 
     def _stop_credential_proxy(self, sandbox_id: str) -> None:
         PROXIES.stop(sandbox_id)
