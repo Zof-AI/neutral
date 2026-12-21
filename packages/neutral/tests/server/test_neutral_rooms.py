@@ -572,6 +572,30 @@ def test_combined_check_leases_the_last_combined_push_and_says_when_it_moved(sto
     assert store.get_labels(room, (COMBINED_LABEL,)) == {COMBINED_LABEL: "e" * 40}
 
 
+def test_combined_check_says_when_secret_looking_history_kept_it_unpublished(store, monkeypatch):
+    from zof_neutral.server.neutral_rooms import COMBINED_LABEL
+
+    _bind(monkeypatch)
+    room = store.create_conversation(title="Payment retries").id
+
+    def runner(session, step, payload):
+        if step == "snapshot":
+            return {"commit": ("a" if session == room else "b") * 40, "head": "0" * 40}
+        return {"commit": "c" * 40, "conflicts": [], "pushed": False, "reason": "secrets"}
+
+    service = _CheckRoom(store, runner, [])
+    default = RoomAgent("codex", "codex-native", "leila", room, default=True)
+    member = RoomAgent("claude", "claude-native", "theo", "member-session")
+    asyncio.run(service.combined_check(None, room, [default, member]))
+    assert _room_texts(store, room) == [
+        f"Combined the changes from Codex and Claude Code as {'c' * 12}, but couldn't publish "
+        "it for verification: its branch has a commit that changes a file that looks like a "
+        "secret (such as .env), so Zof didn't push it."
+    ]
+    assert service.started == []
+    assert store.get_labels(room, (COMBINED_LABEL,)) == {}
+
+
 def test_combined_check_reports_a_conflict_without_verifying(store, monkeypatch):
     _bind(monkeypatch)
     room = store.create_conversation(title="Payment retries").id

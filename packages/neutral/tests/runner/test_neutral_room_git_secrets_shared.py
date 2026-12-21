@@ -191,3 +191,82 @@ def test_push_branch_of_a_clean_checkpoint_pushes(repo):
         "pushed": True,
         "reason": None,
     }
+
+
+def test_publish_refuses_a_secret_added_and_removed_on_a_merged_side_branch(repo):
+    claude = _agent(repo)
+    _git(claude, "checkout", "-q", "-b", "side")
+    (claude / ".env").write_text("TOKEN=placeholder\n")
+    _git(claude, "add", "-f", ".env")
+    _git(claude, "commit", "-q", "-m", "add")
+    _git(claude, "rm", "-q", ".env")
+    _git(claude, "commit", "-q", "-m", "remove")
+    _git(claude, "checkout", "-q", "neutral/room/claude")
+    (claude / "app.py").write_text("print('changed')\n")
+    _git(claude, "commit", "-q", "-am", "main line")
+    _git(claude, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+
+    result = asyncio.run(publish(claude, snap, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": False, "sha": None, "reason": "secrets"}
+    assert _git(repo.parent / "origin.git", "branch", "--list", "neutral-wip/*") == ""
+
+
+def test_a_local_remote_tracking_ref_does_not_count_as_on_origin(repo):
+    claude = _agent(repo)
+    (claude / ".env").write_text("TOKEN=placeholder\n")
+    _git(claude, "add", "-f", ".env")
+    _git(claude, "commit", "-q", "-m", "agent committed it")
+    # The agent can write any ref locally; only what the remote holds counts.
+    _git(claude, "update-ref", "refs/remotes/origin/main", "HEAD")
+    commit = _git(claude, "rev-parse", "HEAD")
+
+    result = asyncio.run(publish(claude, commit, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": False, "sha": None, "reason": "secrets"}
+    assert asyncio.run(push_branch(claude, "neutral/room/claude")) == {
+        "pushed": False,
+        "reason": "secrets",
+    }
+
+
+def test_a_secret_already_on_origin_does_not_block(repo):
+    claude = _agent(repo)
+    (claude / "app.py").write_text("print('changed')\n")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    # deploy.tfvars is in the history, but that history is already on the remote.
+    assert asyncio.run(publish(claude, snap, "neutral-wip/room/claude"))["pushed"] is True
+
+
+def test_an_unreadable_remote_refuses_the_push(repo, tmp_path):
+    claude = _agent(repo)
+    (claude / "app.py").write_text("print('changed')\n")
+    snap = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+
+    assert asyncio.run(publish(claude, snap, "neutral-wip/room/claude")) == {
+        "pushed": False,
+        "sha": None,
+        "reason": "rejected",
+    }
+    assert asyncio.run(push_branch(claude, "neutral/room/claude")) == {
+        "pushed": False,
+        "reason": "error",
+    }
+    combined = asyncio.run(combine(repo, [snap], branch="neutral/room/combined"))
+    assert combined["pushed"] is False and combined["reason"] == "rejected"
+
+
+def test_replace_objects_cannot_hide_a_secret_commit(repo):
+    claude = _agent(repo)
+    (claude / ".env").write_text("TOKEN=placeholder\n")
+    _git(claude, "add", "-f", ".env")
+    _git(claude, "commit", "-q", "-m", "agent committed it")
+    secret = _git(claude, "rev-parse", "HEAD")
+    # A replacement makes the secret commit look like the clean commit already on origin.
+    _git(claude, "replace", secret, _git(claude, "rev-parse", "HEAD~1"))
+
+    result = asyncio.run(publish(claude, secret, "neutral-wip/room/claude"))
+
+    assert result == {"pushed": False, "sha": None, "reason": "secrets"}
