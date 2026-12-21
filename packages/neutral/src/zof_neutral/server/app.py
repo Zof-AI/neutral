@@ -6680,6 +6680,12 @@ def create_app(
 
     app.include_router(create_zof_status_router(auth_provider), tags=["integrations"])
 
+    from zof_neutral.server.routes.zof_connect import create_zof_connect_router
+
+    app.include_router(
+        create_zof_connect_router(auth_provider, permission_store), tags=["integrations"]
+    )
+
     # Mount the auth router that matches the active provider. OIDC and
     # accounts share the /auth prefix but expose different endpoints
     # under it (OIDC: /login, /callback, /logout, /cli-login, /cli-poll;

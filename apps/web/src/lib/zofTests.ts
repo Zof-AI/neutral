@@ -258,3 +258,91 @@ export function useZofTestsHidden(): boolean {
 export function setZofTestsHidden(hidden: boolean): void {
   hiddenPreference.write(hidden ? "true" : "false");
 }
+
+export const ZOF_CONNECT_QUERY_KEY = ["zof", "connect"] as const;
+
+/** An admin's open connect, waiting for approval in the Zof console. */
+export interface ZofConnectPending {
+  consoleUrl: string;
+}
+
+export type ZofConnectStart =
+  | { ok: true; consoleUrl: string }
+  /** `code` is the server's reason; `forbidden` means the viewer isn't an admin. */
+  | { ok: false; code: string };
+
+function consoleLink(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postConnect(path: string): Promise<Response> {
+  return authenticatedFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+}
+
+/** `POST /v1/zof/connect`: the console page where an admin approves this workspace. */
+export async function startZofConnect(): Promise<ZofConnectStart> {
+  try {
+    const response = await postConnect("/v1/zof/connect");
+    const data: unknown = await response.json().catch(() => null);
+    const record =
+      typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
+    if (response.status === 403) return { ok: false, code: "forbidden" };
+    const consoleUrl = response.ok ? consoleLink(record.console_url) : null;
+    if (consoleUrl) return { ok: true, consoleUrl };
+    return { ok: false, code: typeof record.code === "string" ? record.code : "couldnt_connect" };
+  } catch {
+    return { ok: false, code: "couldnt_connect" };
+  }
+}
+
+/** Sends this tab to the console's approval page; it comes back here with the result. */
+export function openZofConsole(url: string): void {
+  window.location.assign(url);
+}
+
+/** `GET /v1/zof/connect`; anything but a clear pending answer means nothing is waiting. */
+export async function fetchZofConnectPending(
+  signal?: AbortSignal,
+): Promise<ZofConnectPending | null> {
+  try {
+    const response = await authenticatedFetch("/v1/zof/connect", { cache: "no-store", signal });
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null) return null;
+    const record = data as Record<string, unknown>;
+    const consoleUrl = consoleLink(record.console_url);
+    return record.pending === true && consoleUrl ? { consoleUrl } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `POST /v1/zof/connect/cancel`. */
+export async function cancelZofConnect(): Promise<void> {
+  try {
+    await postConnect("/v1/zof/connect/cancel");
+  } catch {
+    // Nothing to undo here: the server forgets an open connect after 10 minutes anyway.
+  }
+}
+
+export type ZofConnectResult = "connected" | "couldnt_connect";
+
+export const ZOF_CONNECT_RESULT_PARAM = "zof_connect";
+
+/** The result the connect callback put in the address, or null. */
+export function readZofConnectResult(search: string): ZofConnectResult | null {
+  const value = new URLSearchParams(search).get(ZOF_CONNECT_RESULT_PARAM);
+  if (value === "connected" || value === "couldnt_connect") return value;
+  return value === null ? null : "couldnt_connect";
+}

@@ -245,17 +245,16 @@ class ControlPlaneRepositories:
 
 async def bounded_request(
     url: str,
-    bearer: str,
+    bearer: str | None,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
     body: bytes | None = None,
 ) -> tuple[int, object, float | None]:
     """A GET (or a JSON POST with *body*) whose answer is capped, never redirected or traced."""
-    headers = {
-        "Accept": "application/json",
-        "Accept-Encoding": "identity",
-        "Authorization": f"Bearer {bearer}",
-    }
+    headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
+    # Only the enrollment routes go without one: PKCE proves the caller there.
+    if bearer is not None:
+        headers["Authorization"] = f"Bearer {bearer}"
     if body is not None:
         headers["Content-Type"] = "application/json"
     with _untraced_send():
