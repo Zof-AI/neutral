@@ -321,6 +321,29 @@ def test_history_names_each_reply_by_who_wrote_it_and_when() -> None:
     assert "23:59" not in shown
 
 
+def test_history_names_a_teammates_message_as_live_messages_do() -> None:
+    from zof_neutral_ui_sdk.terminal import RichBlockFormatter
+
+    from zof_neutral.repl._repl import _render_history_item
+
+    fmt, host = RichBlockFormatter(theme="dark"), _Host()
+
+    def asked(text: str, created_by: str | None) -> dict[str, Any]:
+        return {
+            "type": "message",
+            "role": "user",
+            "created_by": created_by,
+            "content": [{"type": "input_text", "text": text}],
+        }
+
+    _render_history_item(asked("from Sam", "u_sam"), host, fmt, room=_room_of())
+    _render_history_item(asked("from me", "u_me"), host, fmt, room=_room_of())
+    shown = host.plain()
+    assert "Sam" in shown.split("from Sam")[0]
+    assert "You" not in shown.split("from Sam")[0]
+    assert "You" in shown.split("from Sam")[1].split("from me")[0]
+
+
 def test_other_items_and_plain_chats_are_left_to_the_usual_path() -> None:
     from zof_neutral_ui_sdk.terminal import RichBlockFormatter
 
