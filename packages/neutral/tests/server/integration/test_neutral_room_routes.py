@@ -2654,3 +2654,41 @@ async def test_bring_in_start_needs_the_brief_the_person_reviewed(
         )
         assert empty.status_code in (400, 422), empty.text
     assert started == []
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
+async def test_bring_in_start_refuses_a_cross_site_request(
+    collaboration, accounts_app, db_uri, monkeypatch, content_type
+):
+    # A page elsewhere can only send a simple request with the person's cookie; Start must not run.
+    leila, theo = "leila@example.test", "theo@example.test"
+    started = []
+
+    async def start(*args, **kwargs):
+        started.append(args)
+
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.start_bring_in", start)
+    monkeypatch.setattr("zof_neutral.server.routes.sessions.routes_room.bring_in_preview", start)
+    evil = "https://evil.example"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies = await _room_with_member_of(client, db_uri, monkeypatch, leila, theo)
+        headers = {**cookies[leila], "Origin": evil}
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        pick = {key: BRING_IN[key] for key in ("host_id", "source", "session_id")}
+        for url, body in ((f"{base}/bring-in", BRING_IN), (f"{base}/bring-in/preview", pick)):
+            sent = await client.post(url, headers=headers, content=json.dumps(body))
+            assert sent.status_code == 422, sent.text
+            assert "access-control-allow-origin" not in sent.headers
+            # A JSON request needs a preflight, and the server grants no other site one.
+            preflight = await client.options(
+                url,
+                headers={
+                    "Origin": evil,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert "access-control-allow-origin" not in preflight.headers
+    assert started == []
