@@ -688,23 +688,20 @@ disable them.
 <details>
 <summary>Optional integrations and extras</summary>
 
-The Quick start installs the `all` extra. Sandbox providers, some model
-providers and some SDK harnesses are separate extras. Add them to the same
+The Quick start installs the `all` extra. The Kubernetes sandbox provider, some
+model providers and some SDK harnesses are separate extras. Add them to the same
 `uv sync` command, for example:
 
 ```bash
-uv sync --extra all --extra modal --extra e2b --group dev
+uv sync --extra all --extra kubernetes --group dev
 ```
 
 Available user-facing extras include:
 
 - **Model providers:** `bedrock`, `vertex`
-- **Sandbox providers:** `modal`, `daytona`, `blaxel`, `boxlite`, `microsandbox`,
-  `cwsandbox`, `e2b`, `islo`, `openshell`, `kubernetes`
+- **Sandbox providers:** `kubernetes` (Docker needs no extra)
 - **SDK harnesses:** `antigravity`, `copilot`, `cursor`, `agents-sdk`
 - **Storage and memory:** `s3`, `hindsight`
-
-The `antigravity` extra can't be combined with `modal` or `cwsandbox`.
 
 </details>
 
@@ -805,7 +802,7 @@ the same chat, sub-agents, terminals, and files, in sync with your laptop.
 
 [`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. One `docker compose up` runs the server on any host you have (a VPS,
 a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
-**Hugging Face Spaces**, **Modal**, **Cloudflare** (serverless, scale-to-zero),
+**Hugging Face Spaces**, **Cloudflare** (serverless, scale-to-zero),
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
@@ -865,6 +862,21 @@ shared kernel.
 The overlay gives the server the Docker socket, which is root-equivalent on
 that host. [Docker sandboxes](deploy/docker/README.md#docker-sandboxes)
 covers the risk, isolation, the network modes and every option.
+
+### Add your own sandbox provider
+
+Core ships the `docker`, `kubernetes` and `agent_sandbox` providers. To run
+sessions on another sandbox service, write a small package: implement
+`SandboxHostLauncher` (add `SandboxExecTransport`, or extend
+`ExecModelHostLauncher`, if you exec into a running box), register it under the
+`zof_neutral.sandbox_providers` entry point, and name it in the server's
+`sandbox.provider`. No change to Neutral is needed.
+[Sandbox providers](docs/extending/sandbox_providers.md) has a worked example.
+
+The Modal, Daytona, Blaxel, CoreWeave, E2B, Gensee, Islo, OpenShell, Boxlite,
+microsandbox, AWS Lambda MicroVM and Databricks sandbox adapters are no longer
+in core. A config that names one stops the server at startup and says which
+providers remain.
 
 ## Collaborate with your team
 

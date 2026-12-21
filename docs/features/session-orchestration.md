@@ -331,7 +331,7 @@ creation and peer messaging; set `ZOF_NEUTRAL_FEATURES=-sibling_sessions` for st
 Own the sending session. For peer messaging, own the destination or have a direct
 edit grant on it or its root. Same-host creation requires a connected
 owned host/workspace. Managed creation requires a launch-capable provider in the
-server's sandbox configuration (for example, Modal or Daytona). Other deployments
+server's sandbox configuration (for example, Docker or Kubernetes). Other deployments
 can supply their own provider through the existing launcher interface.
 
 - `self-compact` component coverage: `uv run --no-sync pytest

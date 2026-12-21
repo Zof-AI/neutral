@@ -171,7 +171,7 @@ token. So how you front the server matters:
   tunnel additionally requires a *user* identity, which the per-launch host token
   does not carry, so the runner dial-back is refused (`403`) even though the host
   tunnel connects. This is a framework-level managed-host interaction shared by
-  **all** sandbox providers (Modal / Daytona / Islo / …), not specific to Kubernetes.
+  **all** sandbox providers (Docker / Kubernetes / …), not specific to Kubernetes.
 
 So front the server with **header or OIDC auth** — a reverse proxy / IdP injects
 the user identity on every request, including the runner WebSocket (see
@@ -183,8 +183,8 @@ A fresh runner Pod has no model keys. They ride the **`zof-neutral-creds` Secret
 (`secret_name`, projected into every Pod via `envFrom`) created in [Apply](#apply);
 the in-sandbox host forwards the standard harness credential vars to its runners.
 Which variables to inject — first-party APIs, gateways (`*_BASE_URL`),
-subscriptions — is identical to Modal; see the [variable table and per-plan
-recipes](../../../modal/README.md#llm-credentials-for-managed-sandboxes). For a
+subscriptions — is the same for every provider; see
+[LLM credentials for managed sessions](../../../README.md#run-hosts-in-sandboxes). For a
 Claude **subscription**, run `claude setup-token` on your own machine (one-time
 browser auth) and inject the long-lived token as `CLAUDE_CODE_OAUTH_TOKEN`. For
 env vars beyond the standard harness set, also set
@@ -195,8 +195,7 @@ env vars beyond the standard harness set, also set
 Inject an HTTPS token as `GIT_TOKEN` (GitLab: add `GIT_USERNAME=oauth2`) into the
 `zof-neutral-creds` Secret. The host image's git credential helper answers HTTPS auth
 from it for both the launch-time clone and the agent's later `fetch` / `push`,
-writing nothing to disk — use HTTPS repository URLs. Details by provider match the
-[Modal git guide](../../../modal/README.md#git-credentials-private-repositories).
+writing nothing to disk — use HTTPS repository URLs.
 
 ## Configuration (`sandbox-config.yaml`)
 

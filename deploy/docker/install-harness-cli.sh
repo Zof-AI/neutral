@@ -30,8 +30,8 @@
 # Binaries land on a system PATH dir (/usr/local/bin) that every sandbox user
 # shares, and each row is smoke-checked twice: once under a fresh HOME (a CLI
 # that only works from the build user's home — e.g. state the installer left
-# under /root — fails here), then re-run as the non-root `sandbox` user the
-# OpenShell provider runs agents as (a binary reachable only through the build
+# under /root — fails here), then re-run as the non-root `sandbox` user some
+# sandbox runtimes run agents as (a binary reachable only through the build
 # user's home would pass the fresh-HOME check yet break the first
 # managed-sandbox session; images without a `sandbox` user, like UBI, skip it).
 #
@@ -99,7 +99,7 @@ verify() {
         || { rm -rf "$scratch"; die "$binary --version failed after install"; }
     rm -rf "$scratch"
     echo ">> $binary OK as root: ${out:-<no version output>}"
-    # Re-run as the non-root `sandbox` user OpenShell runs agents as, when the
+    # Re-run as the non-root `sandbox` user some runtimes run agents as, when the
     # image has one: a binary reachable only through the build user's home
     # would pass the root check above yet fail the first managed-sandbox
     # session. UBI has no sandbox user, so guard on `id sandbox`.

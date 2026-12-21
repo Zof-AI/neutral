@@ -90,7 +90,7 @@ Open `https://<machine>.ts.net` on any device on your tailnet.
 
 ## Cloud sandbox hosts and Tailscale Funnel
 
-Cloud sandbox providers (Modal, Daytona, E2B, …) run the Zof Neutral host
+Sandbox providers that run outside your tailnet run the Zof Neutral host
 process *inside* a remote container. That host dials **out** to
 `server_url` over WebSocket to receive work — so it needs to reach the
 server from the sandbox provider's cloud network, not just from your
@@ -110,12 +110,9 @@ Then point the sandbox config at the public Tailscale URL:
 ```yaml
 # config.yaml (or /data/config.yaml in Docker)
 sandbox:
-  provider: modal          # or daytona, e2b, …
+  provider: kubernetes     # or docker, or a plugin provider
   server_url: https://<machine>.ts.net
 ```
-
-Daytona Tier 1/2 organizations can only reach allowlisted domains, which
-don't include `ts.net`; see [`daytona/README.md`](../daytona/README.md#prerequisites).
 
 > [!IMPORTANT]
 > Funnel makes the server reachable from the public internet, so enable

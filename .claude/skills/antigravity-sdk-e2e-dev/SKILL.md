@@ -145,7 +145,7 @@ streaming, harness.
 - **Spawn env:** `_build_antigravity_spawn_env` in `packages/neutral/src/zof_neutral/runtime/workflow.py`
 
 ```bash
-# Unit tests (use --frozen; the cwsandbox extra is unsatisfiable on public PyPI here)
+# Unit tests (use --frozen)
 uv run --frozen --group test python -m pytest \
   packages/neutral/tests/inner/test_antigravity_executor.py \
   packages/neutral/tests/inner/test_antigravity_harness.py \

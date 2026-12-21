@@ -489,7 +489,7 @@ included (no SPA bundle, no psycopg, no uvicorn entrypoint).
 CI publishes it next to the server image, with the same tag scheme:
 
 - `ghcr.io/zof-ai/zof-neutral-host:latest` — tracks main HEAD
-  (the default for `zof-neutral sandbox create --provider modal`)
+  (the default for managed sandboxes)
 - `ghcr.io/zof-ai/zof-neutral-host:sha-<short>` — immutable
   per-commit pin
 - `ghcr.io/zof-ai/zof-neutral-host:vX.Y.Z` — release tags
@@ -564,38 +564,6 @@ off mutable refs and are verified only with a `--version` check (cursor's
 installer cannot be pinned at all). `npm:<pkg-spec>` entries get no binary
 smoke check — confirm the binary yourself. UBI has no baked `agy`; use
 `EXTRA_HARNESS_CLIS=agy` there.
-
-### Using it with the Modal sandbox provider
-
-`zof-neutral sandbox create --provider modal` boots sandboxes from
-`ghcr.io/zof-ai/zof-neutral-host:latest` by default. Your local
-checkout's wheels are still built and overlaid on top at create time
-(`pip install --force-reinstall --no-deps`), so the sandbox runs
-exactly your code — the baked image just supplies the dependency
-tree. A checkout that adds a brand-new dependency needs that package
-installed manually in the sandbox until the official image rebuilds
-with it.
-
-Two environment variables tune the pull:
-
-| Variable | Purpose |
-|---|---|
-| `ZOF_NEUTRAL_MODAL_HOST_IMAGE` | Override the image ref, e.g. an org-internal copy (`ghcr.io/<your-org>/zof-neutral-host:latest`) or a `:sha-<short>` pin. |
-| `ZOF_NEUTRAL_MODAL_REGISTRY_SECRET` | Name of a [Modal secret](https://modal.com/secrets) holding registry credentials for private pulls. Create it with keys `REGISTRY_USERNAME` (your registry username) and `REGISTRY_PASSWORD` (for GHCR: a personal access token with `read:packages`). Unset = anonymous pull. |
-
-### Using it with the Daytona sandbox provider
-
-The same host image backs Daytona sandboxes, both CLI-launched
-(`zof-neutral sandbox create --provider daytona --server https://zof-neutral.example.com`) and server-managed
-(server config `sandbox.provider: daytona`). Daytona ingests
-the registry image into an internal snapshot on first use (the first
-launch from a given image takes minutes; later launches reuse the
-snapshot and take seconds). Override the ref with
-`ZOF_NEUTRAL_DAYTONA_HOST_IMAGE` or the server config's
-`sandbox.daytona.image`. See
-[`deploy/daytona/README.md`](../daytona/README.md) for the
-full provider guide (credentials, egress limits on Tier 1/2
-organizations, and security considerations).
 
 ## Docker sandboxes
 
