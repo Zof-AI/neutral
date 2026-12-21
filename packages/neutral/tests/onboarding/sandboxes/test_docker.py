@@ -823,9 +823,18 @@ def test_start_host_sweeps_orphans_at_most_once_per_interval() -> None:
     assert "zof-neutral-dead-4" in engine.containers  # rate-limited
 
 
-def test_start_host_survives_a_failing_sweep() -> None:
+def test_start_host_survives_a_failing_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
     engine = FakeEngine()
-    engine.fail["list_containers"] = DockerApiError(500, "list failed")
+    real_list = engine.list_containers
+    calls = {"n": 0}
+
+    def fails_once(labels: dict[str, str]) -> list[dict[str, Any]]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise DockerApiError(500, "list failed")
+        return real_list(labels)
+
+    monkeypatch.setattr(engine, "list_containers", fails_once)
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
@@ -1267,3 +1276,229 @@ def test_docker_check_accepts_allow_shared_kernel(
     allowed = CliRunner().invoke(sandbox, [*args, "--allow-shared-kernel"])
     assert allowed.exit_code == 0, allowed.output
     assert "allow_shared_kernel: true" in allowed.output
+
+
+# ── review follow-ups ──────────────────────────────────
+
+
+def test_maintenance_removes_expired_running_sandboxes() -> None:
+    engine = FakeEngine()
+    _orphan(engine, "zof-neutral-stopped-agent-1", state="running")
+    engine.containers["zof-neutral-stopped-agent-1"]["Labels"]["neutral.zof.ai/expires-at"] = "10"
+    launcher = _launcher(engine)
+    assert launcher.maintenance_interval_s is not None and launcher.maintenance_interval_s <= 60
+    launcher.run_maintenance()
+    assert "zof-neutral-stopped-agent-1" not in engine.containers
+
+
+def test_parse_docker_sets_a_maintenance_interval() -> None:
+    from zof_neutral.server.managed_hosts import parse_sandbox_config
+
+    cfg = parse_sandbox_config({"provider": "docker", "server_url": SERVER_URL})
+    assert cfg is not None
+    assert cfg.default.maintenance_interval_s == 60
+
+
+def test_shared_kernel_opt_in_logs_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    launcher = _launcher(FakeEngine(security_options=_ROOTFUL), allow_shared_kernel=True)
+    with caplog.at_level("WARNING", logger="zof_neutral.onboarding.sandboxes.docker"):
+        launcher.prepare()
+    assert any(
+        r.levelname == "WARNING" and "shared kernel" in r.getMessage() for r in caplog.records
+    )
+
+
+def test_docker_check_marks_the_shared_kernel_as_a_warning(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli_sandbox import sandbox
+
+    monkeypatch.setattr(docker_sbx, "_resolve_data_dir", lambda: tmp_path)
+    engine = FakeEngine(security_options=_ROOTFUL)
+    monkeypatch.setattr(docker_sbx, "HttpDockerEngine", _fake_engine_factory(engine))
+    result = CliRunner().invoke(
+        sandbox,
+        [
+            "docker-check",
+            "--server-container",
+            "server-container",
+            "--no-probe",
+            "--allow-shared-kernel",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "WARNING" in result.output and "shared kernel" in result.output
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "OPENAIKEY",
+        "GITHUBPAT",
+        "DB_PASS",
+        "MYSQL_PWD",
+        "SMTPPASSWD",
+        "MYSECRETVALUE",
+        "XTOKENX",
+        "SIGNINGKEYID",
+    ],
+)
+def test_env_refusal_catches_names_without_separators(name: str) -> None:
+    assert docker_sbx.is_credential_env_name(name)
+    with pytest.raises(DockerSandboxError):
+        DockerSandboxLauncher(engine=FakeEngine(), env=[name])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://user:pass@registry.example.com/simple",
+        "https://ghp_abc@github.com/org/repo.git",
+        "postgres://app:pw@db:5432/x",
+    ],
+)
+def test_env_value_with_url_credentials_is_refused(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("EXAMPLE_INDEX_URL", value)
+    engine = FakeEngine()
+    launcher = _launcher(engine, env=["EXAMPLE_INDEX_URL"])
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "credential_env_refused"
+    assert "EXAMPLE_INDEX_URL" in excinfo.value.message
+    assert value not in excinfo.value.message
+    assert not engine.containers
+
+
+def test_env_value_url_without_credentials_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EXAMPLE_INDEX_URL", "https://registry.example.com/simple?a=b@c")
+    engine = FakeEngine()
+    launcher = _launcher(engine, env=["EXAMPLE_INDEX_URL"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert sandbox_id in engine.containers
+
+
+# ── capacity, tmpfs and env scrub ──────────────────────
+
+
+def _running_sandbox(engine: FakeEngine, sandbox_id: str, *, instance: str, state: str) -> None:
+    _orphan(engine, sandbox_id, state=state, instance=instance)
+
+
+def test_launch_is_refused_at_the_host_wide_cap() -> None:
+    engine = FakeEngine()
+    # Another server instance on the same daemon counts too: the cap is per host.
+    _running_sandbox(engine, "zof-neutral-a-1", instance="default", state="running")
+    _running_sandbox(engine, "zof-neutral-b-1", instance="other", state="running")
+    _running_sandbox(engine, "zof-neutral-c-1", instance="default", state="exited")
+    launcher = _launcher(engine, max_concurrent=2)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    err = excinfo.value
+    assert err.reason == "sandbox_at_capacity"
+    assert "try again shortly" in err.message
+    assert not [c for c in engine.containers if c.startswith("zof-neutral-s-")]
+
+
+def test_launch_proceeds_below_the_cap() -> None:
+    engine = FakeEngine()
+    _running_sandbox(engine, "zof-neutral-a-1", instance="default", state="running")
+    launcher = _launcher(engine, max_concurrent=2)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert engine.containers[sandbox_id]["State"] == "running"
+
+
+def test_default_cap_is_four() -> None:
+    engine = FakeEngine()
+    for i in range(4):
+        _running_sandbox(engine, f"zof-neutral-r-{i}", instance="default", state="running")
+    launcher = _launcher(engine)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "sandbox_at_capacity"
+
+
+def test_cap_zero_refuses_every_launch() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=0)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "sandbox_at_capacity"
+    assert not engine.containers
+
+
+def test_cap_holds_across_launcher_instances_racing(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    engine = FakeEngine()
+    launchers = [_launcher(engine, max_concurrent=1) for _ in range(4)]
+    results: list[str] = []
+
+    def go(launcher: DockerSandboxLauncher) -> None:
+        try:
+            _start(launcher, launcher.provision("s"))
+            results.append("ok")
+        except DockerSandboxError as exc:
+            results.append(exc.reason)
+
+    threads = [threading.Thread(target=go, args=(launcher,)) for launcher in launchers]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results) == [
+        "ok",
+        "sandbox_at_capacity",
+        "sandbox_at_capacity",
+        "sandbox_at_capacity",
+    ]
+
+
+@pytest.mark.parametrize("value", [-1, 1001])
+def test_bad_cap_is_a_config_error(value: int) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), max_concurrent=value)
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_tmp_is_noexec() -> None:
+    tmpfs = _spec()["HostConfig"]["Tmpfs"]
+    for path in ("/tmp", "/var/tmp"):
+        options = tmpfs[path].split(",")
+        assert {"rw", "noexec", "nosuid", "nodev"} <= set(options)
+        assert any(o.startswith("size=") for o in options)
+
+
+def test_container_env_is_exactly_the_allowed_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Nothing from the server's own environment passes unless named.
+    monkeypatch.setenv("SOME_SERVER_SETTING", "x")
+    monkeypatch.setenv("DATABASE_URL", "postgres://app:pw@db/x")
+    engine = FakeEngine()
+    launcher = _launcher(engine, env=["TZ"])
+    monkeypatch.setenv("TZ", "UTC")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    assert set(_env(engine.containers[sandbox_id]["Spec"])) == {
+        "HOME",
+        "IS_SANDBOX",
+        "ZOF_NEUTRAL_HOST_ID",
+        "ZOF_NEUTRAL_HOST_NAME",
+        "ZOF_NEUTRAL_HOST_TOKEN",
+        "TZ",
+    }
+    assert set(_env(engine.containers[f"{sandbox_id}-gw"]["Spec"])) == {"PYTHONDONTWRITEBYTECODE"}
+
+
+def test_capacity_check_fails_closed_when_the_daemon_cannot_list() -> None:
+    engine = FakeEngine()
+    engine.fail["list_containers"] = DockerApiError(500, "list failed")
+    launcher = _launcher(engine)
+    with pytest.raises(DockerSandboxError) as excinfo:
+        _start(launcher, launcher.provision("s"))
+    assert excinfo.value.reason == "docker_api_error"
+    assert not engine.containers

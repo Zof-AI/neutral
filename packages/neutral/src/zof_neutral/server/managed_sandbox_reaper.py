@@ -60,6 +60,7 @@ class ManagedSandboxReaper:
         scan_batch_size: int = _DEFAULT_SCAN_BATCH_SIZE,
         reap_offline: bool = True,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        maintenance_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         """
         Configure the reaper without starting its loop.
@@ -73,6 +74,7 @@ class ManagedSandboxReaper:
             Deleted hosts and pending terminations are retried regardless.
         :param sleep: Awaits a delay in seconds between sweeps. Tests substitute
             one that records each delay instead of waiting.
+        :param maintenance_sleep: The same, between provider maintenance runs.
         """
         if scan_batch_size <= 0:
             raise ValueError("scan_batch_size must be positive")
@@ -82,7 +84,9 @@ class ManagedSandboxReaper:
         self._clock = clock
         self._scan_batch_size = scan_batch_size
         self._sleep = sleep
+        self._maintenance_sleep = maintenance_sleep
         self._task: asyncio.Task[None] | None = None
+        self._maintenance_tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
         """Start this server process's deployment-wide reaper loop."""
@@ -92,16 +96,39 @@ class ManagedSandboxReaper:
             self._run(),
             name="managed-sandbox-reaper",
         )
+        if not self._maintenance_tasks:
+            self._maintenance_tasks = [
+                asyncio.create_task(
+                    self._maintain(config.launcher_factory, config.maintenance_interval_s),
+                    name=f"sandbox-maintenance-{config.provider}",
+                )
+                for config in self._sandbox_config.configs
+                if config.maintenance_interval_s
+            ]
 
     async def shutdown(self) -> None:
         """Stop the reaper loop and wait for cancellation to settle."""
-        task = self._task
+        tasks = [*self._maintenance_tasks, *([self._task] if self._task else [])]
         self._task = None
-        if task is None:
-            return
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        self._maintenance_tasks = []
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
+
+    async def _maintain(
+        self, launcher_factory: Callable[[], SandboxHostLauncher], interval_s: float
+    ) -> None:
+        """Run a provider's upkeep on a timer, so it happens with no new launches."""
+        while True:
+            await self._maintenance_sleep(interval_s)
+            try:
+                await asyncio.to_thread(lambda: launcher_factory().run_maintenance())
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                _logger.exception("Sandbox provider maintenance failed; retrying later")
 
     async def sweep_once(self, *, now: int | None = None) -> int:
         """Run one complete cross-workspace sweep and return the reap count."""

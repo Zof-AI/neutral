@@ -92,6 +92,7 @@ REASON_DOCKER_API_ERROR = "docker_api_error"
 REASON_IMAGE_PULL_FAILED = "image_pull_failed"
 REASON_RUNTIME_UNAVAILABLE = "runtime_unavailable"
 REASON_ISOLATION_UNAVAILABLE = "isolation_unavailable"
+REASON_AT_CAPACITY = "sandbox_at_capacity"
 REASON_CREDENTIAL_ENV_REFUSED = "credential_env_refused"
 REASON_SERVER_CONTAINER_NOT_FOUND = "server_container_not_found"
 REASON_SERVER_URL_UNREACHABLE = "server_url_unreachable"
@@ -116,6 +117,9 @@ _KEY_BRIDGE_ROOT = f"{_STATE_DIR}/codex-native-key"
 _KEY_BRIDGE_ROOT_ENV_VAR = "ZOF_NEUTRAL_CODEX_NATIVE_KEY_BRIDGE_ROOT"
 
 _DEFAULT_MAX_LIFETIME_S = 24 * 60 * 60
+MAINTENANCE_INTERVAL_S = 60.0
+DEFAULT_MAX_CONCURRENT = 4
+MAX_CONCURRENT_LIMIT = 1000
 MAX_LIFETIME_LIMIT_S = 30 * 24 * 60 * 60
 # Seconds between timeout's TERM and its KILL at the end of a sandbox's lifetime.
 _LIFETIME_KILL_AFTER_S = 30
@@ -198,6 +202,8 @@ _CREDENTIAL_PARTS: frozenset[str] = frozenset(
         "SECRETS",
         "PASSWORD",
         "PASSWD",
+        "PASS",
+        "PWD",
         "PAT",
         "CREDENTIAL",
         "CREDENTIALS",
@@ -210,14 +216,21 @@ _CREDENTIAL_PARTS: frozenset[str] = frozenset(
     }
 )
 _CREDENTIAL_FRAGMENTS: tuple[str, ...] = (
-    "APIKEY",
+    "KEY",
     "TOKEN",
     "SECRET",
     "PASSWORD",
     "PASSWD",
     "CREDENTIAL",
-    "PRIVATEKEY",
 )
+_CREDENTIAL_SUFFIXES: tuple[str, ...] = ("PAT", "PASS", "PWD")
+# scheme://user:pass@host or scheme://token@host; the userinfo ends at the first "/".
+_URL_USERINFO_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/\s@]+@")
+
+# Serializes the capacity check across every launcher in this process; launches
+# reserved here but not yet visible on the daemon count toward the cap.
+_capacity_lock = threading.Lock()
+_inflight: set[str] = set()
 
 _sweep_lock = threading.Lock()
 _last_sweep: dict[str, float] = {}
@@ -234,6 +247,8 @@ def is_credential_env_name(name: str) -> bool:
     upper = name.upper()
     if any(fragment in upper for fragment in _CREDENTIAL_FRAGMENTS):
         return True
+    if upper.endswith(_CREDENTIAL_SUFFIXES):
+        return True
     return any(part in _CREDENTIAL_PARTS for part in re.split(r"[^A-Z0-9]+", upper))
 
 
@@ -242,6 +257,11 @@ def credential_env_names(names: Sequence[str]) -> list[str]:
     from zof_neutral.runner.model_relay_session import HOST_MODEL_CREDENTIAL_ENV_NAMES
 
     return [n for n in names if n in HOST_MODEL_CREDENTIAL_ENV_NAMES or is_credential_env_name(n)]
+
+
+def has_url_credentials(value: str) -> bool:
+    """Whether ``value`` holds a URL with a user or password, e.g. a private index URL."""
+    return _URL_USERINFO_RE.search(value) is not None
 
 
 def credential_env_message(names: Sequence[str]) -> str:
@@ -589,7 +609,7 @@ def build_container_spec(
         "Mounts": mounts,
         "ReadonlyRootfs": True,
         "Tmpfs": {
-            "/tmp": f"rw,nosuid,nodev,size={_TMP_SIZE_MB}m",
+            "/tmp": f"rw,noexec,nosuid,nodev,size={_TMP_SIZE_MB}m",
             "/var/tmp": f"rw,nosuid,nodev,noexec,size={_VAR_TMP_SIZE_MB}m",
         },
         "CapDrop": ["ALL"],
@@ -805,6 +825,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     """Server-managed hosts in hardened per-session Docker containers."""
 
     provider: ClassVar[str] = "docker"
+    # The in-box timeout can be stopped by the agent; this server-side sweep can't.
+    maintenance_interval_s: ClassVar[float | None] = MAINTENANCE_INTERVAL_S
     supports_cli_bootstrap: ClassVar[bool] = False
     can_resume: ClassVar[bool] = False
 
@@ -838,6 +860,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         deny_addresses: Sequence[str] | None = None,
         allow_shared_kernel: bool | None = None,
         max_lifetime_s: int | None = None,
+        max_concurrent: int | None = None,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time,
@@ -891,6 +914,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             else _parse_truthy(os.environ.get(ALLOW_SHARED_KERNEL_ENV_VAR))
         )
         self._max_lifetime_s = max_lifetime_s or _DEFAULT_MAX_LIFETIME_S
+        if max_concurrent is not None and not 0 <= max_concurrent <= MAX_CONCURRENT_LIMIT:
+            raise DockerSandboxError(
+                REASON_CONFIG_INVALID,
+                f"sandbox.docker.max_concurrent must be 0 to {MAX_CONCURRENT_LIMIT}",
+            )
+        self._max_concurrent = DEFAULT_MAX_CONCURRENT if max_concurrent is None else max_concurrent
         self._clock = clock
         self._network = network
         self._runtime = runtime
@@ -946,6 +975,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                     REASON_CONFIG_INVALID,
                     f"sandbox.docker.env names '{name}' but it is not set in the server's "
                     "environment; set it or remove it from the list",
+                )
+            if has_url_credentials(value):
+                raise DockerSandboxError(
+                    REASON_CREDENTIAL_ENV_REFUSED,
+                    f"the value of sandbox.docker.env name '{name}' holds a URL with a user or "
+                    "password; credentials never enter a Docker sandbox through env",
                 )
             resolved[name] = value
         return resolved
@@ -1110,7 +1145,18 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     def prepare(self) -> None:
         """Check the daemon is reachable and offers isolation we accept."""
         _runtime, isolation = self._resolve_isolation(self._client())
-        _logger.info("docker sandboxes run with isolation: %s", isolation)
+        self._log_isolation(isolation)
+
+    @staticmethod
+    def _log_isolation(isolation: str) -> None:
+        if isolation == ISOLATION_SHARED_KERNEL:
+            _logger.warning(
+                "docker sandboxes run on a shared kernel with the server (allow_shared_kernel); "
+                "a kernel escape reaches the Docker socket. Use gVisor, rootless Docker or "
+                "user namespaces outside a machine only you use"
+            )
+        else:
+            _logger.info("docker sandboxes run with isolation: %s", isolation)
 
     def provision(self, name: str) -> str:
         """Reserve a unique, Docker-safe name; nothing is created until :meth:`start_host`."""
@@ -1172,10 +1218,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         agent_name: str | None,
         secret_values: Sequence[str],
         wait: bool = True,
+        enforce_cap: bool = True,
     ) -> None:
         server_host, server_port = self._server_endpoint(server_url)
         engine = self._client()
         runtime, isolation = self._resolve_isolation(engine)
+        self._log_isolation(isolation)
         self._maybe_sweep_orphans()
         server_container = self._resolve_server_container(engine)
         egress = self._network == "egress"
@@ -1208,6 +1256,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             f"(network: {self._network}, runtime: {runtime or 'default'}, isolation: {isolation})"
         )
         try:
+            if enforce_cap:
+                self._reserve_slot(engine, sandbox_id)
             gateway_network = self._ensure_gateway_network(engine, server_container)
             relay_host = server_container or server_host
             gateway_spec = build_gateway_spec(
@@ -1248,6 +1298,27 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 REASON_DOCKER_UNAVAILABLE,
                 f"lost the Docker daemon while starting sandbox '{sandbox_id}' ({exc})",
             ) from None
+        finally:
+            with _capacity_lock:
+                _inflight.discard(sandbox_id)
+
+    def _reserve_slot(self, engine: DockerEngine, sandbox_id: str) -> None:
+        """Count every live sandbox on this Docker host, any server instance, then reserve one."""
+        labels = {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _ROLE_LABEL: _ROLE_VALUE}
+        with _capacity_lock:
+            live = {
+                str((c.get("Labels") or {}).get(_SANDBOX_LABEL) or "")
+                for c in engine.list_containers(labels)
+                if c.get("State") not in ("exited", "dead")
+            }
+            if len(live | _inflight) >= self._max_concurrent:
+                raise DockerSandboxError(
+                    REASON_AT_CAPACITY,
+                    f"this Docker host is at its limit of {self._max_concurrent} running "
+                    "sandboxes (sandbox.docker.max_concurrent); try again shortly, when a "
+                    "session ends",
+                )
+            _inflight.add(sandbox_id)
 
     def _create_container(
         self, engine: DockerEngine, name: str, image: str, spec: dict[str, Any]
@@ -1382,6 +1453,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 "the orphan sweep retries stopped sandboxes",
             )
 
+    def run_maintenance(self) -> None:
+        """Remove expired and stopped sandboxes; the server runs this on a timer."""
+        removed = self.sweep_orphans()
+        if removed:
+            _logger.info(
+                "removed %d expired or stopped docker sandbox(es): %s", len(removed), removed
+            )
+
     def is_running(self, sandbox_id: str) -> bool | None:
         """Whether the sandbox container runs; ``None`` when the daemon can't say."""
         if not _NAME_RE.fullmatch(sandbox_id):
@@ -1491,7 +1570,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                     "(install gVisor for stronger isolation)",
                 }.get(
                     isolation,
-                    "sandboxes run on a shared kernel with the server, as allow_shared_kernel "
+                    "WARNING: sandboxes run on a shared kernel with the server, as "
+                    "allow_shared_kernel "
                     "accepts; use this only on a machine you alone use",
                 ),
             )
@@ -1532,6 +1612,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 agent_name=None,
                 secret_values=(),
                 wait=False,
+                enforce_cap=False,
             )
             output = ""
             for _ in range(round(_PROBE_TIMEOUT_S / _START_POLL_S)):

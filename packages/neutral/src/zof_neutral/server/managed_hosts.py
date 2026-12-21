@@ -371,6 +371,8 @@ KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 # Docker sandboxes run until managed-session teardown removes them, so the
 # bound is policy: the same 7-day window as the other self-hosted providers.
 DOCKER_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
+# How often the server sweeps docker sandboxes past max_lifetime_s.
+DOCKER_MAINTENANCE_INTERVAL_S = 60.0
 
 # The cwsandbox launch-token TTL is NOT a constant: CW Sandbox's lifetime is
 # operator-overridable (ZOF_NEUTRAL_CWSANDBOX_MAX_LIFETIME_S), so the TTL is
@@ -972,6 +974,8 @@ class ManagedSandboxConfig:
         configures MCP servers inside the sandbox rather than through the
         server's registry. ``None`` uses the registry, as on a connected host.
         See :mod:`zof_neutral.server.session_mcp_selection`.
+    :param maintenance_interval_s: Seconds between the reaper's calls to the
+        launcher's ``run_maintenance``, e.g. docker's expiry sweep; ``None`` for none.
     """
 
     server_url: str
@@ -993,6 +997,7 @@ class ManagedSandboxConfig:
     default_profile_id: str | None = None
     stop_on_archive: bool = False
     mcp_selection: SessionMcpSelection | None = None
+    maintenance_interval_s: float | None = None
 
 
 class NoReachableModels(Exception):
@@ -2419,6 +2424,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         manages_profiles=manages_profiles,
         default_profile_id=default_profile_id,
         stop_on_archive=stop_on_archive,
+        maintenance_interval_s=DOCKER_MAINTENANCE_INTERVAL_S if provider == "docker" else None,
     )
 
 
@@ -3176,6 +3182,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "deny_addresses",
                 "allow_shared_kernel",
                 "max_lifetime_s",
+                "max_concurrent",
             },
             "sandbox.docker",
         )
@@ -3205,6 +3212,13 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
         raise ValueError(
             f"server config 'sandbox.docker.max_lifetime_s' must be at most {MAX_LIFETIME_LIMIT_S}"
         )
+    max_concurrent = (section or {}).get("max_concurrent")
+    if max_concurrent is not None and (
+        isinstance(max_concurrent, bool)
+        or not isinstance(max_concurrent, int)
+        or not 0 <= max_concurrent <= 1000
+    ):
+        raise ValueError("server config 'sandbox.docker.max_concurrent' must be 0 to 1000")
     memory_mb = _parse_provider_positive_int(raw, "docker", "memory_mb")
     pids_limit = _parse_provider_positive_int(raw, "docker", "pids_limit")
     instance = _parse_provider_string(raw, "docker", "instance")
@@ -3239,6 +3253,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             deny_addresses=deny_addresses,
             allow_shared_kernel=allow_shared_kernel,
             max_lifetime_s=max_lifetime_s,
+            max_concurrent=max_concurrent,
         )
 
     return _build
