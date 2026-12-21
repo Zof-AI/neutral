@@ -33,7 +33,7 @@ from zof_neutral.server.auth import (
     RESERVED_USER_LOCAL,
     AuthProvider,
     effective_admin,
-    local_single_user_enabled,
+    single_user_server,
 )
 from zof_neutral.server.live_access import keep_checking
 from zof_neutral.server.permissions import (
@@ -620,7 +620,7 @@ def _can_mutate_agent(
     permission_store: PermissionStore | None,
 ) -> bool:
     """Whether the caller satisfies the agent-ownership mutation gate."""
-    if permission_store is None or local_single_user_enabled():
+    if permission_store is None or single_user_server():
         return True
     if user_id is not None and effective_admin(permission_store.is_admin(user_id)):
         return True

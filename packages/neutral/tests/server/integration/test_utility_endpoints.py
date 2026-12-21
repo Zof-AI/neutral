@@ -281,6 +281,18 @@ async def test_info_single_user_false_without_marker(
     assert data["login_url"] is None
 
 
+async def test_info_single_user_false_with_accounts(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`zof-neutral start` sets the marker even with accounts on; Members and Share stay shown."""
+    monkeypatch.setenv("ZOF_NEUTRAL_LOCAL_SINGLE_USER", "1")
+    monkeypatch.delenv("ZOF_NEUTRAL_AUTH_PROVIDER", raising=False)
+    monkeypatch.setenv("ZOF_NEUTRAL_AUTH_ENABLED", "1")
+    resp = await client.get("/v1/info")
+    assert resp.status_code == 200
+    assert resp.json()["single_user"] is False
+
+
 async def test_info_advertises_installable_harnesses_when_enabled(
     app: FastAPI,
     client: httpx.AsyncClient,

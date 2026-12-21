@@ -45,7 +45,7 @@ def _multi_user(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     from zof_neutral.server.routes import _auth_helpers
 
-    monkeypatch.setattr(_auth_helpers, "local_single_user_enabled", lambda: False)
+    monkeypatch.setattr(_auth_helpers, "single_user_server", lambda: False)
 
 
 @pytest.fixture()
