@@ -2821,7 +2821,7 @@ async def test_failed_run_releases_its_binding_without_deleting_a_peers_sandbox(
         name="failed-run",
         user_id="local",
         token="test-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-failed",
         token_expires_at=int(time.time()) + 3600,
     )
@@ -2836,7 +2836,7 @@ async def test_failed_run_releases_its_binding_without_deleting_a_peers_sandbox(
             server_url="https://test.example.com",
             launcher_factory=lambda: launcher,
             token_ttl_s=3600,
-            provider="modal",
+            provider="docker",
         )
     )
     await fire_mod._terminate_run_sandbox(

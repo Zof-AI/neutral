@@ -2336,7 +2336,7 @@ async def test_fork_reversed_native_spelling_carry_gating(
 
 
 def _arm_managed_app(
-    app: FastAPI, monkeypatch: pytest.MonkeyPatch, *, provider: str = "modal"
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch, *, provider: str = "docker"
 ) -> list[dict[str, Any]]:
     """
     Wire the app for managed forks and capture the scheduled launches.
@@ -2348,7 +2348,7 @@ def _arm_managed_app(
 
     :param app: The app under test.
     :param monkeypatch: Fixture used to swap the background launch.
-    :param provider: Sandbox provider to configure. ``"modal"`` (default) is
+    :param provider: Sandbox provider to configure. ``"docker"`` (default) is
         single-repo; pass ``"kubernetes"`` for a multi-repo provider.
     :returns: The list the recorder appends each launch's kwargs to.
     """
@@ -2386,7 +2386,7 @@ async def test_fork_managed_schedules_sandbox_launch(
 
     resp = client.post(
         "/v1/sessions/e9f8f58523cec9a57d3bdf93be543e8c/fork",
-        json={"host_type": "managed", "sandbox_provider": "modal"},
+        json={"host_type": "managed", "sandbox_provider": "docker"},
     )
 
     assert resp.status_code == 201, f"got {resp.status_code}: {resp.text}"
@@ -2394,7 +2394,7 @@ async def test_fork_managed_schedules_sandbox_launch(
     assert len(launches) == 1, "a managed fork must schedule exactly one sandbox launch"
     launch = launches[0]
     assert launch["session_id"] == body["id"]
-    assert launch["provider"] == "modal"
+    assert launch["provider"] == "docker"
     # No repository on either side, so the clone gets an empty sandbox.
     assert launch["repos"] == []
     assert conv_store.label_writes == []
@@ -2649,7 +2649,7 @@ async def test_fork_managed_explicit_workspaces_replace_source_repositories(
     conv_store = _ConversationStore(conversations={conv.id: conv})
     app = _build_app(conv_store)
     launches = _arm_managed_app(
-        app, monkeypatch, provider="modal" if selected_count == 1 else "kubernetes"
+        app, monkeypatch, provider="docker" if selected_count == 1 else "kubernetes"
     )
     client = TestClient(app)
     selected = [
@@ -2857,7 +2857,7 @@ async def test_fork_managed_rejects_unoffered_provider(
 
     resp = client.post(
         "/v1/sessions/e9f8f58523cec9a57d3bdf93be543e8c/fork",
-        json={"host_type": "managed", "sandbox_provider": "daytona"},
+        json={"host_type": "managed", "sandbox_provider": "kubernetes"},
     )
 
     assert resp.status_code == 400, f"got {resp.status_code}: {resp.text}"
@@ -2871,7 +2871,7 @@ async def test_fork_managed_rejects_multiple_repos_on_single_repo_provider(
     monkeypatch: pytest.MonkeyPatch, explicit_selection: bool
 ) -> None:
     """A multi-repo source forked onto a single-repo provider fails the POST with
-    a clear 400 (modal is exec-model → single-repo), rather than a background
+    a clear 400 (docker is exec-model → single-repo), rather than a background
     clone failure. The web picker caps this per provider; this guards the API."""
     conv = _make_conversation(
         labels={
@@ -2881,7 +2881,7 @@ async def test_fork_managed_rejects_multiple_repos_on_single_repo_provider(
     )
     conv_store = _ConversationStore(conversations={"e9f8f58523cec9a57d3bdf93be543e8c": conv})
     app = _build_app(conv_store)
-    launches = _arm_managed_app(app, monkeypatch)  # provider "modal" (single-repo)
+    launches = _arm_managed_app(app, monkeypatch)  # provider "docker" (single-repo)
     client = TestClient(app)
 
     resp = client.post(

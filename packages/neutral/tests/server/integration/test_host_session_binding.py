@@ -27,7 +27,7 @@ from tests.server.helpers import (
     HostStartInvocation,
     build_agent_bundle,
     create_test_agent,
-    install_fake_modal_launcher,
+    install_fake_docker_launcher,
 )
 from tests.server.helpers import websocket_scope as _websocket_scope
 from zof_neutral.cli_auth import ZOF_NEUTRAL_SLICE_KEY_HEADER
@@ -400,7 +400,7 @@ async def managed_session_env(
     """Full app wired for managed-host sessions (no real sandbox).
 
     Builds the production ``create_app`` with host + managed-host
-    stores and a modal ``sandbox:`` config, so a
+    stores and a docker ``sandbox:`` config, so a
     ``host_type="managed"`` create exercises the real route, tunnel,
     and store paths end to end. Only the sandbox itself is fake.
 
@@ -449,14 +449,14 @@ def _managed_app(
         ),
         comment_store=SqlAlchemyCommentStore(db_uri),
         host_store=host_store,
-        # The production YAML parse path: its modal factory resolves
+        # The production YAML parse path: its docker factory resolves
         # ModalSandboxLauncher at call time, which the test substitutes
-        # via install_fake_modal_launcher.
+        # via install_fake_docker_launcher.
         sandbox_config=parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed-test.example.com",
-                "modal": {"image": "docker.io/test/zof-neutral-host:latest"},
+                "docker": {"image": "docker.io/test/zof-neutral-host:latest"},
             }
         ),
     )
@@ -620,7 +620,7 @@ async def test_managed_session_create_end_to_end(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     # A tab that lists the row on the create's ``session_added`` push routes
     # the session by the requested-host label until the host binds, so the
@@ -693,7 +693,7 @@ async def test_managed_session_create_end_to_end(
     assert host is not None
     assert host.user_id == RESERVED_USER_LOCAL
     assert host.status == "online"
-    assert host.sandbox_provider == "modal"
+    assert host.sandbox_provider == "docker"
     assert host.sandbox_id == "sb-fake-1"
     assert host.name == f"managed-{conv.host_id[:8]}"
 
@@ -741,7 +741,7 @@ async def test_deleting_one_session_keeps_a_shared_sandbox_host(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="shared-host-agent")
     resp = await env.client.post(
@@ -802,7 +802,7 @@ async def test_managed_session_create_with_repo_workspace_binds_cloned_dir(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-repo-agent")
     resp = await env.client.post(
@@ -856,7 +856,7 @@ async def test_managed_session_create_rejects_a_taken_host_id(
         name="managed-01234567",
         user_id=RESERVED_USER_LOCAL,
         token="tok-taken",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-taken",
         token_expires_at=2**31 - 1,
     )
@@ -919,7 +919,7 @@ async def test_managed_create_without_host_id_keys_the_host_for_a_keyed_sharded_
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     agent = await create_test_agent(env.client, name="managed-keyed-create-agent")
 
     resp = await env.client.post(
@@ -979,7 +979,7 @@ async def test_managed_multipart_bundle_create_end_to_end(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     bundle = build_agent_bundle(name="managed-multipart-e2e-agent")
     metadata: dict[str, object] = {"host_type": "managed"}
@@ -1011,7 +1011,7 @@ async def test_managed_multipart_bundle_create_end_to_end(
     assert host is not None
     assert host.user_id == RESERVED_USER_LOCAL
     assert host.status == "online"
-    assert host.sandbox_provider == "modal"
+    assert host.sandbox_provider == "docker"
     assert host.sandbox_id == "sb-fake-1"
     del tunnels
 
@@ -1069,7 +1069,7 @@ async def test_managed_session_create_rejects_unconfigured_provider(
     A create naming a provider the server doesn't offer is a synchronous
     400 (validated at POST, before the background launch), and the error
     names what IS available so the user can correct it. This env offers
-    only modal, so 'nope' is rejected with modal listed.
+    only docker, so 'nope' is rejected with docker listed.
     """
     agent = await create_test_agent(managed_session_env.client, name="managed-bad-provider-agent")
     resp = await managed_session_env.client.post(
@@ -1078,7 +1078,7 @@ async def test_managed_session_create_rejects_unconfigured_provider(
     )
     assert resp.status_code == 400, resp.text
     assert "nope" in resp.text
-    assert "modal" in resp.text
+    assert "docker" in resp.text
 
 
 async def test_managed_session_create_without_config_fails_clearly(
@@ -1144,7 +1144,7 @@ async def test_managed_create_returns_during_provision_and_message_rendezvouses(
     env = managed_session_env
     gate = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=gate, fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-rendezvous-agent")
     resp = await env.client.post(
@@ -1165,7 +1165,7 @@ async def test_managed_create_returns_during_provision_and_message_rendezvouses(
     assert snapshot.json()["sandbox_status"] == {
         "stage": "provisioning",
         "error": None,
-        "provider": "modal",
+        "provider": "docker",
         "details": None,
     }
 
@@ -1295,13 +1295,13 @@ async def test_session_moves_from_its_host_onto_a_new_managed_sandbox(
     # Held at provision so the response is read before the launch moves on.
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-to-sandbox-agent")
     env.conv_store.set_labels(session_id, _STALE_SANDBOX_LABELS)
 
     resp = await env.client.post(
         f"/v1/sessions/{session_id}/managed-host",
-        json={"sandbox_provider": "modal", "host_id": _MOVED_SANDBOX_HOST_ID},
+        json={"sandbox_provider": "docker", "host_id": _MOVED_SANDBOX_HOST_ID},
     )
 
     assert resp.status_code == 202, resp.text
@@ -1333,7 +1333,7 @@ async def test_session_moves_from_its_host_onto_a_new_managed_sandbox(
     assert conv.runner_id is not None and conv.runner_id.startswith("runner_token_")
     sandbox_host = env.host_store.get_host(_MOVED_SANDBOX_HOST_ID)
     assert sandbox_host is not None
-    assert sandbox_host.sandbox_provider == "modal"
+    assert sandbox_host.sandbox_provider == "docker"
     assert sandbox_host.user_id == RESERVED_USER_LOCAL
     assert env.host_store.get_host(_LAPTOP_HOST_ID) is not None
     del tunnels
@@ -1355,7 +1355,7 @@ async def test_message_sent_while_a_moved_session_provisions_waits_for_the_sandb
     env = managed_session_env
     gate = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=gate, fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-rendezvous-agent")
 
     resp = await env.client.post(f"/v1/sessions/{session_id}/managed-host", json={})
@@ -1410,7 +1410,7 @@ async def test_concurrent_sandbox_moves_launch_one_sandbox(
     env = managed_session_env
     gate = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=gate, fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-race-agent")
 
     responses = await asyncio.gather(
@@ -1536,7 +1536,7 @@ async def test_host_launch_while_the_sandbox_provisions_is_refused(
     start, host_futures = _fake_host_connector(env, asyncio.get_running_loop())
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=start, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-held-claim-agent")
 
     resp = await env.client.post(f"/v1/sessions/{session_id}/managed-host", json={})
@@ -1579,7 +1579,7 @@ async def test_released_claim_lets_another_host_keep_the_session(
     start, host_futures = _fake_host_connector(env, asyncio.get_running_loop())
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=start, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-superseded-agent")
 
     resp = await env.client.post(f"/v1/sessions/{session_id}/managed-host", json={})
@@ -1634,7 +1634,7 @@ async def test_released_claim_keeps_the_winner_when_the_old_sandbox_fails_to_sta
     env = managed_session_env
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=provisioned, fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-obsolete-agent")
 
     resp = await env.client.post(f"/v1/sessions/{session_id}/managed-host", json={})
@@ -2032,7 +2032,7 @@ async def test_session_stays_with_a_refused_move_until_its_rollback_finishes(
     monkeypatch.setattr(env.conv_store, "set_host_id", compete_then_restore)
 
     resp = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
 
     assert resp.status_code == 400, resp.text
@@ -2249,7 +2249,7 @@ async def test_message_after_the_move_claims_waits_for_the_sandbox(
 
     env = managed_session_env
     gate = threading.Event()
-    install_fake_modal_launcher(
+    install_fake_docker_launcher(
         monkeypatch, FakeSandboxLauncher(provision_gate=gate, fail_on_host_start=True)
     )
     session_id = await _session_released_from_laptop(env, agent_name="move-claim-message-agent")
@@ -2472,7 +2472,7 @@ async def test_shutdown_after_the_sandbox_runner_starts_keeps_held_messages(
     start, host_futures = _fake_host_connector(env, asyncio.get_running_loop())
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=start, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     waiting = asyncio.Event()
 
     async def runner_never_connects(_runner_id: str, *, timeout_s: float) -> object:
@@ -2582,7 +2582,7 @@ async def test_sandbox_bound_on_another_replica_hands_over_without_the_claim(
     monkeypatch.setattr(env.conv_store, "clear_runner_id", recover_there_then_hand_over)
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=online_elsewhere, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-cross-replica-agent")
 
     resp = await env.client.post(f"/v1/sessions/{session_id}/managed-host", json={})
@@ -2629,7 +2629,7 @@ async def test_refused_sandbox_move_releases_its_claim_when_restoring_labels_fai
     monkeypatch.setattr(env.conv_store, "set_labels", fail_restoring)
 
     resp = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
 
     assert resp.status_code == 400, resp.text
@@ -2652,7 +2652,7 @@ async def test_message_on_another_replica_before_the_move_detaches_waits_for_the
     """
     env = managed_session_env
     fake = FakeSandboxLauncher(fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-replica-message-agent")
     env.host_store.set_offline(_LAPTOP_HOST_ID)
     other_app, _, _ = _managed_app(db_uri, tmp_path / "replica-a")
@@ -2717,7 +2717,7 @@ async def test_message_sent_as_the_move_detaches_waits_for_the_sandbox(
     """
     env = managed_session_env
     fake = FakeSandboxLauncher(fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _session_released_from_laptop(env, agent_name="move-detach-message-agent")
     loop = asyncio.get_running_loop()
     clear_host_binding = env.conv_store.clear_host_binding
@@ -2784,7 +2784,7 @@ async def test_rebind_as_a_refused_sandbox_move_rolls_back_keeps_the_winner(
     monkeypatch.setattr(env.conv_store, "set_host_id", set_host_id_after_a_rebind)
 
     resp = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
 
     assert resp.status_code == 400, resp.text
@@ -2874,7 +2874,7 @@ async def test_refused_sandbox_move_restores_the_session_binding(
     env.conv_store.set_labels(session_id, _STALE_SANDBOX_LABELS)
 
     resp = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
 
     assert resp.status_code == 400, resp.text
@@ -2970,7 +2970,7 @@ async def test_sandbox_move_refuses_without_touching_the_session(
             name="managed-01234567",
             user_id=RESERVED_USER_LOCAL,
             token="tok-taken",
-            provider="modal",
+            provider="docker",
             sandbox_id="sb-taken",
             token_expires_at=2**31 - 1,
         )
@@ -2997,7 +2997,7 @@ async def test_sandbox_move_refuses_without_touching_the_session(
             name="managed-01234567",
             user_id=RESERVED_USER_LOCAL,
             token="tok-current",
-            provider="modal",
+            provider="docker",
             sandbox_id="sb-current",
             token_expires_at=2**31 - 1,
         )
@@ -3059,14 +3059,14 @@ async def test_hostless_session_attaches_a_new_managed_sandbox(
     _start_fake_sandbox_host, host_futures = _fake_host_connector(env, asyncio.get_running_loop())
     provisioned = threading.Event()
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host, provision_gate=provisioned)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _hostless_session(
         env, agent_name="attach-sandbox-agent", workspace=recorded_workspace
     )
 
     resp = await env.client.post(
         f"/v1/sessions/{session_id}/managed-host",
-        json={"sandbox_provider": "modal", "host_id": _MOVED_SANDBOX_HOST_ID},
+        json={"sandbox_provider": "docker", "host_id": _MOVED_SANDBOX_HOST_ID},
     )
 
     assert resp.status_code == 202, resp.text
@@ -3092,7 +3092,7 @@ async def test_hostless_session_attaches_a_new_managed_sandbox(
     assert conv.workspace == "/root/workspace"
     assert conv.runner_id is not None and conv.runner_id.startswith("runner_token_")
     sandbox_host = env.host_store.get_host(_MOVED_SANDBOX_HOST_ID)
-    assert sandbox_host is not None and sandbox_host.sandbox_provider == "modal"
+    assert sandbox_host is not None and sandbox_host.sandbox_provider == "docker"
     del tunnels
 
 
@@ -3120,9 +3120,9 @@ async def test_attach_refused_while_a_sandbox_is_already_starting(
 
     tracker.fail(session_id, "provider quota exceeded")
     retry = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
-    # Past the guard: only this server's missing "e2b" configuration refuses it.
+    # Past the guard: only this server's missing "kubernetes" configuration refuses it.
     assert retry.status_code == 400, retry.text
     assert "not configured" in retry.json()["error"]["message"]
 
@@ -3137,7 +3137,7 @@ async def test_concurrent_sandbox_attaches_launch_one_sandbox(
     env = managed_session_env
     gate = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=gate, fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _hostless_session(env, agent_name="attach-race-agent")
 
     responses = await asyncio.gather(
@@ -3179,7 +3179,7 @@ async def test_attach_whose_launch_ends_leaves_the_session_hostless_and_usable(
         fail_on_host_start=ending == "fails",
         provision_gate=gate,
     )
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _hostless_session(env, agent_name="attach-ends-agent")
     tracker = env.app.state.managed_launches
 
@@ -3242,7 +3242,7 @@ async def test_runner_left_on_a_session_with_no_host_is_released_before_it_attac
     """A stale runner on a host-less session refuses the attach until it is released."""
     env = managed_session_env
     fake = FakeSandboxLauncher(fail_on_host_start=True)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
     session_id = await _hostless_session(env, agent_name="attach-stale-runner-agent")
     assert env.conv_store.set_runner_id(session_id, "runner_stale")
 
@@ -3269,7 +3269,7 @@ async def test_refused_attach_leaves_the_session_without_a_host_or_claim(
     env.conv_store.set_labels(session_id, _STALE_SANDBOX_LABELS)
 
     resp = await env.client.post(
-        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "e2b"}
+        f"/v1/sessions/{session_id}/managed-host", json={"sandbox_provider": "kubernetes"}
     )
 
     assert resp.status_code == 400, resp.text
@@ -3328,7 +3328,7 @@ async def test_managed_launch_progress_surfaces_on_snapshot_and_stream(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(provision_gate=gate, on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-progress-agent")
     resp = await env.client.post(
@@ -3351,7 +3351,7 @@ async def test_managed_launch_progress_surfaces_on_snapshot_and_stream(
     assert snapshot.json()["sandbox_status"] == {
         "stage": "provisioning",
         "error": None,
-        "provider": "modal",
+        "provider": "docker",
         "details": None,
     }
 
@@ -3399,7 +3399,7 @@ async def test_managed_launch_progress_surfaces_on_snapshot_and_stream(
     # bound; "failed" here means the launch itself broke.
     assert stages == ["cloning", "starting", "connecting", "ready"]
     # Later stages keep the provider seeded at create, so the web UI keeps naming it.
-    assert providers == {"modal"}
+    assert providers == {"docker"}
 
     # A settled launch clears the snapshot field — from here the
     # session looks like any host-bound session and a reloading
@@ -3470,7 +3470,7 @@ async def test_managed_launch_action_required_reaches_snapshot_and_stream(
         assert snapshot.json()["sandbox_status"] == {
             "stage": "action_required",
             "error": None,
-            "provider": "modal",
+            "provider": "docker",
             "details": details,
         }
     finally:
@@ -3527,7 +3527,7 @@ async def test_subagent_session_reuses_managed_sandbox_runner(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-subagent-parent")
     resp = await env.client.post(
@@ -3618,7 +3618,7 @@ async def test_message_relaunches_dead_managed_sandbox(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-relaunch-agent")
     create: dict[str, object] = {"agent_id": agent["id"], "host_type": "managed"}
@@ -3729,16 +3729,16 @@ async def test_resumable_managed_wake_ignores_stale_db_liveness(
     conv_store = SqlAlchemyConversationStore(db_uri)
     host_store.register_managed_host(
         host_id="40bb7200abc8ed27d5b2fcbfad8e89d2",
-        name="managed-stale-live-islo",
+        name="managed-stale-live-kubernetes",
         user_id=RESERVED_USER_LOCAL,
-        token="tok-stale-live-islo",
-        provider="islo",
-        sandbox_id="sb-stale-live-islo",
+        token="tok-stale-live-kubernetes",
+        provider="kubernetes",
+        sandbox_id="sb-stale-live-kubernetes",
         token_expires_at=2**31 - 1,
     )
     host_store.upsert_on_connect(
         host_id="40bb7200abc8ed27d5b2fcbfad8e89d2",
-        name="managed-stale-live-islo",
+        name="managed-stale-live-kubernetes",
         user_id=RESERVED_USER_LOCAL,
     )
     conv = conv_store.create_conversation(
@@ -3747,13 +3747,13 @@ async def test_resumable_managed_wake_ignores_stale_db_liveness(
         workspace="/root/workspace",
     )
     fake = FakeSandboxLauncher(can_resume=True)
-    fake.provider = "islo"  # type: ignore[misc]
+    fake.provider = "kubernetes"  # type: ignore[misc]
     config = ManagedSandboxDeployment.single(
         ManagedSandboxConfig(
             server_url="https://managed-test.example.com",
             launcher_factory=lambda: fake,
             token_ttl_s=3600,
-            provider="islo",
+            provider="kubernetes",
         )
     )
     tracker = ManagedLaunchTracker()
@@ -3782,7 +3782,7 @@ async def test_resumable_managed_wake_ignores_stale_db_liveness(
             conversation_store=conv_store,
         )
     assert exc.value.code == ErrorCode.WRONG_REPLICA
-    assert calls == ["wake islo"]
+    assert calls == ["wake kubernetes"]
 
 
 async def test_resumable_managed_wake_drops_fresh_local_tunnels_when_provider_paused(
@@ -3796,16 +3796,16 @@ async def test_resumable_managed_wake_drops_fresh_local_tunnels_when_provider_pa
     conv_store = SqlAlchemyConversationStore(db_uri)
     host_store.register_managed_host(
         host_id="055e31f38d07908f171ebad4ff5cbe9c",
-        name="managed-stale-tunnel-islo",
+        name="managed-stale-tunnel-kubernetes",
         user_id=RESERVED_USER_LOCAL,
-        token="tok-stale-tunnel-islo",
-        provider="islo",
-        sandbox_id="sb-stale-tunnel-islo",
+        token="tok-stale-tunnel-kubernetes",
+        provider="kubernetes",
+        sandbox_id="sb-stale-tunnel-kubernetes",
         token_expires_at=2**31 - 1,
     )
     host_store.upsert_on_connect(
         host_id="055e31f38d07908f171ebad4ff5cbe9c",
-        name="managed-stale-tunnel-islo",
+        name="managed-stale-tunnel-kubernetes",
         user_id=RESERVED_USER_LOCAL,
     )
     conv = conv_store.create_conversation(
@@ -3819,14 +3819,14 @@ async def test_resumable_managed_wake_drops_fresh_local_tunnels_when_provider_pa
     assert host_store.is_online("055e31f38d07908f171ebad4ff5cbe9c") is True
 
     fake = FakeSandboxLauncher(can_resume=True)
-    fake.provider = "islo"  # type: ignore[misc]
+    fake.provider = "kubernetes"  # type: ignore[misc]
     fake.is_running = lambda _sandbox_id: False  # type: ignore[method-assign]
     config = ManagedSandboxDeployment.single(
         ManagedSandboxConfig(
             server_url="https://managed-test.example.com",
             launcher_factory=lambda: fake,
             token_ttl_s=3600,
-            provider="islo",
+            provider="kubernetes",
         )
     )
     tracker = ManagedLaunchTracker()
@@ -3891,7 +3891,7 @@ def _register_managed_wake_host(host_store: HostStore, host_id: str, *, connecte
         name=name,
         user_id=RESERVED_USER_LOCAL,
         token=f"tok-{host_id[:8]}",
-        provider="islo",
+        provider="kubernetes",
         sandbox_id=f"sb-{host_id[:8]}",
         token_expires_at=2**31 - 1,
     )
@@ -3917,13 +3917,13 @@ def _managed_wake_session(host_id: str, *, keyed: bool) -> SimpleNamespace:
 
 def _resumable_managed_wake_config() -> ManagedSandboxDeployment:
     fake = FakeSandboxLauncher(can_resume=True)
-    fake.provider = "islo"  # type: ignore[misc]
+    fake.provider = "kubernetes"  # type: ignore[misc]
     return ManagedSandboxDeployment.single(
         ManagedSandboxConfig(
             server_url="https://managed-test.example.com",
             launcher_factory=lambda: fake,
             token_ttl_s=3600,
-            provider="islo",
+            provider="kubernetes",
         )
     )
 
@@ -4836,7 +4836,7 @@ async def test_cancel_managed_launch_tasks_returns_while_provision_parked(
     env = managed_session_env
     gate = threading.Event()
     fake = FakeSandboxLauncher(provision_gate=gate)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-shutdown-agent")
     resp = await env.client.post(
@@ -4877,9 +4877,9 @@ async def test_lifespan_shutdown_drains_for_the_configured_time(
         host_store=HostStore(db_uri),
         sandbox_config=parse_sandbox_config(
             {
-                "provider": "modal",
+                "provider": "docker",
                 "server_url": "https://managed-test.example.com",
-                "modal": {"image": "docker.io/test/zof-neutral-host:latest"},
+                "docker": {"image": "docker.io/test/zof-neutral-host:latest"},
                 "shutdown_drain_s": 7,
             }
         ),
@@ -4921,7 +4921,7 @@ async def test_shutdown_waits_for_an_in_flight_launch_to_bind_its_host(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(provision_gate=gate, on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-shutdown-drain-agent")
     resp = await env.client.post(
@@ -4977,7 +4977,7 @@ async def test_shutdown_cancelling_the_bind_write_keeps_the_session_startable(
         )
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
-    install_fake_modal_launcher(
+    install_fake_docker_launcher(
         monkeypatch, FakeSandboxLauncher(on_host_start=_start_fake_sandbox_host)
     )
     writing = threading.Event()
@@ -5059,7 +5059,7 @@ async def test_managed_session_deleted_during_provision_terminates_sandbox(
         host_futures.append(asyncio.wrap_future(future, loop=loop))
 
     fake = FakeSandboxLauncher(provision_gate=gate, on_host_start=_start_fake_sandbox_host)
-    install_fake_modal_launcher(monkeypatch, fake)
+    install_fake_docker_launcher(monkeypatch, fake)
 
     agent = await create_test_agent(env.client, name="managed-delete-race-agent")
     resp = await env.client.post(
@@ -5105,7 +5105,7 @@ async def test_delete_reaped_managed_session_removes_durable_host(
         name="managed-reaped-delete",
         user_id=RESERVED_USER_LOCAL,
         token="managed-reaped-delete-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-reaped-delete",
         token_expires_at=int(time.time()) + 3600,
     )
@@ -5150,7 +5150,7 @@ async def test_delete_managed_session_forwards_capture_logs(
         name="managed-capture-delete",
         user_id=RESERVED_USER_LOCAL,
         token="managed-capture-delete-token",
-        provider="modal",
+        provider="docker",
         sandbox_id="sb-capture-delete",
         token_expires_at=int(time.time()) + 3600,
     )

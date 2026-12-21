@@ -68,7 +68,7 @@ export const ManagedSandbox: Story = {
         name: "managed-runtime",
         owner: "system",
         status: "online",
-        sandbox_provider: "lakebox",
+        sandbox_provider: "acme",
       },
       true,
     ),

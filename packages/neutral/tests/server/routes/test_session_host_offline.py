@@ -188,7 +188,7 @@ async def test_host_live_on_another_replica_is_not_offline() -> None:
 
 async def test_managed_sandbox_is_not_offline() -> None:
     """The server wakes managed sandboxes; telling the user to start one is wrong."""
-    managed = _host(sandbox_provider="modal")
+    managed = _host(sandbox_provider="docker")
     assert (
         await _session_offline_host_id(
             _conv(_HOST_ID), _state(connected=False, host=managed), _ConversationStore()

@@ -608,7 +608,7 @@ async def test_role_start_claim_survives_concurrency_and_an_unfinished_create(
                 name="role-sandbox",
                 user_id=ALICE,
                 token="sandbox-token",
-                provider="modal",
+                provider="docker",
                 sandbox_id="sb-stopped-role",
                 token_expires_at=2**31 - 1,
             )
@@ -623,7 +623,7 @@ async def test_role_start_claim_survives_concurrency_and_an_unfinished_create(
                     server_url="https://sandbox.example.test",
                     launcher_factory=lambda: launcher,
                     token_ttl_s=3600,
-                    provider="modal",
+                    provider="docker",
                 )
             )
             assert not hosts.is_online(host_id)

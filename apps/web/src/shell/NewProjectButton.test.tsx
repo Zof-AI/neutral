@@ -80,8 +80,8 @@ const projectServerInfo = {
   features: { project_repository_creation: true },
   factory_project_runtime_validation: true,
   managed_sandboxes_enabled: true,
-  sandbox_provider: "modal",
-  sandbox_providers: ["modal", "daytona"],
+  sandbox_provider: "docker",
+  sandbox_providers: ["docker", "acme"],
 };
 
 function projectButton(hostId: string | null, hosts: Host[] = [], inPalette = false) {
@@ -660,7 +660,7 @@ describe("NewProjectButton project repositories", () => {
     renderButton([laptop]);
 
     nameProject("Garden");
-    selectRunOn("Modal Sandbox");
+    selectRunOn("Docker Sandbox");
     expect(screen.queryByRole("radio", { name: "Folder" })).toBeNull();
     typeRepository(repoUrl, "dev");
     fireEvent.click(screen.getByTestId("new-project-confirm"));
@@ -672,7 +672,7 @@ describe("NewProjectButton project repositories", () => {
         name: "Garden",
         config: {
           host_id: "__sandbox__",
-          sandbox_provider: "modal",
+          sandbox_provider: "docker",
           repository: { url: repoUrl, branch: "dev" },
         },
       },
@@ -768,7 +768,7 @@ describe("NewProjectButton project repositories", () => {
     ["an older server omits the feature", {}],
     ["the feature is turned off", { project_repository_creation: false }],
   ])("keeps the folder-only dialog when %s", (_label, features) => {
-    mocks.serverInfo = { managed_sandboxes_enabled: true, sandbox_providers: ["modal"], features };
+    mocks.serverInfo = { managed_sandboxes_enabled: true, sandbox_providers: ["docker"], features };
     renderButton([laptop]);
 
     expect(screen.queryByLabelText("Run on")).toBeNull();
@@ -1171,7 +1171,7 @@ describe("Factory during project creation", () => {
       button: 0,
       pointerType: "mouse",
     });
-    fireEvent.click(screen.getByRole("option", { name: "Modal Sandbox" }));
+    fireEvent.click(screen.getByRole("option", { name: "Docker Sandbox" }));
     fireEvent.click(screen.getByTestId("new-project-confirm"));
 
     await waitFor(() => expect(mocks.onCreated).toHaveBeenCalledWith("Garden"));

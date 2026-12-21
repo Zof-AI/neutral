@@ -547,7 +547,7 @@ async def test_moving_an_archived_session_to_a_sandbox_does_not_schedule_a_teard
 
 
 class _SecondProviderLauncher(FakeSandboxLauncher):
-    provider = "e2b"
+    provider = "kubernetes"
 
 
 @pytest.mark.parametrize("second_stops", [True, False], ids=["second-on", "second-off"])
@@ -575,7 +575,7 @@ async def test_uses_the_setting_of_the_provider_that_launched_the_host(db_uri, s
         )
     )
     launched = await launch_managed_host(
-        config=deployment, owner=_OWNER, host_store=host_store, provider="e2b"
+        config=deployment, owner=_OWNER, host_store=host_store, provider="kubernetes"
     )
     conv = conversations.create_conversation(host_id=launched.host_id, workspace="/workspace")
     conversations.update_conversation(conv.id, archived=True)
@@ -593,15 +593,18 @@ def _stop_settings(raw: dict) -> dict[str | None, bool]:
 
 
 def test_parses_stop_on_archive_per_provider():
-    base = {"provider": "modal", "server_url": "https://srv.example.com"}
-    assert _stop_settings(base) == {"modal": False}
-    assert _stop_settings({**base, "stop_on_archive": True}) == {"modal": True}
+    base = {"provider": "docker", "server_url": "https://srv.example.com"}
+    assert _stop_settings(base) == {"docker": False}
+    assert _stop_settings({**base, "stop_on_archive": True}) == {"docker": True}
     with pytest.raises(ValueError, match="must be a boolean"):
         parse_sandbox_config({**base, "stop_on_archive": "yes"})
     # A top-level value is each entry's default; an entry can override it.
     multi = {
         "server_url": "https://srv.example.com",
         "stop_on_archive": True,
-        "providers": [{"provider": "modal"}, {"provider": "e2b", "stop_on_archive": False}],
+        "providers": [
+            {"provider": "docker"},
+            {"provider": "kubernetes", "stop_on_archive": False},
+        ],
     }
-    assert _stop_settings(multi) == {"modal": True, "e2b": False}
+    assert _stop_settings(multi) == {"docker": True, "kubernetes": False}

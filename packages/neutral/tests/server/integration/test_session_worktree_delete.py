@@ -924,7 +924,7 @@ async def test_managed_worktree_lives_until_sandbox_teardown(
     captured = await _register_fake_host(app, db_uri)
     hosts = HostStore(db_uri)
     app.state.host_store = hosts
-    assert hosts.bind_sandbox(_HOST_ID, provider="modal", sandbox_id="managed-worktree")
+    assert hosts.bind_sandbox(_HOST_ID, provider="docker", sandbox_id="managed-worktree")
     session_id = _make_worktree_conversation(db_uri)
     if deleted_host:
         hosts.delete_host(_HOST_ID)

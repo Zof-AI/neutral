@@ -255,7 +255,7 @@ function renderSandboxLanding(
     databricks_features: false,
     enabled_connections: [],
     managed_sandboxes_enabled: true,
-    sandbox_provider: "modal",
+    sandbox_provider: "docker",
     sandbox_providers: sandboxProviders,
     sharing_mode: "on",
     public_sharing_enabled: true,
@@ -681,12 +681,12 @@ describe("NewChatLandingScreen project prefill", () => {
         {
           id: "large",
           name: "Large workspace",
-          provider: "modal",
+          provider: "docker",
           revision: "revision-1",
           description: "",
         },
       ],
-      managed_providers: ["modal"],
+      managed_providers: ["docker"],
       next_cursor: null,
     });
     const { rerender } = renderSandboxLanding();
@@ -1748,14 +1748,14 @@ describe("NewChatLandingScreen project repository prefill", () => {
   it("submits a sandbox project's saved repository and branch as its workspace", async () => {
     setProjectConfig({
       host_id: "__sandbox__",
-      sandbox_provider: "modal",
+      sandbox_provider: "docker",
       repository: { url: repoUrl, branch: "dev" },
     });
-    serveProfile("modal");
+    serveProfile("docker");
     renderSandboxLanding();
 
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-repo-chip")).toBeVisible());
-    await pickProfile("modal");
+    await pickProfile("docker");
     fireEvent.change(screen.getByTestId("new-chat-landing-input"), { target: { value: "hello" } });
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
     const body = await submitAndReadBody();
@@ -1766,18 +1766,18 @@ describe("NewChatLandingScreen project repository prefill", () => {
   it("starts on the saved non-default provider when the server offers both", async () => {
     setProjectConfig({
       host_id: "__sandbox__",
-      sandbox_provider: "daytona",
+      sandbox_provider: "acme",
       repository: { url: repoUrl },
     });
-    serveProfile("daytona");
-    renderSandboxLanding(["modal", "daytona"]);
+    serveProfile("acme");
+    renderSandboxLanding(["docker", "acme"]);
 
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-repo-chip")).toBeVisible());
-    await pickProfile("daytona");
+    await pickProfile("acme");
     fireEvent.change(screen.getByTestId("new-chat-landing-input"), { target: { value: "hello" } });
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
     const body = await submitAndReadBody();
-    expect(body.sandbox_provider).toBe("daytona");
+    expect(body.sandbox_provider).toBe("acme");
     expect(body.workspaces).toEqual([repoUrl]);
   });
 
@@ -1786,11 +1786,11 @@ describe("NewChatLandingScreen project repository prefill", () => {
       host_id: "__sandbox__",
       repository: { url: "not a url" },
     });
-    serveProfile("modal");
+    serveProfile("docker");
     renderSandboxLanding();
 
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-repo-chip")).toBeVisible());
-    await pickProfile("modal");
+    await pickProfile("docker");
     fireEvent.change(screen.getByTestId("new-chat-landing-input"), { target: { value: "hello" } });
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
     const body = await submitAndReadBody();
@@ -1802,11 +1802,11 @@ describe("NewChatLandingScreen project repository prefill", () => {
       host_id: "__sandbox__",
       repository: repoUrl,
     } as unknown as ProjectConfig);
-    serveProfile("modal");
+    serveProfile("docker");
     renderSandboxLanding();
 
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-repo-chip")).toBeVisible());
-    await pickProfile("modal");
+    await pickProfile("docker");
     fireEvent.change(screen.getByTestId("new-chat-landing-input"), { target: { value: "hello" } });
     await waitFor(() => expect(screen.getByTestId("new-chat-landing-submit")).toBeEnabled());
     const body = await submitAndReadBody();

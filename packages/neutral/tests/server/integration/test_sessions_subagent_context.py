@@ -673,7 +673,7 @@ async def two_replica_stack(
         authenticated = mode in ("authenticated", "managed")
         return create_app(
             sandbox_config=parse_sandbox_config(
-                {"provider": "modal", "server_url": "http://sharded"}
+                {"provider": "docker", "server_url": "http://sharded"}
             )
             if mode == "managed"
             else None,

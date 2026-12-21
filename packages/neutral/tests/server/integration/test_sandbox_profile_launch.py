@@ -299,7 +299,7 @@ async def test_attach_refuses_a_provider_other_than_the_saved_profile_s(env):
     env.catalog.bind_session(session_id, env.profile)
     before = env.conversations.get_conversation(session_id)
 
-    response = await _attach(env, session_id, sandbox_provider="modal")
+    response = await _attach(env, session_id, sandbox_provider="docker")
 
     assert response.status_code == 400, response.text
     assert "already has a sandbox profile" in response.json()["error"]["message"]

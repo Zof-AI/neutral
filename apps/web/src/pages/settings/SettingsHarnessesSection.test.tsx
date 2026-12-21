@@ -1327,7 +1327,7 @@ describe("Harness details", () => {
   });
 
   it("hides fix actions for a managed sandbox host", () => {
-    hosts = [{ ...ONLINE, sandbox_provider: "modal" }];
+    hosts = [{ ...ONLINE, sandbox_provider: "docker" }];
     renderHarnesses("codex-native");
 
     expect(screen.queryByRole("button", { name: "Reconfigure" })).toBeNull();
@@ -1339,7 +1339,7 @@ describe("Harness details", () => {
     hosts = [
       {
         ...ONLINE,
-        sandbox_provider: "modal",
+        sandbox_provider: "docker",
         harness_accounts: { codex: { kind: "chatgpt", expired: true } },
       },
     ];

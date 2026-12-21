@@ -275,35 +275,35 @@ class _ParkedSleep:
 
 async def test_sweep_reaps_stale_host_rows_without_scanning_sessions() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal")
-    e2b = _RecordingLauncher("e2b")
+    docker = _RecordingLauncher("docker")
+    kubernetes = _RecordingLauncher("kubernetes")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_recent",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id="sb-recent",
                     updated_at=now - _DAY_S + 1,
                 ),
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - _DAY_S - 1,
                 ),
                 _host(
                     "host_modal_2",
-                    provider="modal",
-                    sandbox_id="sb-modal-2",
+                    provider="docker",
+                    sandbox_id="sb-docker-2",
                     updated_at=now - 2 * _DAY_S,
                 ),
             ],
             9: [
                 _host(
                     "host_e2b",
-                    provider="e2b",
-                    sandbox_id="sb-e2b",
+                    provider="kubernetes",
+                    sandbox_id="sb-kubernetes",
                     updated_at=now - 2 * _DAY_S,
                     status="online",
                 )
@@ -312,23 +312,23 @@ async def test_sweep_reaps_stale_host_rows_without_scanning_sessions() -> None:
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal, e2b]),
+        sandbox_config=_deployment([docker, kubernetes]),
     )
 
     assert await reaper.sweep_once(now=now) == 3
 
-    assert modal.terminated == ["sb-modal-2", "sb-modal"]
-    assert e2b.terminated == ["sb-e2b"]
+    assert docker.terminated == ["sb-docker-2", "sb-docker"]
+    assert kubernetes.terminated == ["sb-kubernetes"]
     assert hosts.detached == [
-        (7, "host_modal_2", "sb-modal-2"),
-        (7, "host_modal", "sb-modal"),
-        (9, "host_e2b", "sb-e2b"),
+        (7, "host_modal_2", "sb-docker-2"),
+        (7, "host_modal", "sb-docker"),
+        (9, "host_e2b", "sb-kubernetes"),
     ]
     assert hosts.cleared == hosts.detached
-    assert modal.factory_calls == 1
-    assert modal.identity_entries == [7]
-    assert e2b.factory_calls == 1
-    assert e2b.identity_entries == [9]
+    assert docker.factory_calls == 1
+    assert docker.identity_entries == [7]
+    assert kubernetes.factory_calls == 1
+    assert kubernetes.identity_entries == [9]
     assert hosts.hosts[7]["host_modal"].sandbox_id is None
     assert hosts.hosts[7]["host_modal"].terminating_sandbox_id is None
     assert hosts.hosts[7]["host_recent"].sandbox_id == "sb-recent"
@@ -338,45 +338,45 @@ async def test_sweep_reaps_stale_host_rows_without_scanning_sessions() -> None:
 
 async def test_sweep_completely_traverses_bounded_slot_pages() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal")
+    docker = _RecordingLauncher("docker")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_current_a",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id="sb-current-a",
                     updated_at=now - 2 * _DAY_S,
                 ),
                 _host(
                     "host_current_b",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id="sb-current-b",
                     updated_at=now - 3 * _DAY_S,
                 ),
                 _host(
                     "host_current_c",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id="sb-current-c",
                     updated_at=now - 4 * _DAY_S,
                 ),
                 _host(
                     "host_pending_a",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id=None,
                     terminating_sandbox_id="sb-pending-a",
                     updated_at=now,
                 ),
                 _host(
                     "host_pending_b",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id=None,
                     terminating_sandbox_id="sb-pending-b",
                     updated_at=now,
                 ),
                 _host(
                     "host_pending_c",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id=None,
                     terminating_sandbox_id="sb-pending-c",
                     updated_at=now,
@@ -386,12 +386,12 @@ async def test_sweep_completely_traverses_bounded_slot_pages() -> None:
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
         scan_batch_size=2,
     )
 
     assert await reaper.sweep_once(now=now) == 6
-    assert set(modal.terminated) == {
+    assert set(docker.terminated) == {
         "sb-current-a",
         "sb-current-b",
         "sb-current-c",
@@ -411,21 +411,21 @@ async def test_sweep_completely_traverses_bounded_slot_pages() -> None:
 
 async def test_provider_failure_does_not_stop_other_sandboxes() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal", fail=True)
-    e2b = _RecordingLauncher("e2b")
+    docker = _RecordingLauncher("docker", fail=True)
+    kubernetes = _RecordingLauncher("kubernetes")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - 2 * _DAY_S,
                 ),
                 _host(
                     "host_e2b",
-                    provider="e2b",
-                    sandbox_id="sb-e2b",
+                    provider="kubernetes",
+                    sandbox_id="sb-kubernetes",
                     updated_at=now - 2 * _DAY_S,
                 ),
             ]
@@ -433,26 +433,26 @@ async def test_provider_failure_does_not_stop_other_sandboxes() -> None:
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal, e2b]),
+        sandbox_config=_deployment([docker, kubernetes]),
     )
 
     assert await reaper.sweep_once(now=now) == 1
     assert hosts.hosts[7]["host_modal"].sandbox_id is None
-    assert hosts.hosts[7]["host_modal"].terminating_sandbox_id == "sb-modal"
+    assert hosts.hosts[7]["host_modal"].terminating_sandbox_id == "sb-docker"
     assert hosts.hosts[7]["host_e2b"].sandbox_id is None
-    assert e2b.terminated == ["sb-e2b"]
+    assert kubernetes.terminated == ["sb-kubernetes"]
 
 
 async def test_deleted_host_cleanup_retries_without_offline_age() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal", fail=True)
+    docker = _RecordingLauncher("docker", fail=True)
     hosts = _FakeHostStore(
         {
             7: [
-                _host("host_offline", provider="modal", sandbox_id="sb-offline", updated_at=0),
+                _host("host_offline", provider="docker", sandbox_id="sb-offline", updated_at=0),
                 _host(
                     "host_deleted",
-                    provider="modal",
+                    provider="docker",
                     sandbox_id="sb-deleted",
                     updated_at=now,
                     status="online",
@@ -463,16 +463,16 @@ async def test_deleted_host_cleanup_retries_without_offline_age() -> None:
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
         reap_offline=False,
     )
 
     assert await reaper.sweep_once(now=now) == 0
     assert hosts.hosts[7]["host_deleted"].sandbox_id == "sb-deleted"
 
-    modal.fail = False
+    docker.fail = False
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.terminated == ["sb-deleted"]
+    assert docker.terminated == ["sb-deleted"]
     assert "host_deleted" not in hosts.hosts[7]
 
     assert "host_offline" in hosts.hosts[7]
@@ -480,21 +480,21 @@ async def test_deleted_host_cleanup_retries_without_offline_age() -> None:
 
 async def test_provider_identity_failure_does_not_stop_other_sandboxes() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal", identity_fail=True)
-    e2b = _RecordingLauncher("e2b")
+    docker = _RecordingLauncher("docker", identity_fail=True)
+    kubernetes = _RecordingLauncher("kubernetes")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - 2 * _DAY_S,
                 ),
                 _host(
                     "host_e2b",
-                    provider="e2b",
-                    sandbox_id="sb-e2b",
+                    provider="kubernetes",
+                    sandbox_id="sb-kubernetes",
                     updated_at=now - 2 * _DAY_S,
                 ),
             ]
@@ -502,26 +502,26 @@ async def test_provider_identity_failure_does_not_stop_other_sandboxes() -> None
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal, e2b]),
+        sandbox_config=_deployment([docker, kubernetes]),
     )
 
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.terminated == []
-    assert e2b.terminated == ["sb-e2b"]
-    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-modal"
+    assert docker.terminated == []
+    assert kubernetes.terminated == ["sb-kubernetes"]
+    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-docker"
     assert hosts.hosts[7]["host_e2b"].sandbox_id is None
 
 
 async def test_reaper_rereads_liveness_before_termination() -> None:
     now = 4_000_000
-    modal = _RecordingLauncher("modal")
+    docker = _RecordingLauncher("docker")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - 2 * _DAY_S,
                 )
             ]
@@ -530,12 +530,12 @@ async def test_reaper_rereads_liveness_before_termination() -> None:
     hosts.refresh_on_detach.add("host_modal")
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
     )
 
     assert await reaper.sweep_once(now=now) == 0
-    assert modal.terminated == []
-    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-modal"
+    assert docker.terminated == []
+    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-docker"
 
 
 async def test_successful_termination_preserves_new_active_generation() -> None:
@@ -545,8 +545,8 @@ async def test_successful_termination_preserves_new_active_generation() -> None:
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - 2 * _DAY_S,
                 )
             ]
@@ -554,26 +554,26 @@ async def test_successful_termination_preserves_new_active_generation() -> None:
     )
 
     def _launch_new_generation(sandbox_id: str) -> None:
-        assert sandbox_id == "sb-modal"
+        assert sandbox_id == "sb-docker"
         current = hosts.hosts[7]["host_modal"]
         assert current.sandbox_id is None
-        assert current.terminating_sandbox_id == "sb-modal"
+        assert current.terminating_sandbox_id == "sb-docker"
         hosts.hosts[7]["host_modal"] = replace(
             current,
-            sandbox_id="sb-modal-new",
+            sandbox_id="sb-docker-new",
             status="online",
             updated_at=now,
         )
 
-    modal = _RecordingLauncher("modal", on_terminate=_launch_new_generation)
+    docker = _RecordingLauncher("docker", on_terminate=_launch_new_generation)
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
     )
 
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.terminated == ["sb-modal"]
-    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-modal-new"
+    assert docker.terminated == ["sb-docker"]
+    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-docker-new"
     assert hosts.hosts[7]["host_modal"].terminating_sandbox_id is None
 
 
@@ -583,14 +583,14 @@ async def test_new_binding_gets_reaping_grace_without_reviving_host(
 ) -> None:
     hosts = HostStore(db_uri)
     host_id = "ab" * 16
-    modal = _RecordingLauncher("modal")
-    reaper = ManagedSandboxReaper(host_store=hosts, sandbox_config=_deployment([modal]))
+    docker = _RecordingLauncher("docker")
+    reaper = ManagedSandboxReaper(host_store=hosts, sandbox_config=_deployment([docker]))
     now = now_epoch()
     monkeypatch.setattr("zof_neutral.stores.host_store.now_epoch", lambda: now)
     hosts.reserve_sandbox_host(
-        host_id=host_id, name="managed-host", user_id="alice@example.com", provider="modal"
+        host_id=host_id, name="managed-host", user_id="alice@example.com", provider="docker"
     )
-    hosts.bind_sandbox(host_id, provider="modal", sandbox_id="old")
+    hosts.bind_sandbox(host_id, provider="docker", sandbox_id="old")
     with Session(get_or_create_engine(db_uri)) as session:
         session.execute(
             update(SqlHost)
@@ -599,7 +599,7 @@ async def test_new_binding_gets_reaping_grace_without_reviving_host(
         )
         session.commit()
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.terminated == ["old"]
+    assert docker.terminated == ["old"]
 
     # A durable row may retain online status after an unclean host disconnect.
     with Session(get_or_create_engine(db_uri)) as session:
@@ -610,19 +610,19 @@ async def test_new_binding_gets_reaping_grace_without_reviving_host(
         )
         session.commit()
     hosts.reserve_sandbox_host(
-        host_id=host_id, name="managed-host", user_id="alice@example.com", provider="modal"
+        host_id=host_id, name="managed-host", user_id="alice@example.com", provider="docker"
     )
-    bound = hosts.bind_sandbox(host_id, provider="modal", sandbox_id="replacement")
+    bound = hosts.bind_sandbox(host_id, provider="docker", sandbox_id="replacement")
     assert bound is not None
     assert not hosts.is_online(host_id)
     assert await reaper.sweep_once(now=now) == 0
-    assert modal.terminated == ["old"]
+    assert docker.terminated == ["old"]
     assert hosts.get_host(host_id) == bound
     # Rebinding the same generation must not extend its lifetime indefinitely.
     monkeypatch.setattr("zof_neutral.stores.host_store.now_epoch", lambda: now + 3600)
-    assert hosts.bind_sandbox(host_id, provider="modal", sandbox_id="replacement") == bound
+    assert hosts.bind_sandbox(host_id, provider="docker", sandbox_id="replacement") == bound
     assert await reaper.sweep_once(now=now + _DAY_S) == 1
-    assert modal.terminated == ["old", "replacement"]
+    assert docker.terminated == ["old", "replacement"]
 
 
 async def test_pending_termination_retries_without_detaching_active_generation() -> None:
@@ -632,25 +632,25 @@ async def test_pending_termination_retries_without_detaching_active_generation()
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal-new",
-                    terminating_sandbox_id="sb-modal-old",
+                    provider="docker",
+                    sandbox_id="sb-docker-new",
+                    terminating_sandbox_id="sb-docker-old",
                     updated_at=now,
                     status="online",
                 )
             ]
         }
     )
-    modal = _RecordingLauncher("modal")
+    docker = _RecordingLauncher("docker")
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
     )
 
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.terminated == ["sb-modal-old"]
+    assert docker.terminated == ["sb-docker-old"]
     assert hosts.detached == []
-    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-modal-new"
+    assert hosts.hosts[7]["host_modal"].sandbox_id == "sb-docker-new"
     assert hosts.hosts[7]["host_modal"].terminating_sandbox_id is None
 
 
@@ -661,7 +661,7 @@ async def test_pending_id_equal_to_active_id_is_not_terminated() -> None:
             7: [
                 _host(
                     "host_blaxel",
-                    provider="blaxel",
+                    provider="kubernetes",
                     sandbox_id="managed-host_blaxel",
                     terminating_sandbox_id="managed-host_blaxel",
                     updated_at=now,
@@ -670,14 +670,14 @@ async def test_pending_id_equal_to_active_id_is_not_terminated() -> None:
             ]
         }
     )
-    blaxel = _RecordingLauncher("blaxel")
+    kubernetes = _RecordingLauncher("kubernetes")
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([blaxel]),
+        sandbox_config=_deployment([kubernetes]),
     )
 
     assert await reaper.sweep_once(now=now) == 0
-    assert blaxel.terminated == []
+    assert kubernetes.terminated == []
     current = hosts.hosts[7]["host_blaxel"]
     assert current.sandbox_id == "managed-host_blaxel"
     assert current.terminating_sandbox_id == "managed-host_blaxel"
@@ -686,14 +686,14 @@ async def test_pending_id_equal_to_active_id_is_not_terminated() -> None:
 async def test_identity_and_termination_run_off_event_loop_thread() -> None:
     now = 4_000_000
     event_loop_thread = threading.get_ident()
-    modal = _RecordingLauncher("modal")
+    docker = _RecordingLauncher("docker")
     hosts = _FakeHostStore(
         {
             7: [
                 _host(
                     "host_modal",
-                    provider="modal",
-                    sandbox_id="sb-modal",
+                    provider="docker",
+                    sandbox_id="sb-docker",
                     updated_at=now - 2 * _DAY_S,
                 )
             ]
@@ -701,12 +701,12 @@ async def test_identity_and_termination_run_off_event_loop_thread() -> None:
     )
     reaper = ManagedSandboxReaper(
         host_store=hosts,  # type: ignore[arg-type]
-        sandbox_config=_deployment([modal]),
+        sandbox_config=_deployment([docker]),
     )
 
     assert await reaper.sweep_once(now=now) == 1
-    assert modal.identity_threads == modal.termination_threads
-    assert modal.identity_threads[0] != event_loop_thread
+    assert docker.identity_threads == docker.termination_threads
+    assert docker.identity_threads[0] != event_loop_thread
 
 
 class _OwnerLauncher(_RecordingLauncher):
@@ -898,7 +898,7 @@ async def test_replicas_started_together_sweep_at_independent_random_times() -> 
     reapers = [
         ManagedSandboxReaper(
             host_store=hosts,  # type: ignore[arg-type]
-            sandbox_config=_deployment([_RecordingLauncher("modal")], sweep_interval_s=1000),
+            sandbox_config=_deployment([_RecordingLauncher("docker")], sweep_interval_s=1000),
             sleep=sleep,
         )
         for hosts, sleep in replicas

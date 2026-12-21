@@ -144,8 +144,8 @@ const updateSessionMock = vi.mocked(updateSession);
 const SANDBOX_SERVER: Partial<ServerInfo> = {
   managed_sandboxes_enabled: true,
   move_to_managed_sandbox: true,
-  sandbox_provider: "modal",
-  sandbox_providers: ["modal"],
+  sandbox_provider: "docker",
+  sandbox_providers: ["docker"],
   sandbox_provider_capabilities: {
     modal: { accepts_session_move: true },
     e2b: { accepts_session_move: true },
@@ -289,7 +289,7 @@ describe("SwitchHostDialog", () => {
   it.each([
     ["managed snapshot", null],
     ["Arclet host", "arclet"],
-    ["Databricks Sandbox host", "lakebox"],
+    ["Acme Sandbox host", "acme"],
   ])("blocks a directly opened %s dialog before releasing its runner", async (source, provider) => {
     vi.mocked(useSession).mockReturnValue({
       session: {
@@ -798,20 +798,20 @@ describe("SwitchHostDialog", () => {
   describe("new sandbox target", () => {
     it("lists a sandbox per provider only on a server that can move a session onto one", () => {
       renderDialog({ ...SANDBOX_SERVER, managed_sandboxes_enabled: false });
-      expect(screen.queryByTestId("switch-host-sandbox-option-modal")).toBeNull();
+      expect(screen.queryByTestId("switch-host-sandbox-option-docker")).toBeNull();
       cleanup();
 
       // An older server launches sandboxes but lacks the move, which would
       // fail only after the switch has released the runner.
       renderDialog({ ...SANDBOX_SERVER, move_to_managed_sandbox: false });
-      expect(screen.queryByTestId("switch-host-sandbox-option-modal")).toBeNull();
+      expect(screen.queryByTestId("switch-host-sandbox-option-docker")).toBeNull();
       cleanup();
 
-      renderDialog({ ...SANDBOX_SERVER, sandbox_providers: ["modal", "e2b"] });
-      expect(screen.getByTestId("switch-host-sandbox-option-modal")).toHaveTextContent(
-        "Modal Sandbox",
+      renderDialog({ ...SANDBOX_SERVER, sandbox_providers: ["docker", "kubernetes"] });
+      expect(screen.getByTestId("switch-host-sandbox-option-docker")).toHaveTextContent(
+        "Docker Sandbox",
       );
-      expect(screen.getByTestId("switch-host-sandbox-option-e2b")).toBeInTheDocument();
+      expect(screen.getByTestId("switch-host-sandbox-option-kubernetes")).toBeInTheDocument();
       // A fresh provision is never the default while another host is online.
       expect(screen.getByTestId("mock-host-select")).toHaveValue("host_new");
     });
@@ -851,7 +851,7 @@ describe("SwitchHostDialog", () => {
       it("reconnects on a chosen machine and also offers a new sandbox", async () => {
         hostlessSession();
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
-        expect(screen.getByTestId("switch-host-sandbox-option-modal")).toBeInTheDocument();
+        expect(screen.getByTestId("switch-host-sandbox-option-docker")).toBeInTheDocument();
         expect(screen.getByTestId("mock-host-select")).toHaveValue("host_old");
         fireEvent.change(screen.getByTestId("mock-host-select"), {
           target: { value: "host_new" },
@@ -878,7 +878,7 @@ describe("SwitchHostDialog", () => {
         renderDialog(
           {
             ...SANDBOX_SERVER,
-            sandbox_providers: ["modal", "profiled"],
+            sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
               modal: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
@@ -886,7 +886,7 @@ describe("SwitchHostDialog", () => {
           },
           { currentHostId: null },
         );
-        expect(screen.getByTestId("switch-host-sandbox-option-modal")).toBeInTheDocument();
+        expect(screen.getByTestId("switch-host-sandbox-option-docker")).toBeInTheDocument();
         expect(screen.getByTestId("switch-host-sandbox-option-profiled")).toBeInTheDocument();
       });
 
@@ -895,7 +895,7 @@ describe("SwitchHostDialog", () => {
         renderDialog(
           {
             ...SANDBOX_SERVER,
-            sandbox_providers: ["modal", "profiled"],
+            sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
               modal: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
@@ -903,7 +903,7 @@ describe("SwitchHostDialog", () => {
           },
           { currentHostId: null },
         );
-        expect(screen.getByTestId("switch-host-sandbox-option-modal")).toBeInTheDocument();
+        expect(screen.getByTestId("switch-host-sandbox-option-docker")).toBeInTheDocument();
         expect(screen.queryByTestId("switch-host-sandbox-option-profiled")).toBeNull();
       });
 
@@ -911,7 +911,7 @@ describe("SwitchHostDialog", () => {
         hostlessSession();
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
         fireEvent.change(screen.getByTestId("mock-host-select"), {
-          target: { value: "__sandbox__:modal" },
+          target: { value: "__sandbox__:docker" },
         });
         expect(screen.getByTestId("switch-host-warning")).toHaveTextContent(
           "The conversation carries over, but files don't",
@@ -920,7 +920,7 @@ describe("SwitchHostDialog", () => {
 
         await waitFor(() => expect(launchManagedHostMock).toHaveBeenCalledTimes(1));
         expect(launchManagedHostMock.mock.calls[0][0]).toBe("conv_1");
-        expect(launchManagedHostMock.mock.calls[0][1]).toMatchObject({ provider: "modal" });
+        expect(launchManagedHostMock.mock.calls[0][1]).toMatchObject({ provider: "docker" });
         expect(stopSessionMock).not.toHaveBeenCalled();
         // The model override is host-bound, so it is cleared, but no runner is released.
         expect(updateSessionMock).toHaveBeenCalledTimes(1);
@@ -940,7 +940,7 @@ describe("SwitchHostDialog", () => {
         } as Awaited<ReturnType<typeof getSessionSlim>>);
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
         fireEvent.change(screen.getByTestId("mock-host-select"), {
-          target: { value: "__sandbox__:modal" },
+          target: { value: "__sandbox__:docker" },
         });
         fireEvent.click(screen.getByTestId("switch-host-button"));
 
@@ -965,7 +965,7 @@ describe("SwitchHostDialog", () => {
         } as Awaited<ReturnType<typeof getSessionSlim>>);
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
         fireEvent.change(screen.getByTestId("mock-host-select"), {
-          target: { value: "__sandbox__:modal" },
+          target: { value: "__sandbox__:docker" },
         });
         fireEvent.click(screen.getByTestId("switch-host-button"));
 
@@ -987,7 +987,7 @@ describe("SwitchHostDialog", () => {
         renderDialog(
           {
             ...SANDBOX_SERVER,
-            sandbox_providers: ["modal", "profiled"],
+            sandbox_providers: ["docker", "profiled"],
             sandbox_provider_capabilities: {
               modal: { accepts_session_move: true },
               profiled: { accepts_session_move: false },
@@ -1017,7 +1017,7 @@ describe("SwitchHostDialog", () => {
         );
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
         fireEvent.change(screen.getByTestId("mock-host-select"), {
-          target: { value: "__sandbox__:modal" },
+          target: { value: "__sandbox__:docker" },
         });
         fireEvent.click(screen.getByTestId("switch-host-button"));
 
@@ -1027,7 +1027,7 @@ describe("SwitchHostDialog", () => {
         expect(updateSessionMock).not.toHaveBeenCalled();
         expect(stopSessionMock).not.toHaveBeenCalled();
         await waitFor(() =>
-          expect(screen.queryByTestId("switch-host-sandbox-option-modal")).toBeNull(),
+          expect(screen.queryByTestId("switch-host-sandbox-option-docker")).toBeNull(),
         );
         // A machine can still be chosen.
         expect(screen.getByTestId("switch-host-option-host_new")).toBeInTheDocument();
@@ -1037,10 +1037,10 @@ describe("SwitchHostDialog", () => {
         hostlessSession();
         useChatStore.setState({
           conversationId: "conv_1",
-          sandboxStatus: { stage: "provisioning", error: null, provider: "modal" },
+          sandboxStatus: { stage: "provisioning", error: null, provider: "docker" },
         });
         renderDialog(SANDBOX_SERVER, { currentHostId: null });
-        expect(screen.queryByTestId("switch-host-sandbox-option-modal")).toBeNull();
+        expect(screen.queryByTestId("switch-host-sandbox-option-docker")).toBeNull();
       });
     });
 
@@ -1049,7 +1049,7 @@ describe("SwitchHostDialog", () => {
       (profileDiscovery) => {
         const server = {
           ...SANDBOX_SERVER,
-          sandbox_providers: ["modal", "profiled", "unreported"],
+          sandbox_providers: ["docker", "profiled", "unreported"],
           sandbox_provider_capabilities: {
             modal: { accepts_session_move: true },
             // Manages sandbox profiles, which the server won't move a session onto.
@@ -1060,7 +1060,7 @@ describe("SwitchHostDialog", () => {
           features: { sandbox_profiles: profileDiscovery },
         };
         renderDialog(server);
-        expect(screen.getByTestId("switch-host-sandbox-option-modal")).toBeInTheDocument();
+        expect(screen.getByTestId("switch-host-sandbox-option-docker")).toBeInTheDocument();
         expect(screen.queryByTestId("switch-host-sandbox-option-profiled")).toBeNull();
         expect(screen.queryByTestId("switch-host-sandbox-option-unreported")).toBeNull();
         cleanup();
@@ -1079,7 +1079,7 @@ describe("SwitchHostDialog", () => {
       conversationRegistry.acquire("conv_1");
       // What the move returns; its launch events may reach another replica's stream.
       launchManagedHostMock.mockResolvedValue({
-        sandboxStatus: { stage: "provisioning", error: null, provider: "modal" },
+        sandboxStatus: { stage: "provisioning", error: null, provider: "docker" },
       } as Awaited<ReturnType<typeof launchManagedHost>>);
       const { client } = renderDialog(SANDBOX_SERVER);
       client.setQueryData<TerminalInfo[]>(terminalsQueryKey("conv_1"), [
@@ -1087,7 +1087,7 @@ describe("SwitchHostDialog", () => {
       ]);
 
       fireEvent.change(screen.getByTestId("mock-host-select"), {
-        target: { value: "__sandbox__:modal" },
+        target: { value: "__sandbox__:docker" },
       });
       // A sandbox doesn't exist yet, so a repository replaces the directory.
       expect(screen.queryByTestId("mock-workspace-input")).toBeNull();
@@ -1116,7 +1116,7 @@ describe("SwitchHostDialog", () => {
       const [sessionId, sandbox] = launchManagedHostMock.mock.calls[0];
       expect(sessionId).toBe("conv_1");
       expect(sandbox).toMatchObject({
-        provider: "modal",
+        provider: "docker",
         workspace: "https://github.com/example/repo#feature/login",
       });
       expect(sandbox.hostId).toMatch(/^[0-9a-f]{32}$/);
@@ -1126,7 +1126,7 @@ describe("SwitchHostDialog", () => {
       );
       expect(conversationRegistry.peek("conv_1")!.getState().sandboxStatus).toMatchObject({
         stage: "provisioning",
-        provider: "modal",
+        provider: "docker",
       });
     });
 
@@ -1140,7 +1140,7 @@ describe("SwitchHostDialog", () => {
               conversationId: "conv_1",
               stage,
               error: null,
-              provider: "modal",
+              provider: "docker",
               details: null,
             },
             "conv_1",
@@ -1148,12 +1148,12 @@ describe("SwitchHostDialog", () => {
         }
         // Read before the launch finished, so it still says provisioning.
         return {
-          sandboxStatus: { stage: "provisioning", error: null, provider: "modal" },
+          sandboxStatus: { stage: "provisioning", error: null, provider: "docker" },
         } as Awaited<ReturnType<typeof launchManagedHost>>;
       });
       const { client } = renderDialog(SANDBOX_SERVER);
       fireEvent.change(screen.getByTestId("mock-host-select"), {
-        target: { value: "__sandbox__:modal" },
+        target: { value: "__sandbox__:docker" },
       });
       fireEvent.click(screen.getByTestId("switch-host-button"));
 
@@ -1172,18 +1172,18 @@ describe("SwitchHostDialog", () => {
             conversationId: "conv_1",
             stage: "failed",
             error: "quota exceeded",
-            provider: "modal",
+            provider: "docker",
             details: null,
           },
           "conv_1",
         );
         return {
-          sandboxStatus: { stage: "provisioning", error: null, provider: "modal" },
+          sandboxStatus: { stage: "provisioning", error: null, provider: "docker" },
         } as Awaited<ReturnType<typeof launchManagedHost>>;
       });
       const { client } = renderDialog(SANDBOX_SERVER);
       fireEvent.change(screen.getByTestId("mock-host-select"), {
-        target: { value: "__sandbox__:modal" },
+        target: { value: "__sandbox__:docker" },
       });
       fireEvent.click(screen.getByTestId("switch-host-button"));
 
@@ -1206,7 +1206,7 @@ describe("SwitchHostDialog", () => {
       );
       renderDialog(SANDBOX_SERVER);
       fireEvent.change(screen.getByTestId("mock-host-select"), {
-        target: { value: "__sandbox__:modal" },
+        target: { value: "__sandbox__:docker" },
       });
       fireEvent.click(screen.getByTestId("switch-host-button"));
       await waitFor(() => expect(updateSessionMock).toHaveBeenCalledTimes(1));
@@ -1221,7 +1221,7 @@ describe("SwitchHostDialog", () => {
       updateSessionMock.mockRejectedValueOnce(new Error("release failed"));
       renderDialog(SANDBOX_SERVER);
       fireEvent.change(screen.getByTestId("mock-host-select"), {
-        target: { value: "__sandbox__:modal" },
+        target: { value: "__sandbox__:docker" },
       });
       fireEvent.click(screen.getByTestId("switch-host-button"));
       expect(await screen.findByTestId("switch-host-error")).toHaveTextContent("release failed");
@@ -1234,13 +1234,13 @@ describe("SwitchHostDialog", () => {
 
       expect(screen.queryByTestId("switch-host-no-targets")).toBeNull();
       await waitFor(() =>
-        expect(screen.getByTestId("mock-host-select")).toHaveValue("__sandbox__:modal"),
+        expect(screen.getByTestId("mock-host-select")).toHaveValue("__sandbox__:docker"),
       );
       fireEvent.click(screen.getByTestId("switch-host-button"));
 
       await waitFor(() => expect(launchManagedHostMock).toHaveBeenCalledTimes(1));
       expect(launchManagedHostMock).toHaveBeenCalledWith("conv_1", {
-        provider: "modal",
+        provider: "docker",
         workspace: null,
         hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
       });
@@ -1283,7 +1283,7 @@ describe("SwitchHostDialog", () => {
 
     it("offers the origin host again when the sandbox launch is refused", async () => {
       launchManagedHostMock.mockRejectedValue(
-        new Error("sandbox provider 'modal' is not configured on this server"),
+        new Error("sandbox provider 'docker' is not configured on this server"),
       );
       onlyOriginHostOnline();
       renderDialog(SANDBOX_SERVER);

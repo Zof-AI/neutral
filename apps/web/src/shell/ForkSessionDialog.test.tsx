@@ -364,10 +364,10 @@ describe("ForkSessionDialog", () => {
   it.each([
     ["managed snapshot", null, true],
     ["Arclet host", "arclet", true],
-    ["Databricks Sandbox host", "lakebox", true],
+    ["Acme Sandbox host", "acme", true],
     ["managed snapshot", null, false],
     ["Arclet host", "arclet", false],
-    ["Databricks Sandbox host", "lakebox", false],
+    ["Acme Sandbox host", "acme", false],
   ])("offers supported destinations to a %s source (%s, reuse: %s)", (source, provider, reuse) => {
     useSessionMock.mockReturnValue({
       session: {
@@ -387,7 +387,7 @@ describe("ForkSessionDialog", () => {
       sourceWorkspace: "/Users/a/repo",
       info: {
         managed_sandboxes_enabled: true,
-        sandbox_providers: ["lakebox", "arclet"],
+        sandbox_providers: ["acme", "arclet"],
         sibling_sessions: reuse,
       },
     });
@@ -1305,7 +1305,7 @@ describe("ForkSessionDialog", () => {
       ["plain directory", "/Users/a/repo", null, null],
       ["worktree", RECOVERY.sourceWorkspace, RECOVERY.sourceGitBranch, null],
       ["worktree without a recorded branch", RECOVERY.sourceWorkspace, null, null],
-      ["sandbox directory", "/Users/a/repo", null, "modal"],
+      ["sandbox directory", "/Users/a/repo", null, "docker"],
     ])(
       "requires a directory instead of prefilling the missing %s",
       (_name, workspace, branch, provider) => {
@@ -2042,13 +2042,13 @@ describe("ForkSessionDialog", () => {
     const PROFILE = {
       id: "large",
       name: "Large workspace",
-      provider: "modal",
+      provider: "docker",
       revision: "revision-1",
       description: "",
     };
     const CATALOG = {
       profiles: [PROFILE],
-      managed_providers: ["modal"],
+      managed_providers: ["docker"],
       next_cursor: null,
     };
 
@@ -2063,7 +2063,7 @@ describe("ForkSessionDialog", () => {
       async (upToResponseId) => {
         vi.mocked(fetchSandboxProfiles).mockResolvedValue({
           ...CATALOG,
-          managed_providers: ["modal", "agent_sandbox"],
+          managed_providers: ["docker", "agent_sandbox"],
           profiles: [
             PROFILE,
             {
@@ -2084,8 +2084,8 @@ describe("ForkSessionDialog", () => {
             features: { sandbox_profiles: true },
             managed_sandboxes_enabled: true,
             request_managed_sandbox_host_id: true,
-            sandbox_provider: "modal",
-            sandbox_providers: ["modal", "agent_sandbox"],
+            sandbox_provider: "docker",
+            sandbox_providers: ["docker", "agent_sandbox"],
           },
         });
         selectSandbox();
@@ -2143,7 +2143,7 @@ describe("ForkSessionDialog", () => {
         info: {
           features: { sandbox_profiles: true },
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
+          sandbox_provider: "docker",
         },
       });
       const picker = await screen.findByRole("button", {
@@ -2168,7 +2168,7 @@ describe("ForkSessionDialog", () => {
         info: {
           features: { sandbox_profiles: true },
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
+          sandbox_provider: "docker",
         },
       });
       selectSandbox();
@@ -2192,7 +2192,7 @@ describe("ForkSessionDialog", () => {
       );
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: SANDBOX_PROFILES_QUERY_KEY });
       expect(fetchSandboxProfiles).toHaveBeenCalledWith(
-        "modal",
+        "docker",
         expect.objectContaining({ profileId: "large" }),
       );
       fireEvent.click(screen.getByTestId("fork-session-submit"));
@@ -2222,7 +2222,7 @@ describe("ForkSessionDialog", () => {
             labels: { [SANDBOX_REPO_LABEL_KEY]: workspaces.join(" ") },
             sandboxProfile: {
               ...PROFILE,
-              provider: scenario === "other-provider" ? "company" : "modal",
+              provider: scenario === "other-provider" ? "company" : "docker",
             },
           },
           isLoading: false,
@@ -2244,8 +2244,8 @@ describe("ForkSessionDialog", () => {
           info: {
             features: { sandbox_profiles: true },
             managed_sandboxes_enabled: true,
-            sandbox_provider: "modal",
-            sandbox_provider_capabilities: { modal: { multi_repo: true } },
+            sandbox_provider: "docker",
+            sandbox_provider_capabilities: { docker: { multi_repo: true } },
           },
         });
         selectSandbox();
@@ -2291,11 +2291,11 @@ describe("ForkSessionDialog", () => {
       setHosts([host({ status: "offline" })]);
       renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+        info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
       });
 
       openHostSelect();
-      expect(screen.getByTestId("fork-session-sandbox-option")).toHaveTextContent("Modal Sandbox");
+      expect(screen.getByTestId("fork-session-sandbox-option")).toHaveTextContent("Docker Sandbox");
       // No dead-end: a sandbox is a usable target, so connecting a host is a
       // collapsed, optional step rather than an always-shown "no hosts
       // connected" banner.
@@ -2310,7 +2310,7 @@ describe("ForkSessionDialog", () => {
       setHosts([host({ status: "offline" })]);
       renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+        info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
       });
 
       // The sandbox chrome (repository fields) is active without a manual pick,
@@ -2361,7 +2361,7 @@ describe("ForkSessionDialog", () => {
         ...CODING,
         info: {
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
+          sandbox_provider: "docker",
           request_managed_sandbox_host_id: true,
         },
       });
@@ -2384,7 +2384,7 @@ describe("ForkSessionDialog", () => {
         upToResponseId: undefined,
         config: {},
         sandbox: {
-          provider: "modal",
+          provider: "docker",
           hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
           workspaces: ["https://github.com/org/repo#release-1.2"],
         },
@@ -2399,7 +2399,7 @@ describe("ForkSessionDialog", () => {
     it.each([
       // The first provider row keeps the bare test id; later rows add the provider.
       ["a fresh Arclet", "arclet", "fork-session-sandbox-option-arclet"],
-      ["another sandbox provider", "lakebox", "fork-session-sandbox-option"],
+      ["another sandbox provider", "acme", "fork-session-sandbox-option"],
       ["the same sandbox", null, "fork-session-host-option-host_1"],
     ])(
       "forks an Arclet source onto %s beside the connected hosts",
@@ -2429,7 +2429,7 @@ describe("ForkSessionDialog", () => {
           info: {
             managed_sandboxes_enabled: true,
             request_managed_sandbox_host_id: true,
-            sandbox_providers: ["lakebox", "arclet"],
+            sandbox_providers: ["acme", "arclet"],
             sibling_sessions: true,
           },
         });
@@ -2482,29 +2482,24 @@ describe("ForkSessionDialog", () => {
       },
     );
 
-    it("forks a Databricks Sandbox source onto a connected host and starts it there", async () => {
+    it("forks a Acme Sandbox source onto a connected host and starts it there", async () => {
       useSessionMock.mockReturnValue({
         session: { hostId: "host_1", labels: { "zof_neutral.host_type": "managed" } },
         isLoading: false,
         error: null,
       } as unknown as ReturnType<typeof useSession>);
-      setHosts([
-        host({ sandbox_provider: "lakebox" }),
-        host({ host_id: "host_2", name: "laptop" }),
-      ]);
+      setHosts([host({ sandbox_provider: "acme" }), host({ host_id: "host_2", name: "laptop" })]);
       forkSessionMock.mockResolvedValue({
         id: "conv_fork",
       } as unknown as Awaited<ReturnType<typeof forkSession>>);
       launchRunnerMock.mockResolvedValue({ runnerId: "r1" });
       renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox"] },
+        info: { managed_sandboxes_enabled: true, sandbox_providers: ["acme"] },
       });
 
       // A fresh sandbox from the source's provider is the default; pick the laptop instead.
-      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent(
-        "Databricks Sandbox",
-      );
+      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Acme Sandbox");
       openHostSelect();
       fireEvent.click(screen.getByTestId("fork-session-host-option-host_2"));
       fireEvent.change(screen.getByTestId("workspace-path-input"), {
@@ -2530,7 +2525,7 @@ describe("ForkSessionDialog", () => {
       ],
       [
         "reuses the source sandbox when the server no longer offers that provider",
-        "modal",
+        "docker",
         "Same sandbox",
       ],
     ])("%s", async (_name, sourceProvider, expected) => {
@@ -2547,7 +2542,7 @@ describe("ForkSessionDialog", () => {
         ...CODING,
         info: {
           managed_sandboxes_enabled: true,
-          sandbox_providers: ["lakebox", "arclet"],
+          sandbox_providers: ["acme", "arclet"],
           sibling_sessions: true,
         },
       });
@@ -2562,15 +2557,15 @@ describe("ForkSessionDialog", () => {
         isLoading: false,
         error: null,
       } as unknown as ReturnType<typeof useSession>);
-      setHosts([host({ sandbox_provider: "modal" }), host({ host_id: "host_2", name: "laptop" })]);
+      setHosts([host({ sandbox_provider: "docker" }), host({ host_id: "host_2", name: "laptop" })]);
       renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+        info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
       });
 
       await act(async () => {});
       expect(screen.getByTestId("fork-session-host-select")).not.toHaveTextContent("laptop");
-      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Modal Sandbox");
+      expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Docker Sandbox");
     });
 
     it("keeps the same-provider default when the source host arrives after the picker's hosts", async () => {
@@ -2593,7 +2588,7 @@ describe("ForkSessionDialog", () => {
       );
       const { refresh } = renderDialog({
         ...CODING,
-        info: { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "arclet"] },
+        info: { managed_sandboxes_enabled: true, sandbox_providers: ["acme", "arclet"] },
       });
 
       await act(async () => {});
@@ -2619,7 +2614,7 @@ describe("ForkSessionDialog", () => {
       // Hosts are known but the offered providers aren't, so nothing is chosen yet.
       expect(screen.getByTestId("fork-session-host-select")).not.toHaveTextContent("laptop");
 
-      props.info = { managed_sandboxes_enabled: true, sandbox_providers: ["lakebox", "arclet"] };
+      props.info = { managed_sandboxes_enabled: true, sandbox_providers: ["acme", "arclet"] };
       refresh();
       await act(async () => {});
       expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Arclet Sandbox");
@@ -2635,7 +2630,7 @@ describe("ForkSessionDialog", () => {
           ...CODING,
           info: {
             managed_sandboxes_enabled: true,
-            sandbox_provider: "modal",
+            sandbox_provider: "docker",
             request_managed_sandbox_host_id: accepts,
           },
         });
@@ -2818,7 +2813,7 @@ describe("ForkSessionDialog", () => {
         forkSessionMock.mockResolvedValue({ id: "conv_fork" } as ForkResponse);
         renderDialog({
           ...CODING,
-          info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+          info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
         });
         selectSandbox();
         await act(async () => {});
@@ -2910,7 +2905,7 @@ describe("ForkSessionDialog", () => {
           info: {
             managed_sandboxes_enabled: true,
             request_managed_sandbox_host_id: true,
-            sandbox_provider: "modal",
+            sandbox_provider: "docker",
             session_fork_workspaces: undefined,
           },
         });
@@ -2924,7 +2919,7 @@ describe("ForkSessionDialog", () => {
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
         expect(forkSessionMock.mock.calls[0][1]?.sandbox).toEqual({
           hostId: expect.stringMatching(/^[0-9a-f]{32}$/),
-          provider: "modal",
+          provider: "docker",
           workspace: "https://github.com/org/api#main",
         });
       },
@@ -2994,7 +2989,7 @@ describe("ForkSessionDialog", () => {
         );
         renderDialog({
           ...CODING,
-          info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+          info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
         });
         selectSandbox();
         expect(screen.getByTestId("fork-session-submit")).toBeDisabled();
@@ -3145,9 +3140,9 @@ describe("ForkSessionDialog", () => {
         ...CODING,
         info: {
           managed_sandboxes_enabled: true,
-          sandbox_provider: "modal",
-          sandbox_providers: ["modal"],
-          sandbox_provider_capabilities: { modal: { multi_repo: false } },
+          sandbox_provider: "docker",
+          sandbox_providers: ["docker"],
+          sandbox_provider_capabilities: { docker: { multi_repo: false } },
         },
       });
 
@@ -3236,8 +3231,8 @@ describe("ForkSessionDialog", () => {
     describe("model choices", () => {
       const GATEWAY_SANDBOX = {
         managed_sandboxes_enabled: true,
-        sandbox_provider: "modal",
-        sandbox_provider_capabilities: { modal: { default_models: true } },
+        sandbox_provider: "docker",
+        sandbox_provider_capabilities: { docker: { default_models: true } },
       };
       const fetchMock = vi.fn<typeof fetch>();
 
@@ -3278,9 +3273,9 @@ describe("ForkSessionDialog", () => {
         { agent: "Codex", harness: "codex-native", agentId: "ag_codex_native" },
       ])("offers the gateway's $agent models for a new sandbox", async ({ harness, agentId }) => {
         // A sandbox source clones onto a fresh sandbox, which has no host yet.
-        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "modal" })]);
+        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "docker" })]);
         renderDialog({ ...CODING, sourceHostId: "sandbox_src", info: GATEWAY_SANDBOX });
-        expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Modal Sandbox");
+        expect(screen.getByTestId("fork-session-host-select")).toHaveTextContent("Docker Sandbox");
         if (agentId !== "ag_claude_native") {
           openAgentSelect();
           fireEvent.click(screen.getByTestId(`fork-session-agent-option-${agentId}`));
@@ -3296,10 +3291,10 @@ describe("ForkSessionDialog", () => {
         await waitFor(() => expect(forkSessionMock).toHaveBeenCalledTimes(1));
         expect(forkSessionMock.mock.calls[0]![1]).toMatchObject({
           config: { modelOverride: `gateway/${harness}` },
-          sandbox: { provider: "modal" },
+          sandbox: { provider: "docker" },
         });
         expect(fetchMock).toHaveBeenCalledWith(
-          `/v1/sandbox-providers/modal/harnesses/${harness}/model-options?agent_id=${agentId}`,
+          `/v1/sandbox-providers/docker/harnesses/${harness}/model-options?agent_id=${agentId}`,
           expect.anything(),
         );
         // The fork's page resets this pick if the live sandbox doesn't offer it.
@@ -3341,7 +3336,7 @@ describe("ForkSessionDialog", () => {
       it("lists Claude Code's built-in models on a sandbox without a catalog", () => {
         renderDialog({
           ...CODING,
-          info: { managed_sandboxes_enabled: true, sandbox_provider: "modal" },
+          info: { managed_sandboxes_enabled: true, sandbox_provider: "docker" },
         });
 
         selectSandbox();
@@ -3397,7 +3392,7 @@ describe("ForkSessionDialog", () => {
 
       it("blocks a fork onto a sandbox that can't run the agent, giving the provider's reason", async () => {
         previewReturns("unsupported", "Claude Code can't run in this sandbox.");
-        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "modal" })]);
+        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "docker" })]);
         renderDialog({ ...CODING, sourceHostId: "sandbox_src", info: GATEWAY_SANDBOX });
 
         openModelSelect();
@@ -3416,7 +3411,7 @@ describe("ForkSessionDialog", () => {
 
       it("explains a failed gateway listing and still forks on Default", async () => {
         previewReturns("unavailable", "The gateway didn't answer.");
-        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "modal" })]);
+        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "docker" })]);
         renderDialog({ ...CODING, sourceHostId: "sandbox_src", info: GATEWAY_SANDBOX });
 
         openModelSelect();
@@ -3435,7 +3430,7 @@ describe("ForkSessionDialog", () => {
           isLoading: false,
           error: null,
         } as unknown as ReturnType<typeof useSession>);
-        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "modal" })]);
+        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "docker" })]);
         renderDialog({ ...CODING, sourceHostId: "sandbox_src", info: GATEWAY_SANDBOX });
 
         openModelSelect();
@@ -3467,14 +3462,14 @@ describe("ForkSessionDialog", () => {
             default_model: "bound/model",
           }),
         );
-        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "modal" })]);
+        setHosts([host(), host({ host_id: "sandbox_src", sandbox_provider: "docker" })]);
         renderDialog({
           ...CODING,
           sourceHostId: "sandbox_src",
           info: {
             managed_sandboxes_enabled: true,
-            sandbox_provider: "modal",
-            sandbox_provider_capabilities: { modal: { inference_models: true } },
+            sandbox_provider: "docker",
+            sandbox_provider_capabilities: { docker: { inference_models: true } },
           },
         });
 

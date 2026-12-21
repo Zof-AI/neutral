@@ -90,8 +90,8 @@ describe("useSessionActionRestrictions", () => {
   it.each([
     ["arclet", {}],
     ["arclet", { "zof_neutral.host_type": "managed" }],
-    ["lakebox", {}],
-    ["lakebox", { "zof_neutral.host_type": "managed" }],
+    ["acme", {}],
+    ["acme", { "zof_neutral.host_type": "managed" }],
   ])("forks a %s source with labels %j to every destination", async (provider, labels) => {
     getSessionMock.mockResolvedValue(session(labels));
     fetchMock.mockImplementation(async () => hostsResponse(provider));
@@ -176,7 +176,9 @@ describe("useSessionActionRestrictions", () => {
   it.each([false, true])(
     "uses the snapshot for a shared session with an unlisted host (managed=%s)",
     async (managed) => {
-      getSessionMock.mockResolvedValue(session(managed ? { "zof_neutral.host_type": "managed" } : {}));
+      getSessionMock.mockResolvedValue(
+        session(managed ? { "zof_neutral.host_type": "managed" } : {}),
+      );
       fetchMock.mockImplementation(async () => new Response(JSON.stringify({ hosts: [] })));
       const { client, result } = renderRestrictions();
       await waitFor(() =>

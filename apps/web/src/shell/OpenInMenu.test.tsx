@@ -349,7 +349,7 @@ it("keeps local reveal available", async () => {
 it.each([
   ["missing host", []],
   ["ordinary remote", [host("remote", "custom-alias")]],
-  ["unsupported sandbox", [host("remote", "lakebox", "databricks-lakebox")]],
+  ["unsupported sandbox", [host("remote", "acme", "acme-cloud")]],
   ["invalid Arclet name", [host("remote", "bad name", "arclet")]],
 ] as const)("hides an unknown remote destination: %s", async (_case, hosts) => {
   serverHosts = [...hosts];
