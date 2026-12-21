@@ -189,3 +189,64 @@ def test_relay_forwards_only_to_its_fixed_target(echo_server: int) -> None:
 def test_gateway_source_runs_standalone() -> None:
     compile(gw.gateway_source(), "<gateway>", "exec")
     assert "zof_neutral" not in gw.gateway_source()
+
+
+# ── egress allow-list ──────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("host", "allowed"),
+    [
+        ("github.com", True),
+        ("GitHub.com.", True),
+        ("api.github.com", False),
+        ("registry.npmjs.org", True),
+        ("deep.mirror.pypi.org", True),
+        ("pypi.org", False),
+        ("evilgithub.com", False),
+        ("github.com.evil.example", False),
+        ("1.1.1.1", False),
+    ],
+)
+def test_host_allowed_matches_exact_names_and_wildcard_subdomains(
+    host: str, allowed: bool
+) -> None:
+    patterns = ("github.com", "*.npmjs.org", "*.pypi.org")
+    assert gw.host_allowed(host, patterns) is allowed
+
+
+def test_no_allow_list_allows_every_public_host() -> None:
+    assert gw.host_allowed("anything.example", ()) is True
+
+
+def test_allow_list_refuses_before_resolving() -> None:
+    asked: list[str] = []
+
+    def resolver(host: str, port: int) -> list[str]:
+        asked.append(host)
+        return ["1.1.1.1"]
+
+    allow = gw.make_allow(deny=(), allow_hosts=("github.com",), resolver=resolver)
+    with pytest.raises(gw.BlockedDestination):
+        allow("example.com", 443)
+    assert asked == []
+    assert allow("github.com", 443) == "1.1.1.1"
+
+
+def test_allow_list_never_lifts_the_private_address_block() -> None:
+    allow = gw.make_allow(
+        deny=(), allow_hosts=("internal.example",), resolver=lambda _h, _p: ["10.0.0.5"]
+    )
+    with pytest.raises(gw.BlockedDestination):
+        allow("internal.example", 443)
+
+
+def test_proxy_answers_403_for_a_host_off_the_allow_list() -> None:
+    allow = gw.make_allow(deny=(), allow_hosts=("github.com",), resolver=lambda _h, _p: [])
+    server = gw.make_proxy_server("127.0.0.1", 0, allow=allow)
+    port = _start(server)
+    try:
+        assert b" 403 " in _ask(port, b"CONNECT example.com:443 HTTP/1.1\r\n\r\n")
+    finally:
+        server.shutdown()
+        server.server_close()

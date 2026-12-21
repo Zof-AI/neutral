@@ -1267,3 +1267,40 @@ def test_docker_check_accepts_allow_shared_kernel(
     allowed = CliRunner().invoke(sandbox, [*args, "--allow-shared-kernel"])
     assert allowed.exit_code == 0, allowed.output
     assert "allow_shared_kernel: true" in allowed.output
+
+
+# ── egress allow-list ──────────────────────────────────
+
+
+def test_egress_allow_list_reaches_the_gateway() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress", egress_allow_hosts=["github.com", "*.pypi.org"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--allow-host github.com --allow-host '*.pypi.org'" in cmd
+
+
+def test_no_allow_list_passes_no_allow_flag() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--allow-host" not in cmd.rpartition("--relay-port")[2]
+
+
+@pytest.mark.parametrize(
+    "pattern", ["", "*", "*.", "http://github.com", "git hub.com", "a/b", "**.x.org", "x.*.org"]
+)
+def test_bad_allow_list_entry_is_a_config_error(pattern: str) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), network="egress", egress_allow_hosts=[pattern])
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_allow_list_needs_egress_mode() -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), egress_allow_hosts=["github.com"])
+    assert excinfo.value.reason == "config_invalid"
+    assert "network: egress" in excinfo.value.message

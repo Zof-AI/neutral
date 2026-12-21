@@ -121,3 +121,32 @@ def test_parse_docker_rejects_bad_lifetime(value: object) -> None:
                 "docker": {"max_lifetime_s": value},
             }
         )
+
+
+def test_parse_docker_egress_allow_hosts() -> None:
+    cfg = parse_sandbox_config(
+        {
+            "provider": "docker",
+            "server_url": "http://zof-neutral:8000",
+            "docker": {"network": "egress", "egress_allow_hosts": ["github.com", "*.pypi.org"]},
+        }
+    )
+    assert cfg is not None
+    launcher = cfg.default.launcher_factory()
+    assert isinstance(launcher, DockerSandboxLauncher)
+    assert launcher._egress_allow_hosts == ("github.com", "*.pypi.org")
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        {"network": "egress", "egress_allow_hosts": ["http://x"]},
+        {"network": "egress", "egress_allow_hosts": "github.com"},
+        {"egress_allow_hosts": ["github.com"]},
+    ],
+)
+def test_parse_docker_rejects_bad_egress_allow_hosts(section: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match=r"sandbox\.docker"):
+        parse_sandbox_config(
+            {"provider": "docker", "server_url": "http://zof-neutral:8000", "docker": section}
+        )

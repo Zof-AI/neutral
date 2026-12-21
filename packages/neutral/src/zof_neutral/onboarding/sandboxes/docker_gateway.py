@@ -103,6 +103,37 @@ def resolve_public(
     raise BlockedDestination(f"{host} does not resolve to a public address")
 
 
+def host_allowed(host: str, patterns: Sequence[str]) -> bool:
+    """Whether ``host`` is on the allow-list: exact names, or ``*.suffix`` for subdomains."""
+    if not patterns:
+        return True
+    name = host.lower().rstrip(".")
+    for pattern in patterns:
+        pattern = pattern.lower()
+        if pattern.startswith("*."):
+            if name.endswith(pattern[1:]):
+                return True
+        elif name == pattern:
+            return True
+    return False
+
+
+def make_allow(
+    *,
+    deny: Sequence[Network],
+    allow_hosts: Sequence[str],
+    resolver: Callable[[str, int], list[str]] = _system_resolver,
+) -> Callable[[str, int], str]:
+    """The proxy's destination check: on the allow-list first, then a public address."""
+
+    def allow(host: str, port: int) -> str:
+        if not host_allowed(host, allow_hosts):
+            raise BlockedDestination(f"{host} is not on the egress allow-list")
+        return resolve_public(host, port, resolver=resolver, deny=deny)
+
+    return allow
+
+
 def parse_target(request_line: bytes) -> tuple[str, str, int, bytes | None]:
     """Return method, host, port and (for plain HTTP) the origin-form request line."""
     parts = request_line.decode("latin-1").split(" ")
@@ -270,15 +301,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--relay-target", required=True, help="host:port of the server")
     parser.add_argument("--proxy-port", type=int, default=0)
     parser.add_argument("--deny", action="append", default=[], help="address or CIDR to refuse")
+    parser.add_argument(
+        "--allow-host", action="append", default=[], help="host or *.domain the proxy may reach"
+    )
     args = parser.parse_args(argv)
     target_host, _, target_port = args.relay_target.rpartition(":")
     servers = [make_relay_server("0.0.0.0", args.relay_port, (target_host, int(target_port)))]
     if args.proxy_port:
         deny = parse_networks([*args.deny, *host_addresses()])
-
-        def allow(host: str, port: int) -> str:
-            return resolve_public(host, port, deny=deny)
-
+        allow = make_allow(deny=deny, allow_hosts=tuple(args.allow_host))
         servers.append(make_proxy_server("0.0.0.0", args.proxy_port, allow=allow))
     threads = [threading.Thread(target=server.serve_forever) for server in servers]
     for thread in threads:
