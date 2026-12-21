@@ -1054,9 +1054,7 @@ Neutral is early. New work lands on the `dev` branch first.
 - The team coordinates on the team board (private).
 - [CONTRIBUTING.md](CONTRIBUTING.md) explains setup, tests and checks, and [docs/LAYOUT.md](docs/LAYOUT.md) where the code lives.
 
-## Credits and licence
-
-Neutral is a modified version of an open-source meta-harness for AI agents, imported at commit `e4e73c9`. [NOTICE](NOTICE) names the original work and its copyright holders.
+## Licence
 
 Neutral is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party notices.
 
