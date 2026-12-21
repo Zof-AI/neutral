@@ -24,7 +24,7 @@ import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
@@ -80,6 +80,9 @@ from zof_neutral.zof import (
     ROOM_AGENT_RESPONSE_PREFIX,
     ROOM_REQUEST_RESPONSE_PREFIX,
 )
+
+if TYPE_CHECKING:
+    from zof_neutral.server.neutral_room_push_window import LandPush
 
 _logger = logging.getLogger(__name__)
 
@@ -3737,15 +3740,20 @@ class RoomService:
             self._schedule_idle_stop(app, room, agent)
         return snap
 
-    async def combined_check(self, app: Any, room: str, agents: Any) -> CheckOutcome:
-        """Combine every agent's change in a temporary worktree and verify that commit."""
+    async def combined_check(
+        self, app: Any, room: str, agents: Any, *, land_id: str | None = None
+    ) -> CheckOutcome:
+        """Combine every agent's change in a temporary worktree and verify that commit.
+
+        *land_id* is the Land a person pressed; only then may a sandbox push the result.
+        """
 
         lock = self._check_locks.setdefault(room, asyncio.Lock())
         async with lock:
             running: asyncio.Future[CheckOutcome] = asyncio.get_running_loop().create_future()
             self._checking[room] = running
             try:
-                outcome = await self._combined_check(app, room, agents)
+                outcome = await self._combined_check(app, room, agents, land_id)
             except BaseException:
                 running.cancel()
                 raise
@@ -3760,7 +3768,19 @@ class RoomService:
         running = self._checking.get(room)
         return running if running is not None and not running.done() else None
 
-    async def _combined_check(self, app: Any, room: str, agents: Any) -> CheckOutcome:
+    async def _session_host(self, session: str) -> str | None:
+        conv = await asyncio.to_thread(self.store.get_conversation, session, label_keys=())
+        return conv.host_id if conv is not None else None
+
+    async def _room_repository(self, room: str) -> str | None:
+        from zof_neutral.server import zof_repository_binding
+
+        conv = await asyncio.to_thread(self.store.get_conversation, room)
+        return zof_repository_binding.session_repository(conv.labels) if conv else None
+
+    async def _combined_check(
+        self, app: Any, room: str, agents: Any, land_id: str | None = None
+    ) -> CheckOutcome:
         # A new combine supersedes the last pass until its own check passes.
         await asyncio.to_thread(self.store.set_labels, room, {LANDABLE_LABEL: ""})
         not_run = CheckOutcome("not_run")
@@ -3780,15 +3800,36 @@ class RoomService:
             snaps.append((agent, snap["commit"]))
         branch = f"neutral/{room}/combined"
         leased = await asyncio.to_thread(self.store.get_labels, room, (COMBINED_LABEL,))
-        combined = await self._runner_call(
-            default.session_id or room,
-            "combine",
-            {
-                "commits": [commit for _, commit in snaps],
-                "branch": branch,
-                "lease": leased.get(COMBINED_LABEL) or None,
-            },
-        )
+        lease = leased.get(COMBINED_LABEL) or None
+        combiner = default.session_id or room
+        push: LandPush | str | None = None
+        if land_id is not None:
+            from zof_neutral.server.neutral_room_push_window import open_land_push
+
+            # A sandbox's git route is read-only; Land opens it for this one push.
+            push = await open_land_push(
+                room,
+                await self._session_host(combiner),
+                await self._room_repository(room),
+                land_id,
+                lease,
+            )
+            if isinstance(push, str):
+                await self.post_zof(room, push)
+                return not_run
+        try:
+            combined = await self._runner_call(
+                combiner,
+                "combine",
+                {
+                    "commits": [commit for _, commit in snaps],
+                    "branch": branch,
+                    "lease": lease,
+                },
+            )
+        finally:
+            if push is not None:
+                push.close()
         names = " and ".join(agent.name for agent, _ in snaps)
         if not combined or combined.get("error"):
             reason = (combined or {}).get("error") or "The room's computer isn't connected."

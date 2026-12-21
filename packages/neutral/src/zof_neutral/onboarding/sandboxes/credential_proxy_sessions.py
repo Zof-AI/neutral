@@ -12,7 +12,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstream
+from zof_neutral.inner.git_token_sources import (
+    GitTokenSource,
+    GitWriteTokens,
+    repository_upstream,
+)
+from zof_neutral.inner.git_write_window import GitWriteGate
 from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream, UpstreamAuth
 from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
 
@@ -89,16 +94,30 @@ def git_proxy_config(
 
 
 def repository_upstreams(
-    repositories: Sequence[str], source: GitTokenSource
+    repositories: Sequence[str], source: GitTokenSource, *, sandbox_id: str = ""
 ) -> list[tuple[str, Upstream]]:
-    """One upstream per distinct repo, named ``repo-N``; nothing else is reachable."""
+    """One upstream per distinct repo, named ``repo-N``; nothing else is reachable.
+
+    Each is read-only, with a push gate that only the server opens, for one Land at a time.
+    """
     unique = list(dict.fromkeys(repo.lower() for repo in repositories))
     names = {repo: f"repo-{index}" for index, repo in enumerate(unique, start=1)}
     first: dict[str, str] = {}
     for repo in repositories:
         first.setdefault(repo.lower(), repo)
+    writer = source if isinstance(source, GitWriteTokens) else None
     return [
-        (repository, repository_upstream(names[key], repository, source))
+        (
+            repository,
+            repository_upstream(
+                names[key],
+                repository,
+                source,
+                gate=None
+                if writer is None
+                else GitWriteGate(repository, writer, sandbox_id=sandbox_id),
+            ),
+        )
         for key, repository in first.items()
     ]
 
@@ -292,6 +311,7 @@ class SandboxCredentialProxies:
         self._hosts: dict[str, str] = {}
         self._models: dict[str, BoxModels] = {}
         self._cleanups: dict[str, list[Callable[[], None]]] = {}
+        self._gates: dict[str, dict[str, GitWriteGate]] = {}
 
     def start(
         self,
@@ -319,6 +339,11 @@ class SandboxCredentialProxies:
             self._models.pop(sandbox_id, None)
             previous_cleanups = self._cleanups.pop(sandbox_id, [])
             self._cleanups[sandbox_id] = list(on_stop)
+            self._gates[sandbox_id] = {
+                upstream.gate.repository.lower(): upstream.gate
+                for upstream in upstreams
+                if isinstance(upstream.gate, GitWriteGate)
+            }
             if host_id is not None:
                 self._hosts[host_id] = sandbox_id
         if previous is not None:
@@ -331,6 +356,7 @@ class SandboxCredentialProxies:
             proxy = self._proxies.pop(sandbox_id, None)
             self._instances.pop(sandbox_id, None)
             self._models.pop(sandbox_id, None)
+            self._gates.pop(sandbox_id, None)
             cleanups = self._cleanups.pop(sandbox_id, [])
             for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
                 del self._hosts[host_id]
@@ -348,6 +374,18 @@ class SandboxCredentialProxies:
         with self._lock:
             sandbox_id = self._hosts.get(host_id)
             return self._models.get(sandbox_id) if sandbox_id is not None else None
+
+    def proxied_host(self, host_id: str) -> bool:
+        """Whether *host_id* is a box whose git and models go through a proxy here."""
+        with self._lock:
+            return host_id in self._hosts
+
+    def push_gate(self, host_id: str, repository: str) -> GitWriteGate | None:
+        """The push gate of *repository*'s route in *host_id*'s box, if it has one."""
+        with self._lock:
+            sandbox_id = self._hosts.get(host_id)
+            gates = self._gates.get(sandbox_id, {}) if sandbox_id is not None else {}
+            return gates.get(repository.lower())
 
     def sandbox_ids(self, instance: str | None = None) -> list[str]:
         """Sandboxes with a live proxy here, optionally only those of one launcher instance."""
