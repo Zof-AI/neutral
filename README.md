@@ -255,6 +255,16 @@ In a room, `/land` shows whose work would land and `/land yes` lands it (owner a
 
 Typed text follows the room's rules, as in the browser. If you can only view the room, nothing is sent. A message that starts with a name nobody in the room has, or an agent that handed its work on, is held with a sentence instead of going to the room's agent. A message to a teammate's agent says it waits for their OK. `!` shell lines, and commands that change one agent's own session such as `/model`, are off in a room. Esc stops following a reply here but never stops a room's agent. Until the chat's room has loaded, only room commands like `/people` go through.
 
+### Take a room's work home
+
+To keep going on a room's work in your own Claude Code, Codex or editor, run this in your checkout of the room's repository:
+
+```bash
+zof-neutral room "Checkout retry" --take
+```
+
+Neutral shows the room's landed work as one commit on a commit you already have, lists its files and any left out because they look like secrets, and asks before it makes the new branch `neutral/checkout-retry`. Your current branch and uncommitted work stay as they are; run `git switch neutral/checkout-retry` to continue. Add `--agent Codex` to take one agent's current work instead. You need the same access as for seeing the room's files.
+
 ### What isn't there yet
 
 - Agents that run on each person's own computer.
