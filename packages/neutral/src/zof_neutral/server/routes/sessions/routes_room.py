@@ -432,6 +432,12 @@ def register_room_routes(
     async def take_room_work(request: Request, session_id: str, body: TakeWork) -> TakenWork:
         """One commit of the room's landed work, or an agent's, for the caller's own checkout."""
         conv, user_id = await room_for(request, session_id, LEVEL_READ)
+        if is_agent_connection(request):
+            # The work goes to a person's own checkout, never to an agent holding their token.
+            raise ZofNeutralError(
+                "An agent can't take a room's work. Run --take yourself.",
+                code=ErrorCode.FORBIDDEN,
+            )
         require_rooms()
         # The same rule as seeing the room's file names: taking changes nothing in the room.
         if not await files_allowed(user_id, conv):
