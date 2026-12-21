@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import socket
+import stat
 import threading
 from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -172,11 +173,14 @@ class CredentialProxyApp:
         # Token first, so a caller without one learns nothing about the upstream table.
         if not self._authorized(request):
             return _refuse(401, "session_token_invalid")
-        name, _, rest = request.url.path.lstrip("/").partition("/")
+        # Route and check the raw path and forward that same string, so no decoding step
+        # (ours or the upstream's) can turn an accepted path into one that leaves base_url.
+        raw_path = request.scope.get("raw_path") or request.url.path.encode()
+        name, _, rest = raw_path.decode("latin-1").lstrip("/").partition("/")
         upstream = self._upstreams.get(name)
         if upstream is None:
             return _refuse(404, "unknown_upstream")
-        if any(segment in ("..", ".") for segment in rest.split("/")):
+        if not _safe_path(rest):
             return _refuse(400, "path_invalid")
         try:
             real = upstream.secret().strip()
@@ -188,6 +192,9 @@ class CredentialProxyApp:
             return _refuse(503, "credential_unavailable", retry_after=True)
 
         url = upstream.base_url.rstrip("/") + "/" + rest
+        query = request.scope.get("query_string", b"").decode("latin-1")
+        if query:
+            url += "?" + query
         headers = [
             (key, value)
             for key, value in request.headers.items()
@@ -198,7 +205,6 @@ class CredentialProxyApp:
         outbound = client.build_request(
             request.method,
             url,
-            params=request.url.query or None,
             headers=headers,
             content=_body(request) if _has_body(request) else None,
         )
@@ -218,6 +224,13 @@ class CredentialProxyApp:
             },
             background=BackgroundTask(upstream_response.aclose),
         )
+
+
+def _safe_path(rest: str) -> bool:
+    """No percent-encoding, backslashes or dot segments; model and git paths need none."""
+    if not rest.isascii() or "%" in rest or "\\" in rest:
+        return False
+    return all(segment not in (".", "..") for segment in rest.split("/"))
 
 
 def _has_body(request: Request) -> bool:
@@ -281,16 +294,35 @@ def bind_loopback(port: int = 0) -> socket.socket:
 
 
 def bind_unix(path: Path) -> socket.socket:
-    """A Unix socket readable only by this uid; the umask keeps it closed before the chmod."""
+    """A Unix socket in a private 0700 directory of this uid; it is never chmod-ed by path.
+
+    The directory check means no other user can swap the path between our checks and the
+    bind, and the umask creates the socket 0600 without a later chmod that could follow a link.
+    """
+    parent = path.parent
+    try:
+        info = os.lstat(parent)
+    except FileNotFoundError:
+        raise ValueError("socket directory does not exist") from None
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise ValueError("socket directory must be a real directory, not a symlink")
+    if info.st_uid != os.geteuid():
+        raise ValueError("socket directory must be owned by this user")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError("socket directory must be mode 0700")
     with contextlib.suppress(FileNotFoundError):
+        if not stat.S_ISSOCK(os.lstat(path).st_mode):
+            raise ValueError("socket path exists and is not a socket")
         path.unlink()
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     old = os.umask(0o177)
     try:
         sock.bind(os.fspath(path))
+    except OSError:
+        sock.close()
+        raise
     finally:
         os.umask(old)
-    os.chmod(path, 0o600)
     return sock
 
 

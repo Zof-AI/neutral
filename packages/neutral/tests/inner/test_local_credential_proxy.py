@@ -154,16 +154,39 @@ async def test_unknown_upstream_fails_closed() -> None:
     assert upstream.requests == []
 
 
-async def test_dot_segments_are_refused() -> None:
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/model/a/%2E%2E/b",
+        # Double-encoded: decodes once to %2e%2e, which the upstream may decode again.
+        "/model/%252e%252e/admin",
+        "/model/%252E%252E%252Fadmin",
+        "/model/a%2Fb",
+        "/model/a%5c..%5cb",
+        "/model/a\\..\\b",
+    ],
+)
+async def test_encoded_and_dot_segments_are_refused(path: str) -> None:
     upstream = _Upstream()
     async with _client(
         [openai_compatible("model", "https://models.example/v1", _static(REAL))], upstream
     ) as client:
-        response = await client.get(
-            "/model/a/%2E%2E/b", headers={"authorization": f"Bearer {SESSION}"}
-        )
-    assert response.status_code in (400, 404)
+        response = await client.get(path, headers={"authorization": f"Bearer {SESSION}"})
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "path_invalid"}}
     assert upstream.requests == []
+
+
+async def test_the_forwarded_path_is_the_checked_raw_path() -> None:
+    upstream = _Upstream()
+    async with _client(
+        [openai_compatible("model", "https://models.example/v1", _static(REAL))], upstream
+    ) as client:
+        await client.get(
+            "/model/files/f-1/content?x=%2e", headers={"authorization": f"Bearer {SESSION}"}
+        )
+    (sent,) = upstream.requests
+    assert sent.url.raw_path == b"/v1/files/f-1/content?x=%2e"
 
 
 @pytest.mark.parametrize("value", ["", "  ", "two\nlines"])
@@ -282,9 +305,59 @@ def test_bind_unix_is_owner_only(socket_path: Path) -> None:
     path = socket_path
     sock = bind_unix(path)
     try:
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert stat.S_ISSOCK(path.lstat().st_mode)
+        assert stat.S_IMODE(path.lstat().st_mode) == 0o600
     finally:
         sock.close()
+
+
+def test_bind_unix_replaces_a_stale_socket(socket_path: Path) -> None:
+    bind_unix(socket_path).close()
+    sock = bind_unix(socket_path)
+    sock.close()
+    assert stat.S_ISSOCK(socket_path.lstat().st_mode)
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o750, 0o701, 0o770])
+def test_bind_unix_refuses_a_shared_directory(socket_path: Path, mode: int) -> None:
+    socket_path.parent.chmod(mode)
+    with pytest.raises(ValueError, match="0700"):
+        bind_unix(socket_path)
+    assert not socket_path.exists()
+
+
+def test_bind_unix_refuses_a_directory_owned_by_someone_else(
+    socket_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(socket_path.parent).st_uid + 1)
+    with pytest.raises(ValueError, match="owned"):
+        bind_unix(socket_path)
+
+
+def test_bind_unix_refuses_a_symlinked_directory(socket_path: Path) -> None:
+    link = socket_path.parent / "link"
+    target = socket_path.parent / "real"
+    target.mkdir(mode=0o700)
+    link.symlink_to(target)
+    with pytest.raises(ValueError, match="symlink"):
+        bind_unix(link / "p.sock")
+    assert list(target.iterdir()) == []
+
+
+@pytest.mark.parametrize("kind", ["file", "symlink"])
+def test_bind_unix_never_replaces_a_non_socket(socket_path: Path, kind: str) -> None:
+    victim = socket_path.parent / "victim"
+    victim.write_text("keep")
+    victim.chmod(0o644)
+    if kind == "file":
+        socket_path.write_text("keep")
+    else:
+        socket_path.symlink_to(victim)
+    with pytest.raises(ValueError, match="not a socket"):
+        bind_unix(socket_path)
+    assert victim.read_text() == "keep"
+    assert stat.S_IMODE(victim.stat().st_mode) == 0o644
+    assert socket_path.is_symlink() if kind == "symlink" else socket_path.read_text() == "keep"
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
