@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.testclient import TestClient
 
-from tests.server.helpers import create_test_agent
+from tests.server.helpers import FakeSandboxLauncher, create_test_agent
 from zof_neutral.db.utils import builtin_agent_id
 from zof_neutral.errors import SESSION_AGENT_BUNDLE_MISSING_MESSAGE, ZofNeutralError
 from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
@@ -33,6 +33,8 @@ from zof_neutral.server.managed_hosts import (
     MANAGED_REPO_LABEL_KEY,
     REQUESTED_HOST_ID_LABEL_KEY,
     ManagedLaunchTracker,
+    ManagedSandboxConfig,
+    ManagedSandboxDeployment,
     parse_sandbox_config,
     resolve_managed_agent_label,
 )
@@ -2348,13 +2350,24 @@ def _arm_managed_app(
 
     :param app: The app under test.
     :param monkeypatch: Fixture used to swap the background launch.
-    :param provider: Sandbox provider to configure. ``"docker"`` (default) is
-        single-repo; pass ``"kubernetes"`` for a multi-repo provider.
+    :param provider: Sandbox provider to configure, e.g. ``"docker"`` (the
+        default). ``"single-repo"`` injects an exec-model fake that clones one
+        repository, as an embedding deployment's launcher may.
     :returns: The list the recorder appends each launch's kwargs to.
     """
-    app.state.sandbox_config = parse_sandbox_config(
-        {"provider": provider, "server_url": "https://managed-test.example.com"}
-    )
+    if provider == "single-repo":
+        app.state.sandbox_config = ManagedSandboxDeployment.single(
+            ManagedSandboxConfig(
+                server_url="https://managed-test.example.com",
+                launcher_factory=FakeSandboxLauncher,
+                token_ttl_s=3600,
+                provider=provider,
+            )
+        )
+    else:
+        app.state.sandbox_config = parse_sandbox_config(
+            {"provider": provider, "server_url": "https://managed-test.example.com"}
+        )
     # Never dereferenced: the recorder replaces the only consumer.
     app.state.host_store = object()
     app.state.managed_launches = ManagedLaunchTracker()
@@ -2871,7 +2884,7 @@ async def test_fork_managed_rejects_multiple_repos_on_single_repo_provider(
     monkeypatch: pytest.MonkeyPatch, explicit_selection: bool
 ) -> None:
     """A multi-repo source forked onto a single-repo provider fails the POST with
-    a clear 400 (docker is exec-model → single-repo), rather than a background
+    a clear 400, rather than a background
     clone failure. The web picker caps this per provider; this guards the API."""
     conv = _make_conversation(
         labels={
@@ -2881,7 +2894,7 @@ async def test_fork_managed_rejects_multiple_repos_on_single_repo_provider(
     )
     conv_store = _ConversationStore(conversations={"e9f8f58523cec9a57d3bdf93be543e8c": conv})
     app = _build_app(conv_store)
-    launches = _arm_managed_app(app, monkeypatch)  # provider "docker" (single-repo)
+    launches = _arm_managed_app(app, monkeypatch, provider="single-repo")
     client = TestClient(app)
 
     resp = client.post(

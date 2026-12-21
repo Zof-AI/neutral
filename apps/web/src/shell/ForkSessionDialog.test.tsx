@@ -3243,7 +3243,7 @@ describe("ForkSessionDialog", () => {
       beforeEach(() => {
         // The provider's gateway preview lists one model per harness.
         fetchMock.mockReset().mockImplementation(async (input) => {
-          const harness = /\/sandbox-providers\/modal\/harnesses\/([^/]+)\/model-options/.exec(
+          const harness = /\/sandbox-providers\/docker\/harnesses\/([^/]+)\/model-options/.exec(
             String(input),
           )?.[1];
           if (harness === undefined) return new Response(null, { status: 404 });
