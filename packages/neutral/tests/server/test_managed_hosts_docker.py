@@ -19,7 +19,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
             "server_url": "http://zof-neutral:8000/",
             "docker": {
                 "image": "registry.example.com/neutral-host:1",
-                "env": ["EXAMPLE_API_KEY"],
+                "env": ["EXAMPLE_REGION"],
                 "network": "egress",
                 "runtime": "runsc",
                 "cpus": 4,
@@ -42,7 +42,7 @@ def test_parse_docker_config_builds_parameterized_launcher() -> None:
     launcher = default.launcher_factory()
     assert isinstance(launcher, DockerSandboxLauncher)
     assert launcher._image == "registry.example.com/neutral-host:1"
-    assert launcher._env_names == ("EXAMPLE_API_KEY",)
+    assert launcher._env_names == ("EXAMPLE_REGION",)
     assert launcher._network == "egress"
     assert launcher._runtime == "runsc"
     assert launcher._cpus == 4
@@ -81,4 +81,69 @@ def test_parse_docker_rejects_bad_values(section: dict[str, object], message: st
     with pytest.raises(ValueError, match=message):
         parse_sandbox_config(
             {"provider": "docker", "server_url": "http://zof-neutral:8000", "docker": section}
+        )
+
+
+def test_parse_docker_hardening_and_lifetime_keys() -> None:
+    cfg = parse_sandbox_config(
+        {
+            "provider": "docker",
+            "server_url": "http://zof-neutral:8000",
+            "docker": {"allow_shared_kernel": True, "max_lifetime_s": 7200},
+        }
+    )
+    assert cfg is not None
+    launcher = cfg.default.launcher_factory()
+    assert isinstance(launcher, DockerSandboxLauncher)
+    assert launcher._allow_shared_kernel is True
+    assert launcher._max_lifetime_s == 7200
+
+
+@pytest.mark.parametrize("name", ["OPENAI_API_KEY", "GIT_TOKEN", "DB_PASSWORD"])
+def test_parse_docker_refuses_credentials_in_env(name: str) -> None:
+    with pytest.raises(ValueError, match=rf"sandbox\.docker\.env.*{name}"):
+        parse_sandbox_config(
+            {
+                "provider": "docker",
+                "server_url": "http://zof-neutral:8000",
+                "docker": {"env": ["EXAMPLE_REGION", name]},
+            }
+        )
+
+
+@pytest.mark.parametrize("value", [0, -5, "1h", True, 30 * 24 * 3600 + 1])
+def test_parse_docker_rejects_bad_lifetime(value: object) -> None:
+    with pytest.raises(ValueError, match=r"sandbox\.docker\.max_lifetime_s"):
+        parse_sandbox_config(
+            {
+                "provider": "docker",
+                "server_url": "http://zof-neutral:8000",
+                "docker": {"max_lifetime_s": value},
+            }
+        )
+
+
+def test_parse_docker_max_concurrent() -> None:
+    cfg = parse_sandbox_config(
+        {
+            "provider": "docker",
+            "server_url": "http://zof-neutral:8000",
+            "docker": {"max_concurrent": 0},
+        }
+    )
+    assert cfg is not None
+    launcher = cfg.default.launcher_factory()
+    assert isinstance(launcher, DockerSandboxLauncher)
+    assert launcher._max_concurrent == 0
+
+
+@pytest.mark.parametrize("value", [-1, "4", True, 1001])
+def test_parse_docker_rejects_bad_max_concurrent(value: object) -> None:
+    with pytest.raises(ValueError, match=r"sandbox\.docker\.max_concurrent"):
+        parse_sandbox_config(
+            {
+                "provider": "docker",
+                "server_url": "http://zof-neutral:8000",
+                "docker": {"max_concurrent": value},
+            }
         )

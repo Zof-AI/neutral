@@ -445,6 +445,11 @@ def sandbox_connect(
     help="Allow a tcp:// Docker host without TLS, as sandbox.docker.allow_insecure_tcp does.",
 )
 @click.option(
+    "--allow-shared-kernel",
+    is_flag=True,
+    help="Accept plain rootful Docker, as sandbox.docker.allow_shared_kernel does.",
+)
+@click.option(
     "--server-url",
     default="http://zof-neutral:8000",
     show_default=True,
@@ -461,6 +466,7 @@ def sandbox_docker_check(
     network: str,
     docker_host: str | None,
     allow_insecure_tcp: bool,
+    allow_shared_kernel: bool,
     server_url: str,
     probe: bool,
 ) -> None:
@@ -472,6 +478,7 @@ def sandbox_docker_check(
         network=network,
         docker_host=docker_host,
         allow_insecure_tcp=allow_insecure_tcp,
+        allow_shared_kernel=allow_shared_kernel or None,
     )
     results = launcher.diagnose(server_url=server_url, probe=probe)
     for ok, message in results:
@@ -484,6 +491,7 @@ def sandbox_docker_check(
         "    provider: docker\n"
         f"    server_url: {server_url}\n"
         f"    docker:\n      network: {network}\n"
+        + ("      allow_shared_kernel: true\n" if allow_shared_kernel else "")
     )
 
 
