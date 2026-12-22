@@ -16,6 +16,8 @@ import * as identity from "@/lib/identity";
 
 vi.mock("@/lib/identity", () => ({
   authenticatedFetch: vi.fn(),
+  // ApprovalCard asks who is viewing; an unknown viewer still gets the buttons.
+  getCurrentAuthorId: vi.fn(() => null),
 }));
 
 /** A Response-like stub: only `ok`, `status`, and `json()` are read. */
