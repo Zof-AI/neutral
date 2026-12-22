@@ -8893,7 +8893,7 @@ function NewChatLandingContent({
             </div>
           )}
         </div>
-        {hasNoSessions && !floating && !importPromptDismissed ? (
+        {hasNoSessions && !floating && !importPromptDismissed && !noComputerConnected ? (
           <div className="mt-5 flex items-center justify-center gap-2">
             <Button
               variant="outline"
