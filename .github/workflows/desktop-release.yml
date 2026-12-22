@@ -72,7 +72,7 @@ jobs:
         env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
       - run: |
           source .venv/bin/activate; worst=0
-          FILES=$(python -m pytest --collect-only -q -p no:cacheprovider $PY 2>/dev/null | grep '::' | cut -d: -f1 | sort -u | awk -v i=${{ matrix.shard }} -v n=${{ inputs.shards }} 'NR%n==i%n')
+          if [ "${{ inputs.shards }}" = 1 ]; then FILES=$PY; else FILES=$(python -m pytest --collect-only -q -p no:cacheprovider $PY 2>/dev/null | grep '::' | cut -d: -f1 | sort -u | awk -v i=${{ matrix.shard }} -v n=${{ inputs.shards }} 'NR%n==i%n'); fi
           echo "shard ${{ matrix.shard }}: $(echo "$FILES" | wc -w) files"
           for n in $(seq "$REPEAT"); do python -m pytest -q -n 4 --dist loadfile --timeout=180 -p no:cacheprovider -rfE $FILES; s=$?; echo "GATE python run $n exit=$s"; [ $s = 0 ] || worst=$s; done
           exit $worst
