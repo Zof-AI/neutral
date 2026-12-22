@@ -83,7 +83,7 @@
   },
   {
     "group": "misc",
-    "paths": "tests --ignore=packages/neutral/tests/e2e --ignore=packages/neutral/tests/integration --ignore=packages/neutral/tests/runtime --ignore=packages/neutral/tests/inner --ignore=packages/neutral/tests/tools --ignore=packages/neutral/tests/test_errors.py --ignore=packages/neutral/tests/frontends --ignore=packages/neutral/tests/repl --ignore=packages/neutral/tests/terminals --ignore=packages/neutral/tests/server --ignore=packages/neutral/tests/onboarding --ignore=packages/neutral/tests/spec --ignore=packages/neutral/tests/llms --ignore=packages/neutral/tests/codex_parity --ignore=packages/neutral/tests/runner --ignore=packages/neutral/tests/stores --ignore=packages/neutral/tests/db --ignore=packages/neutral/tests/harnesses --ignore=packages/neutral/tests/scripts",
+    "paths": "packages/neutral/tests --ignore=packages/neutral/tests/e2e --ignore=packages/neutral/tests/integration --ignore=packages/neutral/tests/runtime --ignore=packages/neutral/tests/inner --ignore=packages/neutral/tests/tools --ignore=packages/neutral/tests/test_errors.py --ignore=packages/neutral/tests/frontends --ignore=packages/neutral/tests/repl --ignore=packages/neutral/tests/terminals --ignore=packages/neutral/tests/server --ignore=packages/neutral/tests/onboarding --ignore=packages/neutral/tests/spec --ignore=packages/neutral/tests/llms --ignore=packages/neutral/tests/codex_parity --ignore=packages/neutral/tests/runner --ignore=packages/neutral/tests/stores --ignore=packages/neutral/tests/db --ignore=packages/neutral/tests/harnesses --ignore=packages/neutral/tests/scripts",
     "dist": "worksteal"
   },
   {
