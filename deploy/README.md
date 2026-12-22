@@ -11,9 +11,11 @@ the machines that register as hosts (see [Execution model](#execution-model)).
 ## Deploy in one click
 
 > [!NOTE]
-> Not working yet. These deploys pull the published server image, and none is
-> published yet. Until then, use [Docker Compose](docker/README.md), which builds
-> the image from this checkout.
+> Not working yet. Render, Railway, Fly.io, Hugging Face Spaces and Cloudflare all
+> pull the published server image, and none is published yet. Until then, use
+> [Docker Compose](docker/README.md), which builds the image from this checkout,
+> or build the image yourself and point the platform's config at it (each
+> platform's README says where).
 
 No local tooling needed. Pick a platform, click the button, and your
 Zof Neutral server is live with HTTPS in a few minutes.
@@ -37,9 +39,10 @@ after deploy by setting the `ZOF_NEUTRAL_OIDC_*` vars (auth stays enabled; the
 issuer is what flips the mode); see the platform README for both
 walkthroughs.
 
-**Two more platforms** are supported with a little more setup (not a single
+**Two more platforms** have configs that need a little more setup (not a single
 button): **Fly.io** (`fly deploy`, or its web-UI Launch) and **Hugging Face
-Spaces** (a demo-grade Docker Space). See the menu below. Both can run on the
+Spaces** (a demo-grade Docker Space). Like the buttons above, both need a server
+image you build yourself until one is published. See the menu below. Both can run on the
 **SQLite lite tier** with no database to provision (see
 [Database: Postgres or SQLite](#database-postgres-or-sqlite)).
 
@@ -94,24 +97,16 @@ deploy/
 
 | If you want to … | Use | Where to look |
 |---|---|---|
-| **Deploy from a browser (no local tools)** | **Render or Railway** | Buttons above: [Render](render/README.md) · [Railway](railway/README.md) |
+| **Deploy from a browser (no local tools)** | **Render or Railway** | Not working until an image is published; see the note above: [Render](render/README.md) · [Railway](railway/README.md) |
 | Try the server on your laptop | Docker compose | [`docker/README.md`](docker/README.md): `./bootstrap.sh` to mint the `.env` secrets, then `docker compose up -d` |
 | Run on any host you already have (VPS, home server, on-prem) | Docker compose | [`docker/README.md`](docker/README.md): copy the compose stack, `./bootstrap.sh`, then `docker compose up -d` |
-| Deploy to Fly.io | Fly | [`fly/README.md`](fly/README.md): `fly deploy`, SQLite on a volume |
-| Deploy serverless (scale-to-zero, no VM/Postgres to manage) | Cloudflare Containers + D1 + R2 | [`cloudflare/README.md`](cloudflare/README.md): `wrangler deploy` |
-| Stand up a quick demo (no DB to provision) | HF Spaces | [`hf-spaces/README.md`](hf-spaces/README.md): Docker Space, SQLite |
+| Deploy to Fly.io | Fly | [`fly/README.md`](fly/README.md): build the image, then `fly deploy`; SQLite on a volume |
+| Deploy serverless (scale-to-zero, no VM/Postgres to manage) | Cloudflare Containers + D1 + R2 | [`cloudflare/README.md`](cloudflare/README.md): build the image, then `wrangler deploy` |
+| Stand up a quick demo (no DB to provision) | HF Spaces | [`hf-spaces/README.md`](hf-spaces/README.md): build the image, then a Docker Space; SQLite |
 | Share a server running on your **laptop**: demo it to teammates, or let remote runners & cloud sandboxes connect back to it (nothing to deploy) | Cloudflare quick tunnel | `cloudflared tunnel --url http://localhost:6767` |
 | Access your server privately from **your phone, tablet, or other personal devices** without exposing it to the internet | Tailscale | [`tailscale/README.md`](tailscale/README.md): `tailscale serve https / http://localhost:8000` |
 | Cloud Run / Kubernetes / other | Docker image | [`docker/README.md`](docker/README.md), then point your platform at the image |
-| Deploy on a Databricks workspace (Lakebase + UC Volumes), self-managed | Databricks Apps | [`databricks/README.md`](databricks/README.md): uses Asset Bundles |
-
-> **On Databricks?** The fully managed
-> [Zof Neutral on Databricks](https://docs.databricks.com/aws/en/zof_neutral/)
-> (Beta) is the recommended path: Databricks operates the server for
-> you, wired to workspace identity, Foundation Models, Unity Gateway, and
-> MLflow Tracing. Enable the **Zof Neutral** preview in your workspace
-> settings. The self-managed Databricks Apps bundle above is for when
-> you need control the managed service does not expose yet.
+| Deploy on a Databricks workspace (Lakebase + UC Volumes) | Databricks Apps | [`databricks/README.md`](databricks/README.md): uses Asset Bundles |
 
 All non-Databricks deploy paths share the same image (`docker/Dockerfile`): a
 slim Python container running the FastAPI / WebSocket coordinator, with Postgres
