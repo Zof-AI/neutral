@@ -14,6 +14,7 @@ on:
       docker: { description: "Python test files to run against real Docker with gVisor", default: "" }
       docker_k: { description: "pytest -k filter for those", default: "" }
       desktop: { description: "run the desktop app tests (yes/no)", default: "no" }
+      only: { description: "run only this shard number", default: "" }
 permissions:
   contents: read
 env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}", NODE_OPTIONS: "--max-old-space-size=12288" }
@@ -23,7 +24,7 @@ jobs:
     outputs: { list: "${{ steps.s.outputs.list }}" }
     steps:
       - id: s
-        run: echo "list=[$(seq -s, 1 "${{ inputs.shards }}")]" >> "$GITHUB_OUTPUT"
+        run: if [ -n "${{ inputs.only }}" ]; then echo "list=[${{ inputs.only }}]"; else echo "list=[$(seq -s, 1 "${{ inputs.shards }}")]"; fi >> "$GITHUB_OUTPUT"
   types:
     if: inputs.types == 'yes'
     runs-on: ubuntu-24.04
@@ -75,6 +76,7 @@ jobs:
           source .venv/bin/activate; worst=0
           if [ "${{ inputs.shards }}" = 1 ]; then FILES=$PY; else FILES=$(python -m pytest --collect-only -q -p no:cacheprovider $PY 2>/dev/null | grep '::' | cut -d: -f1 | sort -u | awk -v i=${{ matrix.shard }} -v n=${{ inputs.shards }} 'NR%n==i%n'); fi
           echo "shard ${{ matrix.shard }}: $(echo "$FILES" | wc -w) files"
+          echo "$FILES" | tr " " "\n" | sed "s/^/SHARDFILE /"
           for n in $(seq "$REPEAT"); do python -m pytest -q -n 4 --dist loadfile --timeout=180 -p no:cacheprovider -rfE $FILES; s=$?; echo "GATE python run $n exit=$s"; [ $s = 0 ] || worst=$s; done
           exit $worst
         shell: bash {0}
