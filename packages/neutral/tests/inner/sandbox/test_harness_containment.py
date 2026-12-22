@@ -553,6 +553,7 @@ def test_installed_codex_native_commands_remain_inside_outer_sandbox(
     from tests._helpers.stdio_jsonrpc import read_json_line, write_json_line
 
     codex = shutil.which("codex")
+    print(f"\nDIAG codex={codex} PATH0={os.environ['PATH'].split(os.pathsep)[0]}", flush=True)
     if codex is None:
         pytest.skip("requires an installed Codex CLI with command/exec support")
     workspace = tmp_path / "workspace"
