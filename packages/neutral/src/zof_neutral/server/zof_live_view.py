@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -41,6 +42,21 @@ _KNOWN_ERRORS: Final = frozenset({
     "lease_required", "session_ended", "not_found", "forbidden", "link_zof_account",
     "bad_request", "rate_limited",
 })  # fmt: skip
+_RELINK: Final = "Zof needs a fresher sign-in for your company. Link your Zof account again."
+_NOT_A_MEMBER: Final = (
+    "Your Zof account isn't an active member of this company. Ask your Zof admin."
+)
+# Why the console says a linked person isn't an active member, and what they can do about it.
+_MEMBER_WORDS: Final[dict[str, str]] = {
+    "link_too_old": _RELINK,
+    "two_factor_required": (
+        "Your company requires two-step sign-in. Turn it on in Zof, then try again."
+    ),
+    "ip_allowlist": "Your company only allows Zof from approved networks. Ask your Zof admin.",
+    "suspended": _NOT_A_MEMBER,
+    "no_membership": _NOT_A_MEMBER,
+}
+_logger = logging.getLogger(__name__)
 _PASS_HEADERS: Final = (
     "etag", "x-zof-frame-seq", "x-zof-step-index", "x-zof-captured-at", "x-zof-live-source",
     "x-zof-live-fps", "x-zof-cursor", "x-zof-action",
@@ -61,6 +77,16 @@ def _error(status: int, code: str, message: str, retry_after: int | None = None)
     headers = {"Retry-After": str(retry_after)} if retry_after is not None else {}
     body = json.dumps({"error": code, "message": message}, separators=(",", ":")).encode()
     return LiveAnswer(status, body, "application/json", headers)
+
+
+def not_member(
+    payload: dict[str, object], logger: logging.Logger
+) -> tuple[str | None, str | None]:
+    """The console's ``actor_not_member`` reason and its words; ``(None, None)`` when unknown."""
+    reason = payload.get("reason")
+    known = reason if isinstance(reason, str) and reason in _MEMBER_WORDS else None
+    logger.info("Zof console answered actor_not_member, reason=%s", known or "unknown")
+    return known, _MEMBER_WORDS[known] if known else None
 
 
 def _paused() -> LiveAnswer:
@@ -156,6 +182,18 @@ def _console_error(status: int, raw: bytes | None, retry_after: int | None) -> L
     message = payload.get("message") if isinstance(payload, dict) else None
     if code == "link_required":
         return NOT_LINKED
+    if code == "actor_not_member" and isinstance(payload, dict):
+        reason, words = not_member(payload, _logger)
+        if reason is None or words is None:
+            return _error(403, "forbidden", "You can't watch this run.")
+        body = {
+            "error": "link_zof_account" if reason == "link_too_old" else "forbidden",
+            "message": words,
+            "reason": reason,
+        }
+        return LiveAnswer(
+            403, json.dumps(body, separators=(",", ":")).encode(), "application/json"
+        )
     if code not in _KNOWN_ERRORS or not isinstance(message, str) or len(message) > 200:
         return _paused()
     return _error(status, str(code), message, retry_after)
@@ -258,6 +296,10 @@ async def relay(
                 if response.status_code == 401:
                     _forget(lookup, workspace_id, user_id)
                     return _paused()
-                return await _answer(response, frame=frame)
+                answer = await _answer(response, frame=frame)
     except (TimeoutError, httpx.HTTPError):
         return _paused()
+    if answer.status == 403:
+        # A relink or a membership change mints a different token, so drop the cached one.
+        _forget(lookup, workspace_id, user_id)
+    return answer

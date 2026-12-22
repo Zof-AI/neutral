@@ -31,11 +31,19 @@ const WORDS: Readonly<Record<Exclude<ZofLiveKind, "live">, string>> = {
 
 function stateIcon(kind: ZofLiveKind) {
   if (kind === "live") return <EyeIcon aria-hidden className="size-4 shrink-0 text-primary" />;
-  if (kind === "hidden" || kind === "unsteady") return <EyeOffIcon aria-hidden className="size-4 shrink-0" />;
-  if (kind === "ended" || kind === "denied" || kind === "off" || kind === "link" || kind === "viewOnly") {
+  if (kind === "hidden" || kind === "unsteady")
+    return <EyeOffIcon aria-hidden className="size-4 shrink-0" />;
+  if (
+    kind === "ended" ||
+    kind === "denied" ||
+    kind === "off" ||
+    kind === "link" ||
+    kind === "viewOnly"
+  ) {
     return <SquareIcon aria-hidden className="size-4 shrink-0" />;
   }
-  if (kind === "paused" || kind === "busy") return <PauseCircleIcon aria-hidden className="size-4 shrink-0" />;
+  if (kind === "paused" || kind === "busy")
+    return <PauseCircleIcon aria-hidden className="size-4 shrink-0" />;
   return <Spinner aria-hidden className="shrink-0" />;
 }
 
@@ -63,17 +71,16 @@ export function ZofLiveView({
       const width = box.current?.clientWidth ?? 0;
       return width > 0 ? width * (window.devicePixelRatio || 1) : null;
     };
-    const session = new ZofLiveSession(
-      runId,
-      sessionId,
-      setState,
-      { ...(deps ?? zofBrowserDeps()), width: deps?.width ?? measured },
-    );
+    const session = new ZofLiveSession(runId, sessionId, setState, {
+      ...(deps ?? zofBrowserDeps()),
+      width: deps?.width ?? measured,
+    });
     let grace: ReturnType<typeof setTimeout> | null = null;
     const onVisibility = () => {
       if (grace) clearTimeout(grace);
       grace = null;
-      if (document.visibilityState === "hidden") grace = setTimeout(() => session.stop(), HIDDEN_GRACE_MS);
+      if (document.visibilityState === "hidden")
+        grace = setTimeout(() => session.stop(), HIDDEN_GRACE_MS);
       else session.start();
     };
     const onPageHide = () => session.stop();
@@ -93,9 +100,16 @@ export function ZofLiveView({
     <Card aria-label={title} data-live-state={state.kind} className="min-w-0 gap-3 py-4">
       <CardHeader className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4">
         <CardTitle className="min-w-0 text-sm">{title}</CardTitle>
-        <span role="status" className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span
+          role="status"
+          className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+        >
           {stateIcon(state.kind)}
-          <span className="min-w-0 break-words">{live ? "Watching" : WORDS[state.kind === "live" ? "connecting" : state.kind]}</span>
+          <span className="min-w-0 break-words">
+            {live
+              ? "Watching"
+              : (state.note ?? WORDS[state.kind === "live" ? "connecting" : state.kind])}
+          </span>
         </span>
       </CardHeader>
       <CardContent className="px-4">
@@ -112,7 +126,7 @@ export function ZofLiveView({
             />
           ) : (
             <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-muted-foreground">
-              {state.kind === "live" ? WORDS.connecting : WORDS[state.kind]}
+              {state.kind === "live" ? WORDS.connecting : (state.note ?? WORDS[state.kind])}
             </p>
           )}
         </div>
