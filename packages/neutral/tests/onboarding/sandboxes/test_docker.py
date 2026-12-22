@@ -45,6 +45,9 @@ class FakeEngine:
         self.exit_after_start: tuple[int, str] | None = None
         self.gateway_logs = "gateway ready\n"
         self.closed = False
+        # Each container's address on each network it joins, as the daemon assigns it.
+        self.addresses: dict[tuple[str, str], str] = {}
+        self.no_addresses = False
 
     def _maybe_fail(self, op: str) -> None:
         self.calls.append((op, ""))
@@ -142,15 +145,38 @@ class FakeEngine:
             if name.endswith("-gw"):
                 container["Logs"] = self.gateway_logs
 
+    def _network_settings(self, name: str) -> dict[str, Any]:
+        mode = (self.containers.get(name) or {}).get("Spec", {}).get("HostConfig", {})
+        joined = [
+            network
+            for network, details in self.networks.items()
+            if name in details["Containers"] or mode.get("NetworkMode") == network
+        ]
+        networks = {}
+        for network in joined:
+            key = (network, name)
+            if key not in self.addresses:
+                self.addresses[key] = (
+                    f"10.9.{len(self.addresses) // 200}.{len(self.addresses) % 200 + 2}"
+                )
+            networks[network] = {"IPAddress": "" if self.no_addresses else self.addresses[key]}
+        return {"Networks": networks}
+
     def inspect_container(self, name: str) -> dict[str, Any] | None:
         if name in self.known_containers:
-            return {"Id": name, "Name": f"/{name}", "State": {"Status": "running"}}
+            return {
+                "Id": name,
+                "Name": f"/{name}",
+                "State": {"Status": "running"},
+                "NetworkSettings": self._network_settings(name),
+            }
         container = self.containers.get(name)
         if container is None:
             return None
         return {
             "Id": f"id-{name}",
             "State": {"Status": container["State"], "ExitCode": container["ExitCode"]},
+            "NetworkSettings": self._network_settings(name),
         }
 
     def container_logs(self, name: str, tail: int) -> str:
@@ -361,6 +387,60 @@ def test_gateway_container_is_locked_down() -> None:
     # Port 8000 needs no low-port sysctl, which gVisor may not support.
     assert "Sysctls" not in host
     assert spec["Labels"]["neutral.zof.ai/role"] == "sandbox-gateway"
+
+
+def _address(engine: FakeEngine, container: str, network: str) -> str:
+    return engine.inspect_container(container)["NetworkSettings"]["Networks"][network]["IPAddress"]
+
+
+@pytest.mark.parametrize("network", ["none", "egress"])
+def test_names_are_pinned_in_hosts_since_gvisor_cannot_reach_docker_dns(network: str) -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network=network)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    gateway = f"{sandbox_id}-gw"
+    box_network = engine.containers[sandbox_id]["Spec"]["HostConfig"]["NetworkMode"]
+    at_gateway = _address(engine, gateway, box_network)
+    names = ["zof-neutral", *(["egress-proxy"] if network == "egress" else [])]
+    assert engine.containers[sandbox_id]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        f"{name}:{at_gateway}" for name in names
+    ]
+    at_server = _address(engine, "server-container", "zof-neutral-gw-default")
+    assert engine.containers[gateway]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        "host.docker.internal:host-gateway",
+        f"server-container:{at_server}",
+    ]
+
+
+def test_a_server_url_by_address_needs_no_hosts_entry() -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    launcher.start_host(
+        sandbox_id,
+        token="launch-token-value",
+        host_id="host_1",
+        host_name="managed-1",
+        server_url="http://10.1.2.3:8000",
+    )
+    assert "ExtraHosts" not in engine.containers[sandbox_id]["Spec"]["HostConfig"]
+
+
+def test_without_an_address_the_box_still_starts_on_docker_dns(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    engine.no_addresses = True
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    with caplog.at_level("WARNING"):
+        _start(launcher, sandbox_id)
+    assert "ExtraHosts" not in engine.containers[sandbox_id]["Spec"]["HostConfig"]
+    assert engine.containers[f"{sandbox_id}-gw"]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        "host.docker.internal:host-gateway"
+    ]
+    assert "resolves zof-neutral through Docker DNS" in caplog.text
 
 
 def test_gateway_runs_under_gvisor_when_the_sandbox_does() -> None:
