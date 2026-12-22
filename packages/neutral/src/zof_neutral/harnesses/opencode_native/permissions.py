@@ -87,6 +87,8 @@ def session_permission_rules(user_rules: PermissionRules) -> list[dict[str, obje
 # The command as it will run. ``command`` keeps the parts OpenCode named, one per line, so
 # policies judge both and a server that predates this argument judges what it always did.
 EXACT_COMMAND_ARGUMENT = "exact_command"
+# Matching parts takes quadratic time on repetitive text, and it runs on the runner's event loop.
+_MAX_MATCHED_COMMAND_CHARS = 8_000
 
 
 def command_has_parts(command: str, parts: Sequence[str]) -> bool:
@@ -98,8 +100,11 @@ def command_has_parts(command: str, parts: Sequence[str]) -> bool:
     :param command: The command from the tool call, e.g. ``"ls && rm x"``.
     :param parts: The request's resources, e.g. ``["ls", "rm x"]``; a nested part such as
         ``$(...)`` follows the part that holds it.
-    :returns: ``False`` when a part is missing, or there is none to compare.
+    :returns: ``False`` when a part is missing, there is none to compare, or the command is too
+        long to check.
     """
+    if len(command) > _MAX_MATCHED_COMMAND_CHARS:
+        return False
     start = 0
     for part in parts:
         words = part.split()

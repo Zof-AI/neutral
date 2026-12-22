@@ -185,6 +185,12 @@ def test_a_command_counts_only_when_every_part_is_in_it(
     assert command_has_parts(command, parts) is matches
 
 
+def test_a_command_too_long_to_check_is_not_shown_as_exact() -> None:
+    """Checking repetitive text takes quadratic time, which would hold up the runner."""
+    assert command_has_parts("ls; " * 2_000, ["ls"])
+    assert not command_has_parts("ls; " * 2_001, ["ls"])
+
+
 def test_normalize_for_policy_keeps_flat_command_path_url() -> None:
     """The flat keys stay for callers that predate ``arguments``."""
     shell = parse_permission_request({"id": "p", "action": "shell", "resources": ["ls"]})
