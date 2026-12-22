@@ -1473,7 +1473,16 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         if runtime != "runsc":
             return ()
         # gVisor's netstack can't reach Docker's embedded DNS (127.0.0.11).
-        return tuple(_host_resolvers()) or _DOCKER_FALLBACK_RESOLVERS
+        found = tuple(_host_resolvers())
+        if found:
+            return found
+        _logger.warning(
+            "the egress proxy resolves names with Docker's fallback resolvers (%s): this "
+            "server has no non-loopback nameserver. Set sandbox.docker.egress_dns to use "
+            "your own",
+            ", ".join(_DOCKER_FALLBACK_RESOLVERS),
+        )
+        return _DOCKER_FALLBACK_RESOLVERS
 
     @staticmethod
     def _pin_gateway_names(

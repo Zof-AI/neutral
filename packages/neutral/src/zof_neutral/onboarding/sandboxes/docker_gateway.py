@@ -17,6 +17,7 @@ import socket
 import socketserver
 import struct
 import threading
+import time
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -140,9 +141,8 @@ def _dns_addresses(reply: bytes, qid: bytes, qtype: int) -> list[str]:
 def _dns_exchange(server: str, port: int, query: bytes) -> bytes:
     family = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(family, socket.SOCK_DGRAM) as udp:
-        udp.settimeout(_DNS_TIMEOUT_S)
         udp.sendto(query, (server, port))
-        reply = udp.recv(4096)
+        reply = _udp_reply(udp, ipaddress.ip_address(server), port, query[:2])
     if len(reply) > 2 and reply[2] & 0x02:  # truncated: ask again over TCP
         with socket.create_connection((server, port), timeout=_DNS_TIMEOUT_S) as tcp:
             tcp.sendall(struct.pack(">H", len(query)) + query)
@@ -154,6 +154,28 @@ def _dns_exchange(server: str, port: int, query: bytes) -> bytes:
                 data += chunk
             reply = data[2 : 2 + struct.unpack(">H", data[:2])[0]]
     return reply
+
+
+def _udp_reply(
+    udp: socket.socket,
+    server: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    port: int,
+    qid: bytes,
+) -> bytes:
+    """The first reply from the resolver asked, with our id; anything else is dropped."""
+    deadline = time.monotonic() + _DNS_TIMEOUT_S
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("no DNS reply")
+        udp.settimeout(left)
+        reply, peer = udp.recvfrom(4096)
+        try:
+            same_source = ipaddress.ip_address(peer[0].split("%")[0]) == server and peer[1] == port
+        except ValueError:
+            same_source = False
+        if same_source and reply[:2] == qid:
+            return reply
 
 
 def dns_resolver(
