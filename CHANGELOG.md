@@ -7,6 +7,24 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-22] — 0.27.1: Clearer sharing and a calmer first visit
+
+### Added
+
+- A view-only member of a shared session sees the controls they can't use as
+  off, and can ask the owner for edit access.
+
+### Fixed
+
+- Sharing with a username that has no account is refused instead of saved, and
+  the Share dialog keeps the access level you chose.
+- A new chat opens in your last project folder; with none yet, it asks you to
+  pick one instead of running in your home folder.
+- The agent picker shows agent names, and the app says "agent" instead of
+  "harness".
+- The first visit shows one Zof Tests line until Zof is set up.
+- Zof connect controls can be found with the settings search.
+
 ## [2026-12-22] — 0.27.0: Run Zof tests from Neutral, and Land from sandboxes
 
 ### Added
