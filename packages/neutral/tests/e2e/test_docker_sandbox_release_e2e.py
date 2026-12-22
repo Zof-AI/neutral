@@ -268,6 +268,8 @@ def boxes(
             server_env={
                 "ZOF_NEUTRAL_FEATURES": "session_timers",
                 "BOX_HOLDS": str(holds),
+                # Set, it admits the helper's own runner only, and no sandbox's.
+                "ZOF_NEUTRAL_RUNNER_TUNNEL_TOKEN": None,
                 "BOX_E2E_MODEL_KEY": "fake-model-key",
             },
             server_args=["--host", "0.0.0.0", "--config", str(config)],
