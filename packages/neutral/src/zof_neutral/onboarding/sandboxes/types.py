@@ -28,6 +28,17 @@ class SandboxAuthError(SandboxError):
     """Provider credentials or local tooling are missing/invalid."""
 
 
+# What a person sees when every sandbox is in use; no settings names.
+SANDBOXES_BUSY_MESSAGE = "All sandboxes are busy. Try again when one frees up."
+
+
+class SandboxCapacityError(SandboxError):
+    """The provider runs as many sandboxes as it allows, so a start was refused.
+
+    Its own message is for the server log; people are shown :data:`SANDBOXES_BUSY_MESSAGE`.
+    """
+
+
 class SandboxCommandError(SandboxError):
     """A command executed inside a sandbox failed.
 
@@ -105,6 +116,9 @@ class SandboxCapabilities:
         ``resume_stopped``.
     :param uses_credential_proxy: The launcher's ``start_host`` takes ``git_tokens`` and
         serves git through a server-side credential proxy, so the box never holds a token.
+    :param pauses_only_on_stop: The provider never pauses a sandbox by itself, so one it
+        reports running is only reconnecting and is not restarted. Only meaningful alongside
+        ``resume_stopped``.
     """
 
     cli_bootstrap: bool = False
@@ -123,6 +137,7 @@ class SandboxCapabilities:
     git_clone_options: bool = False
     resume_preserves_host: bool = False
     uses_credential_proxy: bool = False
+    pauses_only_on_stop: bool = False
 
 
 @dataclass(frozen=True)

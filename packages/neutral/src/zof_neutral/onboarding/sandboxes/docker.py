@@ -45,7 +45,8 @@ import socket
 import struct
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -60,7 +61,11 @@ from zof_neutral.host.identity_env import (
     MANAGED_SANDBOX_ENV_VAR,
 )
 from zof_neutral.inner.local_credential_proxy import Upstream
-from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
+from zof_neutral.onboarding.sandboxes.base import (
+    DEFAULT_HOST_IMAGE,
+    SandboxGoneError,
+    SandboxHostLauncher,
+)
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     REASON_CREDENTIAL_PROXY_UNAVAILABLE,
@@ -87,7 +92,11 @@ from zof_neutral.onboarding.sandboxes.relay_tokens import (
     relay_models,
     relay_upstream,
 )
-from zof_neutral.onboarding.sandboxes.types import SandboxCapabilities, SandboxError
+from zof_neutral.onboarding.sandboxes.types import (
+    SandboxCapabilities,
+    SandboxCapacityError,
+    SandboxError,
+)
 
 if TYPE_CHECKING:
     import httpx
@@ -153,6 +162,8 @@ MAX_CONCURRENT_LIMIT = 1000
 MAX_LIFETIME_LIMIT_S = 30 * 24 * 60 * 60
 # Seconds between timeout's TERM and its KILL at the end of a sandbox's lifetime.
 _LIFETIME_KILL_AFTER_S = 30
+# How long a stopped box's processes get to save their work before the kill.
+_STOP_GRACE_S = 15
 
 ISOLATION_GVISOR = "gVisor"
 ISOLATION_ROOTLESS = "rootless"
@@ -181,6 +192,8 @@ _EXPIRES_LABEL = f"{_LABEL_PREFIX}/expires-at"
 _PROXY_LABEL = f"{_LABEL_PREFIX}/credential-proxy"
 _GATEWAY_ROLE = "sandbox-gateway"
 _GATEWAY_NETWORK_ROLE = "gateway-network"
+# Marks a box stopped on purpose; the sweep keeps its files until the box's lifetime ends.
+_KEPT_ROLE = "kept"
 
 # The gateway answers on the session network as the server_url host (a relay
 # to the server's port only) and, in egress mode, as the proxy below.
@@ -277,6 +290,29 @@ _URL_USERINFO_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/\s@]+@")
 _capacity_lock = threading.Lock()
 _inflight: set[str] = set()
 
+# Boxes being started, stopped or removed here, so those steps never overlap for one box.
+_changing: set[str] = set()
+_changing_done = threading.Condition()
+
+
+@contextmanager
+def _changing_box(sandbox_id: str, *, wait: bool = True) -> Iterator[bool]:
+    """Hold *sandbox_id* while its containers change; yields ``False`` when busy and not waiting."""
+    with _changing_done:
+        while wait and sandbox_id in _changing:
+            _changing_done.wait()
+        held = sandbox_id not in _changing
+        if held:
+            _changing.add(sandbox_id)
+    try:
+        yield held
+    finally:
+        if held:
+            with _changing_done:
+                _changing.discard(sandbox_id)
+                _changing_done.notify_all()
+
+
 _sweep_lock = threading.Lock()
 _last_sweep: dict[str, float] = {}
 
@@ -334,6 +370,10 @@ class DockerSandboxError(click.ClickException, SandboxError):
         self.reason = reason
 
 
+class DockerCapacityError(DockerSandboxError, SandboxCapacityError):
+    """This Docker host already runs as many sandboxes as it allows."""
+
+
 class DockerApiError(Exception):
     """The Engine API answered with an error status."""
 
@@ -366,6 +406,7 @@ class DockerEngine(Protocol):
     def list_networks(self, labels: dict[str, str]) -> list[dict[str, Any]]: ...
     def create_container(self, name: str, spec: dict[str, Any]) -> str: ...
     def start_container(self, name: str) -> None: ...
+    def stop_container(self, name: str, grace_s: int) -> bool: ...
     def inspect_container(self, name: str) -> dict[str, Any] | None: ...
     def container_logs(self, name: str, tail: int) -> str: ...
     def remove_container(self, name: str) -> bool: ...
@@ -589,6 +630,20 @@ class HttpDockerEngine:
     def start_container(self, name: str) -> None:
         self._request("POST", f"/containers/{quote(name, safe='')}/start")
 
+    def stop_container(self, name: str, grace_s: int) -> bool:
+        try:
+            self._request(
+                "POST",
+                f"/containers/{quote(name, safe='')}/stop",
+                params={"t": str(grace_s)},
+                timeout=grace_s + _API_TIMEOUT_S,
+            )
+        except DockerApiError as exc:
+            if exc.status == 404:
+                return False
+            raise
+        return True
+
     def inspect_container(self, name: str) -> dict[str, Any] | None:
         try:
             return self._request("GET", f"/containers/{quote(name, safe='')}/json").json()
@@ -711,11 +766,14 @@ def _host_command(
     host_config: dict[str, object] | None,
     max_lifetime_s: int = _DEFAULT_MAX_LIFETIME_S,
     git_config: Sequence[tuple[str, str]] | None = None,
+    reset_git_proxy: bool = False,
 ) -> list[str]:
     """Prepare the workspace in a child shell, then exec the host under Docker's init."""
     prep = _render_workspace_prep_command(
         _WORKSPACE, repos, server_url, host_id, host_config, git_config=git_config
     )[2]
+    if reset_git_proxy:
+        prep = _reset_git_proxy_command(urlsplit(server_url).hostname or "") + prep
     # The child shell keeps prep-only state (GIT_CONFIG_GLOBAL, its EXIT trap) out of the host.
     # Provider-key Codex bridges go to the state volume, not the 256 MB /var/tmp
     # tmpfs. An image without the state dir leaves the volume root-owned, so
@@ -731,6 +789,20 @@ def _host_command(
         f"zof-neutral host --server {shlex.quote(server_url)}"
     )
     return ["bash", "-lc", script]
+
+
+def _reset_git_proxy_command(server_host: str) -> str:
+    """Drop the git settings of the box's earlier proxy; its home keeps them across a stop.
+
+    A killed git can leave its settings locked, and nothing else runs in the box yet.
+    """
+    pattern = rf"^(url|http)\.http://{re.escape(server_host)}:[0-9]+/"
+    return (
+        'rm -f -- "$HOME/.gitconfig.lock"\n'
+        f"git config --global --name-only --get-regexp {shlex.quote(pattern)} 2>/dev/null "
+        "| sort -u | while IFS= read -r key; do "
+        'git config --global --unset-all "$key" || true; done\n'
+    )
 
 
 def _running_in_container() -> bool:
@@ -940,7 +1012,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     # The in-box timeout can be stopped by the agent; this server-side sweep can't.
     maintenance_interval_s: ClassVar[float | None] = MAINTENANCE_INTERVAL_S
     supports_cli_bootstrap: ClassVar[bool] = False
-    can_resume: ClassVar[bool] = False
+    can_resume: ClassVar[bool] = True
 
     @property
     def capabilities(self) -> SandboxCapabilities:
@@ -948,7 +1020,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             cli_bootstrap=False,
             managed_launch=True,
             local_port_forward=False,
-            resume_stopped=False,
+            resume_stopped=True,
+            pauses_only_on_stop=True,
             programmatic_terminate=True,
             classifies_runner_by_agent=True,
             multi_repo=True,
@@ -1143,6 +1216,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         return f"{sandbox_id}-state"
 
     @staticmethod
+    def _kept_name(sandbox_id: str) -> str:
+        return f"{sandbox_id}-kept"
+
+    @staticmethod
     def _gateway_name(sandbox_id: str) -> str:
         return f"{sandbox_id}-gw"
 
@@ -1323,9 +1400,41 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         *claude_key* reads the owner's own Claude key for the proxy; the box never gets it.
         """
         self._check_sandbox_id(sandbox_id)
+        with _changing_box(sandbox_id):
+            return self._start_host(
+                sandbox_id,
+                token=token,
+                host_id=host_id,
+                host_name=host_name,
+                server_url=server_url,
+                repos=repos,
+                host_config=host_config,
+                agent_name=agent_name,
+                on_stage=on_stage,
+                git_tokens=git_tokens,
+                claude_key=claude_key,
+            )
+
+    def _start_host(
+        self,
+        sandbox_id: str,
+        *,
+        token: str,
+        host_id: str,
+        host_name: str,
+        server_url: str,
+        repos: Sequence[RepoWorkspace],
+        host_config: dict[str, object] | None,
+        agent_name: str | None,
+        on_stage: Callable[[str], None] | None,
+        git_tokens: GitTokenSource | None,
+        claude_key: ClaudeKeySource | None,
+    ) -> str:
         server_host, _server_port = self._server_endpoint(server_url)
         if on_stage is not None:
             on_stage("starting")
+        # A box with a home volume was stopped: it starts again on the files it has.
+        expires_at = self._kept_until(sandbox_id)
         passthrough = self._resolve_env()
         env = passthrough | {
             "HOME": _HOME_DIR,
@@ -1361,10 +1470,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         command = _host_command(
             server_url=server_url,
             host_id=host_id,
-            repos=repos,
+            # The person's files are in place already; cloning could only refuse or change them.
+            repos=repos if expires_at is None else (),
             host_config=host_config,
-            max_lifetime_s=self._max_lifetime_s,
+            max_lifetime_s=self._max_lifetime_s
+            if expires_at is None
+            else max(1, expires_at - int(self._clock())),
             git_config=git_config,
+            reset_git_proxy=expires_at is not None,
         )
         try:
             self._launch(
@@ -1376,6 +1489,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 secret_values=secret_values,
                 extra_relays=extra_relays,
                 extra_labels={_PROXY_LABEL: proxy_address} if proxy_address else None,
+                expires_at=expires_at,
             )
         except BaseException:
             self._stop_credential_proxy(sandbox_id)
@@ -1396,7 +1510,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         enforce_cap: bool = True,
         extra_relays: Sequence[tuple[int, str]] = (),
         extra_labels: Mapping[str, str] | None = None,
+        expires_at: int | None = None,
     ) -> None:
+        """Create and start the box; *expires_at* is set when it restarts on its own files."""
         server_host, server_port = self._server_endpoint(server_url)
         engine = self._client()
         runtime, isolation = self._resolve_isolation(engine)
@@ -1407,7 +1523,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         if egress:
             env = env | self._proxy_env(server_host)
         labels = self._labels(sandbox_id) | dict(extra_labels or {})
-        labels[_EXPIRES_LABEL] = str(int(self._clock()) + self._max_lifetime_s)
+        restarting = expires_at is not None
+        labels[_EXPIRES_LABEL] = str(
+            expires_at if restarting else int(self._clock()) + self._max_lifetime_s
+        )
+        give_up = self._power_off_best_effort if restarting else self._best_effort_teardown
         if agent_name and _NAME_RE.fullmatch(agent_name):
             labels[_AGENT_LABEL] = agent_name
         image = self._resolve_image()
@@ -1435,6 +1555,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         try:
             if enforce_cap:
                 self._reserve_slot(engine, sandbox_id)
+            if restarting:
+                engine.remove_container(sandbox_id)
+                engine.remove_container(gateway)
+                self._remove_network(engine, network)
             gateway_network = self._ensure_gateway_network(engine, server_container)
             relay_host = server_container or server_host
             # gVisor's netstack can't reach Docker's embedded DNS, so names are pinned in hosts.
@@ -1457,8 +1581,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 extra_relays=extra_relays,
                 extra_hosts=[f"{server_container}:{server_ip}"] if server_ip else (),
             )
-            engine.create_volume(volume, labels)
-            engine.create_volume(state_volume, labels)
+            if not restarting:
+                engine.create_volume(volume, labels)
+                engine.create_volume(state_volume, labels)
             # Internal in both modes: the gateway is the sandbox's only way off it.
             engine.create_network(network, internal=True, labels=labels)
             self._create_container(engine, gateway, image, gateway_spec)
@@ -1472,16 +1597,16 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if wait:
                 self._wait_started(engine, sandbox_id, secret_values)
         except DockerSandboxError:
-            self._best_effort_teardown(sandbox_id)
+            give_up(sandbox_id)
             raise
         except DockerApiError as exc:
-            self._best_effort_teardown(sandbox_id)
+            give_up(sandbox_id)
             raise DockerSandboxError(
                 REASON_DOCKER_API_ERROR,
                 f"the Docker daemon refused to start sandbox '{sandbox_id}': {exc.detail}",
             ) from None
         except DockerUnavailableError as exc:
-            self._best_effort_teardown(sandbox_id)
+            give_up(sandbox_id)
             raise DockerSandboxError(
                 REASON_DOCKER_UNAVAILABLE,
                 f"lost the Docker daemon while starting sandbox '{sandbox_id}' ({exc})",
@@ -1695,9 +1820,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 str((c.get("Labels") or {}).get(_SANDBOX_LABEL) or "")
                 for c in engine.list_containers(labels)
                 if c.get("State") not in ("exited", "dead")
-            }
+            } - {sandbox_id}
             if len(live | _inflight) >= self._max_concurrent:
-                raise DockerSandboxError(
+                raise DockerCapacityError(
                     REASON_AT_CAPACITY,
                     f"this Docker host is at its limit of {self._max_concurrent} running "
                     "sandboxes (sandbox.docker.max_concurrent); try again shortly, when a "
@@ -1803,6 +1928,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         state_volume = self._state_volume_name(sandbox_id)
         gateway = self._gateway_name(sandbox_id)
         return [
+            # First, so a removal that stops halfway is finished by the sweep.
+            ("kept marker", lambda: engine.remove_volume(self._kept_name(sandbox_id))),
             ("credential proxy", lambda: self._stop_credential_proxy(sandbox_id)),
             ("container", lambda: engine.remove_container(sandbox_id)),
             ("gateway", lambda: engine.remove_container(gateway)),
@@ -1812,7 +1939,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         ]
 
     def _best_effort_teardown(self, sandbox_id: str) -> None:
-        for kind, step in self._teardown_steps(sandbox_id):
+        self._run_steps(sandbox_id, self._teardown_steps(sandbox_id))
+
+    @staticmethod
+    def _run_steps(sandbox_id: str, steps: Sequence[tuple[str, Callable[[], object]]]) -> None:
+        for kind, step in steps:
             try:
                 step()
             except Exception:
@@ -1839,6 +1970,85 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 "the orphan sweep retries stopped sandboxes",
             )
 
+    # ── stop and resume ─────────────────────────────────
+
+    def _kept_until(self, sandbox_id: str) -> int | None:
+        """When the box whose files this daemon still holds expires; ``None`` without files."""
+        try:
+            volumes = self._client().list_volumes(self._base_labels() | {_SANDBOX_LABEL: sandbox_id})
+        except DockerApiError as exc:
+            raise DockerSandboxError(
+                REASON_DOCKER_API_ERROR,
+                f"the Docker daemon could not list the files of sandbox '{sandbox_id}': "
+                f"{exc.detail}",
+            ) from None
+        except DockerUnavailableError as exc:
+            raise DockerSandboxError(
+                REASON_DOCKER_UNAVAILABLE,
+                f"cannot reach the Docker daemon for sandbox '{sandbox_id}' ({exc})",
+            ) from None
+        for volume in volumes:
+            if volume.get("Name") == self._volume_name(sandbox_id):
+                expires = str((volume.get("Labels") or {}).get(_EXPIRES_LABEL) or "")
+                return int(expires) if expires.isdigit() else 0
+        return None
+
+    def stop_when_archived(self, *, owner: str, configured: bool) -> bool:
+        """Always: a running box holds one of few slots, and stopping it keeps its files."""
+        return True
+
+    def stop(self, sandbox_id: str) -> None:
+        """Stop the box and its proxy, freeing its slot; its files stay until its lifetime ends."""
+        self._check_sandbox_id(sandbox_id)
+        with _changing_box(sandbox_id):
+            self._stop_keeping_files(sandbox_id)
+
+    def _stop_keeping_files(self, sandbox_id: str) -> None:
+        expires_at = self._kept_until(sandbox_id)
+        if expires_at is None:
+            raise SandboxGoneError(f"docker sandbox '{sandbox_id}' no longer exists")
+        engine = self._client()
+        try:
+            # Before the stop, so no sweep ever sees a stopped box without its marker.
+            self._mark_kept(engine, sandbox_id, expires_at)
+            engine.stop_container(sandbox_id, _STOP_GRACE_S)
+        except (DockerApiError, DockerUnavailableError) as exc:
+            raise DockerSandboxError(
+                REASON_DOCKER_API_ERROR, f"could not stop docker sandbox '{sandbox_id}' ({exc})"
+            ) from None
+        self._power_off_best_effort(sandbox_id)
+
+    def _mark_kept(self, engine: DockerEngine, sandbox_id: str, expires_at: int) -> None:
+        labels = self._labels(sandbox_id, _KEPT_ROLE) | {_EXPIRES_LABEL: str(expires_at)}
+        engine.create_volume(self._kept_name(sandbox_id), labels)
+
+    def _power_off_best_effort(self, sandbox_id: str) -> None:
+        """End everything a box runs here and revoke its credentials; never touches its files."""
+        engine = self._client()
+        steps: list[tuple[str, Callable[[], object]]] = [
+            ("credential proxy", lambda: self._stop_credential_proxy(sandbox_id)),
+            ("container", lambda: engine.stop_container(sandbox_id, _STOP_GRACE_S)),
+            ("gateway", lambda: engine.remove_container(self._gateway_name(sandbox_id))),
+            ("network", lambda: self._remove_network(engine, self._network_name(sandbox_id))),
+        ]
+        self._run_steps(sandbox_id, steps)
+
+    def resume(self, sandbox_id: str) -> None:
+        """Check a stopped box still has its files; :meth:`start_host` then runs it again."""
+        self._check_sandbox_id(sandbox_id)
+        with _changing_box(sandbox_id):
+            expires_at = self._kept_until(sandbox_id)
+            if expires_at is None or expires_at <= self._clock() + _START_SETTLE_S:
+                raise SandboxGoneError(f"docker sandbox '{sandbox_id}' no longer exists")
+            try:
+                # Also covers a box that crashed: it has no marker of its own yet.
+                self._mark_kept(self._client(), sandbox_id, expires_at)
+            except (DockerApiError, DockerUnavailableError) as exc:
+                raise DockerSandboxError(
+                    REASON_DOCKER_API_ERROR,
+                    f"could not resume docker sandbox '{sandbox_id}' ({exc})",
+                ) from None
+
     def run_maintenance(self) -> None:
         """Remove expired and stopped sandboxes; the server runs this on a timer."""
         removed = self.sweep_orphans()
@@ -1848,8 +2058,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             )
         # A proxy never outlives its box, even one removed outside this server.
         for sandbox_id in PROXIES.sandbox_ids(self._instance_id()):
-            if sandbox_id in removed or self.is_running(sandbox_id) is False:
-                self._stop_credential_proxy(sandbox_id)
+            with _changing_box(sandbox_id, wait=False) as held:
+                # A box being started again has its new proxy before its new container.
+                if held and (sandbox_id in removed or self.is_running(sandbox_id) is False):
+                    self._stop_credential_proxy(sandbox_id)
 
     def is_running(self, sandbox_id: str) -> bool | None:
         """Whether the sandbox container runs; ``None`` when this daemon can't say.
@@ -1891,15 +2103,20 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         Remove this instance's stopped sandboxes and their leftover gateways, networks
         and volumes.
 
-        Running sandboxes are left to the server's managed-sandbox reaper, which knows
-        which sessions are live. Objects younger than the grace period are skipped
-        because a start may still be creating them.
+        A box stopped on purpose keeps its files until its lifetime ends. Running sandboxes
+        are left to the server's managed-sandbox reaper, which knows which sessions are live.
+        Objects younger than the grace period are skipped because a start may still be
+        creating them.
         """
         engine = self._client()
         now = time.time() if now is None else now
         cutoff = now - _ORPHAN_GRACE_S
         base = self._base_labels()
+        volumes = engine.list_volumes(base)
+        kept = self._kept_boxes(volumes, now)
         candidates: set[str] = set()
+        # Its proxy is not ours (a restart took it); stopped, it starts again with a new one.
+        without_proxy: set[str] = set()
         with_host: set[str] = set()
         leftovers: list[tuple[str, float | None]] = []
         for container in engine.list_containers(base):
@@ -1912,44 +2129,87 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if labels.get(_ROLE_LABEL) == _ROLE_VALUE:
                 with_host.add(sandbox_id)
                 stopped = container.get("State") in _STOPPED_STATES
-                if stopped and created_at is not None and created_at <= cutoff:
+                old = created_at is not None and created_at <= cutoff
+                if stopped and old and sandbox_id not in kept:
                     candidates.add(sandbox_id)
                 expires = str(labels.get(_EXPIRES_LABEL) or "")
                 if expires.isdigit() and int(expires) <= now:
                     candidates.add(sandbox_id)
                 proxy = labels.get(_PROXY_LABEL)
                 if proxy and not stopped and sandbox_id not in PROXIES.sandbox_ids():
-                    # Its proxy is not ours (a restart took it). Whatever listens on that port
-                    # now could take the box's traffic, so end it; the next message relaunches.
-                    _logger.warning(
-                        "docker sandbox %s has no credential proxy in this server (it restarted); "
-                        "ending it so its session relaunches a working sandbox",
-                        sandbox_id,
-                    )
-                    candidates.add(sandbox_id)
+                    # Whatever listens on that port now could take the box's traffic.
+                    without_proxy.add(sandbox_id)
             else:
                 leftovers.append((sandbox_id, created_at))
         for item, created_key in (
             *((net, "Created") for net in engine.list_networks(base)),
-            *((vol, "CreatedAt") for vol in engine.list_volumes(base)),
+            *((vol, "CreatedAt") for vol in volumes),
         ):
             sandbox_id = (item.get("Labels") or {}).get(_SANDBOX_LABEL)
             if sandbox_id:
                 leftovers.append((sandbox_id, _parse_rfc3339(item.get(created_key))))
         for sandbox_id, created_at in leftovers:
-            if sandbox_id not in with_host and created_at is not None and created_at <= cutoff:
+            if sandbox_id in with_host or sandbox_id in kept:
+                continue
+            if created_at is not None and created_at <= cutoff:
                 candidates.add(sandbox_id)
+        for sandbox_id in sorted(without_proxy - candidates):
+            self._stop_without_proxy(sandbox_id)
         removed: list[str] = []
         for sandbox_id in sorted(candidates):
             if not _NAME_RE.fullmatch(sandbox_id):
                 continue
-            try:
-                self.terminate(sandbox_id)
-            except DockerSandboxError as exc:
-                _logger.warning("orphan sweep could not remove %s: %s", sandbox_id, exc.message)
-                continue
+            with _changing_box(sandbox_id, wait=False) as held:
+                # A box started or stopped again since the listing is no orphan.
+                if not held or sandbox_id in self._kept_boxes(engine.list_volumes(base), now):
+                    continue
+                try:
+                    self.terminate(sandbox_id)
+                except DockerSandboxError as exc:
+                    _logger.warning(
+                        "orphan sweep could not remove %s: %s", sandbox_id, exc.message
+                    )
+                    continue
             removed.append(sandbox_id)
         return removed
+
+    @staticmethod
+    def _kept_boxes(volumes: Sequence[Mapping[str, Any]], now: float) -> set[str]:
+        """Boxes stopped on purpose whose files are still here and whose lifetime runs."""
+        names = {volume.get("Name") for volume in volumes}
+        kept: set[str] = set()
+        for volume in volumes:
+            labels = volume.get("Labels") or {}
+            sandbox_id = labels.get(_SANDBOX_LABEL)
+            expires = str(labels.get(_EXPIRES_LABEL) or "")
+            if (
+                sandbox_id
+                and labels.get(_ROLE_LABEL) == _KEPT_ROLE
+                and expires.isdigit()
+                and int(expires) > now
+                and DockerSandboxLauncher._volume_name(sandbox_id) in names
+            ):
+                kept.add(sandbox_id)
+        return kept
+
+    def _stop_without_proxy(self, sandbox_id: str) -> None:
+        """Stop a running box whose credential proxy is gone; the next message restarts it."""
+        if not _NAME_RE.fullmatch(sandbox_id):
+            return
+        with _changing_box(sandbox_id, wait=False) as held:
+            if not held or sandbox_id in PROXIES.sandbox_ids():
+                return
+            _logger.warning(
+                "docker sandbox %s has no credential proxy in this server (it restarted); "
+                "stopping it so its session starts it again with a new one",
+                sandbox_id,
+            )
+            try:
+                self._stop_keeping_files(sandbox_id)
+            except SandboxGoneError:
+                self._best_effort_teardown(sandbox_id)  # No files left to keep.
+            except DockerSandboxError as exc:
+                _logger.warning("could not stop %s: %s", sandbox_id, exc.message)
 
     # ── readiness ───────────────────────────────────────
 
