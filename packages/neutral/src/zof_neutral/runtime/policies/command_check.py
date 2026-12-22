@@ -33,6 +33,9 @@ _logger = logging.getLogger(__name__)
 SEVERAL_AGENTS_NOTICE = (
     "Some agents in use here aren't fully checked, so this policy can't stop every command."
 )
+UNREAD_AGENTS_NOTICE = (
+    "This session has too many agents to look at each, so some may not be checked."
+)
 
 # Executor types that name a harness by an older id.
 _EXECUTOR_HARNESSES = {"claude_sdk": "claude-sdk", "agents_sdk": "openai-agents"}
@@ -70,17 +73,17 @@ def notice_for(agents: Collection[RunningAgent], *, in_session: bool = False) ->
     :param in_session: Whether this is about every policy on a session, not one being added.
     :returns: A sentence for each kind of gap, or ``None`` when every command is checked first.
     """
-    gaps: dict[CommandCheck | HookState, list[str | None]] = {}
-    reasons: dict[str, None] = {}
+    found: dict[CommandCheck | HookState, set[str | None]] = {}
+    reasons: set[str] = set()
     for agent in agents:
         gap, name = _gap_and_name(agent)
         if gap is None:
             continue
-        names = gaps.setdefault(gap, [])
-        if name not in names:
-            names.append(name)
+        found.setdefault(gap, set()).add(name)
         if gap is CommandCheck.NEVER and agent.reason:
-            reasons[agent.reason] = None
+            reasons.add(agent.reason)
+    # Sorted, since a line that only changed its order would show as a new one.
+    gaps = {gap: sorted(names, key=lambda name: name or "") for gap, names in found.items()}
     policies = "your policies" if in_session else "this policy"
     lines = []
     if names := gaps.get(CommandCheck.NEVER):
@@ -89,7 +92,7 @@ def notice_for(agents: Collection[RunningAgent], *, in_session: bool = False) ->
             f"{_join(names, 'This agent')} {do} check with Neutral before running commands, "
             f"so {policies} can't stop them."
         )
-        lines += reasons
+        lines += sorted(reasons)
     if names := gaps.get(HookState.CAN_FAIL):
         its = "their" if len(names) > 1 else "its"
         lines.append(
@@ -150,6 +153,7 @@ def session_command_check(
     spec: AgentSpec | None,
     conversation: Conversation,
     children: Iterable[tuple[Conversation, AgentSpec | None]] = (),
+    more_children: bool = False,
     default_policies: list[PolicySpec] | None,
     policy_store: PolicyStore | None,
 ) -> dict[str, str | None] | None:
@@ -159,6 +163,7 @@ def session_command_check(
     :param spec: The session's agent spec, or ``None`` when it can't be loaded.
     :param children: The sessions started under this one, each with its agent's spec. The
         policies on a root session apply to them too.
+    :param more_children: Whether there are others that *children* leaves out.
     :returns: ``None`` when every agent is fully checked, else ``policy_notice`` for a policy
         being added and ``session_notice``, which is ``None`` unless a policy that judges
         commands is in force.
@@ -191,9 +196,13 @@ def session_command_check(
             agent = RunningAgent(child.executor.harness_kind)
             agents.append((agent, _falls_short(agent, None if here is None else [*here, *own])))
     notice = notice_for([agent for agent, _ in agents])
+    in_session = notice_for([agent for agent, short in agents if short], in_session=True)
+    if more_children:
+        notice = " ".join(filter(None, (notice, UNREAD_AGENTS_NOTICE)))
+        if here is None or any(map(judges_commands, here)):
+            in_session = " ".join(filter(None, (in_session, UNREAD_AGENTS_NOTICE)))
     if notice is None:
         return None
-    in_session = notice_for([agent for agent, short in agents if short], in_session=True)
     return {"policy_notice": notice, "session_notice": in_session}
 
 
