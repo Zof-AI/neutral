@@ -114,6 +114,7 @@ import type {
 } from "@/lib/events";
 import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import {
@@ -1878,7 +1879,9 @@ function waitForInitialDispatch(conversationId: string, tempId: string): Promise
         finish(
           false,
           new Error(
-            `The session's managed sandbox failed to launch${reason ? `: ${reason}` : "."}`,
+            reason === SANDBOXES_BUSY_MESSAGE
+              ? reason
+              : `The session's managed sandbox failed to launch${reason ? `: ${reason}` : "."}`,
           ),
         );
       } else if (!modelSelectionPending(state) && !nativeSandboxLaunching(state)) {

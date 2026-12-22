@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import importlib.util
+import logging
 import os
 import shutil
 import sys
@@ -409,6 +410,22 @@ def pytest_addoption(parser):
             "configured with the credentials/profile the test needs."
         ),
     )
+
+
+@pytest.fixture(autouse=True)
+def _restore_package_loggers() -> Generator[None, None, None]:
+    """Undo CLI logging setup, which stops package records reaching caplog in later tests."""
+    saved = []
+    for name in ("zof_neutral", "zof_neutral_ui_sdk"):
+        logger = logging.getLogger(name)
+        saved.append((logger, logger.level, logger.propagate, list(logger.handlers)))
+    yield
+    for logger, level, propagate, handlers in saved:
+        logger.setLevel(level)
+        logger.propagate = propagate
+        for handler in [h for h in logger.handlers if h not in handlers]:
+            logger.removeHandler(handler)
+            handler.close()
 
 
 @pytest.fixture(autouse=True)

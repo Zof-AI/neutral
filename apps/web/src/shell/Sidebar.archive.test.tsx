@@ -8,7 +8,7 @@ import { SidebarDataProvider } from "@/hooks/useSidebarData";
 // Settings unarchive: SettingsPage.test.tsx; cache overlays: useConversations.test.ts.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   archive: { mutate: vi.fn() },
   bulkArchive: { mutate: vi.fn() },
   stop: { mutate: vi.fn() },
+  hasUnfinishedWork: vi.fn(async (_id: string) => false),
 }));
 
 vi.mock("@/hooks/useConversations", async () => {
@@ -31,6 +32,8 @@ vi.mock("@/hooks/useConversations", async () => {
     useStopSession: () => mocks.stop,
   };
 });
+
+vi.mock("@/lib/unfinishedWork", () => ({ hasUnfinishedWork: mocks.hasUnfinishedWork }));
 
 vi.mock("@/components/PermissionsModal", () => ({ PermissionsModal: () => null }));
 
@@ -288,6 +291,38 @@ describe("archive running-session prompt", () => {
     expect(screen.getByRole("link", { name: /My Session/ })).toBeInTheDocument();
   });
 
+  it("asks before archiving an idle session that only has a timer", async () => {
+    mocks.hasUnfinishedWork.mockResolvedValueOnce(true);
+    mockConversations([{ ...CONV, runner_online: true }]);
+    renderSidebar();
+    fireEvent.click(screen.getByTestId("quick-archive-conversation"));
+
+    const dialog = await screen.findByTestId("archive-running-dialog");
+    expect(dialog).toHaveTextContent("has a timer set");
+    expect(dialog).toHaveTextContent("ends its timers and running commands");
+    expect(mocks.hasUnfinishedWork).toHaveBeenCalledWith("conv_1");
+    expect(mocks.archive.mutate).not.toHaveBeenCalled();
+  });
+
+  it("finds a timer the server saved when no runner is connected", async () => {
+    mocks.hasUnfinishedWork.mockResolvedValueOnce(true);
+    mockConversations([{ ...CONV, runner_online: false }]);
+    renderSidebar({ ...CLEANUP_SERVER, session_timers: true });
+    fireEvent.click(screen.getByTestId("quick-archive-conversation"));
+
+    expect(await screen.findByTestId("archive-running-dialog")).toBeInTheDocument();
+  });
+
+  it("archives a truly idle session without asking, once per click", async () => {
+    mockConversations([{ ...CONV, runner_online: true }]);
+    renderSidebar();
+    fireEvent.click(screen.getByTestId("quick-archive-conversation"));
+    fireEvent.click(screen.getByTestId("quick-archive-conversation"));
+
+    await waitFor(() => expect(mocks.archive.mutate).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("archive-running-dialog")).not.toBeInTheDocument();
+  });
+
   it("archives a running session from the row menu once confirmed", async () => {
     mockConversations([RUNNING_CONV]);
     renderSidebar();
@@ -347,6 +382,7 @@ describe("archive running-session prompt", () => {
     const dialog = await screen.findByTestId("archive-running-dialog");
     expect(dialog).toHaveTextContent("Archive a running session?");
     expect(dialog).toHaveTextContent("1 of the 2 sessions you're archiving has an agent");
+    expect(dialog).toHaveTextContent("Archiving stops it and ends its timers and running commands.");
     expect(mocks.bulkArchive.mutate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("archive-running-confirm"));
 

@@ -34,7 +34,17 @@ GATED = [
     "drop_import",
     "take_work",
 ]
-UNGATED = ["snapshot", "diff", "paths", "publish", "trial_merge", "combine", "room_folder"]
+# combine and push_combined serve the server's Land, which checks the switch itself.
+UNGATED = [
+    "snapshot",
+    "diff",
+    "paths",
+    "publish",
+    "trial_merge",
+    "combine",
+    "push_combined",
+    "room_folder",
+]
 
 
 def _client(features: FeatureFlags | None, asked: list[str]) -> TestClient:
@@ -94,7 +104,14 @@ def test_off_leaves_the_older_steps_alone(step):
 
     answer = _client(FeatureFlags(), asked).post(
         f"/v1/sessions/s1/neutral/{step}",
-        json={"keys": ["a"], "commits": [], "slug": "a", "ref": "refs/neutral/room/a"},
+        json={
+            "keys": ["a"],
+            "commits": [],
+            "slug": "a",
+            "ref": "refs/neutral/room/a",
+            "commit": "a" * 40,
+            "branch": "main",
+        },
     )
 
     # Each still runs far enough to ask for the agent's workspace, which isn't known here.

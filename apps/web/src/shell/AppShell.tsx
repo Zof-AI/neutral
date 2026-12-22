@@ -489,6 +489,7 @@ function useHeaderConversation(conversationId: string | undefined, conversations
       permission_level: activeSession.permissionLevel,
       runner_id: activeSession.runnerId ?? null,
       host_id: activeSession.hostId ?? null,
+      runner_online: openSessionRow?.runner_online,
       workspace: activeSession.workspace ?? null,
       agent_id: activeSession.agentId,
       agent_name: activeSession.agentName,

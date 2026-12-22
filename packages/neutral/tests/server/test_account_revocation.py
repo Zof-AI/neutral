@@ -142,10 +142,10 @@ def test_old_cookie_rejected_after_username_reuse(setup_app):
 def test_reset_provisions_shared_user_credentials(setup_app):
     admin, alice, stores, _ = setup_app
     session_id = create_session(alice).json()["session_id"]
-    shared = alice.put(
-        f"/v1/sessions/{session_id}/permissions", json={"user_id": "new-member", "level": 1}
-    )
-    assert shared.status_code == 200, shared.text
+    # A grant from before share names were checked: the grantee has no password yet.
+    permissions = stores["permission_store"]
+    permissions.ensure_user("new-member")
+    permissions.grant("new-member", session_id, 1)
     accounts = stores["account_store"]
     assert accounts.login_snapshot("new-member") == (None, None)
     reset = admin.post("/auth/users/new-member/reset")

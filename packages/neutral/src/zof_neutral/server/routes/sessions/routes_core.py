@@ -440,6 +440,7 @@ _INLINE_FILE_DATA = re.compile(
 
 # Continues a claude-sdk session in a fresh session on ``/clear`` once the
 # release callback has freed its client; returns the new session's id.
+RelaunchBusySandbox = Callable[[Request, str], Awaitable[bool]]
 ClearSessionIntoFreshSession = Callable[
     [Request, Conversation, Callable[[], Awaitable[None]]], Awaitable[str]
 ]
@@ -973,14 +974,15 @@ def register_core_routes(
     pull_request_refresher: server_prs.PullRequestRefresher | None = None,
     register_session_create: Callable[[PersonSessionCreate], None] | None = None,
     register_session_archive: Callable[[PersonSessionArchive], None] | None = None,
-) -> ClearSessionIntoFreshSession:
+) -> tuple[ClearSessionIntoFreshSession, RelaunchBusySandbox]:
     """Register the core session routes on router.
 
     :param register_session_create: Receives the JSON create, for server routes that
         start a session for the person making their request.
     :param register_session_archive: Receives the owner archive operation used by
         internal session-plane callers.
-    :returns: The claude-sdk ``/clear`` rotation the events route calls.
+    :returns: The claude-sdk ``/clear`` rotation and the relaunch of a session refused for
+        want of a free sandbox, both called by the events route.
     """
 
     async def _check_initial_input(request: Request, event: SessionEventInput | None) -> None:
@@ -1349,6 +1351,7 @@ def register_core_routes(
         from zof_neutral.server.auth import RESERVED_USER_LOCAL
         from zof_neutral.server.managed_hosts import (
             REQUESTED_HOST_ID_LABEL_KEY,
+            SANDBOX_PROVIDER_LABEL_KEY,
             managed_repo_labels,
             parse_repo_workspace,
         )
@@ -1391,6 +1394,8 @@ def register_core_routes(
         managed_labels: dict[str, str] = {}
         if requested_host_id is not None:
             managed_labels[REQUESTED_HOST_ID_LABEL_KEY] = requested_host_id
+        if sandbox_provider not in (None, sandbox_config.default.provider):
+            managed_labels[SANDBOX_PROVIDER_LABEL_KEY] = sandbox_provider
         if workspaces:
             # The session row's workspace is overwritten with the CLONED path at
             # bind time; record the raw request value(s) so a sandbox relaunch
@@ -1447,6 +1452,74 @@ def register_core_routes(
             startup=getattr(request.app.state, "startup_inputs", None),
             held_runner_id=held_runner_id,
         )
+
+    # Serializes the check that a refused launch is still the latest with starting its
+    # replacement, so two messages sent together start one sandbox.
+    _relaunching = asyncio.Lock()
+
+    async def relaunch_busy_sandbox(request: Request, session_id: str) -> bool:
+        """
+        Launch again for a session whose sandbox was refused because all were busy.
+
+        Such a session has no host to wake: the refused launch left it with only what it
+        asked for, recorded in its labels.
+
+        :returns: Whether the session now has a launch under way to wait for.
+        """
+        from zof_neutral.server.managed_hosts import (
+            SANDBOX_PROVIDER_LABEL_KEY,
+            SANDBOX_REFUSED_BUSY_LABEL_KEY,
+            read_managed_repo_workspaces,
+        )
+
+        async with _relaunching:
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if (
+                conv is None
+                or conv.host_id is not None
+                or conv.runner_id is not None
+                or conv.archived
+            ):
+                return False
+            tracker = getattr(request.app.state, "managed_launches", None)
+            launch = tracker.get(session_id) if tracker is not None else None
+            if launch is not None and not launch.settled.is_set():
+                return True
+            if SANDBOX_REFUSED_BUSY_LABEL_KEY not in conv.labels:
+                return False
+            owner = await asyncio.to_thread(
+                conversation_store.get_session_owner_authority, session_id
+            )
+
+            async def started() -> None:
+                # Only once the launch is registered, so a failure before it can still be
+                # retried; and before it runs, so this never clears a new refusal.
+                try:
+                    await asyncio.to_thread(
+                        conversation_store.delete_label,
+                        session_id,
+                        SANDBOX_REFUSED_BUSY_LABEL_KEY,
+                    )
+                except Exception:
+                    _logger.warning(
+                        "Could not clear the busy-sandbox label of %s",
+                        session_id,
+                        exc_info=True,
+                        extra={"session_id": session_id},
+                    )
+
+            await _schedule_managed_launch(
+                request,
+                session_id=session_id,
+                agent_id=conv.agent_id,
+                user_id=owner.user_id
+                if owner is not None
+                else _get_user_id(request, auth_provider),
+                sandbox_provider=conv.labels.get(SANDBOX_PROVIDER_LABEL_KEY),
+                workspaces=read_managed_repo_workspaces(conv.labels),
+                before_start=started,
+            )
+            return True
 
     async def _withdraw_managed_launch(request: Request, session_id: str, claim: str) -> None:
         """
@@ -1558,16 +1631,21 @@ def register_core_routes(
         Whether *key* steers a managed launch's relaunches and routing.
 
         :param key: Session label key, e.g. ``"zof_neutral.sandbox.repo.1"``.
-        :returns: True for the repository and requested-host-id labels.
+        :returns: True for the repository, provider, refusal and requested-host-id labels.
         """
         from zof_neutral.server.managed_hosts import (
             MANAGED_REPO_LABEL_KEY,
             REQUESTED_HOST_ID_LABEL_KEY,
+            SANDBOX_PROVIDER_LABEL_KEY,
+            SANDBOX_REFUSED_BUSY_LABEL_KEY,
         )
 
-        return key in (MANAGED_REPO_LABEL_KEY, REQUESTED_HOST_ID_LABEL_KEY) or key.startswith(
-            f"{MANAGED_REPO_LABEL_KEY}."
-        )
+        return key in (
+            MANAGED_REPO_LABEL_KEY,
+            REQUESTED_HOST_ID_LABEL_KEY,
+            SANDBOX_PROVIDER_LABEL_KEY,
+            SANDBOX_REFUSED_BUSY_LABEL_KEY,
+        ) or key.startswith(f"{MANAGED_REPO_LABEL_KEY}.")
 
     # Store writes a move started, per session, until they land; a rollback
     # waits for them so a write that outlives its cancelled request isn't missed.
@@ -7986,4 +8064,4 @@ def register_core_routes(
             )
         return attachments
 
-    return clear_session_into_fresh_session
+    return clear_session_into_fresh_session, relaunch_busy_sandbox

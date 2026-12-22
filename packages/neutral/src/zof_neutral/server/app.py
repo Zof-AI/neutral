@@ -3549,6 +3549,11 @@ def create_app(
                 _owner_credentials[CLAUDE_KEY_CREDENTIAL] = _claude
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
+        if host_store is not None:
+            from zof_neutral.server.idle_sandboxes import IdleSandboxes
+
+            app.state.idle_sandboxes = IdleSandboxes(app.state, conversation_store, host_store)
+            sandbox_config = _dc_replace(sandbox_config, idle=app.state.idle_sandboxes)
         app.state.sandbox_config = sandbox_config
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
 

@@ -167,7 +167,7 @@ def test_the_box_is_labelled_with_where_its_proxy_listens() -> None:
     assert labels["neutral.zof.ai/credential-proxy"] == f"127.0.0.1:{port}"
 
 
-def test_after_a_server_restart_a_box_without_its_proxy_is_ended() -> None:
+def test_after_a_server_restart_a_box_without_its_proxy_is_stopped_with_its_files() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
@@ -175,11 +175,12 @@ def test_after_a_server_restart_a_box_without_its_proxy_is_ended() -> None:
     # A restart loses every in-process proxy; the box is still running.
     PROXIES.stop(sandbox_id)
     _launcher(engine).run_maintenance()
-    assert sandbox_id not in engine.containers
+    assert engine.containers[sandbox_id]["State"] == "exited"
     assert f"{sandbox_id}-gw" not in engine.containers
+    assert f"{sandbox_id}-home" in engine.volumes
 
 
-def test_a_box_is_ended_even_when_something_else_took_its_proxy_port() -> None:
+def test_a_box_is_stopped_even_when_something_else_took_its_proxy_port() -> None:
     engine = FakeEngine()
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
@@ -195,7 +196,64 @@ def test_a_box_is_ended_even_when_something_else_took_its_proxy_port() -> None:
     finally:
         other_replica.close()
     # A listener on the port is not proof of the box's own proxy; never trust it.
-    assert sandbox_id not in engine.containers
+    assert engine.containers[sandbox_id]["State"] == "exited"
+
+
+def test_a_stopped_box_loses_its_credentials_and_a_restart_gets_new_ones() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    old_port = _relay_port(engine, sandbox_id)
+    revoked: list[str] = []
+    PROXIES._cleanups[sandbox_id].append(lambda: revoked.append(sandbox_id))
+    launcher.stop(sandbox_id)
+    assert PROXIES.sandbox_ids() == [] and revoked == [sandbox_id]
+    with pytest.raises(OSError):
+        socket.create_connection(("127.0.0.1", old_port), timeout=2).close()
+
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    port = _relay_port(engine, sandbox_id)
+    script = engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
+    assert f"url.http://zof-neutral:{port}/repo-1.insteadOf" in script
+    assert "--unset-all" in script and "git clone" not in script
+    assert PROXIES.sandbox_ids() == [sandbox_id]
+
+
+def test_maintenance_leaves_the_proxy_of_a_box_that_is_starting_again() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, repos=[REPO], git_tokens=_Tokens())
+    engine.containers[sandbox_id]["State"] = "exited"
+    with docker_sbx._changing_box(sandbox_id):
+        _launcher(engine).run_maintenance()
+    assert PROXIES.sandbox_ids() == [sandbox_id]
+
+
+def test_a_restart_drops_the_git_settings_of_the_earlier_proxy(tmp_path: Path) -> None:
+    env = {**os.environ, "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"}
+    env.pop("GIT_CONFIG_GLOBAL", None)
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "config", "--global", *args], env=env, capture_output=True, text=True
+        ).stdout
+
+    for key, value in git_proxy_config("http://zof-neutral:41", "old", [("repo-1", "acme/w")]):
+        git("--add", key, value)
+    git("--add", "url.http://other:41/x.insteadOf", "https://example.com/")
+    git("user.name", "Someone")
+    (tmp_path / ".gitconfig.lock").touch()
+    reset = "set -e\n" + docker_sbx._reset_git_proxy_command("zof-neutral") + "echo done"
+    # Twice: a box with nothing to drop must start too.
+    for _ in range(2):
+        ran = subprocess.run(["bash", "-c", reset], env=env, capture_output=True, text=True)
+        assert ran.stdout.strip() == "done", ran.stderr
+    settings = git("--list")
+    assert "zof-neutral" not in settings and "old" not in settings
+    assert "url.http://other:41/x.insteadof" in settings and "user.name=Someone" in settings
 
 
 def test_a_running_box_with_a_live_proxy_here_is_left_running() -> None:

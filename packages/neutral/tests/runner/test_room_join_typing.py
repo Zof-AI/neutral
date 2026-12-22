@@ -608,7 +608,7 @@ async def test_a_join_ends_typing_into_the_sub_agents_terminals_too(room: _Room)
         assert not await room.lands(attach(own), "sub-after", within=1.5)
         assert not await shell.is_alive()
         # The room's own address, not the sub-agent's, which takes nothing either.
-        assert f"zof-neutral attach {room.conv.id}" in launcher.screen()
+        assert f"zof-neutral room {room.conv.id}" in launcher.screen()
         await room.leave()
         assert await room.lands(attach(own), "sub-again")
     finally:

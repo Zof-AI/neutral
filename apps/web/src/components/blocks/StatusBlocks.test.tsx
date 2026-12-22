@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as SessionsApiModule from "@/lib/sessionsApi";
 import { copyText } from "@/lib/clipboard";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { getSessionSignInLink } from "@/lib/sessionsApi";
 import { useChatStore } from "@/store/chatStore";
 import { ConversationScopeContext } from "@/components/chat/conversationScope";
@@ -521,6 +522,36 @@ describe("ErrorBanner", () => {
     expect(screen.getByTestId("error-headline")).toHaveTextContent(
       "Message not delivered. Try sending it again.",
     );
+  });
+
+  it.each(["sandbox_at_capacity", "runner_unavailable"])(
+    "says every sandbox is busy once and offers to resume (%s)",
+    (code) => {
+      render(
+        <ErrorBanner
+          message={SANDBOXES_BUSY_MESSAGE}
+          source="execution"
+          code={code}
+          onRetry={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTestId("error-headline"));
+      expect(screen.getAllByText(SANDBOXES_BUSY_MESSAGE)).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Resume session" })).toBeInTheDocument();
+    },
+  );
+
+  it("says a sandbox was paused to make room without anything to expand", () => {
+    const message =
+      "Paused to make room for another session. Your files are safe. Programs left running were stopped, and /tmp was cleared. Send a message to start it again.";
+    render(
+      <ErrorBanner message={message} source="execution" code="sandbox_paused" level="info" />,
+    );
+    fireEvent.click(screen.getByTestId("error-headline"));
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.getByTestId("error-pill")).toHaveAttribute("data-level", "info");
+    expect(screen.queryByTestId("error-disclosure-icon")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume session" })).toBeNull();
   });
 
   it("dismisses only the visible banner", () => {

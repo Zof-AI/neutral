@@ -160,6 +160,13 @@ describe("ZofLiveView", () => {
     expect(d.calls[0]!.url).toBe("/v1/zof/runs/run_1/live?session_id=room-1");
   });
 
+  it("tells its owner when the run has ended", async () => {
+    const onEnded = vi.fn();
+    const d = deps(() => json(410, { error: "session_ended", message: "x" }));
+    render(<ZofLiveView runId="run_1" deps={d.value} onEnded={onEnded} />);
+    await waitFor(() => expect(onEnded).toHaveBeenCalledTimes(1));
+  });
+
   it("ends the lease when it unmounts", async () => {
     const d = deps(
       () =>

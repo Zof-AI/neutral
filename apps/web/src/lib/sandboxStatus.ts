@@ -1,3 +1,4 @@
+import type { AnyBlock } from "@/lib/blocks";
 import type { SandboxStatus } from "@/lib/types";
 
 /**
@@ -21,4 +22,16 @@ export const SANDBOX_STAGE_LABELS: Record<string, string | undefined> = {
 /** A launch that failed or waits on the user is no longer making progress. */
 export function isSandboxLaunchStopped(launch: SandboxStatus | null): boolean {
   return launch?.stage === "failed" || launch?.stage === "action_required";
+}
+
+/** What the server says when a session needs a sandbox and every one is in use. */
+export const SANDBOXES_BUSY_MESSAGE = "All sandboxes are busy. Try again when one frees up.";
+
+/** Whether the transcript's latest error already shows this launch failure. */
+export function transcriptShowsSandboxFailure(
+  blocks: readonly AnyBlock[],
+  status: SandboxStatus | null,
+): boolean {
+  if (status?.stage !== "failed" || !status.error) return false;
+  return blocks.findLast((block) => block.type === "error")?.message === status.error;
 }

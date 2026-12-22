@@ -2284,6 +2284,8 @@ async def _run_tunnel_from_env() -> None:
         callback = getattr(app.state, "has_active_work", None)
         return event_dispatcher.has_pending or (callable(callback) and bool(callback()))
 
+    app.state.has_runner_work = _has_active_work
+
     def _last_work_progress() -> float | None:
         """Return the newest work progress, independently of tunnel polling.
 
