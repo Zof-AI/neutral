@@ -301,8 +301,7 @@ def require_workspace_files(
     ):
         return
     raise ZofNeutralError(
-        f"{user_id!r} needs edit access to browse the workspace of session "
-        f"{conversation.id!r}, or the owner must enable file sharing",
+        "You can only view this session. Ask its owner to share its files or for edit access.",
         code=ErrorCode.FORBIDDEN,
     )
 
