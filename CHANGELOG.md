@@ -41,6 +41,8 @@ Unreleased until it ships to `main`.
 - When an agent in use isn't fully checked, the policy form says what the
   policy can't do. So does the start of a session, in the app and the terminal,
   if a policy on commands applies to it.
+  Agents a session may start count too, and a line that
+  appears during a session is shown below the latest message.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

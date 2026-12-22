@@ -393,7 +393,7 @@ from zof_neutral.stores.mcp_selection import mcp_selection_revision
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.terminal_line import TERMINAL_LINE_KEY
-from zof_neutral.util.command_check import runner_written_keys
+from zof_neutral.util.command_check import HOOK_LABEL_KEY, runner_written_keys
 from zof_neutral.util.reasoning_effort import (
     EFFORT_VALUES,
     validate_effort,
@@ -8820,6 +8820,12 @@ async def _persist_native_policy_notice(
         policies."``.
     :returns: None.
     """
+    recorded = await asyncio.to_thread(
+        conversation_store.get_labels, session_id, (HOOK_LABEL_KEY,)
+    )
+    if recorded.get(HOOK_LABEL_KEY):
+        # A runner that records this has the session say so already, for as long as it lasts.
+        return
     error = ErrorData(
         source="execution",
         code=_NATIVE_POLICY_NOT_ENFORCED_CODE,

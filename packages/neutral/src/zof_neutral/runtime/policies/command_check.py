@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Iterator
 from typing import NamedTuple
 
 from zof_neutral.errors import ZofNeutralError
@@ -21,7 +21,12 @@ from zof_neutral.spec.types import AgentSpec, FunctionPolicySpec, PolicySpec
 from zof_neutral.stores import AgentStore
 from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.policy_store import PolicyStore
-from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
+from zof_neutral.util.command_check import (
+    HOOK_LABEL_KEY,
+    HOOK_REASON_LABEL_KEY,
+    HookState,
+    read_hook_label,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -34,50 +39,88 @@ _EXECUTOR_HARNESSES = {"claude_sdk": "claude-sdk", "agents_sdk": "openai-agents"
 
 
 class RunningAgent(NamedTuple):
-    """The harness a session runs, and whether its runner said its policy hook is off."""
+    """
+    What a session runs.
+
+    :param harness: Its harness, e.g. ``"codex"``. One the mapping doesn't know counts as
+        unchecked.
+    :param hook: What its runner said about the hook that checks its commands.
+    :param reason: What its runner said to do about a hook that is off.
+    """
 
     harness: str | None
-    hook_off: bool = False
+    hook: HookState = HookState.ON
+    reason: str = ""
 
 
-def policy_notice(harness: str | None, *, hook_off: bool = False) -> str | None:
+def policy_notice(harness: str | None) -> str | None:
+    """Say what one policy can't do about the commands *harness* runs."""
+    return notice_for([RunningAgent(harness)])
+
+
+def session_notice(harness: str | None) -> str | None:
+    """Say what the policies on a session can't do about the commands *harness* runs."""
+    return notice_for([RunningAgent(harness)], in_session=True)
+
+
+def notice_for(agents: Collection[RunningAgent], *, in_session: bool = False) -> str | None:
     """
-    Say what one policy can't do about the commands *harness* runs.
+    Say what policies can't do about the commands *agents* run, naming each agent once.
 
-    :param harness: The harness, e.g. ``"codex"``. One the mapping doesn't know counts as
-        unchecked.
-    :param hook_off: Whether the hook that checks them isn't running.
-    :returns: One line, or ``None`` when every command is checked before it runs.
+    :param in_session: Whether this is about every policy on a session, not one being added.
+    :returns: A sentence for each kind of gap, or ``None`` when every command is checked first.
     """
-    check, name = _check_and_name(harness, hook_off)
-    if check is CommandCheck.NEVER:
-        return f"{_unchecked(name)}, so this policy can't stop them."
-    if check is CommandCheck.WHEN_ASKED:
-        return f"This policy applies only when {name or 'the agent'} asks permission."
-    if check is CommandCheck.AFTER:
-        return "This policy can only warn after a command has run."
-    return None
+    gaps: dict[CommandCheck | HookState, list[str | None]] = {}
+    reasons: dict[str, None] = {}
+    for agent in agents:
+        gap, name = _gap_and_name(agent)
+        if gap is None:
+            continue
+        names = gaps.setdefault(gap, [])
+        if name not in names:
+            names.append(name)
+        if gap is CommandCheck.NEVER and agent.reason:
+            reasons[agent.reason] = None
+    policies = "your policies" if in_session else "this policy"
+    lines = []
+    if names := gaps.get(CommandCheck.NEVER):
+        do = "don't" if len(names) > 1 else "doesn't"
+        lines.append(
+            f"{_join(names, 'This agent')} {do} check with Neutral before running commands, "
+            f"so {policies} can't stop them."
+        )
+        lines += reasons
+    if names := gaps.get(HookState.CAN_FAIL):
+        its = "their" if len(names) > 1 else "its"
+        lines.append(
+            f"{_join(names, 'This agent')} may run a command when {its} check fails, "
+            f"so {policies} may not stop every command."
+        )
+    if names := gaps.get(CommandCheck.WHEN_ASKED):
+        apply = "Your command policies apply" if in_session else "This policy applies"
+        ask = "ask" if len(names) > 1 else "asks"
+        lines.append(f"{apply} only when {_join(names, 'the agent')} {ask} permission.")
+    if names := gaps.get(CommandCheck.AFTER):
+        can = "Your command policies can" if in_session else "This policy can"
+        if len(agents) == 1:
+            lines.append(f"{can} only warn after a command has run.")
+        else:
+            has = "have" if len(names) > 1 else "has"
+            lines.append(f"{can} only warn after {_join(names, 'the agent')} {has} run a command.")
+    return " ".join(lines) or None
 
 
-def session_notice(harness: str | None, *, hook_off: bool = False) -> str | None:
-    """Say what the policies on a session can't do; :func:`policy_notice` for them all."""
-    check, name = _check_and_name(harness, hook_off)
-    if check is CommandCheck.NEVER:
-        return f"{_unchecked(name)}, so your policies can't stop them."
-    if check is CommandCheck.WHEN_ASKED:
-        return f"Your command policies apply only when {name or 'the agent'} asks permission."
-    if check is CommandCheck.AFTER:
-        return "Your command policies can only warn after a command has run."
-    return None
+def _join(names: list[str | None], unnamed: str) -> str:
+    """Join *names* into a phrase; ``None`` is an agent whose name isn't known."""
+    known = [name for name in names if name]
+    if len(known) < len(names):
+        known.append("another agent" if known else unnamed)
+    return " and ".join(filter(None, (", ".join(known[:-1]), known[-1])))
 
 
 def policy_notice_for_all(agents: Iterable[RunningAgent]) -> str | None:
     """Say in one line what a policy can't do across every agent in *agents*."""
-    notices = {
-        notice
-        for agent in agents
-        if (notice := policy_notice(agent.harness, hook_off=agent.hook_off))
-    }
+    notices = {notice for agent in agents if (notice := notice_for([agent]))}
     return notices.pop() if len(notices) == 1 else SEVERAL_AGENTS_NOTICE if notices else None
 
 
@@ -95,10 +138,18 @@ def judges_commands(policy: PolicySpec) -> bool:
     return _names_a_shell_tool(policy.function.arguments)
 
 
+def declared_sub_agents(spec: AgentSpec | None) -> Iterator[AgentSpec]:
+    """List the agents that *spec* may start, at every level."""
+    for child in spec.sub_agents if spec is not None else ():
+        yield child
+        yield from declared_sub_agents(child)
+
+
 def session_command_check(
     *,
     spec: AgentSpec | None,
     conversation: Conversation,
+    children: Iterable[tuple[Conversation, AgentSpec | None]] = (),
     default_policies: list[PolicySpec] | None,
     policy_store: PolicyStore | None,
 ) -> dict[str, str | None] | None:
@@ -106,36 +157,61 @@ def session_command_check(
     Describe how far command policies reach in one session.
 
     :param spec: The session's agent spec, or ``None`` when it can't be loaded.
-    :returns: ``None`` when the agent is fully checked, else ``policy_notice`` for a policy being
-        added and ``session_notice``, which is ``None`` unless a policy that judges commands is
-        in force.
+    :param children: The sessions started under this one, each with its agent's spec. The
+        policies on a root session apply to them too.
+    :returns: ``None`` when every agent is fully checked, else ``policy_notice`` for a policy
+        being added and ``session_notice``, which is ``None`` unless a policy that judges
+        commands is in force.
     """
-    harness, hook_off = running_agent(conversation, spec)
-    notice = policy_notice(harness, hook_off=hook_off)
-    # A session with neither runs no agent.
-    if notice is None or (harness is None and conversation.agent_id is None):
+
+    def in_force(row: Conversation, row_spec: AgentSpec | None) -> list[PolicySpec] | None:
+        try:
+            return policy_specs_in_force(
+                spec=row_spec,
+                conversation=row,
+                default_policies=default_policies,
+                policy_store=policy_store,
+            )
+        except ZofNeutralError:
+            # A stored policy that can't be loaded may be one that judges commands.
+            return None
+
+    # Each agent, and whether a policy it doesn't fully follow applies to it.
+    agents: list[tuple[RunningAgent, bool]] = []
+    here = in_force(conversation, spec)
+    for row, row_spec in ((conversation, spec), *children):
+        agent = running_agent(row, row_spec)
+        # A session with neither runs no agent.
+        if agent.harness is not None or row.agent_id is not None:
+            policies = here if row is conversation else in_force(row, row_spec)
+            agents.append((agent, _falls_short(agent, policies)))
+    if conversation.root_conversation_id == conversation.id:
+        for child in declared_sub_agents(spec):
+            own = (child.guardrails.policies or []) if child.guardrails else []
+            agent = RunningAgent(child.executor.harness_kind)
+            agents.append((agent, _falls_short(agent, None if here is None else [*here, *own])))
+    notice = notice_for([agent for agent, _ in agents])
+    if notice is None:
         return None
-    try:
-        in_force = policy_specs_in_force(
-            spec=spec,
-            conversation=conversation,
-            default_policies=default_policies,
-            policy_store=policy_store,
-        )
-        judged = any(judges_commands(policy) for policy in in_force)
-    except ZofNeutralError:
-        # A stored policy that can't be loaded may be one that judges commands.
-        judged = True
-    in_session = session_notice(harness, hook_off=hook_off) if judged else None
+    in_session = notice_for([agent for agent, short in agents if short], in_session=True)
     return {"policy_notice": notice, "session_notice": in_session}
+
+
+def _falls_short(agent: RunningAgent, policies: list[PolicySpec] | None) -> bool:
+    """Whether *policies* include one *agent* may not follow; ``None`` is an unreadable list."""
+    if policies is None or any(map(judges_commands, policies)):
+        return True
+    # Without its hook, an agent skips the policies on its other tools too.
+    return agent.hook is HookState.OFF and bool(policies)
 
 
 def running_agent(conversation: Conversation, spec: AgentSpec | None) -> RunningAgent:
     """Find what a session runs, from its own spec when it is a sub-agent."""
     child = resolve_sub_agent_spec(spec, conversation) if spec is not None else None
     harness = session_harness(conversation, child or spec)
-    reported = conversation.labels.get(HOOK_OFF_LABEL_KEY)
-    return RunningAgent(harness, bool(reported) and reported == _canonical(harness))
+    hook = read_hook_label(conversation.labels.get(HOOK_LABEL_KEY), _canonical(harness))
+    reason = conversation.labels.get(HOOK_REASON_LABEL_KEY, "") if hook is HookState.OFF else ""
+    return RunningAgent(harness, hook, reason)
 
 
 def load_agent_spec(
@@ -158,19 +234,18 @@ def _canonical(harness: str | None) -> str:
     return _EXECUTOR_HARNESSES.get(harness or "") or canonicalize_harness(harness) or ""
 
 
-def _check_and_name(harness: str | None, hook_off: bool) -> tuple[CommandCheck, str | None]:
+def _gap_and_name(agent: RunningAgent) -> tuple[CommandCheck | HookState | None, str | None]:
+    """Return why *agent*'s commands aren't all checked first, if so, and what it is called."""
     from zof_neutral.harness_plugins import harness_labels
 
-    known = _canonical(harness)
+    known = _canonical(agent.harness)
     coverage = SHELL_COVERAGE.get(known)
-    if coverage is None:
-        return CommandCheck.NEVER, harness_labels().get(known)
-    check = CommandCheck.NEVER if hook_off else coverage.check
-    return check, coverage.name or harness_labels().get(known)
-
-
-def _unchecked(name: str | None) -> str:
-    return f"{name or 'This agent'} doesn't check with Neutral before running commands"
+    name = (coverage.name if coverage else "") or harness_labels().get(known)
+    if coverage is None or agent.hook is HookState.OFF:
+        return CommandCheck.NEVER, name
+    if coverage.check in (CommandCheck.BEFORE, CommandCheck.NO_SHELL):
+        return (agent.hook if agent.hook is HookState.CAN_FAIL else None), name
+    return coverage.check, name
 
 
 def _names_a_shell_tool(value: object) -> bool:

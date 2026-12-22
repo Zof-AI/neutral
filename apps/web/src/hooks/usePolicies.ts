@@ -42,7 +42,7 @@ interface SessionPolicyList {
 
 // ── Query helpers ────────────────────────────────────────────────────────────
 
-function policiesQueryKey(sessionId: string) {
+export function policiesQueryKey(sessionId: string) {
   return ["policies", sessionId];
 }
 

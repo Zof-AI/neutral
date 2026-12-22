@@ -281,6 +281,7 @@ SHELL_COVERAGE: Mapping[str, ShellCoverage] = {
         CommandCheck.AFTER,
         frozenset({"run_command"}),
         "Its commands are read from its transcript, after they ran.",
+        name="Antigravity",
     ),
     "claude-native": _before("Bash"),
     "claude-sdk": _before("Bash"),

@@ -8,52 +8,72 @@ import urllib.parse
 
 import httpx
 
-from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
+from zof_neutral.util.command_check import (
+    HOOK_LABEL_KEY,
+    HOOK_REASON_LABEL_KEY,
+    HookState,
+    hook_label,
+)
 
 _logger = logging.getLogger(__name__)
 
+# Below the longest label value a session may have.
+_MAX_REASON_LENGTH = 250
 
-def sdk_hook_off(harness: str) -> bool | None:
+
+def sdk_hook_state(harness: str) -> HookState | None:
     """
-    Whether *harness* runs without the hook that checks its commands first.
+    How the hook that checks *harness*'s commands first works on this machine.
 
     :returns: ``None`` for a harness whose hook doesn't depend on where it runs.
     """
-    if harness not in ("cursor", "hermes"):
-        return None
-    if not os.environ.get("RUNNER_SERVER_URL"):
-        return True
+    has_server_url = bool(os.environ.get("RUNNER_SERVER_URL"))
     if harness == "hermes":
-        return False
+        return HookState.ON if has_server_url else HookState.OFF
+    if harness != "cursor":
+        return None
     from zof_neutral.inner.cursor_executor import _policy_gate_supported
 
-    return not _policy_gate_supported()
+    if _policy_gate_supported():
+        return HookState.ON
+    # Elsewhere its hook asks the server, and isn't set to block when it can't run.
+    return HookState.CAN_FAIL if has_server_url else HookState.OFF
+
+
+def codex_hook_state(disabled_reason: str | None) -> HookState:
+    """Read the hook state off a Codex app server's ``policy_hook_disabled_reason``."""
+    return HookState.ON if disabled_reason is None else HookState.OFF
 
 
 async def report_hook_state(
     client: httpx.AsyncClient | None,
     session_id: str,
     harness: str,
+    state: HookState,
     *,
-    off: bool,
+    reason: str | None = None,
     recorded: str | None = None,
 ) -> bool:
     """
-    Record on the session whether *harness*'s hook is off, for the notice people see.
+    Record on the session how *harness*'s hook works, for the notice people see.
 
-    :param recorded: What the session's label says now, ``""`` when it has none, so an
-        unchanged state isn't sent again. ``None`` when that isn't known.
+    :param reason: Why it is off and what to do, e.g. ``"Upgrade Codex."``.
+    :param recorded: The session's hook label now, ``""`` when it has none, so that a working
+        hook isn't reported each time. ``None`` when that isn't known.
     :returns: Whether the server has it. A failure never stops the session.
     """
-    label = harness if off else ""
-    if label == recorded:
+    if state is HookState.ON and recorded == "":
         return True
     if client is None:
         return False
+    labels = {
+        HOOK_LABEL_KEY: hook_label(harness, state),
+        HOOK_REASON_LABEL_KEY: (reason or "")[:_MAX_REASON_LENGTH],
+    }
     try:
         response = await client.patch(
             f"/v1/sessions/{urllib.parse.quote(session_id, safe='')}",
-            json={"labels": {HOOK_OFF_LABEL_KEY: label}},
+            json={"labels": labels},
             timeout=10.0,
         )
         response.raise_for_status()
