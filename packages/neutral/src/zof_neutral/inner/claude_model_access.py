@@ -31,6 +31,7 @@ from zof_neutral.models.databricks_ai_gateway import (
 from zof_neutral.telemetry.surface import harness_client_surface
 from zof_neutral.util.env_credentials import env_names_with_zof_neutral_prefix
 
+from .claude_oauth import with_oauth_beta
 from .credential_proxy import CredentialRewriteRule
 from .datamodel import CredentialSourceSpec
 from .egress.proxy import EgressProxy, RequestBodyTransform
@@ -593,8 +594,8 @@ class ClaudeModelAccess:
         beta = normalized.get("anthropic-beta", "")
         if beta and _BETA.fullmatch(beta) is None:
             raise SigningRejected("invalid Anthropic beta header")
-        if self.oauth and "oauth-2025-04-20" not in beta.split(","):
-            beta = ",".join(filter(None, (beta, "oauth-2025-04-20")))
+        if self.oauth:
+            beta = with_oauth_beta(beta)
         if beta:
             rebuilt.append(("anthropic-beta", beta))
         if "accept" in normalized:

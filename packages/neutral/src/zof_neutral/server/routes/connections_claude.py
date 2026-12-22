@@ -23,8 +23,8 @@ PREFIX = "/v1/connections/claude"
 
 _REFUSALS = {
     "subscription_token": (
-        "That's a Claude subscription token. Anthropic doesn't let apps store those, so paste "
-        "an API key from the Claude Console instead."
+        "That's a Claude subscription token. This form takes an API key from the Claude "
+        "Console; a server admin can set a subscription token for the whole server."
     ),
     "malformed": "That doesn't look like a Claude API key. Copy it again from the Claude Console.",
 }
@@ -86,14 +86,24 @@ def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
 
     @router.get("/status")
     async def status(request: Request, user_id: str = Depends(person)) -> dict[str, Any]:
+        # Only whether the operator set one, and its kind; never its value.
+        sandbox = getattr(request.app.state, "sandbox_config", None)
+        server = getattr(sandbox, "server_claude", None)
+        server_credential = server.kind if server is not None else None
         found: ClaudeKeys | None = getattr(request.app.state, "claude_keys", None)
         if found is None or not found.enabled(user_id):
-            return {"enabled": False, "connected": False, "connected_at": None}
+            return {
+                "enabled": False,
+                "connected": False,
+                "connected_at": None,
+                "server_credential": server_credential,
+            }
         row = await asyncio.to_thread(found.status, user_id)
         return {
             "enabled": True,
             "connected": row is not None,
             "connected_at": row.updated_at if row is not None else None,
+            "server_credential": server_credential,
         }
 
     @router.put("", dependencies=[Depends(_write_checks)])

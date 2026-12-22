@@ -32,12 +32,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
+from zof_neutral.inner.claude_oauth import is_claude_oauth_token, with_oauth_beta
 from zof_neutral.model_relay.redact import RedactingFilter
 
 logger = logging.getLogger(__name__)
 logger.addFilter(RedactingFilter())
 
-UpstreamAuth = Literal["bearer", "x-api-key", "basic"]
+# "anthropic": an API key in x-api-key, or a subscription token as a Bearer with the OAuth beta.
+UpstreamAuth = Literal["bearer", "x-api-key", "basic", "anthropic"]
 
 _NAME_RE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 _HEADER_VALUE_RE: Final = re.compile(r"[\x21-\x7e]+\Z")
@@ -284,7 +286,7 @@ class CredentialProxyApp:
             for key, value in request.headers.items()
             if key.lower() not in _CREDENTIAL_HEADERS and key.lower() not in _HOP_BY_HOP
         ]
-        headers.append(_auth_header(upstream, real))
+        headers = _with_auth(upstream, real, headers)
         client = self._client_for_requests(upstream)
         outbound = client.build_request(
             request.method,
@@ -379,8 +381,26 @@ def _presented_token(headers: Mapping[str, str]) -> str | None:
     return None
 
 
+def _with_auth(
+    upstream: Upstream, real: str, headers: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    if upstream.auth != "anthropic" or not is_claude_oauth_token(real):
+        return [*headers, _auth_header(upstream, real)]
+    beta = ",".join(value for key, value in headers if key.lower() == "anthropic-beta")
+    kept = [
+        (key, value) for key, value in headers if key.lower() not in ("anthropic-beta", "x-app")
+    ]
+    # Claude Code sends x-app itself on a subscription; a box set up with a key may not.
+    return [
+        *kept,
+        ("authorization", f"Bearer {real}"),
+        ("anthropic-beta", with_oauth_beta(beta)),
+        ("x-app", "cli"),
+    ]
+
+
 def _auth_header(upstream: Upstream, real: str) -> tuple[str, str]:
-    if upstream.auth == "x-api-key":
+    if upstream.auth in ("x-api-key", "anthropic"):
         return ("x-api-key", real)
     if upstream.auth == "basic":
         pair = f"{upstream.username}:{real}".encode()

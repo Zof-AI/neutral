@@ -68,6 +68,7 @@ def test_settings_save_show_and_remove_a_key_without_ever_returning_it(
         "enabled": True,
         "connected": False,
         "connected_at": None,
+        "server_credential": None,
     }
     saved = client.put(PREFIX, json={"api_key": KEY}, headers=SAME_ORIGIN)
     assert saved.status_code == 200, saved.text
@@ -152,6 +153,7 @@ def test_with_the_admin_switch_off_nothing_can_be_saved_but_a_key_can_be_removed
         "enabled": False,
         "connected": False,
         "connected_at": None,
+        "server_credential": None,
     }
     assert off.put(PREFIX, json={"api_key": KEY}, headers=SAME_ORIGIN).status_code == 403
     assert off.delete(PREFIX, headers=SAME_ORIGIN).json() == {"disconnected": True}
@@ -227,3 +229,21 @@ async def test_settings_offer_the_key_only_where_the_proxy_can_add_it(
         )
         # Switched off, a saved key is never handed to a box.
         assert (resolver("local") is not None) is offered
+
+
+def test_status_says_whether_the_server_has_its_own_credential_never_its_value(
+    db_uri: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from zof_neutral.server.claude_key import ServerClaudeCredential
+
+    token = "sk-ant-oat01-fake-server-subscription-token-0001112223"
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", token)
+    client = _client(db_uri)
+    client.app.state.sandbox_config = SimpleNamespace(  # type: ignore[attr-defined]
+        server_claude=ServerClaudeCredential("subscription_token", "env:CLAUDE_CODE_OAUTH_TOKEN")
+    )
+    status = client.get(f"{PREFIX}/status")
+    assert status.json()["server_credential"] == "subscription_token"
+    assert token not in status.text and "CLAUDE_CODE_OAUTH_TOKEN" not in status.text
