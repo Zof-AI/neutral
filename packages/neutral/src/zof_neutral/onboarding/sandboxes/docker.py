@@ -762,6 +762,7 @@ def build_gateway_spec(
     deny: Sequence[str] = (),
     allow_hosts: Sequence[str] | None = None,
     extra_relays: Sequence[tuple[int, str]] = (),
+    extra_hosts: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The sandbox's gateway: same lockdown and runtime, our own code, no volume, small limits."""
     command = (
@@ -794,7 +795,7 @@ def build_gateway_spec(
         # Lets the non-root relay listen on a low server port without a capability.
         host["Sysctls"] = {"net.ipv4.ip_unprivileged_port_start": "0"}
     # A server running on the Docker host itself is reachable under this name.
-    host["ExtraHosts"] = ["host.docker.internal:host-gateway"]
+    host["ExtraHosts"] = ["host.docker.internal:host-gateway", *extra_hosts]
     spec["WorkingDir"] = "/tmp"
     return spec
 
@@ -835,6 +836,22 @@ def _server_addresses() -> list[str]:
     except OSError:
         return []
     return sorted({str(info[4][0]) for info in infos})
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _container_ip(engine: DockerEngine, container: str, network: str) -> str | None:
+    """*container*'s IPv4 address on *network*, or ``None`` when it has none (yet)."""
+    details = engine.inspect_container(container) or {}
+    networks = (details.get("NetworkSettings") or {}).get("Networks") or {}
+    address = str((networks.get(network) or {}).get("IPAddress") or "")
+    return address if _is_ip(address) else None
 
 
 def _network_gateways(details: Mapping[str, Any] | None) -> list[str]:
@@ -1366,6 +1383,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 self._reserve_slot(engine, sandbox_id)
             gateway_network = self._ensure_gateway_network(engine, server_container)
             relay_host = server_container or server_host
+            # gVisor's netstack can't reach Docker's embedded DNS, so names are pinned in hosts.
+            server_ip = (
+                _container_ip(engine, server_container, gateway_network)
+                if server_container is not None
+                else None
+            )
             gateway_spec = build_gateway_spec(
                 image=image,
                 labels=self._labels(sandbox_id, _GATEWAY_ROLE),
@@ -1377,6 +1400,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 deny=self._host_denylist(engine, gateway_network) if egress else (),
                 allow_hosts=self._egress_allow_hosts if egress else None,
                 extra_relays=extra_relays,
+                extra_hosts=[f"{server_container}:{server_ip}"] if server_ip else (),
             )
             engine.create_volume(volume, labels)
             engine.create_volume(state_volume, labels)
@@ -1387,6 +1411,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             engine.connect_network(network, gateway, aliases)
             engine.start_container(gateway)
             self._wait_gateway_ready(engine, sandbox_id)
+            self._pin_gateway_names(engine, spec, gateway, network, aliases)
             self._create_container(engine, sandbox_id, image, spec)
             engine.start_container(sandbox_id)
             if wait:
@@ -1409,6 +1434,33 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         finally:
             with _capacity_lock:
                 _inflight.discard(sandbox_id)
+
+    @staticmethod
+    def _pin_gateway_names(
+        engine: DockerEngine,
+        spec: dict[str, Any],
+        gateway: str,
+        network: str,
+        aliases: Sequence[str],
+    ) -> None:
+        """Point the box's names for its gateway at the gateway's address, in /etc/hosts.
+
+        Under gVisor (runsc) Docker's embedded DNS at 127.0.0.11 can't be reached, so the box
+        couldn't resolve the server's name; a hosts entry works on every runtime.
+        """
+        names = [name for name in aliases if not _is_ip(name)]
+        if not names:
+            return
+        address = _container_ip(engine, gateway, network)
+        if address is None:
+            _logger.warning(
+                "gateway %s has no address on %s yet; the sandbox resolves %s through Docker DNS",
+                gateway,
+                network,
+                ", ".join(names),
+            )
+            return
+        spec["HostConfig"]["ExtraHosts"] = [f"{name}:{address}" for name in names]
 
     def _proxy_placement(self, engine: DockerEngine) -> ProxyPlacement:
         server_container = self._resolve_server_container(engine)
