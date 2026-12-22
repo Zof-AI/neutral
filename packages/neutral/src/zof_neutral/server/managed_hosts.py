@@ -1652,6 +1652,32 @@ def parse_sandbox_config(raw: object) -> ManagedSandboxDeployment | None:
     )
 
 
+def _provider_entry(raw: dict[str, object], entry: dict[str, object]) -> dict[str, object]:
+    """One ``providers`` entry with the settings beside the list, which it inherits."""
+    # They describe THIS server, so they ride into every entry instead of being repeated.
+    shared = {
+        key: value
+        for key, value in raw.items()
+        if key not in {"providers", "provider", "reaper", "shutdown_drain_s", "claude"}
+    }
+    return {**shared, **entry}
+
+
+def configured_provider_entry(raw: object, provider: str) -> dict[str, object] | None:
+    """The settings the server resolves for *provider*, or ``None`` when it isn't configured.
+
+    :raises ValueError: When the ``sandbox`` section is malformed.
+    """
+    deployment = parse_sandbox_config(raw)
+    if deployment is None or deployment.for_provider(provider) is None:
+        return None
+    section = cast("dict[str, object]", raw)
+    entries = cast("list[dict[str, object]]", section.get("providers", [section]))
+    return next(
+        _provider_entry(section, entry) for entry in entries if entry.get("provider") == provider
+    )
+
+
 def _parse_managed_sandbox_reaper_config(
     raw: dict[str, object],
 ) -> ManagedSandboxReaperConfig:
@@ -1727,13 +1753,6 @@ def _parse_multi_provider_sandbox_config(
             "server config 'sandbox.default_profile_id' names one provider's profile; "
             "set it inside that provider's 'sandbox.providers' entry"
         )
-    # Shared keys describe THIS server, so they ride into every entry
-    # instead of being repeated per entry.
-    shared = {
-        key: value
-        for key, value in raw.items()
-        if key not in {"providers", "provider", "reaper", "shutdown_drain_s", "claude"}
-    }
     parsed: list[ManagedSandboxConfig] = []
     seen: set[str] = set()
     for index, entry in enumerate(entries):
@@ -1752,7 +1771,7 @@ def _parse_multi_provider_sandbox_config(
                     f"server config 'sandbox.{key}' is deployment-wide and must be set "
                     "next to 'providers', not inside a provider entry"
                 )
-        config = _parse_single_provider_sandbox_config({**shared, **entry})
+        config = _parse_single_provider_sandbox_config(_provider_entry(raw, entry))
         # Always a str: the single-provider parser rejects anything else.
         name = str(config.provider)
         if name in seen:

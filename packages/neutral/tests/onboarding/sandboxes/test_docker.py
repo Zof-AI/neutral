@@ -1338,9 +1338,9 @@ def test_docker_check_runs_the_probe_and_prints_config(
     assert "provider: docker" in result.output
 
 
-@pytest.mark.parametrize("several", [False, True])
+@pytest.mark.parametrize("shape", ["single", "listed", "shared"])
 def test_docker_check_uses_the_servers_sandbox_settings_and_flags_win(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, several: bool
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, shape: str
 ) -> None:
     from click.testing import CliRunner
 
@@ -1354,9 +1354,15 @@ def test_docker_check_uses_the_servers_sandbox_settings_and_flags_win(
         "server_container": "from-config",
     }
     entry = {"provider": "docker", "docker": settings}
+    others = [{"provider": "kubernetes"}]
     section = {
         "server_url": SERVER_URL,
-        **({"providers": [entry, {"provider": "kubernetes"}]} if several else entry),
+        **{
+            "single": entry,
+            "listed": {"providers": [entry, *others]},
+            # A block beside the list applies to its entry, as it does on the server.
+            "shared": {"docker": settings, "providers": [{"provider": "docker"}, *others]},
+        }[shape],
     }
     config = tmp_path / "config.yaml"
     config.write_text(json.dumps({"sandbox": section}))
@@ -1384,6 +1390,41 @@ def test_docker_check_uses_the_servers_sandbox_settings_and_flags_win(
     assert (url, flagged_url) == (SERVER_URL, "http://other:1")
 
 
+@pytest.mark.parametrize("scheme", ["tcp://", "ssh://", ""])
+@pytest.mark.parametrize("insecure", [False, True])
+@pytest.mark.parametrize("password", ["FAKE-PASSWORD", "FAKE/PASS@WORD"])
+def test_docker_check_never_shows_a_docker_hosts_password(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    scheme: str,
+    insecure: bool,
+    password: str,
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli_sandbox import sandbox
+
+    monkeypatch.delenv("DOCKER_TLS_VERIFY", raising=False)
+    caplog.set_level("DEBUG")
+    args = ["docker-check", "--docker-host", f"{scheme}user:{password}@127.0.0.1:1", "--no-probe"]
+    result = CliRunner().invoke(sandbox, [*args, *(["--allow-insecure-tcp"] if insecure else [])])
+    assert result.exit_code == 1
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert "FAKE" not in result.output + caplog.text
+    assert "WORD" not in result.output + caplog.text
+
+
+def test_a_docker_hosts_sign_in_is_sent_but_kept_out_of_its_address() -> None:
+    engine = docker_sbx.HttpDockerEngine(
+        "tcp://user:FAKE-PASSWORD@docker-proxy:2375", allow_insecure_tcp=True
+    )
+    request = engine._client.build_request("GET", "/info")
+    signed = next(engine._client.auth.auth_flow(request))
+    assert "FAKE" not in str(request.url)
+    assert signed.headers["Authorization"].startswith("Basic ")
+    engine.close()
+
+
 def test_docker_check_reports_a_server_config_it_cannot_use(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1392,7 +1433,11 @@ def test_docker_check_reports_a_server_config_it_cannot_use(
     from zof_neutral.cli_sandbox import sandbox
 
     config = tmp_path / "config.yaml"
-    config.write_text(json.dumps({"sandbox": {"provider": "docker", "server_url": SERVER_URL, "docker": {"imag": "x"}}}))
+    config.write_text(
+        json.dumps(
+            {"sandbox": {"provider": "docker", "server_url": SERVER_URL, "docker": {"imag": "x"}}}
+        )
+    )
     monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(config))
     result = CliRunner().invoke(sandbox, ["docker-check"])
     assert result.exit_code == 1

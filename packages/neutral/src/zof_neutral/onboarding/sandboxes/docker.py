@@ -50,7 +50,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import click
 
@@ -473,7 +473,11 @@ class HttpDockerEngine:
                 transport=transport, base_url="http://docker", timeout=_API_TIMEOUT_S
             )
         elif host.startswith("tcp://"):
-            address = host.removeprefix("tcp://")
+            # Sent as a header, so request logs and errors that name the address can't show it.
+            userinfo, _, address = host.removeprefix("tcp://").rpartition("@")
+            user, _, password = userinfo.partition(":")
+            auth = (unquote(user), unquote(password)) if userinfo else None
+            shown = f"tcp://{address}"
             cert_dir = os.environ.get("DOCKER_CERT_PATH")
             if os.environ.get("DOCKER_TLS_VERIFY") == "1" and cert_dir:
                 import ssl
@@ -481,21 +485,28 @@ class HttpDockerEngine:
                 context = ssl.create_default_context(cafile=str(Path(cert_dir) / "ca.pem"))
                 context.load_cert_chain(Path(cert_dir) / "cert.pem", Path(cert_dir) / "key.pem")
                 self._client = httpx.Client(
-                    base_url=f"https://{address}", verify=context, timeout=_API_TIMEOUT_S
+                    base_url=f"https://{address}",
+                    verify=context,
+                    auth=auth,
+                    timeout=_API_TIMEOUT_S,
                 )
             elif allow_insecure_tcp:
-                self._client = httpx.Client(base_url=f"http://{address}", timeout=_API_TIMEOUT_S)
+                self._client = httpx.Client(
+                    base_url=f"http://{address}", auth=auth, timeout=_API_TIMEOUT_S
+                )
             else:
                 raise DockerSandboxError(
                     REASON_CONFIG_INVALID,
-                    f"Docker host '{host}' has no TLS. Set DOCKER_TLS_VERIFY=1 and "
+                    f"Docker host '{shown}' has no TLS. Set DOCKER_TLS_VERIFY=1 and "
                     "DOCKER_CERT_PATH, or set sandbox.docker.allow_insecure_tcp: true for an "
                     "endpoint on a private network only the server can reach",
                 )
         else:
+            scheme = "".join(host.partition("://")[:2]) if "://" in host else ""
+            shown = scheme + host.removeprefix(scheme).rpartition("@")[2]
             raise DockerSandboxError(
                 REASON_CONFIG_INVALID,
-                f"Docker host '{host}' is not supported; use unix:///path/to/docker.sock "
+                f"Docker host '{shown}' is not supported; use unix:///path/to/docker.sock "
                 "or tcp://host:port (for example a Docker socket proxy)",
             )
 

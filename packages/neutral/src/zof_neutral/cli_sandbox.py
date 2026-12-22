@@ -2,24 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import cast
 
 import click
 
 _DEFAULT_SERVER_URL = "http://zof-neutral:8000"
-
-
-def _configured_docker_entry() -> dict[str, Any] | None:
-    """The server config's Docker provider entry, or ``None`` when it sets none."""
-    from zof_neutral.server.managed_hosts import parse_sandbox_config
-    from zof_neutral.server.server_config import load_server_config
-
-    raw = load_server_config(strict=True).get("sandbox")
-    deployment = parse_sandbox_config(raw)
-    if deployment is None or deployment.for_provider("docker") is None:
-        return None
-    [entry] = [e for e in raw.get("providers", [raw]) if e.get("provider") == "docker"]
-    return {"server_url": raw.get("server_url"), **entry}
 
 
 @click.group("sandbox")
@@ -87,8 +74,11 @@ def sandbox_docker_check(
 
     Uses the server config's sandbox settings when there are any; options override them.
     """
-    from zof_neutral.server.managed_hosts import docker_launcher_factory
-    from zof_neutral.server.server_config import ServerConfigError
+    from zof_neutral.server.managed_hosts import (
+        configured_provider_entry,
+        docker_launcher_factory,
+    )
+    from zof_neutral.server.server_config import ServerConfigError, load_server_config
 
     flags = {
         "server_container": server_container,
@@ -98,9 +88,9 @@ def sandbox_docker_check(
         "allow_shared_kernel": allow_shared_kernel or None,
     }
     try:
-        entry = _configured_docker_entry()
+        entry = configured_provider_entry(load_server_config(strict=True).get("sandbox"), "docker")
         settings = {
-            **((entry or {}).get("docker") or {}),
+            **cast("dict[str, object]", (entry or {}).get("docker") or {}),
             **{key: value for key, value in flags.items() if value is not None},
         }
         if network == "none":
@@ -109,7 +99,7 @@ def sandbox_docker_check(
         launcher = docker_launcher_factory({"docker": settings})()
     except (ServerConfigError, ValueError) as exc:
         raise click.ClickException(str(exc)) from None
-    server_url = server_url or (entry or {}).get("server_url") or _DEFAULT_SERVER_URL
+    server_url = server_url or str((entry or {}).get("server_url") or _DEFAULT_SERVER_URL)
     results = launcher.diagnose(server_url=server_url, probe=probe)
     for ok, message in results:
         click.echo(f"{'✓' if ok else '✗'} {message}")
