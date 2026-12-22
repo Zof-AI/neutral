@@ -27,6 +27,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -38,6 +39,8 @@ _PROOF_CONTEXT = b"zof-neutral/browser-session/v1\n"
 
 _lock = threading.Lock()
 _key: bytes | None = None
+# When this process got its key, i.e. when it started.
+_key_since = 0.0
 
 
 def _parse_key(raw: str) -> bytes:
@@ -57,20 +60,22 @@ def install(key: bytes) -> None:
 
     :param key: At least 32 random bytes.
     """
-    global _key
+    global _key, _key_since
     if len(key) < KEY_BYTES:
         raise ValueError("browser session key must be at least 32 bytes")
     with _lock:
         _key = bytes(key)
+        _key_since = time.time()
 
 
 def current() -> bytes:
     """Return this process's key, creating it on first use."""
-    global _key
+    global _key, _key_since
     with _lock:
         if _key is None:
             configured = os.environ.pop(BROWSER_SESSION_KEY_ENV_VAR, None)
             _key = _parse_key(configured) if configured else secrets.token_bytes(KEY_BYTES)
+            _key_since = time.time()
         return _key
 
 
@@ -108,6 +113,18 @@ def is_proven(claims: Mapping[str, Any]) -> bool:
     if not isinstance(proof, str):
         return False
     return hmac.compare_digest(proof, proof_for(claims))
+
+
+def ended_by_restart(claims: Mapping[str, Any]) -> bool:
+    """Whether *claims* are a browser sign-in from before this process had its key."""
+    issued = claims.get("iat")
+    return (
+        claims.get("browser_session") is True
+        and isinstance(claims.get(BROWSER_PROOF_CLAIM), str)
+        and isinstance(issued, int)
+        and not is_proven(claims)
+        and issued <= _key_since
+    )
 
 
 def reset_for_tests() -> None:

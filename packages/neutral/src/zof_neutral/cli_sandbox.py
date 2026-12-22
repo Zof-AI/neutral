@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import click
+
+_DEFAULT_SERVER_URL = "http://zof-neutral:8000"
 
 
 @click.group("sandbox")
@@ -25,14 +29,14 @@ def sandbox() -> None:
 @click.option(
     "--network",
     type=click.Choice(["none", "egress"]),
-    default="none",
-    show_default=True,
-    help="Network mode to check, as set in sandbox.docker.network.",
+    default=None,
+    help="Network mode to check; default: the server's sandbox.docker.network, or none.",
 )
 @click.option(
     "--docker-host",
     default=None,
-    help="Engine API endpoint (unix:///… or tcp://…); default: DOCKER_HOST or the local socket.",
+    help="Engine API endpoint (unix:///… or tcp://…); default: the server's, DOCKER_HOST or "
+    "the local socket.",
 )
 @click.option(
     "--allow-insecure-tcp",
@@ -46,9 +50,9 @@ def sandbox() -> None:
 )
 @click.option(
     "--server-url",
-    default="http://zof-neutral:8000",
-    show_default=True,
-    help="The sandbox.server_url sandboxes dial back to.",
+    default=None,
+    help="The sandbox.server_url sandboxes dial back to; default: the server's, or "
+    f"{_DEFAULT_SERVER_URL}.",
 )
 @click.option(
     "--probe/--no-probe",
@@ -58,33 +62,57 @@ def sandbox() -> None:
 )
 def sandbox_docker_check(
     server_container: str | None,
-    network: str,
+    network: str | None,
     docker_host: str | None,
     allow_insecure_tcp: bool,
     allow_shared_kernel: bool,
-    server_url: str,
+    server_url: str | None,
     probe: bool,
 ) -> None:
-    """Check that this machine can run server-managed sessions in Docker sandboxes."""
-    from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher
+    """
+    Check that this machine can run server-managed sessions in Docker sandboxes.
 
-    launcher = DockerSandboxLauncher(
-        server_container=server_container,
-        network=network,
-        docker_host=docker_host,
-        allow_insecure_tcp=allow_insecure_tcp,
-        allow_shared_kernel=allow_shared_kernel or None,
+    Uses the server config's sandbox settings when there are any; options override them.
+    """
+    from zof_neutral.server.managed_hosts import (
+        configured_provider_entry,
+        docker_launcher_factory,
     )
+    from zof_neutral.server.server_config import ServerConfigError, load_server_config
+
+    flags = {
+        "server_container": server_container,
+        "network": network,
+        "docker_host": docker_host,
+        "allow_insecure_tcp": allow_insecure_tcp or None,
+        "allow_shared_kernel": allow_shared_kernel or None,
+    }
+    try:
+        entry = configured_provider_entry(load_server_config(strict=True).get("sandbox"), "docker")
+        settings = {
+            **cast("dict[str, object]", (entry or {}).get("docker") or {}),
+            **{key: value for key, value in flags.items() if value is not None},
+        }
+        if network == "none":
+            # The allow list is only valid with egress, which this flag turns off.
+            settings.pop("egress_allow_hosts", None)
+        launcher = docker_launcher_factory({"docker": settings})()
+    except (ServerConfigError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from None
+    server_url = server_url or str((entry or {}).get("server_url") or _DEFAULT_SERVER_URL)
     results = launcher.diagnose(server_url=server_url, probe=probe)
     for ok, message in results:
         click.echo(f"{'✓' if ok else '✗'} {message}")
     if not all(ok for ok, _ in results):
         raise SystemExit(1)
+    if entry is not None:
+        click.echo("\nReady, with the server's sandbox settings.")
+        return
     click.echo(
         "\nReady. Add this to the server config (see deploy/docker/README.md):\n\n"
         "  sandbox:\n"
         "    provider: docker\n"
         f"    server_url: {server_url}\n"
-        f"    docker:\n      network: {network}\n"
+        f"    docker:\n      network: {network or 'none'}\n"
         + ("      allow_shared_kernel: true\n" if allow_shared_kernel else "")
     )

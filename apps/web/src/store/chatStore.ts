@@ -5797,9 +5797,10 @@ function mcpStartupSnapshotPatch(
  * after an in-place sdk→native agent switch is exactly the
  * "first message disappears then reappears" bug.
  *
- * Deliberately excludes turn-lifecycle state (`sessionStatus`,
- * `pendingUserMessages`, `blocks`) and usage counters — those are owned
- * by their own SSE events and must not be clobbered by a late snapshot.
+ * Deliberately excludes turn-lifecycle state (`sessionStatus`, `blocks`)
+ * and usage counters — those are owned by their own SSE events and must not
+ * be clobbered by a late snapshot. `pendingUserMessages` only gains the
+ * undelivered messages the server is sending again.
  */
 function sessionBindingPatch(
   session: Session,
@@ -5810,6 +5811,8 @@ function sessionBindingPatch(
     | "llmModel"
     | "sessionModelOverride"
     | "sandboxActionDismissed"
+    | "failedInputs"
+    | "pendingUserMessages"
   >,
   launchBeforeFetch: ConversationState["mcpStartupLaunch"] | undefined,
 ): Pick<
@@ -5839,6 +5842,7 @@ function sessionBindingPatch(
   | "sandboxActionDismissed"
   | "startupPending"
   | "failedInputs"
+  | "pendingUserMessages"
   | "mcpStartup"
   | "mcpStartupLaunch"
 > {
@@ -5877,7 +5881,7 @@ function sessionBindingPatch(
     // A reload that shows the launch moved on ends the dismissal of its last warning.
     sandboxActionDismissed:
       session.sandboxStatus?.stage === "action_required" ? state.sandboxActionDismissed : null,
-    ...startupInputsPatch(session),
+    ...startupInputsPatch(session, state),
     ...mcpStartupSnapshotPatch(session, state, launchBeforeFetch),
   };
 }
@@ -5885,8 +5889,10 @@ function sessionBindingPatch(
 /** The managed-startup state a session snapshot reports. */
 function startupInputsPatch(
   session: Session,
-): Pick<ConversationState, "startupPending" | "failedInputs"> {
+  state: Pick<ConversationState, "failedInputs" | "pendingUserMessages">,
+): Pick<ConversationState, "startupPending" | "failedInputs" | "pendingUserMessages"> {
   return {
+    pendingUserMessages: withRequeuedInputs(state, session),
     // "ready" with saved inputs left: a native first input awaits its transcript
     // receipt, and the server still saves new messages behind it.
     startupPending:
@@ -5895,6 +5901,33 @@ function startupInputsPatch(
         (session.pendingInputs ?? []).length > 0),
     failedInputs: session.failedInputs ?? [],
   };
+}
+
+/** The bubble for a message the server accepted and still has to deliver. */
+function replayedPendingMessage(p: PendingInput): PendingUserMessage {
+  return {
+    tempId: p.pendingId,
+    content: p.content,
+    replayed: true,
+    ...(p.createdBy !== undefined ? { author: p.createdBy } : {}),
+    ...(p.origin !== undefined ? { origin: p.origin } : {}),
+  };
+}
+
+/** Keep a message on screen, as waiting, when a resume moves it from undelivered to queued. */
+function withRequeuedInputs(
+  state: Pick<ConversationState, "failedInputs" | "pendingUserMessages">,
+  session: Session,
+): PendingUserMessage[] {
+  if (state.failedInputs.length === 0) return state.pendingUserMessages;
+  const undelivered = new Set(state.failedInputs.map((input) => input.pendingId));
+  const shown = new Set(state.pendingUserMessages.map((p) => p.pendingId ?? p.tempId));
+  const requeued = (session.pendingInputs ?? []).filter(
+    (input) => undelivered.has(input.pendingId) && !shown.has(input.pendingId),
+  );
+  return requeued.length === 0
+    ? state.pendingUserMessages
+    : [...requeued.map(replayedPendingMessage), ...state.pendingUserMessages];
 }
 
 /**
@@ -5972,8 +6005,9 @@ let startupReadCount = 0;
 const startupReads = new Map<string, number>();
 
 /**
- * Re-read a session's undelivered startup messages after its launch failed or
- * one of them was delivered, so they show (or stop showing) as undelivered.
+ * Re-read a session's undelivered startup messages after its launch failed, a
+ * resume queued them again or one of them was delivered, so they show (or stop
+ * showing) as undelivered.
  *
  * A launch can report "failed" before the server has marked its saved inputs
  * failed, then again once it has, and a delivery can land while a read is out;
@@ -5983,7 +6017,7 @@ const startupReads = new Map<string, number>();
  *
  * @param id - Conversation/session id to re-read.
  */
-async function refreshFailedInputs(id: string): Promise<void> {
+export async function refreshFailedInputs(id: string): Promise<void> {
   startupReadCount += 1;
   const read = startupReadCount;
   startupReads.set(id, read);
@@ -5999,12 +6033,12 @@ async function refreshFailedInputs(id: string): Promise<void> {
   const fresh = session;
   queryClient?.setQueryData(["session", id], fresh);
   setterFor(id)((s) => {
-    const startup = startupInputsPatch(fresh);
+    const startup = startupInputsPatch(fresh, s);
     // Only the startup fields: live events stay newer than this read for the
     // rest, e.g. a "failed" launch stage a replica without the launch doesn't know.
     return {
       ...startup,
-      pendingUserMessages: withoutFailedInputs(s.pendingUserMessages, startup.failedInputs),
+      pendingUserMessages: withoutFailedInputs(startup.pendingUserMessages, startup.failedInputs),
     };
   });
 }
@@ -6288,18 +6322,14 @@ async function bindStream(
       // ``pending_inputs`` twin: the server entry carries the durable
       // pending id, so the eventual consumed event clears it precisely —
       // keeping both would double-render and strand one of them.
-      const toPending = (p: PendingInput): PendingUserMessage => ({
-        tempId: p.pendingId,
-        content: p.content,
-        replayed: true,
-        ...(p.createdBy !== undefined ? { author: p.createdBy } : {}),
-        ...(p.origin !== undefined ? { origin: p.origin } : {}),
-      });
       let candidatePending: PendingUserMessage[];
       if (!hydratePending) {
-        candidatePending = state.pendingUserMessages;
+        candidatePending =
+          state.failedInputs === stateBeforeFetch.failedInputs
+            ? bindingPatch.pendingUserMessages
+            : state.pendingUserMessages;
       } else {
-        const serverPending = (session.pendingInputs ?? []).map(toPending);
+        const serverPending = (session.pendingInputs ?? []).map(replayedPendingMessage);
         // One-to-one consumption so two identical queued sends still match
         // pairwise. Content (not text) equality so image-only messages
         // correlate too.
@@ -6685,6 +6715,7 @@ function reconnectStatusPatch(
     ...snapshotModelPatch(session, s),
     // A launch that failed during the gap still shows what it never delivered.
     failedInputs: session.failedInputs ?? [],
+    pendingUserMessages: withRequeuedInputs(s, session),
   };
   // Recover the background-shell tally across the gap too, so the spinner
   // returns to "N background tasks still running" rather than vanishing on reconnect.
@@ -7248,7 +7279,10 @@ async function rehydrateWindowOnReconnect(
       // Same persisted-item evidence as the reconnect path: a rehydrated item
       // can be a send whose POST died in the gap.
       ...reconcileSendDraftWithSnapshot(s, freshItemIds, session),
-      ...recoverShellInputs(s, freshBlocks),
+      ...recoverShellInputs(
+        { ...s, pendingUserMessages: withRequeuedInputs(s, session) },
+        freshBlocks,
+      ),
       blocks:
         snapshotCompactionSpinners(blocks, s.activeResponse, statusPatch.activeResponse) ?? blocks,
       loadedItemIds: fresh.items.map((item) => item.id),
@@ -7464,7 +7498,10 @@ async function reconcileOnReconnect(
       s.isNativeTerminalSession && unseen.some((b) => b.type === "text_done" && b.ctx.itemId)
         ? withoutInterruptedNativePreviews(currentBlocks, ignoredNativeMessageIds)
         : currentBlocks;
-    const shellSettlement = recoverShellInputs(s, snapshotBlocks);
+    const shellSettlement = recoverShellInputs(
+      { ...s, pendingUserMessages: withRequeuedInputs(s, session) },
+      snapshotBlocks,
+    );
     // Live items older than the page were never fetched; fold them in first so the page lands
     // after them. Newer live items stay last at render.
     const pageStart = currentBlocks.findIndex((block) =>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getMe, login, logout, signOutOfBrowserSession } from "./accountsApi";
+import { getMe, login, logout, readSignIn, signOutOfBrowserSession } from "./accountsApi";
 
 const fetchMock = vi.fn();
 
@@ -38,6 +38,17 @@ describe("accountsApi base path", () => {
     fetchMock.mockResolvedValue(jsonResponse({ id: "u1", is_admin: false }));
     await getMe();
     expect(fetchMock.mock.calls[0][0]).toBe("/proxy/6767/auth/me");
+  });
+});
+
+describe("readSignIn", () => {
+  it("reports a restart only when the server gives it as the reason", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ reason: "server_restarted" }, false));
+    expect(await readSignIn()).toEqual({ account: null, serverRestarted: true });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "not authenticated" }, false));
+    expect(await readSignIn()).toEqual({ account: null, serverRestarted: false });
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await readSignIn()).toEqual({ account: null, serverRestarted: false });
   });
 });
 

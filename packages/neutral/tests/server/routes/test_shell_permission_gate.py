@@ -776,6 +776,9 @@ async def test_workspace_reads_deny_view_only_when_not_shared(
     )
 
     assert resp.status_code == 403, resp.text
+    assert "You can only view this session" in resp.text
+    assert session not in resp.text
+    assert "viewer@example.com" not in resp.text
     assert runner_client.gets == []
 
 

@@ -33,7 +33,7 @@ import { useLoginV2 } from "@/lib/useLoginV2";
 import { AuthCardShell } from "@/pages/onboarding/AuthCardShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getMe, login as loginRequest } from "@/lib/accountsApi";
+import { login as loginRequest, readSignIn } from "@/lib/accountsApi";
 
 const DEFAULT_RETURN_TO = "/";
 const LAST_USERNAME_KEY = "zof_neutral.lastLoginUsername";
@@ -76,6 +76,7 @@ export function LoginPage() {
   const [username, setUsername] = useState(readLastUsername);
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [restarted, setRestarted] = useState(false);
   const [error, setError] = useState<string | null>(
     magicError === "expired"
       ? "That sign-in link has expired. Enter your password to sign in."
@@ -95,10 +96,11 @@ export function LoginPage() {
   useEffect(() => {
     if (forceReauth) return;
     void (async () => {
-      const account = await getMe();
+      const { account, serverRestarted } = await readSignIn();
       if (account !== null) {
         window.location.href = returnTo;
       }
+      setRestarted(serverRestarted);
     })();
     // returnTo is derived from the URL once; re-checking on change isn't
     // meaningful for a one-shot "am I already authed?" probe.
@@ -140,6 +142,11 @@ export function LoginPage() {
     <div className="space-y-1 text-center">
       <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="text-ui text-muted-foreground">Welcome to {appName}.</p>
+      {restarted && (
+        <p role="status" className="text-ui">
+          The server restarted, so please sign in again.
+        </p>
+      )}
     </div>
   );
 
@@ -161,10 +168,6 @@ export function LoginPage() {
             disabled={submitting}
             required
           />
-          <p className="text-sm text-muted-foreground">
-            Use the username you chose when you created the admin account or accepted an invite. If
-            the server created the admin from its settings, ask whoever set it up.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -202,13 +205,7 @@ export function LoginPage() {
       </form>
 
       <p className="text-center text-sm text-muted-foreground">
-        On a fresh install you set the first admin's password yourself — no credential is
-        auto-generated. A brand-new instance shows a Create-admin form instead of this one; the
-        password can also be pre-seeded with{" "}
-        <code className="rounded bg-muted px-1 py-0.5 font-mono">
-          ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD
-        </code>
-        .
+        Forgot your password? Ask your admin.
       </p>
     </>
   );

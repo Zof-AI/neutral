@@ -29,6 +29,7 @@ from zof_neutral.db.utils import rollback_shared_reads, shared_read_scope
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
+    LEVEL_MANAGE,
     LEVEL_OWNER,
     RESERVED_USER_LOCAL,
     AuthProvider,
@@ -49,7 +50,14 @@ from zof_neutral.stores.permission_store import PermissionStore
 
 _logger = logging.getLogger(__name__)
 
-_LEVEL_NAMES = {1: "read", 2: "edit", 3: "manage", 4: "owner"}
+
+def _needs_more_access(required_level: int) -> str:
+    """What a person who can open a session, but not do this there, is told."""
+    if required_level == LEVEL_EDIT:
+        return "You can only view this session. Ask its owner for edit access."
+    if required_level == LEVEL_MANAGE:
+        return "You need manage access to this session. Ask its owner."
+    return "Only this session's owner can do this."
 
 
 def _require_persisted_session_id(conversation_id: str) -> None:
@@ -178,11 +186,7 @@ def _require_access_sync(
         user_id, conversation_id, 1, permission_store, conversation_store
     )
     if has_any:
-        level_name = _LEVEL_NAMES.get(required_level, str(required_level))
-        raise ZofNeutralError(
-            f"{user_id!r} needs {level_name} permission on session {conversation_id!r}",
-            code=ErrorCode.FORBIDDEN,
-        )
+        raise ZofNeutralError(_needs_more_access(required_level), code=ErrorCode.FORBIDDEN)
     raise ZofNeutralError(
         "Conversation not found",
         code=ErrorCode.NOT_FOUND,
@@ -297,8 +301,7 @@ def require_workspace_files(
     ):
         return
     raise ZofNeutralError(
-        f"{user_id!r} needs edit access to browse the workspace of session "
-        f"{conversation.id!r}, or the owner must enable file sharing",
+        "You can only view this session. Ask its owner to share its files or for edit access.",
         code=ErrorCode.FORBIDDEN,
     )
 
@@ -545,11 +548,7 @@ def require_access_and_level_sync(
                 label_keys=label_keys,
             )
     if has_any:
-        level_name = _LEVEL_NAMES.get(required_level, str(required_level))
-        raise ZofNeutralError(
-            f"{user_id!r} needs {level_name} permission on session {conversation_id!r}",
-            code=ErrorCode.FORBIDDEN,
-        )
+        raise ZofNeutralError(_needs_more_access(required_level), code=ErrorCode.FORBIDDEN)
     raise ZofNeutralError(
         "Conversation not found",
         code=ErrorCode.NOT_FOUND,

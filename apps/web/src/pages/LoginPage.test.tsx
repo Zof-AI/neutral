@@ -5,14 +5,15 @@ import { LoginPage } from "./LoginPage";
 import * as accountsApi from "@/lib/accountsApi";
 
 // The authenticated auto-bounce path is the simplest way to observe the
-// sanitized return_to reaching the navigation sink: getMe() resolving to an
+// sanitized return_to reaching the navigation sink: readSignIn() resolving to an
 // account makes the mount effect assign sanitizeReturnTo(return_to) straight
 // to window.location.href.
 vi.mock("@/lib/accountsApi", () => ({
-  getMe: vi.fn(),
+  readSignIn: vi.fn(),
   login: vi.fn(),
 }));
 
+const SIGNED_OUT = { account: null, serverRestarted: false };
 const ORIGIN = "https://app.example.com";
 
 let hrefWrites: string[];
@@ -44,11 +45,9 @@ beforeEach(() => {
       },
     },
   });
-  vi.mocked(accountsApi.getMe).mockResolvedValue({
-    id: "alice",
-    is_admin: false,
-    created_at: null,
-    last_login_at: null,
+  vi.mocked(accountsApi.readSignIn).mockResolvedValue({
+    account: { id: "alice", is_admin: false, created_at: null, last_login_at: null },
+    serverRestarted: false,
   });
 });
 
@@ -96,7 +95,7 @@ describe("LoginPage sanitizeReturnTo open-redirect defense", () => {
     // The submit sink (L113) is separate from the auto-bounce sink (L81).
     // Force the not-yet-authed branch so the form submit drives navigation,
     // then confirm the malicious return_to is neutralized there too.
-    vi.mocked(accountsApi.getMe).mockResolvedValue(null);
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
     vi.mocked(accountsApi.login).mockResolvedValue({
       ok: true,
       user: { id: "alice", is_admin: false },
@@ -112,6 +111,25 @@ describe("LoginPage sanitizeReturnTo open-redirect defense", () => {
     await waitFor(() => expect(hrefWrites.length).toBeGreaterThan(0));
     expect(hrefWrites[0]).toBe("/");
     expect(hrefWrites[0]).not.toContain("evil.com");
+  });
+});
+
+describe("LoginPage copy", () => {
+  it("shows only sign-in and who to ask, nothing about server settings", async () => {
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
+    const { container } = renderLoginAt("");
+    expect(screen.getByText("Forgot your password? Ask your admin.")).toBeInTheDocument();
+    await waitFor(() => expect(accountsApi.readSignIn).toHaveBeenCalled());
+    expect(container.textContent).not.toMatch(/ZOF_NEUTRAL|fresh install|Create-admin|settings/);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says when a server restart ended the sign-in", async () => {
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue({ account: null, serverRestarted: true });
+    renderLoginAt("");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "The server restarted, so please sign in again.",
+    );
   });
 });
 
@@ -164,14 +182,14 @@ describe("LoginPage v2 (?login-v2=1) flow", () => {
   }
 
   it("renders the sign-in form inside the v2 card", async () => {
-    vi.mocked(accountsApi.getMe).mockResolvedValue(null);
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
     renderLoginV2();
     expect(await screen.findByLabelText(/username/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
   });
 
   it("signs in and navigates on success", async () => {
-    vi.mocked(accountsApi.getMe).mockResolvedValue(null);
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
     vi.mocked(accountsApi.login).mockResolvedValue({
       ok: true,
       user: { id: "alice", is_admin: false },
@@ -190,7 +208,7 @@ describe("LoginPage v2 (?login-v2=1) flow", () => {
   });
 
   it("shows the server error and does not navigate on failure", async () => {
-    vi.mocked(accountsApi.getMe).mockResolvedValue(null);
+    vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
     vi.mocked(accountsApi.login).mockResolvedValue({
       ok: false,
       error: "Invalid credentials",
@@ -208,7 +226,7 @@ describe("LoginPage v2 (?login-v2=1) flow", () => {
 
 describe("LoginPage forced re-auth (?reauth=1)", () => {
   it("does NOT auto-bounce an already-signed-in user — shows the form", async () => {
-    // getMe resolves to an account (beforeEach default), which normally
+    // readSignIn resolves to an account (beforeEach default), which normally
     // auto-returns to return_to. Under reauth=1 (device-grant consent), that
     // shortcut must be suppressed so the user re-enters their password.
     render(
@@ -222,7 +240,7 @@ describe("LoginPage forced re-auth (?reauth=1)", () => {
     await waitFor(() => expect(screen.getByLabelText(/password/i)).toBeInTheDocument());
     // …and no auto-navigation happened despite an existing session.
     expect(hrefWrites).toHaveLength(0);
-    expect(accountsApi.getMe).not.toHaveBeenCalled();
+    expect(accountsApi.readSignIn).not.toHaveBeenCalled();
   });
 
   it("navigates to return_to only after a fresh submit under reauth=1", async () => {
