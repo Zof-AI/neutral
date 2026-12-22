@@ -2363,6 +2363,14 @@ def test_a_proxied_pod_spec_holds_no_real_key(proxied: tuple[_FakeCore, _FakeBat
         assert "http://zof-neutral.zof-neutral.svc.cluster.local:" in script
         assert ".insteadOf" in script and "https://github.com/org/private.git" in script
         assert f"${{{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}}}" in script
+        # The host knows its own proxy base, the only plain-http remote Land may push to.
+        (proxy_base,) = [
+            e["value"] for e in host["env"] if e["name"] == "ZOF_NEUTRAL_GIT_PROXY_URL"
+        ]
+        assert re.fullmatch(
+            r"http://zof-neutral\.zof-neutral\.svc\.cluster\.local:\d+/\w+", str(proxy_base)
+        )
+        assert f"url.{proxy_base}/repo-1.insteadOf" in script
         (config,) = _written_configs(script)
         assert all(real not in json.dumps(config) for real in (_REAL_MODEL, _REAL_ENV_MODEL))
         families = [

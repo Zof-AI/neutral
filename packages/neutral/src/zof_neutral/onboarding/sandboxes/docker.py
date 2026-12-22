@@ -54,7 +54,7 @@ from urllib.parse import quote, urlsplit
 import click
 
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
-from zof_neutral.host.identity_env import MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.host.identity_env import GIT_PROXY_URL_ENV_VAR, MANAGED_SANDBOX_ENV_VAR
 from zof_neutral.inner.local_credential_proxy import Upstream
 from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
@@ -202,7 +202,14 @@ _NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
 _INSTANCE_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
 
 _RESERVED_ENV_NAMES: frozenset[str] = frozenset(
-    {"HOME", MANAGED_SANDBOX_ENV_VAR, HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR}
+    {
+        "HOME",
+        MANAGED_SANDBOX_ENV_VAR,
+        HOST_ID_ENV_VAR,
+        HOST_NAME_ENV_VAR,
+        HOST_TOKEN_ENV_VAR,
+        GIT_PROXY_URL_ENV_VAR,
+    }
 )
 
 # How long start_host watches a fresh container for an immediate crash (a bad
@@ -1276,6 +1283,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         )
         if session_token is not None:
             secret_values.append(session_token)
+        box = PROXIES.models_for_host(host_id) if git_config else None
+        if box is not None:
+            # Lets Land push to this box's own proxy routes, and to no other http remote.
+            env[GIT_PROXY_URL_ENV_VAR] = box.proxy_url
         command = _host_command(
             server_url=server_url,
             host_id=host_id,

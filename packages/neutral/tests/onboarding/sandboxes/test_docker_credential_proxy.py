@@ -77,6 +77,8 @@ def test_the_box_gets_a_proxy_route_and_session_token_but_never_the_repo_token()
     assert f"url.http://zof-neutral:{port}/repo-1.insteadOf" in script
     assert "https://github.com/acme/widgets.git" in script
     assert f"http.http://zof-neutral:{port}/.extraHeader" in script
+    # Land may push to this route, the only plain-http remote the box's runner accepts.
+    assert f"ZOF_NEUTRAL_GIT_PROXY_URL=http://zof-neutral:{port}" in box["Env"]
     # The launch-token credential helper is never wired for a proxied clone.
     assert "then wire_credentials" not in script
     everything = json.dumps([spec["Spec"] for spec in engine.containers.values()])
@@ -103,6 +105,8 @@ def test_without_a_token_source_the_box_gets_no_credentials_and_no_helper() -> N
     script = engine.containers[sandbox_id]["Spec"]["Cmd"][-1]
     assert "then wire_credentials" not in script
     assert "extraHeader" not in script
+    env = engine.containers[sandbox_id]["Spec"]["Env"]
+    assert not any(item.startswith("ZOF_NEUTRAL_GIT_PROXY_URL=") for item in env)
     assert PROXIES.sandbox_ids() == []
 
 
