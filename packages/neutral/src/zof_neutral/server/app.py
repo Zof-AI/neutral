@@ -6702,14 +6702,24 @@ def create_app(
     app.include_router(create_zof_member_link_router(auth_provider), tags=["integrations"])
 
     from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
+    from zof_neutral.server.routes.zof_runs import create_zof_runs_router
+    from zof_neutral.server.zof_room_runs import RoomRuns
 
+    # One per process: "@Zof run" in a room reaches it through app.state, the routes directly.
+    room_runs = RoomRuns(conversation_store, permission_store)
+    app.state.zof_room_runs = room_runs
+    app.router.add_event_handler("shutdown", room_runs.stop)
     app.include_router(
         create_zof_live_view_router(
             auth_provider,
             permission_store=permission_store,
             conversation_store=conversation_store,
+            room_runs=room_runs,
         ),
         tags=["integrations"],
+    )
+    app.include_router(
+        create_zof_runs_router(auth_provider, room_runs=room_runs), tags=["integrations"]
     )
 
     # Mount the auth router that matches the active provider. OIDC and

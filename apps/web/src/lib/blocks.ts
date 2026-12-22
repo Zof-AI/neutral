@@ -1,6 +1,7 @@
 import type { RoomAgentRef } from "./events";
 import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
+import type { ZofRoomRun } from "./zofRuns";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type {
   AssistantMessagePhase,
@@ -808,6 +809,8 @@ export type AnyBlock =
   | ToolResultBlock
   | NativeToolBlock
   | { type: "private_workspace_answer"; ctx: BlockContext; reference: string; roomId: string }
+  /** A Zof test run asked for in this room: its receipt, the asker's card, or its result. */
+  | { type: "zof_test_run"; ctx: BlockContext; run: ZofRoomRun; roomId: string }
   /** An unsent @Zof message and Neutral's invite card; local to this tab, never from the server. */
   | { type: "zof_third_eye"; ctx: BlockContext; sessionId: string; inviteId: string }
   | { type: "room_agent_changes"; ctx: BlockContext; changes: RoomAgentChanges }

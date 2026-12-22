@@ -67,6 +67,7 @@ import {
   zofCheckMarker,
 } from "./conversationItems";
 import { nativePolicyNameForAgentName } from "./nativeCodingAgents";
+import { zofRoomRunItem } from "./zofRuns";
 import { routingExtrasFromWire } from "./routingDecision";
 import { isClaudeAgentMessageContent, taskNotificationMarkerContent } from "./systemMessage";
 import { readSubagentActivity } from "./subagentActivity";
@@ -290,6 +291,8 @@ function itemToBlock(
   const reference = workspaceAnswerReference(data);
   if (roomId && reference !== null)
     return { type: "private_workspace_answer", ctx: ctxFor(item), reference, roomId };
+  const zofRun = zofRoomRunItem(data);
+  if (zofRun) return roomId ? { type: "zof_test_run", ctx: ctxFor(item), run: zofRun, roomId } : null;
   const changes = roomAgentChanges(data);
   if (changes !== null) return { type: "room_agent_changes", ctx: ctxFor(item), changes };
   const request = roomRequestItem(data);

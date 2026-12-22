@@ -46,7 +46,16 @@ import {
   zofBadgeUrl,
   zofTestUrl,
 } from "@/lib/zofTests";
+import type { ZofRunKind } from "@/lib/zofRuns";
 import { ConnectToZof, LinkZofAccount } from "./ConnectToZof";
+import { ZofRunLauncher } from "./ZofRun";
+
+/** The cards Neutral can start: a website test is a routine run; the rest stay in the console. */
+const RUNNABLE: Partial<Record<ZofTestKind, ZofRunKind>> = {
+  website: "routine",
+  desktop: "desktop",
+  mobile: "mobile",
+};
 import { ZofConnectAction } from "./ThirdEyeInviteCard";
 
 const ICONS: Record<ZofTestKind, LucideIcon> = {
@@ -79,10 +88,13 @@ const cardSelector = (test: ZofTest) => `[data-testid="${cardTestId(test)}"]`;
 function TestDetails({
   test,
   nextStep,
+  run,
   onClose,
 }: {
   test: ZofTest;
   nextStep: ReactNode;
+  /** Set when the person may start this test from here: linked, connected, and a kind Zof starts. */
+  run?: ZofRunKind | null;
   onClose: () => void;
 }) {
   return (
@@ -95,9 +107,11 @@ function TestDetails({
         <DialogHeader>
           <DialogTitle>{test.title}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            {test.details} You run this test in the Zof console, not in Neutral.
+            {test.details}{" "}
+            {run ? "Run it here as yourself and watch it live." : "You run this test in the Zof console, not in Neutral."}
           </DialogDescription>
         </DialogHeader>
+        {run && <ZofRunLauncher kind={run} />}
         {nextStep && <div className="flex flex-wrap gap-2">{nextStep}</div>}
       </DialogContent>
     </Dialog>
@@ -327,6 +341,7 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
       {openTest && (
         <TestDetails
           test={openTest}
+          run={connected && availability?.actorStatus === "linked" ? (RUNNABLE[openTest.kind] ?? null) : null}
           onClose={() => setOpenTest(null)}
           nextStep={
             openTestUrl ? (

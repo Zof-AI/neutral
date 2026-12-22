@@ -799,7 +799,13 @@ def _text_block(text: str) -> list[dict[str, Any]]:
 
 
 def wants_check(turn: Turn) -> bool:
-    return turn.kind == "zof" and _CHECK_INTENT.search(turn.text) is not None
+    if turn.kind != "zof" or _CHECK_INTENT.search(turn.text) is None:
+        return False
+    from zof_neutral.server.zof_room_runs import chat_request
+    from zof_neutral.server.zof_workspace_answers import without_address
+
+    # "@Zof run …" starts a Zof test for the person; it is not the combined-change check.
+    return chat_request(without_address(turn.text)) is None
 
 
 # Zof's own steps keep their order too; an agent key never has this form.
