@@ -141,6 +141,8 @@ class ModelRoute:
     configured_base_url: object = None
     # Served by this server's model relay rather than a key.
     relay: bool = False
+    # The session owner's own Claude key, added to the box's config rather than taken from it.
+    own: bool = False
 
 
 def _has_key(family_raw: object) -> bool:
@@ -234,6 +236,78 @@ def model_routes(
     return routes
 
 
+# The provider the box's Claude Code is bound to when its owner connected their own key.
+OWN_CLAUDE_PROVIDER: Final = "neutral-own-claude"
+OWN_CLAUDE_UPSTREAM: Final = "claude-own"
+OWN_CLAUDE_BASE_URL: Final = "https://api.anthropic.com"
+_CLAUDE_HARNESSES: Final = ("claude-native", "claude-sdk")
+# Model calls only: the owner's key opens nothing else on the Anthropic API.
+_OWN_CLAUDE_PATH: Final = re.compile(
+    r"v1/(messages|messages/count_tokens|models|models/[A-Za-z0-9._:-]+)\Z"
+)
+
+# Where the proxy reads the session owner's own Claude key, once per request.
+ClaudeKeySource = Callable[[], "str | None"]
+
+
+def _own_claude_permits(method: str, path: str, _query: str) -> bool:
+    if _OWN_CLAUDE_PATH.fullmatch(path) is None:
+        return False
+    return method == ("GET" if path.startswith("v1/models") else "POST")
+
+
+def own_claude_route(source: ClaudeKeySource, base_url: str | None = None) -> ModelRoute:
+    """A route to the Anthropic API that carries the owner's key; the box never holds it."""
+
+    def secret() -> str:
+        key = source()
+        if not key:
+            # Removed or switched off since launch: the proxy refuses instead of sending none.
+            raise LookupError("no Claude key")
+        return key
+
+    upstream = Upstream(
+        name=OWN_CLAUDE_UPSTREAM,
+        base_url=base_url or OWN_CLAUDE_BASE_URL,
+        auth="x-api-key",
+        secret=secret,
+        permits=_own_claude_permits,
+    )
+    return ModelRoute(OWN_CLAUDE_PROVIDER, "anthropic", upstream, own=True)
+
+
+def with_own_claude(
+    config: dict[str, object], base_url: str, credential: tuple[str, str]
+) -> dict[str, object]:
+    """*config* with Claude Code bound to the owner's own-key route; other harnesses unchanged.
+
+    *credential* is the family field that carries the proxy session token, such as
+    ``("api_key", token)``; never the owner's key.
+    """
+    from zof_neutral.models.inference_config import normalize_inference_harness
+
+    result = copy.deepcopy(config)
+    raw_providers = result.get("providers")
+    providers = dict(raw_providers) if isinstance(raw_providers, dict) else {}
+    field_name, value = credential
+    providers[OWN_CLAUDE_PROVIDER] = {
+        "kind": "key",
+        "anthropic": {"base_url": base_url, field_name: value},
+    }
+    result["providers"] = providers
+    inference = result.get("inference")
+    harnesses = inference.get("harnesses") if isinstance(inference, dict) else None
+    kept: dict[object, object] = {
+        name: binding
+        for name, binding in (harnesses if isinstance(harnesses, dict) else {}).items()
+        if not isinstance(name, str) or normalize_inference_harness(name) not in _CLAUDE_HARNESSES
+    }
+    for harness in _CLAUDE_HARNESSES:
+        kept[harness] = {"provider": OWN_CLAUDE_PROVIDER}
+    result["inference"] = {"harnesses": kept}
+    return result
+
+
 def proxied_host_config(
     host_config: dict[str, object],
     proxy_url: str,
@@ -242,6 +316,16 @@ def proxied_host_config(
 ) -> dict[str, object]:
     """The box's config: each keyed family points at its proxy route with the session token."""
     config = copy.deepcopy(host_config)
+    for route in routes:
+        if route.own:
+            config = with_own_claude(
+                config,
+                f"{proxy_url.rstrip('/')}/{route.upstream.name}",
+                ("api_key", session_token),
+            )
+    routes = [route for route in routes if not route.own]
+    if not routes:
+        return config
     providers = config["providers"]
     assert isinstance(providers, dict)
     for route in routes:
@@ -274,13 +358,16 @@ def proxied_runtime_config(
     """
     providers = runtime_config.get("providers")
     if not isinstance(providers, dict):
-        return copy.deepcopy(runtime_config)
-    table = {(route.provider, route.family): route for route in models.routes}
-    used: list[ModelRoute] = []
+        providers = {}
+    table = {(route.provider, route.family): route for route in models.routes if not route.own}
+    # The owner's own Claude route is added to every config the box gets, saved or not.
+    used: list[ModelRoute] = [route for route in models.routes if route.own]
     for name in sorted(providers):
         raw = providers[name]
         if not isinstance(raw, dict):
             continue
+        if name == OWN_CLAUDE_PROVIDER:
+            continue  # always replaced by this box's own route
         relay = _is_relay(raw)
         for family_name in sorted(raw):
             family_raw = raw[family_name]
@@ -509,10 +596,12 @@ def probe_address(placement: ProxyPlacement, port: int) -> str:
 
 
 __all__ = [
+    "OWN_CLAUDE_PROVIDER",
     "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
     "BoxModels",
+    "ClaudeKeySource",
     "CredentialProxyUnavailableError",
     "ModelRoute",
     "ProxyPlacement",
@@ -522,6 +611,7 @@ __all__ = [
     "git_proxy_config",
     "github_repository",
     "model_routes",
+    "own_claude_route",
     "port_of",
     "probe_address",
     "proxied_host_config",
@@ -529,4 +619,5 @@ __all__ = [
     "proxy_placement",
     "repository_upstreams",
     "shared_listener",
+    "with_own_claude",
 ]

@@ -5392,6 +5392,7 @@ def server(
 
             databricks_store = DatabricksConnectionStore(db_uri, dbx_cipher)
 
+    from zof_neutral.server.claude_key import build_claude_key_store
     from zof_neutral.server.mcp_registry import build_mcp_registry_from_env
     from zof_neutral.server.zof_console_connection import build_zof_console_connection
 
@@ -5488,6 +5489,7 @@ def server(
         github_store=github_store,
         mcp_registry=mcp_registry,
         zof_console_connection=build_zof_console_connection(db_uri),
+        claude_key_store=build_claude_key_store(db_uri),
         databricks_config=databricks_config,
         databricks_store=databricks_store,
         server_config=server_config,

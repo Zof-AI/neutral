@@ -91,6 +91,7 @@ class Feature(StrEnum):
     SERVING_CAPACITY = "serving_capacity"
     SAVED_MESSAGE_DELIVERY = "saved_message_delivery"
     ROOM_COLLABORATION = "room_collaboration"
+    OWN_CLAUDE_KEY = "own_claude_key"
 
 
 class FeatureIntent(StrEnum):
@@ -614,6 +615,18 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         ),
         owner="server",
         review_by_release="0.32.0",
+        default_enabled=True,
+    ),
+    FeatureDefinition(
+        feature=Feature.OWN_CLAUDE_KEY,
+        description=(
+            "People can save their own Claude API key for Claude Code in their own Docker and "
+            "Kubernetes sandboxes; the sandbox's proxy adds it, so the key never enters the box"
+        ),
+        owner="server",
+        review_by_release="0.34.0",
+        # Settings learns it from /v1/info's enabled_connections ("claude").
+        frontend_visible=False,
         default_enabled=True,
     ),
 )

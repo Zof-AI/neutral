@@ -2082,3 +2082,23 @@ def test_windows_agent_discovery_before_path_refresh(
     monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
     assert platform.resolve_cli_binary(command, which=lambda _: None) == str(binary)
     assert platform.resolve_cli_binary(command, which=lambda _: "preferred") == "preferred"
+
+
+@pytest.mark.parametrize("relay_on_here", [False, True], ids=["joined-laptop", "relay-host"])
+def test_the_model_relay_rule_follows_each_computers_own_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, relay_on_here: bool
+) -> None:
+    """A laptop joined to a relay server keeps Claude Code on its own login; a relay host doesn't.
+
+    The server's relay bindings can reach a host's config, but only a ``model_relay`` block
+    in that computer's own config turns the relay rule on there.
+    """
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path, relay=relay_on_here)
+    monkeypatch.setattr(hi, "harness_cli_logged_in", lambda key, **_kw: key == "anthropic")
+    from zof_neutral.onboarding.harness_readiness import relay_refused_harnesses
+
+    result = configured_harness_map()
+
+    assert (result["claude-native"] is True) is not relay_on_here
+    assert ("claude-native" in relay_refused_harnesses()) is relay_on_here

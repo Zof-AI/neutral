@@ -548,6 +548,7 @@ const SEVERAL_TABS = { "integrations-tabs": ["several tabs"] } as const;
 const NO_ACCOUNTS = {
   "github-connection": NO_CONNECTIONS,
   "databricks-connection": NO_CONNECTIONS,
+  "claude-key-connection": NO_CONNECTIONS,
   "zof-workspace-connection": NO_CONNECTIONS,
   "zof-company-connection": NO_CONNECTIONS,
 } as const;
@@ -593,6 +594,7 @@ function integrationScenario({
   github,
   databricks,
   zof,
+  claude,
   ready,
   hides,
   states,
@@ -601,6 +603,7 @@ function integrationScenario({
   github: Record<string, unknown> | null;
   databricks: Record<string, unknown> | null;
   zof: Record<string, unknown> | null;
+  claude: Record<string, unknown> | null;
   ready: readonly Witness[];
   hides?: Readonly<Record<string, string>>;
   states: Readonly<Record<string, readonly string[]>>;
@@ -611,11 +614,12 @@ function integrationScenario({
     section: "integrations",
     scenario: `web › ${scenario}`,
     path: "/settings/integrations?tab=accounts",
-    info: { enabled_connections: ["github", "databricks", "zof", "mcp"] },
+    info: { enabled_connections: ["github", "databricks", "zof", "claude", "mcp"] },
     routes: [
       answer("/v1/connections/github/status", github),
       answer("/v1/connections/databricks/status", databricks),
       answer("/v1/connections/zof/status", zof),
+      answer("/v1/connections/claude/status", claude),
     ],
     ready,
     hides: { ...ACCOUNTS_SHOWN, "zof-company-connection": ZOF_NOT_SET_UP, ...hides },
@@ -1235,15 +1239,18 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     },
     databricks: { enabled: true, connected: false, workspace_host: null, databricks_user: null },
     zof: { enabled: true, connected: false },
+    claude: { enabled: true, connected: false, connected_at: null },
     ready: [
       "Connect GitHub to use your gh",
       "Connect a Databricks workspace to access",
       "Connect Zof workspace",
+      "Add your Claude API key",
     ],
     states: {
       "github-connection": ["not connected", "install link"],
       "databricks-connection": ["not connected"],
       "zof-workspace-connection": ["not connected"],
+      "claude-key-connection": ["not connected"],
     },
   }),
   integrationScenario({
@@ -1260,15 +1267,18 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       connected: true,
       account: { companyId: "company-4", userId: "viewer-7" },
     },
+    claude: { enabled: true, connected: true, connected_at: 1 },
     ready: [
       "Connected as alice.",
       "Connected to workspace.example.com as alice@example.com.",
       "viewer-7",
+      "Your key is saved.",
     ],
     states: {
       "github-connection": ["connected"],
       "databricks-connection": ["connected"],
       "zof-workspace-connection": ["connected"],
+      "claude-key-connection": ["connected"],
     },
   }),
   integrationScenario({
@@ -1276,10 +1286,12 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     github: null,
     databricks: null,
     zof: null,
+    claude: null,
     ready: [
       "GitHub status is unavailable.",
       "Databricks status is unavailable.",
       "Retry connection status",
+      "Claude key status is unavailable.",
     ],
     states: { "zof-workspace-connection": ["unavailable"] },
   }),
@@ -1292,6 +1304,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "claude-key-connection": NO_CONNECTIONS,
       "zof-company-connection": ZOF_NOT_SET_UP,
       ...ACCOUNTS_SHOWN,
     },
@@ -1305,6 +1318,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "claude-key-connection": NO_CONNECTIONS,
       "zof-company-connection": ZOF_NOT_SET_UP,
       ...ACCOUNTS_SHOWN,
     },
@@ -1334,6 +1348,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "claude-key-connection": NO_CONNECTIONS,
       ...ACCOUNTS_SHOWN,
     },
     routes: [
@@ -1358,6 +1373,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "claude-key-connection": NO_CONNECTIONS,
       ...ACCOUNTS_SHOWN,
     },
     routes: [
