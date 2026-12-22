@@ -101,6 +101,8 @@ def _git(env: dict[str, str], deadline: float, *args: str, stdin: bytes | None =
             timeout=left,
             check=False,
         )
+    except FileNotFoundError:
+        raise PushUnreadable("git is not installed on this server") from None
     except (OSError, subprocess.TimeoutExpired):
         raise PushUnreadable(f"git {args[0]} failed") from None
     if done.returncode != 0:
