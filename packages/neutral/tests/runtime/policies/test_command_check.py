@@ -1,0 +1,120 @@
+"""Tests for the lines saying which commands policies can't check."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import zof_neutral
+from zof_neutral.policies.builtins._shell_calls import SHELL_COVERAGE, CommandCheck
+from zof_neutral.policies.registry import get_registry, load_registry
+from zof_neutral.runtime.policies.command_check import (
+    SEVERAL_AGENTS_NOTICE,
+    judges_commands,
+    policy_notice,
+    policy_notice_for_all,
+    session_notice,
+)
+from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
+
+_BUILTINS = "zof_neutral.policies.builtins."
+
+
+@pytest.fixture(autouse=True)
+def _registry() -> None:
+    load_registry()
+
+
+def _policy(path: str, arguments: dict[str, object] | None = None) -> FunctionPolicySpec:
+    return FunctionPolicySpec(
+        name="p", on=None, function=FunctionRef(path=path, arguments=arguments)
+    )
+
+
+@pytest.mark.parametrize("harness", sorted(SHELL_COVERAGE))
+def test_a_notice_is_shown_exactly_when_the_mapping_says_so(harness: str) -> None:
+    checked = SHELL_COVERAGE[harness].check in (CommandCheck.BEFORE, CommandCheck.NO_SHELL)
+
+    assert (policy_notice(harness) is None) == checked
+    assert (session_notice(harness) is None) == checked
+
+
+@pytest.mark.parametrize(
+    "harness",
+    sorted(h for h, c in SHELL_COVERAGE.items() if c.check is CommandCheck.NEVER),
+)
+def test_every_unchecked_agent_is_named(harness: str) -> None:
+    assert not (policy_notice(harness) or "").startswith("This agent")
+
+
+@pytest.mark.parametrize(
+    ("harness", "expected"),
+    [
+        (
+            "codex",
+            "Codex SDK doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
+        ("goose", "This policy applies only when Goose asks permission."),
+        ("acp:custom", "This policy applies only when the agent asks permission."),
+        ("antigravity-native", "This policy can only warn after a command has run."),
+        (
+            "someone-elses-harness",
+            "This agent doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
+        (
+            None,
+            "This agent doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
+        ("claude_sdk", None),
+        ("agents_sdk", None),
+        ("opencode", None),
+    ],
+)
+def test_the_line_for_one_agent(harness: str | None, expected: str | None) -> None:
+    assert policy_notice(harness) == expected
+
+
+def test_several_agents_get_one_line_without_names() -> None:
+    assert policy_notice_for_all(["claude-native", "pi"]) is None
+    assert policy_notice_for_all(["claude-native", "codex"]) == policy_notice("codex")
+    assert policy_notice_for_all(["codex", "goose", "acp"]) == SEVERAL_AGENTS_NOTICE
+
+
+def test_every_built_in_policy_says_whether_it_judges_commands() -> None:
+    assert [e.handler for e in get_registry() if e.judges_commands is None] == []
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected"),
+    [
+        (_policy(_BUILTINS + "orchestration.blast_radius", {}), True),
+        (_policy("zof_neutral.inner.nessie.policies.blast_radius", {}), True),
+        (_policy("custom_module.guard"), True),
+        (_policy(_BUILTINS + "safety.block_skills", {"blocked": ["deploy"]}), False),
+        (
+            _policy(_BUILTINS + "risk_score.risk_score_policy", {"tool_points": {"fetch": 5}}),
+            False,
+        ),
+        (_policy(_BUILTINS + "risk_score.risk_score_policy", {"tool_points": {"Bash": 5}}), True),
+    ],
+    ids=["shell", "old-path", "custom", "skills", "risk-other-tools", "risk-on-shell"],
+)
+def test_which_policies_judge_commands(policy: FunctionPolicySpec, expected: bool) -> None:
+    assert judges_commands(policy) is expected
+
+
+def test_every_cli_of_a_partly_checked_agent_shows_the_line() -> None:
+    harnesses = Path(zof_neutral.__file__).parent / "harnesses"
+    unchecked = [
+        source
+        for harness in SHELL_COVERAGE
+        if policy_notice(harness)
+        and (source := harnesses / harness.replace("-", "_") / "main.py").exists()
+    ]
+
+    assert unchecked
+    assert [str(p) for p in unchecked if "echo_command_check_notice(" not in p.read_text()] == []

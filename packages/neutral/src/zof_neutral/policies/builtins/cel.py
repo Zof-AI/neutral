@@ -609,6 +609,7 @@ POLICY_REGISTRY: list[dict[str, object]] = (
     else [
         {
             "handler": "zof_neutral.policies.builtins.cel.cel_policy",
+            "judges_commands": True,
             "kind": "factory",
             "name": "CEL Expression Policy",
             "description": (

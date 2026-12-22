@@ -333,6 +333,7 @@ def validate_room_ask_params(params: dict[str, object]) -> str | None:
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.room_ask.room_ask_read_only",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Room Ask Read-Only",
         "description": (

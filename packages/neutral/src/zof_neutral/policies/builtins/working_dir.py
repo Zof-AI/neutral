@@ -460,6 +460,7 @@ def _worse(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.working_dir.block_working_dir_changes",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Block Working Directory & Worktree Changes",
         "description": (

@@ -299,6 +299,7 @@ def _extract_response_text(response: object) -> str:
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.prompt.prompt_policy",
+        "judges_commands": True,
         "kind": "factory",
         "name": "LLM Prompt Classifier Policy",
         "description": (

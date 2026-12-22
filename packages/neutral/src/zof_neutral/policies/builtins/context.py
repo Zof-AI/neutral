@@ -484,6 +484,7 @@ def detect_thrashing(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.context.detect_task_switch",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Detect Task Switch",
         "description": (
@@ -539,6 +540,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.context.detect_thrashing",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Detect Agent Thrashing",
         "description": (

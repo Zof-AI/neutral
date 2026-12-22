@@ -24208,7 +24208,7 @@
     },
     "/v1/policies": {
       "get": {
-        "description": "List all default policies.\n\nRequires authentication in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...]}`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401 if unauthenticated in multi-user mode.",
+        "description": "List all default policies.\n\nRequires authentication in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...], \"policy_notice\": ...}`. `policy_notice` tells an admin what a policy on commands can't do for the agents in use here, or is `null`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401 if unauthenticated in multi-user mode.",
         "operationId": "list_policies_v1_policies_get",
         "responses": {
           "200": {
@@ -30198,7 +30198,7 @@
     },
     "/v1/sessions/{session_id}/policies": {
       "get": {
-        "description": "List all policies for a session.\n\nReturns both store-persisted (`source=\"session\"`) and\nspec-declared (`source=\"spec\"`) policies. Spec policies\nhave `id=None` and cannot be patched or deleted.\n\nRequires `LEVEL_READ` on the session in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...]}`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401/403 if the user lacks read permission, 404 if the session is not found.",
+        "description": "List all policies for a session.\n\nReturns both store-persisted (`source=\"session\"`) and\nspec-declared (`source=\"spec\"`) policies. Spec policies\nhave `id=None` and cannot be patched or deleted.\n\nRequires `LEVEL_READ` on the session in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...], \"command_check\": ...}`. `command_check` is `null` when policies see every command before it runs. Otherwise `policy_notice` says what a policy on commands can't do here, and `session_notice` says it for the session, `null` unless one is in force.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401/403 if the user lacks read permission, 404 if the session is not found.",
         "operationId": "list_policies_v1_sessions__session_id__policies_get",
         "parameters": [
           {

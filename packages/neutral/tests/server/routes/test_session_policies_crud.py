@@ -17,6 +17,8 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from zof_neutral.db.utils import generate_agent_id
+from zof_neutral.runtime import get_caps
+from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
@@ -376,3 +378,82 @@ async def test_delete_session_policy_logs_audit(
     assert pid in caplog.text
     assert session_id in caplog.text
     assert "(single-user)" in caplog.text
+
+
+# ── What command policies can't do in a session ───────────────────────
+
+_BLAST_RADIUS = "zof_neutral.policies.builtins.orchestration.blast_radius"
+
+
+async def _command_check(client: httpx.AsyncClient, session_id: str) -> dict | None:
+    resp = await client.get(f"/v1/sessions/{session_id}/policies")
+    assert resp.status_code == 200
+    return resp.json()["command_check"]
+
+
+@pytest.fixture()
+def codex_session_id(db_uri: str, session_id: str) -> str:
+    SqlAlchemyConversationStore(db_uri).update_conversation(session_id, harness_override="codex")
+    return session_id
+
+
+async def test_a_session_policy_on_commands_brings_the_notice(
+    client: httpx.AsyncClient, codex_session_id: str
+) -> None:
+    before = await _command_check(client, codex_session_id)
+    assert before is not None
+    assert before["policy_notice"].startswith("Codex SDK doesn't check")
+    assert before["session_notice"] is None
+
+    created = await client.post(
+        f"/v1/sessions/{codex_session_id}/policies",
+        json={"name": "p", "type": "python", "handler": _BLAST_RADIUS, "factory_params": {}},
+    )
+    assert created.status_code == 200
+
+    after = await _command_check(client, codex_session_id)
+    assert after is not None
+    assert after["session_notice"].startswith("Codex SDK doesn't check")
+
+
+@pytest.mark.parametrize("where", ["admin", "config"])
+async def test_a_server_policy_on_commands_brings_the_notice(
+    client: httpx.AsyncClient, codex_session_id: str, where: str
+) -> None:
+    config = []
+    if where == "admin":
+        created = await client.post(
+            "/v1/policies",
+            json={"name": "p", "type": "python", "handler": _BLAST_RADIUS, "factory_params": {}},
+        )
+        assert created.status_code == 200
+    else:
+        config = [
+            FunctionPolicySpec(
+                name="p", on=None, function=FunctionRef(path=_BLAST_RADIUS, arguments={})
+            )
+        ]
+    with patch.object(get_caps(), "default_policies", config):
+        check = await _command_check(client, codex_session_id)
+
+    assert check is not None
+    assert check["session_notice"].startswith("Codex SDK doesn't check")
+
+
+async def test_a_fully_checked_agent_brings_no_notice(
+    client: httpx.AsyncClient, db_uri: str, session_id: str
+) -> None:
+    SqlAlchemyConversationStore(db_uri).update_conversation(
+        session_id, harness_override="claude-sdk"
+    )
+
+    assert await _command_check(client, session_id) is None
+
+
+async def test_an_agent_that_cannot_be_loaded_counts_as_unchecked(
+    client: httpx.AsyncClient, session_id: str
+) -> None:
+    check = await _command_check(client, session_id)
+
+    assert check is not None
+    assert check["policy_notice"].startswith("This agent doesn't check")

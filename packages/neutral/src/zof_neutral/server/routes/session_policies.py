@@ -27,7 +27,9 @@ from zof_neutral.policies.registry import (
     validate_factory_params,
 )
 from zof_neutral.runtime import get_caps
+from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.runtime.policies.builder import invalidate_session_policy_specs_cache
+from zof_neutral.runtime.policies.command_check import load_agent_spec, session_command_check
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ, AuthProvider
 from zof_neutral.server.routes._auth_helpers import get_user_id, require_access
 from zof_neutral.server.routes._browser_session import require_browser_session, session_page
@@ -38,7 +40,7 @@ from zof_neutral.server.schemas import (
     UpdateSessionPolicyRequest,
 )
 from zof_neutral.spec.types import FunctionPolicySpec, PolicySpec
-from zof_neutral.stores import ConversationStore
+from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.entities import Policy
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
@@ -123,6 +125,8 @@ def create_session_policies_router(
     conversation_store: ConversationStore,
     auth_provider: AuthProvider | None = None,
     permission_store: PermissionStore | None = None,
+    agent_store: AgentStore | None = None,
+    agent_cache: AgentCache | None = None,
 ) -> APIRouter:
     """Build the session policies router.
 
@@ -143,9 +147,24 @@ def create_session_policies_router(
     :param permission_store: Permission store used to check
         session-level access grants. ``None`` disables
         permission enforcement.
+    :param agent_store: Resolves a session's agent, to say how far
+        policies on commands reach. ``None`` leaves that out.
+    :param agent_cache: Loads that agent's spec.
     :returns: A configured :class:`APIRouter`.
     """
     router = APIRouter()
+
+    def _command_check(session_id: str) -> dict[str, str | None] | None:
+        """How far command policies reach in this session, ``None`` when all the way."""
+        conversation = conversation_store.get_conversation(session_id)
+        if conversation is None or agent_store is None:
+            return None
+        return session_command_check(
+            spec=load_agent_spec(conversation.agent_id, agent_store, agent_cache),
+            conversation=conversation,
+            default_policies=get_caps().default_policies,
+            policy_store=store,
+        )
 
     def _require_session_exists(session_id: str) -> None:
         """Raise 404 if the session does not exist.
@@ -274,7 +293,11 @@ def create_session_policies_router(
             user identity.
         :param session_id: The session to query, e.g.
             ``"conv_abc123"``.
-        :returns: ``{"object": "list", "data": [...]}``.
+        :returns: ``{"object": "list", "data": [...], "command_check": ...}``.
+            ``command_check`` is ``null`` when policies see every command
+            before it runs. Otherwise ``policy_notice`` says what a policy
+            on commands can't do here, and ``session_notice`` says it for
+            the session, ``null`` unless one is in force.
         :raises ZofNeutralError: 401/403 if the user lacks read
             permission, 404 if the session is not found.
         """
@@ -290,7 +313,11 @@ def create_session_policies_router(
         # Session policies from the store.
         session_policies = store.list_for_session(session_id)
         session_data = [_entity_to_response(p) for p in session_policies]
-        return {"object": "list", "data": admin_data + session_data}
+        return {
+            "object": "list",
+            "data": admin_data + session_data,
+            "command_check": await asyncio.to_thread(_command_check, session_id),
+        }
 
     @router.get("/sessions/{session_id}/policies/{policy_id}")
     async def get_policy(

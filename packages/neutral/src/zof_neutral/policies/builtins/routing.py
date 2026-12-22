@@ -472,6 +472,7 @@ def intent_based_authorization() -> PolicyCallable:
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.routing.deny_trivial_to_expensive_model",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Deny Trivial Tasks on Expensive Models",
         "description": (
@@ -505,6 +506,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.routing.intent_based_authorization",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Intent Based Authorization",
         "description": (

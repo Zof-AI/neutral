@@ -26,7 +26,13 @@ from sqlalchemy.exc import IntegrityError
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.policies.registry import is_registered_handler, validate_factory_params
 from zof_neutral.runtime import get_caps
+from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
+from zof_neutral.runtime.policies.command_check import (
+    load_agent_spec,
+    policy_notice_for_all,
+    running_harness,
+)
 from zof_neutral.server.auth import AuthProvider, effective_admin
 from zof_neutral.server.routes._auth_helpers import get_user_id
 from zof_neutral.server.routes._browser_session import POLICIES_PAGE, require_browser_session
@@ -36,6 +42,7 @@ from zof_neutral.server.schemas import (
     UpdateDefaultPolicyRequest,
 )
 from zof_neutral.spec.types import FunctionPolicySpec
+from zof_neutral.stores import AgentStore, ConversationStore
 from zof_neutral.stores.entities import Policy
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
@@ -46,6 +53,9 @@ from zof_neutral.telemetry.events import PolicyRegisteredEvent as _TelPolicyRegi
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 
 _logger = logging.getLogger(__name__)
+
+# An agent is in use when one of the server's latest sessions runs it.
+_RECENT_SESSIONS = 100
 
 
 def _generate_default_policy_id() -> str:
@@ -157,6 +167,9 @@ def create_default_policies_router(
     store: PolicyStore,
     auth_provider: AuthProvider | None = None,
     permission_store: PermissionStore | None = None,
+    conversation_store: ConversationStore | None = None,
+    agent_store: AgentStore | None = None,
+    agent_cache: AgentCache | None = None,
 ) -> APIRouter:
     """Build the default policies router.
 
@@ -171,9 +184,35 @@ def create_default_policies_router(
         requesting user. ``None`` in single-user mode.
     :param permission_store: Permission store used to check
         admin status. ``None`` disables permission enforcement.
+    :param conversation_store: Recent sessions, to say which agents in
+        use aren't fully checked. ``None`` leaves that out.
+    :param agent_store: Resolves those sessions' agents.
+    :param agent_cache: Loads those agents' specs.
     :returns: A configured :class:`APIRouter`.
     """
     router = APIRouter()
+
+    def _policy_notice(user_id: str | None) -> str | None:
+        """What a policy can't do across the agents in use; for admins, who add policies."""
+        if conversation_store is None or agent_store is None:
+            return None
+        if permission_store is not None and not effective_admin(
+            user_id is not None and permission_store.is_admin(user_id)
+        ):
+            return None
+        recent = conversation_store.list_conversations(
+            limit=_RECENT_SESSIONS, kind=None, sort_by="updated_at"
+        ).data
+        specs = {
+            agent_id: load_agent_spec(agent_id, agent_store, agent_cache)
+            for agent_id in {row.agent_id for row in recent}
+        }
+        harnesses = {
+            harness
+            for row in recent
+            if (harness := running_harness(row, specs[row.agent_id])) or row.agent_id
+        }
+        return policy_notice_for_all(harnesses)
 
     @router.post("/policies")
     async def create_policy(
@@ -268,7 +307,9 @@ def create_default_policies_router(
 
         :param request: The incoming request, used to extract the
             user identity.
-        :returns: ``{"object": "list", "data": [...]}``.
+        :returns: ``{"object": "list", "data": [...], "policy_notice": ...}``.
+            ``policy_notice`` tells an admin what a policy on commands
+            can't do for the agents in use here, or is ``null``.
         :raises ZofNeutralError: 401 if unauthenticated in
             multi-user mode.
         """
@@ -291,7 +332,11 @@ def create_default_policies_router(
         policies = store.list_defaults()
         data = [_entity_to_response(p) for p in policies]
         data.extend(_config_policies_to_response())
-        return {"object": "list", "data": data}
+        return {
+            "object": "list",
+            "data": data,
+            "policy_notice": await asyncio.to_thread(_policy_notice, user_id),
+        }
 
     @router.get("/policies/{policy_id}")
     async def get_policy(

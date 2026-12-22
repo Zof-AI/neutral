@@ -253,18 +253,20 @@ class ShellCoverage:
     tools: frozenset[str] = frozenset()
     # Why not every command is checked first; required unless ``check`` is ``BEFORE``.
     reason: str = ""
+    # What to call the agent where its harness label is missing or shared with a checked one.
+    name: str = ""
 
 
 def _before(*tools: str) -> ShellCoverage:
     return ShellCoverage(CommandCheck.BEFORE, frozenset(tools))
 
 
-def _when_asked(reason: str, *tools: str) -> ShellCoverage:
-    return ShellCoverage(CommandCheck.WHEN_ASKED, frozenset(tools), reason)
+def _when_asked(reason: str, *tools: str, name: str = "") -> ShellCoverage:
+    return ShellCoverage(CommandCheck.WHEN_ASKED, frozenset(tools), reason, name)
 
 
-def _never(reason: str) -> ShellCoverage:
-    return ShellCoverage(CommandCheck.NEVER, reason=reason)
+def _never(reason: str, *, name: str) -> ShellCoverage:
+    return ShellCoverage(CommandCheck.NEVER, reason=reason, name=name)
 
 
 _ACP = _when_asked("An ACP agent decides which calls it asks about.", "execute")
@@ -282,35 +284,38 @@ SHELL_COVERAGE: Mapping[str, ShellCoverage] = {
     ),
     "claude-native": _before("Bash"),
     "claude-sdk": _before("Bash"),
-    "codex": _never("Codex runs its own shell and only reports the command."),
+    "codex": _never("Codex runs its own shell and only reports the command.", name="Codex SDK"),
     "codex-native": _before("Bash"),
     "copilot": _when_asked("Copilot decides which calls it asks about.", "shell"),
     "cursor": _before("Shell"),
     "cursor-acp": _ACP,
-    "cursor-native": _never(_OWN_PROMPT),
+    "cursor-native": _never(_OWN_PROMPT, name="Cursor CLI"),
     "devin-native": _before("exec"),
     "devin-stdio": _ACP,
     "goose": _when_asked(
         "Goose asks only in its approve modes, which are not its default.",
         "developer__shell",
         "shell",
+        name="Goose",
     ),
-    "goose-native": _never(_OWN_PROMPT),
+    "goose-native": _never(_OWN_PROMPT, name="Goose CLI"),
     "grok": _ACP,
     "hermes": _before("terminal"),
     "hermes-native": _before("terminal"),
     "jcode": _ACP,
-    "kimi": _never("Kimi's print mode approves its own commands."),
+    "kimi": _never("Kimi's print mode approves its own commands.", name="Kimi SDK"),
     "kimi-native": _before("Bash"),
     "kiro-acp": _ACP,
-    "kiro-native": _never(_OWN_PROMPT),
+    "kiro-native": _never(_OWN_PROMPT, name="Kiro CLI"),
     "open-responses": _before("sys_os_shell"),
     "openai-agents": _before("sys_os_shell"),
     "opencode-acp": _ACP,
     "opencode-native": _before("shell"),
     "pi": _before("bash"),
     "pi-native": _before("bash"),
-    "qwen": _when_asked("Qwen Code decides which calls it asks about.", "run_shell_command"),
-    "qwen-native": _never(_OWN_PROMPT),
+    "qwen": _when_asked(
+        "Qwen Code decides which calls it asks about.", "run_shell_command", name="Qwen Code"
+    ),
+    "qwen-native": _never(_OWN_PROMPT, name="Qwen Code CLI"),
     "zof": ShellCoverage(CommandCheck.NO_SHELL, reason="It only answers questions."),
 }

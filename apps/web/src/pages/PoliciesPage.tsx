@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PlusIcon, RefreshCwIcon, ShieldCheckIcon, TrashIcon, XIcon } from "lucide-react";
+import { CommandCheckNotice } from "@/components/CommandCheckNotice";
 import { PageScroll } from "@/components/PageScroll";
 import { ModelValueCombobox } from "@/components/ModelValueCombobox";
 import { SettingsLabel } from "@/components/SettingsLabel";
@@ -28,6 +29,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   useDefaultPolicies,
+  useDefaultPolicyNotice,
   useAddDefaultPolicy,
   useUpdateDefaultPolicy,
   useDeleteDefaultPolicy,
@@ -74,6 +76,8 @@ function AddDefaultPolicyDialog({
   const [factoryParams, setFactoryParams] = useState<Record<string, string>>({});
   const [paramError, setParamError] = useState<string | null>(null);
   const addPolicy = useAddDefaultPolicy();
+
+  const { data: policyNotice } = useDefaultPolicyNotice(open);
 
   const entry = registry.find((r) => r.handler === selected);
   const rawSchema = entry?.params_schema as
@@ -248,6 +252,7 @@ function AddDefaultPolicyDialog({
               )}
             </div>
           )}
+          {entry && entry.judges_commands !== false && <CommandCheckNotice notice={policyNotice} />}
           {entry && (
             <div>
               <label className="flex items-center gap-1 text-sm text-muted-foreground">

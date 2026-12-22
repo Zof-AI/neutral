@@ -1216,6 +1216,7 @@ def user_period_cost_budget(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.cost.cost_budget",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Session Cost Budget",
         "description": "Gates a session on cumulative LLM spend (USD): once a hard limit is "
@@ -1252,6 +1253,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.cost.user_daily_cost_budget",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Per-User Daily Cost Budget",
         "description": "Gates the session OWNER's cumulative LLM spend across all their "
@@ -1289,6 +1291,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.cost.subagent_cost_budget",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Subagent Cost Budget",
         "description": "Gates a sub-agent on its own subtree LLM spend (USD). With a non-empty "
@@ -1331,6 +1334,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.cost.user_period_cost_budget",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Per-User Period Cost Budget",
         "description": "Gates the session OWNER's cumulative LLM spend across all their "

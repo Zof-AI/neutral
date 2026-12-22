@@ -734,6 +734,7 @@ def read_only_os(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.orchestration.blast_radius",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Block Dangerous Shell Commands",
         "description": "Allows safe shell commands, applies a configurable ASK or DENY action "
@@ -771,6 +772,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.spawn_bounds",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Limit Sub-Agent Dispatches Per Turn",
         "description": "Limits the number of sub-agent dispatches per turn "
@@ -778,6 +780,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.headless_subagent_purpose_guard",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Require Purpose on Sub-Agent Dispatches",
         "description": "Requires every sub-agent dispatch to declare a purpose "
@@ -785,6 +788,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.worktree_guard",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Restrict Writes to Git Worktree",
         "description": "Blocks file writes (sys_os_write/edit, Claude/Codex native "
@@ -793,6 +797,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.read_only_os",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Report-Only (Deny File Writes)",
         "description": "Denies every file-mutating tool (sys_os_write/edit, Claude/Codex "

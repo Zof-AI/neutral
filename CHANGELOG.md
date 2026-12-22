@@ -38,6 +38,9 @@ Unreleased until it ships to `main`.
   submitted, and runs only if nothing on the line changed since. Keys that
   submit nothing, such as arrows, no longer ask. Approval
   cards and reasons no longer show text typed into a terminal.
+- When an agent in use isn't fully checked, the policy form says what the
+  policy can't do. So does the start of a session, in the app and the terminal,
+  if a policy on commands applies to it.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

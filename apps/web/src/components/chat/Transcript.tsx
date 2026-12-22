@@ -38,6 +38,7 @@ import {
 import { sendableQueuedHead, useChatStore } from "@/store/chatStore";
 import { TranscriptScrollbar } from "@/pages/TranscriptScrollbar";
 import { TurnRail, type Turn } from "@/pages/TurnRail";
+import { SessionCommandCheckNotice } from "@/components/CommandCheckNotice";
 import { FloatingBannerStack, StreamBudgetBanner } from "@/components/StreamBudgetBanner";
 import { useSessionTasks } from "@/hooks/useSessionTasks";
 import { FactorySessionIdentity } from "@/projectHome/FactorySessionIdentity";
@@ -526,7 +527,10 @@ function TranscriptImpl({
               rowCount={display.streamBubbles.length}
             />
             {!hasMoreHistory && !loadingConversation && conversationId && (
-              <FactorySessionIdentity sessionId={conversationId} />
+              <>
+                <FactorySessionIdentity sessionId={conversationId} />
+                <SessionCommandCheckNotice sessionId={conversationId} />
+              </>
             )}
             {display.bubbles.length === 0 && !showWorkingIndicator && !display.mcpStartupActive ? (
               sandboxLaunching || sandboxFailed ? (

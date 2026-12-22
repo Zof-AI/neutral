@@ -3725,6 +3725,44 @@ def test_run_repl_auto_opens_conversation_when_session_starts(
     assert opened == [("http://127.0.0.1:8181", "conv_abc", True)]
 
 
+@pytest.mark.parametrize(
+    ("body", "shown"),
+    [
+        ({"command_check": {"policy_notice": "p", "session_notice": "Not all."}}, "Not all.\n"),
+        ({"command_check": {"policy_notice": "p", "session_notice": None}}, ""),
+        ({"command_check": None}, ""),
+        ({"data": []}, ""),
+        (None, ""),
+    ],
+    ids=["shown", "no-policy", "fully-checked", "older-server", "server-error"],
+)
+def test_session_start_shows_the_servers_command_check_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    body: dict[str, object] | None,
+    shown: str,
+) -> None:
+    urls: list[str] = []
+
+    def _get(url: str, **_kwargs: object) -> httpx.Response:
+        urls.append(url)
+        request = httpx.Request("GET", url)
+        return httpx.Response(500 if body is None else 200, json=body, request=request)
+
+    monkeypatch.setattr(chat_module, "_server_get", _get)
+    chat_module._on_session_known(
+        base_url="http://127.0.0.1:8181", session_id="conv_abc", auto_open_conversation=False
+    )
+
+    assert urls == ["http://127.0.0.1:8181/v1/sessions/conv_abc/policies"]
+    captured = capsys.readouterr()
+    assert (
+        captured.err.removeprefix("Zof Neutral session: http://127.0.0.1:8181/c/conv_abc\n")
+        == shown
+    )
+    assert captured.out == ""
+
+
 def test_run_chat_remote_still_rejects_model_harness_and_system_prompt() -> None:
     """Remote mode rejects local-only overrides like --model."""
     with pytest.raises(click.ClickException) as excinfo:

@@ -231,6 +231,11 @@ def browser_contract(
     # so tests can add concise explicit mocks on top of these catch-alls.
     context.route("**/*", deny_http)
     context.route_web_socket("**/*", deny_websocket)
+    # Every open transcript asks what the session's policies can't check.
+    contract.json(
+        re.compile(rf"^{re.escape(browser_base_url)}/v1/sessions/[^/]+/policies(?:\?.*)?$"),
+        {"object": "list", "data": [], "command_check": None},
+    )
     try:
         yield contract
     finally:

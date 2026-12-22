@@ -908,6 +908,7 @@ def gitlab_policy(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.gitlab.gitlab_policy",
+        "judges_commands": True,
         "kind": "factory",
         "name": "GitLab Project Access",
         "description": (

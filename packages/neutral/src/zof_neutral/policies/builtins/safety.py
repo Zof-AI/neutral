@@ -1212,6 +1212,7 @@ def deny_pii_in_llm_request(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.safety.max_tool_calls_per_session",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Limit Tool Calls Per Session",
         "description": "Limits the total number of tool calls across the entire session "
@@ -1230,6 +1231,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.detect_loop",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Detect Tool Call Retry Loops",
         "description": "Detects when the agent is stuck retrying the same tool call with "
@@ -1255,6 +1257,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.ask_on_os_tools",
+        "judges_commands": True,
         "kind": "callable",
         "name": "Require Approval for File & Shell Operations",
         "description": "Asks for user approval before any file or shell tool call — "
@@ -1269,6 +1272,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.block_skills",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Block Specific Skills",
         "description": "Prevents the agent from loading specific skills. "
@@ -1288,6 +1292,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.enforce_sandbox",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Enforce Sandbox on Agent Start",
         "description": "Forces a specific sandbox configuration (e.g. linux_bwrap) "
@@ -1340,6 +1345,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.deny_pii_in_llm_request",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Deny PII in LLM Requests",
         "description": "Scans user messages and LLM request prompts for PII "

@@ -1749,6 +1749,7 @@ def _worse(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.github.github_policy",
+        "judges_commands": True,
         "kind": "factory",
         "name": "GitHub Repo & Branch Access",
         "description": (
