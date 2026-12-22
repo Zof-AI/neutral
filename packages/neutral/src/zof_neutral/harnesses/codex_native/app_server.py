@@ -5546,7 +5546,7 @@ def managed_box_codex_args(args: Sequence[str]) -> list[str]:
             index += 1
             continue
         if arg == "--approve-for-me":
-            # The same reviewer and approval policy, without the workspace-write sandbox it implies.
+            # Same reviewer and approval policy, minus the workspace-write sandbox it implies.
             kept.extend(["-c", 'approvals_reviewer="auto_review"', "-a", "on-request"])
         elif arg == "--full-auto":
             kept.extend(["-a", "on-request"])
