@@ -13083,6 +13083,21 @@ def test_command_execution_appends_sandbox_bypass_guidance_on_namespace_error() 
     assert "danger-full-access" in tool_call.output
 
 
+def test_command_execution_guidance_matches_current_bwrap_wording() -> None:
+    """Current bwrap says "create a new namespace"; seen in a gVisor Docker sandbox."""
+    item = {
+        "command": "/bin/sh -lc 'echo hi'",
+        "aggregatedOutput": (
+            "bwrap: No permissions to create a new namespace, likely because the "
+            "kernel does not allow non-privileged user namespaces.\n"
+        ),
+        "exitCode": 1,
+    }
+    tool_call = codex_native_forwarder._command_execution_tool_call("call_1", item)
+    assert tool_call is not None
+    assert "Full Access" in tool_call.output
+
+
 def test_command_execution_leaves_normal_output_untouched() -> None:
     """A successful command keeps its output verbatim — the guidance only fires
     on the sandbox-namespace failure, never on ordinary output (issue #657)."""
