@@ -197,9 +197,18 @@ def test_unmodelled_operands_and_interactive_writes_ask(command: str) -> None:
             f'bash -c -e "glab issue create -R {_URL} -t Fix -d Details"',
             "after the command-string flag",
         ),
-        (f'sh -c +x "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
-        (f'bash -c -o errexit "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
-        (f'bash -lc -- "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
+        (
+            f'sh -c +x "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
+        (
+            f'bash -c -o errexit "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
+        (
+            f'bash -lc -- "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
     ],
 )
 def test_approval_reason_identifies_the_unresolved_boundary(command: str, reason: str) -> None:

@@ -9,7 +9,7 @@ from zof_neutral.policies.builtins.github import github_policy
 from zof_neutral.policies.builtins.working_dir import block_working_dir_changes
 
 
-@pytest.mark.parametrize("depth,expected", [(4, "DENY"), (5, "ASK"), (8, "ASK")])
+@pytest.mark.parametrize("depth,expected", [(4, "DENY"), (8, "DENY"), (20, "ASK")])
 def test_github_nested_eval_requires_a_decision(depth: int, expected: str) -> None:
     command = "eval " * depth + "git push https://github.com/example/restricted main"
     result = github_policy()(tool_call_event("sys_os_shell", {"command": command}))

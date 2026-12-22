@@ -15,6 +15,10 @@ a warning, because it is almost always a mistake.
 ``{"key": string, "action": "set"|"increment"|"delete"|"append", "value": any}``.
 ``value`` is required for ``set``, ``increment``, and ``append``, and ignored
 for ``delete``.
+For a tool call, an expression that names ``event.data.shell_commands`` is given the
+commands nested in a shell tool's command, as a list of strings, and
+``event.data.shell_commands_complete``, which is false when part of the command
+could not be read. ``event.data.arguments.command`` stays the command as sent.
 Keys beginning with ``_policy_`` belong to the runtime and cannot be changed
 by CEL expressions.
 
@@ -94,6 +98,8 @@ try:
 except ImportError:
     celpy = None  # type: ignore[assignment]
 
+from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_nesting import nested_commands
 from zof_neutral.policies.function import _build_event
 from zof_neutral.policies.schema import (
     PolicyCallable,
@@ -291,7 +297,7 @@ def cel_policy(
     _state_updates_key = celpy.celtypes.StringType("state_updates")
 
     def evaluate(event: PolicyEvent) -> PolicyResponse | None:
-        cel_event = _cel_event(event)
+        cel_event = _cel_event(event, expression)
         try:
             result = prog.evaluate({"event": json_to_cel(cel_event)})
         except (CELEvalError, ValueError, TypeError):
@@ -353,11 +359,12 @@ def _compile(expression: str) -> Runner:
     return env.program(env.compile(expression))
 
 
-def _cel_event(event: PolicyEvent) -> dict[str, object]:
+def _cel_event(event: PolicyEvent, expression: str) -> dict[str, object]:
     """
     Project a policy event onto the value CEL expressions see as ``event``.
 
     :param event: The policy event, e.g. ``{"type": "response", "data": "Done."}``.
+    :param expression: The rule, as only one that names ``shell_commands`` is given them.
     :returns: The event without its live ``llm_client``, with REQUEST-phase
         ``data`` reduced to the user's text.
     """
@@ -369,7 +376,27 @@ def _cel_event(event: PolicyEvent) -> dict[str, object]:
     # the input gate's structured map would make their string ops fail open.
     if event.get("type") == "request":
         cel_event["data"] = request_user_text(event.get("data"))
+    data = event.get("data")
+    if (
+        "shell_commands" in expression
+        and event.get("type") == "tool_call"
+        and isinstance(data, dict)
+    ):
+        cel_event["data"] = {**data, **_shell_commands(data)}
     return cel_event
+
+
+def _shell_commands(data: Mapping[str, object]) -> dict[str, object]:
+    """Return the commands nested in a shell tool's command, for rules that name them."""
+    arguments = data.get("arguments")
+    command = arguments.get("command") if isinstance(arguments, dict) else None
+    if data.get("name") not in SHELL_TOOLS or not isinstance(command, str):
+        return {"shell_commands": [], "shell_commands_complete": True}
+    found = nested_commands(command)
+    return {
+        "shell_commands": [nested.text for nested in found.commands],
+        "shell_commands_complete": found.complete,
+    }
 
 
 # Payloads that match no tool, model or text, so a dry run reaches the same
@@ -489,7 +516,7 @@ def _dry_run(expression: str, budget: _ValidationBudget, bundle_limited: bool) -
     except CELParseError as exc:
         return f"CEL policy: compile error in expression: {exc}"
     for phase in _DRY_RUN_CONTENT:
-        activation = {"event": json_to_cel(_cel_event(_dry_run_event(phase)))}
+        activation = {"event": json_to_cel(_cel_event(_dry_run_event(phase), expression))}
         try:
             base_activation = program.new_activation()
             # Keep the duration type name separate from its validation-only constructor.

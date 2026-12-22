@@ -566,6 +566,11 @@ def _skip_flag_wrapper_args(
     return index, captured
 
 
+def skip_wrapper_options(tokens: list[str], index: int, value_flags: frozenset[str]) -> int:
+    """Return the index after the options at *index*, given those that take a value."""
+    return _skip_flag_wrapper_args(tokens, index, value_flags=value_flags, has_duration=False)[0]
+
+
 def _value_at(tokens: list[str], index: int) -> str | None:
     """
     Return ``tokens[index]``, or ``None`` when the option's value is missing.

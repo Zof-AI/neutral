@@ -61,6 +61,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_nesting import strictest_verdict
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
 # Shell built-ins that change the process / shell working directory.
@@ -431,7 +432,14 @@ def block_working_dir_changes(
         command = args.get("command")
         if not isinstance(command, str) or not command.strip():
             return None
-        return _evaluate_command(command)
+        return strictest_verdict(
+            command,
+            _evaluate_command,
+            {
+                "result": "ASK",
+                "reason": "Part of this command could not be read. Approve to run it?",
+            },
+        )
 
     return _evaluate
 

@@ -257,6 +257,39 @@ Session policies evaluate before agent spec and admin policies, so they can enfo
 
 ## Builtin policies
 
+### How shell commands are read
+
+`blast_radius`, `github_policy`, `gitlab_policy` and `block_working_dir_changes` judge the whole command line and each command nested in it. The strictest verdict wins. Nested commands are those:
+
+- joined by `;`, `&&`, `||`, `|`, `&` or a new line;
+- inside `( )`, `{ }`, `$( )`, backticks, `<( )`, `if`, loops, `case` and functions;
+- given to `bash`, `sh` or `zsh` (with `-c`, a here-document or a here-string), `eval`, `trap`, `su -c`, `env`, `sudo`, `nohup`, `time`, `timeout`, `xargs` or `find -exec`.
+
+Quoted text, comments and here-document text are not treated as nested commands. If part of a command can't be read, or it is too long or too deeply nested, a command that would have been allowed asks for approval instead. So does a shell that runs what is piped to it, such as `curl … | sh`. `blast_radius` asks about these even with `gate_pushes: false`, which can hold up an unattended run.
+
+**CEL rules** see `event.data.arguments.command` exactly as it was sent, so existing rules decide as before. A rule can also use:
+
+- `event.data.shell_commands`: the nested commands as a list of strings, without wrappers such as `sudo`;
+- `event.data.shell_commands_complete`: `false` when part of the command couldn't be read.
+
+```cel
+event.type != "tool_call" ? null
+  : event.data.shell_commands.exists(c, c.startsWith("curl ")) ? {"result": "DENY"}
+  : !event.data.shell_commands_complete ? {"result": "ASK"}
+  : null
+```
+
+**This is a safety net, not a sandbox.** These are not covered:
+
+- commands built from variables or output, such as `X=rm; $X -rf /` or `$(echo rm) -rf /`;
+- encoded text, such as base64 that is decoded and run;
+- scripts on disk, and commands run by other programs (`python -c`, `make`, `ssh`, `find -delete`) or wrappers not listed above, such as `doas`, `busybox` or `watch`;
+- aliases, and what a command does once it runs;
+- agents whose shell tool has a name or argument these policies don't know: Qwen Code (`run_shell_command`), Devin (`exec`), Antigravity (`run_command`), Copilot's own shell tool, and ACP agents that name it otherwise;
+- text typed into a terminal with `sys_terminal_send`.
+
+Use a [sandbox](#enforce_sandbox) to limit what an agent can do.
+
 ### Safety
 
 #### `max_tool_calls_per_session`
@@ -405,6 +438,7 @@ daily_budget:
 
 Controls GitHub access across MCP tools and `git`/`gh` shell commands. Restricts reads to an allowlist (unless `read_all`) and writes to specific repos/branches. Shell commands with ambiguous targets return ASK.
 
+Commands nested in others are judged too; see [How shell commands are read](#how-shell-commands-are-read).
 Shell comments, here-documents (including here-strings), line continuations, and
 command substitutions are not classified. Completed command segments before
 and after these regions retain their policy decisions when the parser can
@@ -583,6 +617,7 @@ Controls Google Calendar access. Defaults to read-only.
 
 Blocks shell commands that change the working directory (`cd`, `pushd`, `git -C`) or manage git worktrees. Parses chained and wrapped commands to prevent trivial bypasses.
 
+Commands nested in others are judged too; see [How shell commands are read](#how-shell-commands-are-read).
 Shell comments, here-documents (including here-strings), line continuations, and
 command substitutions take the configured `action` because the parser cannot
 classify them reliably. This also applies when the visible command does not

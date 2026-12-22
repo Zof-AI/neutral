@@ -28,6 +28,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_nesting import strictest_verdict
 from zof_neutral.policies.builtins.github import _ask, _deny, _git_subcommand_index, _worse
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
@@ -898,7 +899,11 @@ def gitlab_policy(
         command = arguments.get("command") if isinstance(arguments, dict) else None
         if not isinstance(command, str) or not command.strip():
             return None
-        return _evaluate_shell(command, check)
+        return strictest_verdict(
+            command,
+            lambda text: _evaluate_shell(text, check),
+            _ask("The GitLab policy could not read all of this command. Approve to run it?"),
+        )
 
     return evaluate
 

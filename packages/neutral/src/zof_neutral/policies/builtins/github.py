@@ -86,6 +86,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_nesting import strictest_verdict
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
 _log = logging.getLogger(__name__)
@@ -1718,7 +1719,11 @@ def github_policy(
             command = args.get("command")
             if not isinstance(command, str) or not command.strip():
                 return None
-            return _evaluate_shell(command)
+            return strictest_verdict(
+                command,
+                _evaluate_shell,
+                _ask("The GitHub policy could not read all of this command. Approve to run it?"),
+            )
 
         return _evaluate_mcp(raw_tool, args)
 

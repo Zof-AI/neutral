@@ -16,6 +16,16 @@ Unreleased until it ships to `main`.
 - Approval cards show hidden and text-direction characters as their codes.
 - An approval card for a long command opens in full before it can be approved;
   it no longer ends silently after 1,024 characters.
+- The shell command policies (`blast_radius`, GitHub, GitLab and working
+  directory) also judge each command nested in another, for example in a
+  subshell, a loop or `bash -c`, and the strictest answer wins. No answer is
+  weaker than before. See "How shell commands are read" in
+  [docs/POLICIES.md](docs/POLICIES.md) for what isn't covered.
+- These policies now ask before running a command they can't fully read, or a
+  shell that runs piped text (`… | sh`). `blast_radius` does so even with
+  `gate_pushes: false`, so an unattended run may wait for an approval.
+- CEL rules can read the nested commands as `event.data.shell_commands`.
+  Existing rules see the same command text as before.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

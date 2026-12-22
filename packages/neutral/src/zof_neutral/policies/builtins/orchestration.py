@@ -16,6 +16,7 @@ from collections.abc import Callable, Collection
 from typing import Any, TypeAlias
 
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_nesting import nested_commands
 from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
 
 # Heterogeneous JSON-shaped maps — the V0 policy event + decision payloads.
@@ -66,14 +67,20 @@ def _tool_call(event: _Json, tool_names: Collection[str]) -> _Json | None:
 # (``rm -r -f``, ``rm --recursive --force``), root children (``rm -rf /etc``),
 # and force/delete refspecs (``git push origin +main`` / ``--delete``). They are
 # classified by the flag/refspec-robust helpers below instead.
-_DENY_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bgit\b.*\breset\s+--hard\s+\w+/"),  # hard-reset to a remote ref
+# A pair matches when its second pattern follows its first on a line; one pattern
+# joined by ``.*`` would take quadratic time on repeated words.
+_DENY_PATTERNS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    # hard-reset to a remote ref
+    (re.compile(r"\bgit\b"), re.compile(r"\breset\s+--hard\s+\w+/")),
 )
 
 # Outward / destructive but recoverable — ASK the human first.
-_ASK_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bgh\s+(pr\s+merge|release|repo\s+delete)\b"),
-    re.compile(r"\b(kubectl|helm|terraform|databricks)\b.*\b(apply|deploy|destroy|delete)\b"),
+_ASK_PATTERNS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (re.compile(r"\bgh\b"), re.compile(r"(?<=\bgh)\s+(pr\s+merge|release|repo\s+delete)\b")),
+    (
+        re.compile(r"\b(kubectl|helm|terraform|databricks)\b"),
+        re.compile(r"\b(apply|deploy|destroy|delete)\b"),
+    ),
 )
 
 # Recursive-force ``rm`` of one of these (the directory itself) is catastrophic.
@@ -143,11 +150,11 @@ def _shell_statements(command: str) -> list[list[str]]:
 
     Splits on the common statement / pipe separators (``;`` ``&&`` ``||`` ``|``
     newline) and tokenizes each piece with :func:`shlex.split` (falling back to
-    a whitespace split on a quoting error). This is a heuristic for catching
-    obvious destructive commands — it deliberately does NOT model subshells,
-    command substitution, or ``eval``, which a determined caller could use to
-    evade it. The policy is a safety net against accidental / obvious damage,
-    not a security boundary (that is sandboxing).
+    a whitespace split on a quoting error). It does NOT model subshells, command
+    substitution or ``eval``; :func:`nested_commands` finds the commands inside
+    those. Neither sees text only known when the shell runs, so the policy is a
+    safety net against accidental / obvious damage, not a security boundary
+    (that is sandboxing).
 
     :param command: A shell command string, e.g. ``"cd repo && rm -rf build"``.
     :returns: One token list per statement, e.g.
@@ -165,6 +172,27 @@ def _shell_statements(command: str) -> list[list[str]]:
         if argv:
             statements.append(argv)
     return statements
+
+
+def _any_match(
+    patterns: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...], texts: list[str]
+) -> bool:
+    return any(_follows(*pair, text) for pair in patterns for text in texts)
+
+
+def _follows(first: re.Pattern[str], second: re.Pattern[str], text: str) -> bool:
+    """Whether *second* starts after *first* on the same line of *text*."""
+    position = 0
+    while (start := first.search(text, position)) is not None:
+        found = second.search(text, start.end())
+        if found is None:
+            return False
+        line_end = text.find("\n", start.end())
+        if line_end < 0 or found.start() <= line_end:
+            return True
+        # No line before the one *second* starts on can match.
+        position = text.rfind("\n", 0, found.start() + 1) + 1
+    return False
 
 
 def _rm_target_is_catastrophic(target: str) -> bool:
@@ -367,7 +395,8 @@ def blast_radius(
 
     :param gate_pushes: When ``True`` (default), recoverable-but-outward
         commands return ``risky_action``. When ``False`` only the
-        catastrophic DENY set is enforced — use only for trusted
+        catastrophic DENY set is enforced, and a command that can't be
+        read still returns ``risky_action`` — use only for trusted
         unattended batch runs.
     :param risky_action: Verdict for recoverable-but-outward commands:
         ``"ASK"`` (default) or ``"DENY"``.
@@ -404,19 +433,29 @@ def blast_radius(
         # rm + git push are classified by flag/refspec-robust helpers (a regex
         # missed split/long rm flags, root children, and force/delete refspecs);
         # the remaining regex patterns cover git-reset / gh / infra tools.
-        statements = _shell_statements(command)
+        nested = nested_commands(command)
+        nested_argv = [found.argv for found in nested.commands]
+        statements = [*_shell_statements(command), *nested_argv]
+        # Unquoting can join words the patterns missed; other text was already searched.
+        unquoted = (" ".join(argv) for argv in nested_argv)
+        texts = [command, *(text for text in unquoted if text not in command)]
         severities = {
             sev for stmt in statements for sev in (_rm_severity(stmt), _push_severity(stmt))
         }
-        if "DENY" in severities or any(p.search(command) for p in _DENY_PATTERNS):
+        if "DENY" in severities or _any_match(_DENY_PATTERNS, texts):
             return _decision("DENY", f"{deny_reason} (irreversible: {command!r})")
-        if gate_pushes and ("ASK" in severities or any(p.search(command) for p in _ASK_PATTERNS)):
+        if gate_pushes and ("ASK" in severities or _any_match(_ASK_PATTERNS, texts)):
             reason = (
                 "High-blast-radius command needs approval"
                 if normalized_risky_action == "ASK"
                 else deny_reason
             )
             return _decision(normalized_risky_action, f"{reason}: {command!r}")
+        if not nested.complete:
+            return _decision(
+                normalized_risky_action,
+                f"Part of this command could not be read, so it needs approval: {command!r}",
+            )
         return _ALLOW
 
     return _evaluate
