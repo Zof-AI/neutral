@@ -21173,7 +21173,7 @@
     },
     "/api/version": {
       "get": {
-        "description": "Return the installed zof-neutral package version.\n\nUsed by the web UI to include version info in bug reports.\n\n**Returns:** `{\"version\": \"<semver string>\"}`, e.g. `{\"version\": \"0.1.0\"}`.",
+        "description": "Return the installed zof-neutral package version.\n\nUsed by the web UI to include version info in bug reports, and by a runner to learn\nwhat this server does for it.\n\n**Returns:** e.g. `{\"version\": \"0.1.0\", \"capabilities\": [\"terminal_line\"]}`.",
         "operationId": "version_api_version_get",
         "responses": {
           "200": {
@@ -21181,7 +21181,17 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    ]
                   },
                   "title": "Response Version Api Version Get",
                   "type": "object"
