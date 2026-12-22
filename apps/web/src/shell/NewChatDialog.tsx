@@ -1160,7 +1160,7 @@ type ModelCatalogAvailability = "available" | "unavailable" | "unknown";
 // A deployment that seeds none of these (ZOF_NEUTRAL_SEEDED_AGENTS) backfills the
 // list from whatever is launchable rather than showing an empty group.
 const PRIMARY_HARNESS_ORDER: readonly string[] = ["claude", "cursor", "codex"];
-// Preferred order within the "Other..." submenu.
+// Preferred order within the "More coding agents..." submenu.
 const SECONDARY_HARNESS_ORDER: readonly string[] = ["opencode", "pi"];
 // How many rows the backfill promotes — matches the inline list's usual size.
 const INLINE_HARNESS_FALLBACK = PRIMARY_HARNESS_ORDER.length;
@@ -1611,7 +1611,7 @@ export function AgentHarnessPicker({
       if (unavailable) unavailableIds.add(agent.id);
       const key = nativeCodingAgentForAvailableAgent(agent)?.iconKind ?? "";
       const primary = PRIMARY_HARNESS_ORDER.includes(key) || agent.id === promotedHarnessId;
-      // Unavailable primaries demote to "Other..." — the main list stays
+      // Unavailable primaries demote to "More coding agents..." — the main list stays
       // launch-ready; the selected harness always keeps its slot.
       if (primary && (selected || !unavailable)) {
         ready.push(agent);
@@ -1716,7 +1716,7 @@ export function AgentHarnessPicker({
       : "More coding agents...";
 
   // Split the agents group: built-in bundle agents (Polly / Debby) stay inline
-  // in the main list; user-registered custom agents fold into an "Other..."
+  // in the main list; user-registered custom agents fold into a "Custom agents..."
   // submenu so a long roster doesn't crowd out the recommended picks.
   const { builtins: bundleEntries, customs: customEntries } = useMemo(
     () => partitionAgentsByKind(agentEntries.filter((agent) => !isHiddenEntry(agent))),
@@ -1726,7 +1726,7 @@ export function AgentHarnessPicker({
   // Curated deployments get one flat list in config order.
   const curated = curatedEntries !== undefined;
 
-  // Existing custom / pending agents fold into an "Other..." submenu so a
+  // Existing custom / pending agents fold into a "Custom agents..." submenu so a
   // long roster doesn't crowd the recommended picks. When there are none, the
   // submenu would hold only the create action — which is a poor place to
   // discover it — so we surface "Create custom agent" as a top-level row
@@ -2038,7 +2038,7 @@ export function AgentHarnessPicker({
             </>
           )}
           {/* Primary harnesses and the selected harness stay inline;
-            the remaining harnesses fold into Other. */}
+            the remaining harnesses fold into "More coding agents...". */}
           {(readyHarnessEntries.length > 0 || moreHarnessEntries.length > 0) && (
             <>
               <PickerSectionHeader>Coding agents</PickerSectionHeader>
@@ -2097,12 +2097,12 @@ export function AgentHarnessPicker({
             </>
           )}
           {/* Agents group — bundle agents inline; header only when the group
-            has content, like "Harnesses" above. */}
+            has content, like "Coding agents" above. */}
           {(bundleEntries.length > 0 || hasCustomGroup) && (
             <PickerSectionHeader>Agents</PickerSectionHeader>
           )}
           {bundleEntries.map(renderEntry)}
-          {/* Existing custom agents fold into an "Other..." submenu (with
+          {/* Existing custom agents fold into a "Custom agents..." submenu (with
             the pending upload and the create action). With no custom agents the
             submenu would hold only "Create custom agent", so we surface that as
             a top-level row instead — otherwise creation is invisible on a fresh
