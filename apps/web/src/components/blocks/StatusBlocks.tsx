@@ -162,7 +162,7 @@ const UNAVAILABLE_OUTPUT =
   /^unavailable(?:[.!]|\. The process exited before Zof Neutral captured a pane snapshot\.)?$/i;
 const EMPTY_RELATED_ERRORS: RelatedRenderError[] = [];
 
-/** Whether the message is the whole story in one line, so the card has nothing to expand. */
+/** Whether the message is the whole story, so the card shows it and has nothing to expand. */
 function isOneLine(error: { code: string; message: string }): boolean {
   return error.message === SANDBOXES_BUSY_MESSAGE || error.code === "sandbox_paused";
 }

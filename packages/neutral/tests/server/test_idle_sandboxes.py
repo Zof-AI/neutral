@@ -132,13 +132,13 @@ class _World:
         with self.conversations._session("test_meta") as db:
             db.query(SqlConversationMetadata).filter_by(id=session_id).update(values)
 
-    def connect_runner(self, monkeypatch, conv, answer) -> None:
+    def connect_runner(self, monkeypatch, conv, answer, *, used_at: int = _LONG_AGO) -> None:
         """Bind *conv* to a connected runner whose requests *answer* handles."""
         self.conversations.replace_runner_id(conv.id, "runner-1")
         client = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://runner")
         monkeypatch.setattr(sessions_facade, "_get_runner_client", AsyncMock(return_value=client))
         monkeypatch.setattr(orchestration, "_stop_host_runner_intentionally", AsyncMock())
-        self.used(conv.id, _LONG_AGO)
+        self.used(conv.id, used_at)
 
     def sandbox(self, conv) -> str:
         return self.hosts.get_host(conv.host_id).sandbox_id
@@ -333,9 +333,16 @@ def _ok(body: Any) -> httpx.Response:
     return httpx.Response(200, json=body)
 
 
-def _runner(*, work=lambda: _ok({"working": False}), terminals=lambda: _ok({"data": []})):
+def _idle_runner(**programs: Any) -> httpx.Response:
+    return _ok({"working": False, "other_programs": False, **programs})
+
+
+def _runner(*, work=_idle_runner, terminals=lambda: _ok({"data": []})):
     def answer(request: httpx.Request) -> httpx.Response:
-        return work() if request.url.path == "/v1/runner/work" else terminals()
+        if request.url.path == "/v1/runner/work":
+            assert request.url.params["programs"] == "true"
+            return work()
+        return terminals()
 
     return answer
 
@@ -394,16 +401,55 @@ async def test_archiving_leaves_a_helper_whose_runner_has_a_timer(world, monkeyp
     assert await _archive(world, conv) is True
 
 
-async def test_a_sandbox_idle_for_a_moment_is_not_taken(db_uri):
+async def test_a_sandbox_idle_for_a_moment_is_not_taken(db_uri, monkeypatch):
     # Otherwise two people sharing the last slot would keep stopping each other.
     from zof_neutral.db.utils import now_epoch
 
     world = _World(db_uri, slots=1)
-    conv = await world.session(used_at=now_epoch() - 240)
+    conv = await world.session()
+    world.connect_runner(monkeypatch, conv, _runner(), used_at=now_epoch() - 240)
     await _refused(world)
     world.used(conv.id, now_epoch() - 301)
     await world.launch()
     assert world.launcher.stopped == [world.sandbox(conv)]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda: _idle_runner(other_programs=True),
+        lambda: _idle_runner(other_programs=None),  # it could not read them
+        lambda: _ok({"working": False}),
+        None,  # no runner is left to ask
+    ],
+    ids=["programs", "unreadable", "no-field", "no-runner"],
+)
+async def test_programs_left_running_get_an_hour(db_uri, monkeypatch, answer):
+    from zof_neutral.db.utils import now_epoch
+
+    world = _World(db_uri, slots=1)
+    not_an_hour = now_epoch() - 3_500
+    conv = await world.session(used_at=not_an_hour)
+    if answer is not None:
+        world.connect_runner(monkeypatch, conv, _runner(work=answer), used_at=not_an_hour)
+    await _refused(world)
+    # A forgotten dev server can't hold the slot all day.
+    world.used(conv.id, now_epoch() - 3_601)
+    await world.launch()
+    assert world.launcher.stopped == [world.sandbox(conv)]
+
+
+async def test_a_sandbox_with_nothing_left_running_goes_first(world, monkeypatch):
+    from zof_neutral.db.utils import now_epoch
+
+    # Idle far longer, but no runner is left to say that nothing runs in it.
+    older = await world.session(used_at=_LONG_AGO)
+    quiet = await world.session()
+    world.connect_runner(monkeypatch, quiet, _runner(), used_at=now_epoch() - 600)
+    await world.launch()
+    assert world.launcher.stopped == [world.sandbox(quiet)]
+    await world.launch()
+    assert world.launcher.stopped == [world.sandbox(quiet), world.sandbox(older)]
 
 
 async def test_the_owner_of_a_sandbox_paused_to_make_room_is_told_once(world):

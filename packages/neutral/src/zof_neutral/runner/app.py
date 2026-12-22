@@ -2224,11 +2224,19 @@ def create_runner_app(
     app.state.has_sandbox_work = lambda: _has_active_work(include_pane_activity=False)
 
     @app.get("/v1/runner/work")
-    async def get_runner_work() -> dict[str, bool]:
-        """Whether stopping this runner now would cut off work; the server asks first."""
+    async def get_runner_work(programs: bool = False) -> dict[str, bool | None]:
+        """Whether stopping this runner now would cut off work; the server asks first.
+
+        With *programs*, also whether its sandbox runs anything else; ``None`` when unreadable.
+        """
+        from zof_neutral.runner import left_running
+
         # The entry point adds the events it has accepted but not dispatched yet.
         entry_check = getattr(app.state, "has_runner_work", None)
-        return {"working": bool((entry_check or _has_active_work)())}
+        answer: dict[str, bool | None] = {"working": bool((entry_check or _has_active_work)())}
+        if programs:
+            answer["other_programs"] = await asyncio.to_thread(left_running.other_programs_running)
+        return answer
 
     def _drain_session_streams() -> None:
         for queue in list(_session_event_queues.values()):

@@ -466,6 +466,11 @@ for _acp_name, _acp_row in ACP_CLI_HARNESSES.items():
 _UI_INSTALLABLE_KEYS: frozenset[str] = frozenset(_UI_INSTALLABLE_HARNESS_TO_KEY.values())
 
 
+def harness_binaries() -> frozenset[str]:
+    """The program name of every agent CLI Neutral can start, e.g. ``"claude"``."""
+    return frozenset(spec.binary for spec in _HARNESS_INSTALL.values())
+
+
 def ui_install_key(harness: str) -> str | None:
     """Resolve a harness identifier to its UI-installable install-spec key.
 

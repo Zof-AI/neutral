@@ -541,8 +541,9 @@ describe("ErrorBanner", () => {
     },
   );
 
-  it("says a sandbox was paused to make room in one plain line", () => {
-    const message = "Paused to make room. Your files are safe. Send a message to resume.";
+  it("says a sandbox was paused to make room without anything to expand", () => {
+    const message =
+      "Paused to make room for another session. Your files are safe. Programs left running were stopped, and /tmp was cleared. Send a message to start it again.";
     render(
       <ErrorBanner message={message} source="execution" code="sandbox_paused" level="info" />,
     );

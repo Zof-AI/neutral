@@ -139,6 +139,18 @@ async def test_a_pending_timer_shows_as_runner_work() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("found", [True, False, None])
+async def test_the_server_can_also_ask_about_programs_left_running(monkeypatch, found) -> None:
+    from zof_neutral.runner import left_running
+
+    monkeypatch.setattr(left_running, "other_programs_running", lambda: found)
+    transport = httpx.ASGITransport(app=_scaffold_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        answer = await client.get("/v1/runner/work", params={"programs": "true"})
+    assert answer.json() == {"working": False, "other_programs": found}
+
+
+@pytest.mark.asyncio
 async def test_running_async_tool_blocks_idle_shutdown() -> None:
     """A live ``sys_call_async`` task prevents idle shutdown.
 

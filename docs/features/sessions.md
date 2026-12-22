@@ -391,9 +391,9 @@ the header menu), and each place is a separate entry point.
   cleanup, archiving a session that has a git worktree first asks whether to
   also delete the worktree (the branch is kept); Remember my choice saves the
   answer, which Settings → Git can change later. Archiving a session whose agent
-  is still working, waiting on an approval, or running background work first
-  asks to confirm, since archiving stops it and ends its timers and running
-  commands; Cancel or Escape keeps the session.
+  is still working, waiting on an approval or running background work, or that has
+  a timer set, first asks to confirm, since archiving stops it and ends its timers
+  and running commands; Cancel or Escape keeps the session.
   When the session's sandbox provider has `stop_on_archive` on (or its launcher
   decides so), archiving also stops the managed sandbox when no other session
   uses it (another session on the host, or a side chat or sub-agent of the
@@ -402,9 +402,11 @@ the header menu), and each place is a separate entry point.
   always stop on archive, and only a side chat or sub-agent still at work (a
   pending timer or running command counts) keeps one running.
 - `busy-sandboxes`: when a new or waking session finds every Docker sandbox in
-  use, the server stops the longest-idle one, unused for at least five minutes,
-  and takes its place. A stopped sandbox keeps its files but not `/tmp`; its
-  session says it was paused to make room, and the next message starts it again.
+  use, the server stops the longest-idle one and takes its place. One with nothing
+  left running can be stopped after five minutes without use; one that may still
+  run programs, such as a job or a dev server the agent started, only after an hour.
+  A stopped sandbox keeps its files, but its programs end and `/tmp` is cleared; its
+  session says so, and the next message starts it again.
   If none can be stopped, the session shows "All sandboxes are busy. Try again when one
   frees up."; sending again or Resume session tries again in the same session.
 - `row-quick-actions`: sidebar rows show hover Pin and Archive buttons beside the

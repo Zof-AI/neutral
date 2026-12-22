@@ -34,6 +34,7 @@ from zof_neutral.onboarding.sandboxes.docker import (
     DockerSandboxError,
     DockerSandboxLauncher,
     HttpDockerEngine,
+    _probe_command,
 )
 from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
 from zof_neutral.server.idle_sandboxes import SANDBOX_PAUSED_CODE
@@ -47,8 +48,8 @@ pytestmark = [
     pytest.mark.skipif(not _IMAGE, reason="needs DOCKER_BOX_E2E_IMAGE and a runsc Docker"),
 ]
 
-# The real rule is five minutes; everything else about it is unchanged.
-_MIN_IDLE_S = 10
+# The real rules are five minutes and an hour; everything else about them is unchanged.
+_MIN_IDLE_S, _MIN_IDLE_WITH_PROGRAMS_S = 10, 75
 # Files that make the server wait at a step of a stop, for tests that interfere there.
 _BEFORE_STOP, _MID_STOP = "before-stop", "mid-stop"
 _SERVER = f"""
@@ -57,6 +58,7 @@ from zof_neutral.onboarding.sandboxes.docker import DockerSandboxLauncher as Lau
 from zof_neutral.server import idle_sandboxes
 
 idle_sandboxes._MIN_IDLE_S = idle_sandboxes._HANDOVER_S = {_MIN_IDLE_S}
+idle_sandboxes._MIN_IDLE_WITH_PROGRAMS_S = {_MIN_IDLE_WITH_PROGRAMS_S}
 holds = pathlib.Path(os.environ["BOX_HOLDS"])
 
 def held(name, step):
@@ -304,7 +306,11 @@ def _limits(details: dict[str, Any]) -> dict[str, Any]:
         "NanoCpus",
         "PidsLimit",
         "ReadonlyRootfs",
+        "CapAdd",
         "CapDrop",
+        "Devices",
+        "PidMode",
+        "UsernsMode",
         "SecurityOpt",
         "Privileged",
         "Tmpfs",
@@ -318,8 +324,29 @@ def _limits(details: dict[str, Any]) -> dict[str, Any]:
     return {
         **{name: host[name] for name in names},
         "User": details["Config"]["User"],
-        "Mounts": sorted((m["Type"], m["Name"], m["Destination"]) for m in details["Mounts"]),
+        "Mounts": sorted(
+            (m["Type"], m.get("Name") or m["Source"], m["Destination"]) for m in details["Mounts"]
+        ),
         "Networks": sorted(details["NetworkSettings"]["Networks"]),
+    }
+
+
+def _isolation(boxes: _Boxes, session_id: str) -> dict[str, Any]:
+    """What a box is allowed, and what a program in it can really reach."""
+    box = boxes.box(session_id)
+    probe = _probe_command(
+        server_host="host.docker.internal", server_port=boxes.stack.port, egress=True
+    )[2]
+    # Without the probe's login shell, which would run the broken profile a test saves.
+    seen = set(boxes.shell(session_id, probe).split())
+    assert {"direct-blocked", "metadata-blocked", "private-blocked"} <= seen, seen
+    kernel = boxes.shell(session_id, "cat /proc/version")
+    gvisor = _docker("run", "--rm", "--runtime=runsc", "--entrypoint=cat", _IMAGE, "/proc/version")
+    assert kernel.strip() == gvisor != Path("/proc/version").read_text().strip()
+    return {
+        "box": _limits(boxes.inspect(box)),
+        "gateway": _limits(boxes.inspect(f"{box}-gw")),
+        "seen": seen,
     }
 
 
@@ -354,10 +381,9 @@ def test_a_paused_box_wakes_as_it_was_with_new_credentials(boxes: _Boxes) -> Non
         "git init -q app && echo draft > app/notes.txt && echo gone > /tmp/scratch && "
         "echo 'exit 7' > ~/.bash_profile",
     )
-    # Its own kernel, not this machine's.
-    assert boxes.shell(session_id, "cat /proc/version") != Path("/proc/version").read_text()
-    before = _limits(boxes.inspect(box))
-    assert before["Runtime"] == "runsc"
+    before = _isolation(boxes, session_id)
+    assert before["box"]["Runtime"] == "runsc"
+    assert not before["box"]["CapAdd"] and not before["box"]["Devices"]
     old_url, old_token = _box_model(boxes, session_id)
     assert _model_status(old_url, old_token) == 200
     _let_idle()
@@ -379,8 +405,8 @@ def test_a_paused_box_wakes_as_it_was_with_new_credentials(boxes: _Boxes) -> Non
         session_id, "git -C app status --porcelain"
     )
     assert boxes.shell(session_id, "ls /tmp/scratch 2>/dev/null || echo none").strip() == "none"
-    assert _limits(boxes.inspect(box)) == before
-    [network] = before["Networks"]
+    assert _isolation(boxes, session_id) == before
+    [network] = before["box"]["Networks"]
     assert json.loads(_docker("network", "inspect", network))[0]["Internal"] is True
     new_url, new_token = _box_model(boxes, session_id)
     assert new_token != old_token
@@ -424,6 +450,22 @@ def test_a_long_command_survives_a_launch_at_the_limit(boxes: _Boxes) -> None:
     _let_idle()
     boxes.session()
     assert not boxes.running(boxes.box(session_id))
+
+
+@_slots(1)
+def test_a_job_left_running_is_paused_only_after_the_longer_time(boxes: _Boxes) -> None:
+    session_id = boxes.session()
+    jobs = "cat /proc/[0-9]*/comm 2>/dev/null | grep -cx sleep || true"
+    boxes.shell(session_id, "nohup setsid sleep 900 > job.log 2>&1 < /dev/null &")
+    assert boxes.shell(session_id, jobs).strip() == "1", "the job ended with its command"
+    _let_idle()
+    boxes.refused()
+    assert boxes.shell(session_id, jobs).strip() == "1"
+
+    time.sleep(_MIN_IDLE_WITH_PROGRAMS_S + 5)
+    boxes.session()
+    assert not boxes.running(boxes.box(session_id))
+    assert boxes.notices(session_id) == 1
 
 
 @_slots(1)
@@ -610,6 +652,23 @@ def test_a_failed_wake_frees_the_slot_and_keeps_the_files(
     launcher.resume(box)
     _start(launcher, box)
     assert launcher.is_running(box) is True
+
+
+def test_a_box_from_before_pausing_existed_is_paused_and_woken(instance: str) -> None:
+    launcher = _launcher(instance, max_concurrent=1)
+    box = launcher.provision("e2e")
+    _start(launcher, box)
+    _docker("exec", box, "sh", "-c", "echo draft > /sandbox/notes.txt")
+    # An older server left no marker that the box's files are kept.
+    _docker("volume", "rm", "-f", f"{box}-kept")
+
+    upgraded = _launcher(instance, max_concurrent=1)
+    assert upgraded.sweep_orphans() == [] and upgraded.is_running(box) is True
+    upgraded.stop(box)
+    assert upgraded.sweep_orphans(now=time.time() + 3_600) == []
+    upgraded.resume(box)
+    _start(upgraded, box)
+    assert _docker("exec", box, "cat", "/sandbox/notes.txt") == "draft"
 
 
 class _DiesBeforeStart(HttpDockerEngine):

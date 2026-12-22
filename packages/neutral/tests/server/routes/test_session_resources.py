@@ -15,6 +15,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 from urllib.parse import quote
@@ -1208,6 +1209,43 @@ async def test_list_environments_proxies_to_runner(
     assert fake_runner.calls == [
         ("GET", "/v1/sessions/79b22ebd2309e48fdeb450c65611d51b/resources/environments"),
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "working"),
+    [
+        ((200, {"working": True}), True),
+        ((200, {"working": False}), False),
+        ((500, {}), True),
+        ((404, {"detail": "Not Found"}), False),  # an older runner has no such route
+    ],
+)
+async def test_archiving_can_ask_whether_the_runner_still_has_work(
+    client: httpx.AsyncClient, answer: tuple[int, dict[str, object]], working: bool
+) -> None:
+    """A timer shows in no session status, so the web asks before it archives."""
+    fake_runner = _FakeRunnerClient(responses={"/v1/runner/work": answer})
+    set_runner_router(_FakeRunnerRouter(fake_runner))  # type: ignore[arg-type]
+    url = "/v1/sessions/79b22ebd2309e48fdeb450c65611d51b/unfinished-work"
+    assert (await client.get(url)).json() == {"working": working}
+
+
+@pytest.mark.asyncio
+async def test_a_timer_the_server_saved_counts_as_unfinished_work(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    """An archived session is never woken by it."""
+    session_id = "79b22ebd2309e48fdeb450c65611d51b"
+    timer = SimpleNamespace(kind="timer", session_id=session_id)
+    other = SimpleNamespace(kind="timer", session_id="another")
+    url = f"/v1/sessions/{session_id}/unfinished-work"
+    fake_runner = _FakeRunnerClient(responses={"/v1/runner/work": (200, {"working": False})})
+    set_runner_router(_FakeRunnerRouter(fake_runner))  # type: ignore[arg-type]
+    app.state.scheduled_task_store = SimpleNamespace(list_active=lambda: [other])
+    assert (await client.get(url)).json() == {"working": False}
+    app.state.scheduled_task_store = SimpleNamespace(list_active=lambda: [other, timer])
+    assert (await client.get(url)).json() == {"working": True}
 
 
 @pytest.mark.asyncio

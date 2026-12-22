@@ -12,7 +12,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import uuid4
 
 import cachetools
@@ -33,17 +33,32 @@ _SCAN_PAGE = 200
 # A host with more sessions than this counts as in use rather than being read in full.
 _MAX_SESSIONS = 200
 _RUNNER_READ_TIMEOUT_S = 5.0
-# A message just handed to a runner shows as a running turn a moment later.
-_SETTLE_S = 10
 # Whoever brought a runner online or closed a terminal gets this long to use the sandbox.
 _HANDOVER_S = 60
 # Nobody's sandbox is taken sooner, or people sharing the last slot would stop each other's.
 _MIN_IDLE_S = 300
+# Longer when programs may still run in it: a job can finish, a forgotten dev server can't stay.
+_MIN_IDLE_WITH_PROGRAMS_S = 3600
 # Neutral's own agent screen, which like a native agent's waits for messages.
 _REPL_TERMINAL_NAME = "tui"
 
 SANDBOX_PAUSED_CODE = "sandbox_paused"
-SANDBOX_PAUSED_NOTICE = "Paused to make room. Your files are safe. Send a message to resume."
+SANDBOX_PAUSED_NOTICE = (
+    "Paused to make room for another session. Your files are safe. Programs left running were "
+    "stopped, and /tmp was cleared. Send a message to start it again."
+)
+
+
+class _Idle(NamedTuple):
+    """An idle sandbox; they sort in the order they are stopped."""
+
+    # Whether anything beyond the sandbox's own programs runs, or can't be ruled out.
+    programs: bool
+    since: int
+
+    def long_enough(self) -> bool:
+        needed = _MIN_IDLE_WITH_PROGRAMS_S if self.programs else _MIN_IDLE_S
+        return self.since <= now_epoch() - needed
 
 
 class IdleSandboxes:
@@ -61,7 +76,7 @@ class IdleSandboxes:
         self._in_use: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
         # Session id -> when such a use last ended.
         self._last_used: WorkspaceScopedCache[str, int] = WorkspaceScopedCache(
-            lambda: cachetools.TTLCache(maxsize=4096, ttl=_MIN_IDLE_S)
+            lambda: cachetools.TTLCache(maxsize=4096, ttl=_MIN_IDLE_WITH_PROGRAMS_S)
         )
 
     # ── what holds a sandbox ────────────────────────────
@@ -116,9 +131,11 @@ class IdleSandboxes:
     # ── stopping ────────────────────────────────────────
 
     async def release_one(self, provider: str, keep_host_id: str) -> bool:
-        """Stop *provider*'s longest-idle sandbox and tell its owner; whether one was stopped."""
-        oldest_use = now_epoch() - _MIN_IDLE_S
-        idle: list[tuple[int, int, Host]] = []
+        """Stop *provider*'s longest-idle sandbox and tell its owner; whether one was stopped.
+
+        Those with nothing left running go first.
+        """
+        found: list[tuple[_Idle, int, Host]] = []
         cursor: ManagedSandboxScanCursor | None = None
         while True:
             page = await asyncio.to_thread(
@@ -136,17 +153,17 @@ class IdleSandboxes:
                 with workspace_scope(workspace_id):
                     if await self._stoppable(host) is None:
                         continue
-                    since = await self._idle_since(host, await self._sessions(host.host_id))
-                if since is not None and since <= oldest_use:
-                    idle.append((since, workspace_id, host))
+                    idle = await self._idle(host, await self._sessions(host.host_id))
+                if idle is not None and idle.long_enough():
+                    found.append((idle, workspace_id, host))
             if len(page) < _SCAN_PAGE:
                 break
             workspace_id, last = page[-1]
             assert last.sandbox_id is not None
             cursor = (last.sandbox_id, workspace_id, last.host_id)
-        for _since, workspace_id, host in sorted(idle, key=lambda row: row[:2]):
+        for _idle, workspace_id, host in sorted(found, key=lambda row: row[:2]):
             with workspace_scope(workspace_id):
-                if await self.stop_if_idle(host, min_idle_s=_MIN_IDLE_S):
+                if await self.stop_if_idle(host):
                     await self._tell_owner(host)
                     return True
         return False
@@ -185,10 +202,8 @@ class IdleSandboxes:
                 "Could not tell the owner of host %s it was paused", host.host_id, exc_info=True
             )
 
-    async def stop_if_idle(
-        self, host: Host, *, archived_session: str | None = None, min_idle_s: int = _SETTLE_S
-    ) -> bool:
-        """Stop *host*'s sandbox unless it was in use in the last *min_idle_s*; whether it stopped.
+    async def stop_if_idle(self, host: Host, *, archived_session: str | None = None) -> bool:
+        """Stop *host*'s sandbox when it has been idle long enough; whether it stopped.
 
         *archived_session* was just archived and torn down: then every session on the host
         must be archived too, and what that one did or ran is not held against it.
@@ -207,10 +222,8 @@ class IdleSandboxes:
                 # Read again now that new work waits: it may have arrived since the listing.
                 if await self._sessions(host.host_id) != sessions:
                     return False
-                since = await self._idle_since(host, sessions, archived_session)
-                if since is None or (
-                    archived_session is None and since > now_epoch() - min_idle_s
-                ):
+                idle = await self._idle(host, sessions, archived_session)
+                if idle is None or (archived_session is None and not idle.long_enough()):
                     return False
                 return await self._stop(host, sessions, launcher)
 
@@ -305,10 +318,10 @@ class IdleSandboxes:
             return []
         return sorted(seen) if len(seen) <= _MAX_SESSIONS else []
 
-    async def _idle_since(
+    async def _idle(
         self, host: Host, sessions: list[str], archived_session: str | None = None
-    ) -> int | None:
-        """When the sandbox was last used, or ``None`` while anything uses it."""
+    ) -> _Idle | None:
+        """Since when the sandbox is idle, or ``None`` while anything uses it."""
         if not sessions:
             return None
         try:
@@ -330,7 +343,8 @@ class IdleSandboxes:
                     or activity[session_id].pending_elicitation_count
                 ):
                     return None
-            if not await self._runners_idle(host, {s: activity[s].runner_id for s in others}):
+            programs = await self._programs_left(host, {s: activity[s].runner_id for s in others})
+            if programs is None:
                 return None
             # Read again: a turn may have started during the reads above.
             activity = await asyncio.to_thread(self._conversations.get_session_activity, sessions)
@@ -340,10 +354,11 @@ class IdleSandboxes:
         # No await from here on, so work arriving now sees the stop and waits for it.
         if any(self._working(s, activity.get(s), s == archived_session) for s in sessions):
             return None
-        return max(
+        since = max(
             *(row.updated_at for row in activity.values()),
             *(self._last_used.get(s, 0) for s in sessions),
         )
+        return _Idle(programs, since)
 
     async def _all_archived(self, host: Host, activity: dict[str, SessionActivity]) -> bool:
         bound = await asyncio.to_thread(
@@ -371,8 +386,12 @@ class IdleSandboxes:
             )
         )
 
-    async def _runners_idle(self, host: Host, runners: dict[str, str | None]) -> bool:
-        """Whether every runner in the sandbox says it has no work and no terminal is open."""
+    async def _programs_left(self, host: Host, runners: dict[str, str | None]) -> bool | None:
+        """Whether an idle sandbox may still run programs; ``None`` while it is in use.
+
+        In use means a runner has work, or does not say, or a terminal is open. With no runner
+        left to ask, programs may be running.
+        """
         from zof_neutral.server.managed_hosts import is_move_claim
         from zof_neutral.server.routes._sessions.helpers import (
             _get_runner_client,
@@ -383,33 +402,35 @@ class IdleSandboxes:
         connection = registry.get(host.host_id) if registry is not None else None
         if connection is None:
             # Connected to another server process, which alone knows what runs there.
-            return not host_is_live(host)
+            return None if host_is_live(host) else True
         pending = (value for name, value in vars(connection).items() if name.startswith("pending"))
         if any(pending):
-            return False
+            return None
         router = getattr(self._state, "runner_router", None)
-        asked: set[str] = set()
+        asked: dict[str, bool] = {}
         for session_id, runner_id in runners.items():
             if not runner_id:
                 continue
             if is_move_claim(runner_id):
-                return False
+                return None
             client = await _get_runner_client(session_id, router, for_control=True)
             if client is None:
                 # Not connected: gone, or still starting or reconnecting.
                 status = await _query_host_runner_status(connection, registry, runner_id)
                 if status not in ("dead", "unknown"):
-                    return False
+                    return None
                 continue
             if runner_id not in asked:
                 # An older runner has no such route: it can't say, so it counts as working.
                 response = await asyncio.wait_for(
-                    client.get("/v1/runner/work"), timeout=_RUNNER_READ_TIMEOUT_S
+                    client.get("/v1/runner/work", params={"programs": "true"}),
+                    timeout=_RUNNER_READ_TIMEOUT_S,
                 )
                 response.raise_for_status()
-                if response.json()["working"] is not False:
-                    return False
-                asked.add(runner_id)
+                answer = response.json()
+                if answer["working"] is not False:
+                    return None
+                asked[runner_id] = answer.get("other_programs") is not False
             response = await asyncio.wait_for(
                 client.get(
                     f"/v1/sessions/{session_id}/resources/terminals", params={"limit": "1000"}
@@ -420,8 +441,8 @@ class IdleSandboxes:
                 continue  # The runner does not know this session, so it has no terminals.
             response.raise_for_status()
             if any(_is_open_shell(item) for item in response.json().get("data") or ()):
-                return False
-        return True
+                return None
+        return any(asked.values()) or not asked
 
 
 def _is_open_shell(terminal: dict[str, Any]) -> bool:
