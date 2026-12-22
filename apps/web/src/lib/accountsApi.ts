@@ -152,16 +152,23 @@ export async function signOutOfBrowserSession(accountsEnabled: boolean): Promise
  *     unauthenticated.
  */
 export async function getMe(): Promise<CurrentAccount | null> {
+  return (await readSignIn()).account;
+}
+
+/** {@link getMe}, plus whether a server restart is what ended this browser's sign-in. */
+export async function readSignIn(): Promise<{
+  account: CurrentAccount | null;
+  serverRestarted: boolean;
+}> {
   let res: Response;
   try {
     res = await accountsFetch("/auth/me", { cache: "no-store" });
   } catch {
-    return null;
+    return { account: null, serverRestarted: false };
   }
-  if (res.ok) {
-    return (await res.json()) as CurrentAccount;
-  }
-  return null;
+  if (res.ok) return { account: (await res.json()) as CurrentAccount, serverRestarted: false };
+  const body = (await res.json().catch(() => null)) as { reason?: unknown } | null;
+  return { account: null, serverRestarted: body?.reason === "server_restarted" };
 }
 
 /** Body of POST /auth/register. */

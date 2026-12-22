@@ -508,6 +508,10 @@ overrides this auto-selection.
 ### Ending accounts sessions
 
 An `accounts` session lasts `ZOF_NEUTRAL_ACCOUNTS_SESSION_TTL_HOURS` (default 8).
+Restarting or upgrading the server still ends every browser sign-in sooner,
+whatever this is set to. To keep them, set `ZOF_NEUTRAL_BROWSER_SESSION_KEY`,
+but only where agents never run as the server's OS user (see the end of this
+section).
 To end one user's sessions sooner, change the password (Account menu → Change
 password) or have an admin reset it (Members → Reset). Either one invalidates
 the browser sessions, CLI logins, refresh tokens, and unused sign-in links

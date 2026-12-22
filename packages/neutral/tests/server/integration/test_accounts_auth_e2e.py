@@ -1058,6 +1058,44 @@ async def test_browser_sign_in_survives_until_restart_and_works_after(
     assert (await client.get("/auth/me", headers=_cookie_header(again))).status_code == 200
 
 
+async def test_only_a_sign_in_a_restart_ended_is_told_so(
+    client: httpx.AsyncClient, accounts_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = {"error": "not authenticated"}
+    restarted = {**plain, "reason": "server_restarted"}
+    browser = _cookie_header(await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD))
+    client.cookies.clear()
+    config = accounts_app.state.mcp_registry_auth._accounts_config
+    (name, _, token) = browser["cookie"].partition("=")
+    claims = jwt.decode(token, config.cookie_secret, algorithms=["HS256"])
+
+    async def answer(headers: dict[str, str]) -> object:
+        response = await client.get("/auth/me", headers=headers)
+        assert response.status_code == 401
+        return response.json()
+
+    def signed(changes: dict[str, Any], secret: bytes = config.cookie_secret) -> dict[str, str]:
+        changed = {k: v for k, v in {**claims, **changes}.items() if v is not None}
+        return {"cookie": f"{name}={jwt.encode(changed, secret, algorithm='HS256')}"}
+
+    # This server was already running at that sign-in, so its bad proof has another cause.
+    with monkeypatch.context() as earlier:
+        earlier.setattr(browser_session_key, "_key_since", time.time() - 60)
+        assert await answer(signed({"browser_proof": "0" * 64})) == plain
+
+    browser_session_key.reset_for_tests()  # what a server restart does
+    browser_session_key.current()
+    assert await answer(browser) == restarted
+    assert await answer({}) == plain
+    assert await answer({"cookie": f"{name}=nonsense"}) == plain
+    assert await answer(signed({}, secret=b"x" * 32)) == plain
+    assert await answer(signed({"exp": int(time.time()) - 5})) == plain
+    assert await answer(signed({"browser_proof": None})) == plain
+    # An account that is gone, or whose password changed, reads like no sign-in at all.
+    assert await answer(signed({"sub": "nobody"})) == plain
+    assert await answer(signed({"account_generation": "older"})) == plain
+
+
 def test_browser_proof_binds_the_token_claims() -> None:
     secret = b"k" * 32
     token = mint_session_token("alice@example.com", secret, 600, "accounts", browser_session=True)

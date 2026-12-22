@@ -33,7 +33,7 @@ import { useLoginV2 } from "@/lib/useLoginV2";
 import { AuthCardShell } from "@/pages/onboarding/AuthCardShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getMe, login as loginRequest } from "@/lib/accountsApi";
+import { login as loginRequest, readSignIn } from "@/lib/accountsApi";
 
 const DEFAULT_RETURN_TO = "/";
 const LAST_USERNAME_KEY = "zof_neutral.lastLoginUsername";
@@ -76,6 +76,7 @@ export function LoginPage() {
   const [username, setUsername] = useState(readLastUsername);
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [restarted, setRestarted] = useState(false);
   const [error, setError] = useState<string | null>(
     magicError === "expired"
       ? "That sign-in link has expired. Enter your password to sign in."
@@ -95,10 +96,11 @@ export function LoginPage() {
   useEffect(() => {
     if (forceReauth) return;
     void (async () => {
-      const account = await getMe();
+      const { account, serverRestarted } = await readSignIn();
       if (account !== null) {
         window.location.href = returnTo;
       }
+      setRestarted(serverRestarted);
     })();
     // returnTo is derived from the URL once; re-checking on change isn't
     // meaningful for a one-shot "am I already authed?" probe.
@@ -140,6 +142,11 @@ export function LoginPage() {
     <div className="space-y-1 text-center">
       <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="text-ui text-muted-foreground">Welcome to {appName}.</p>
+      {restarted && (
+        <p role="status" className="text-ui">
+          The server restarted, so please sign in again.
+        </p>
+      )}
     </div>
   );
 
