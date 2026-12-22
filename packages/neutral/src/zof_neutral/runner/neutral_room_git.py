@@ -21,10 +21,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from zof_neutral.host.identity_env import GIT_PROXY_URL_ENV_VAR, in_managed_sandbox
 from zof_neutral.runner.neutral_room_secrets import NOT_SECRETS, SECRETS
 from zof_neutral.server.feature_flags import Feature, FeatureFlags, resolve_feature_flags
 
@@ -116,6 +118,8 @@ _PROTOCOL_CONFIG = (
     "-c",
     "protocol.git.allow=always",
 )
+# A box's repo routes under its credential proxy, as ``git_proxy_config`` names them.
+_PROXY_ROUTE = r"/repo-[1-9][0-9]{0,3}"
 _REMOTE_URL = re.compile(
     r"(https|ssh|git|git\+ssh|ssh\+git)://[^/\s]+(/\S*)?"
     # scp-like "host:path"; a one-letter host would be a Windows drive.
@@ -223,7 +227,7 @@ def _probe(args: list[str], cwd: Path, env: dict[str, str], timeout: float) -> _
     try:
         # The same safe settings: reading the index alone can start an fsmonitor.
         done = subprocess.run(
-            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *args],
+            ["git", *_SAFE_CONFIG, *_protocol_config(), *args],
             cwd=cwd,
             env=env,
             capture_output=True,
@@ -352,7 +356,7 @@ def _run_git(
     overrides = _program_overrides(cwd, environment, timeout)
     try:
         return subprocess.run(
-            ["git", *_SAFE_CONFIG, *_PROTOCOL_CONFIG, *overrides, *args],
+            ["git", *_SAFE_CONFIG, *_protocol_config(), *overrides, *args],
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -723,8 +727,44 @@ def _room_name(value: str, pattern: re.Pattern[str]) -> bool:
     return bool(pattern.fullmatch(value)) and ".." not in value and not value.startswith("-")
 
 
+def _box_proxy_base() -> str | None:
+    """This box's own credential-proxy URL, as its launcher set it; ``None`` anywhere else."""
+    base = (os.environ.get(GIT_PROXY_URL_ENV_VAR) or "").strip().rstrip("/")
+    if not base or not in_managed_sandbox():
+        return None
+    try:
+        parts = urlsplit(base)
+        port = parts.port
+    except ValueError:
+        return None
+    if (
+        parts.scheme != "http"
+        or not parts.hostname
+        or port is None
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+        or any(c in base for c in "?#\\ ")
+        or ".." in parts.path
+    ):
+        return None
+    return base
+
+
+def _box_proxy_route(url: str) -> bool:
+    base = _box_proxy_base()
+    return base is not None and re.fullmatch(re.escape(base) + _PROXY_ROUTE, url) is not None
+
+
 def _remote_allowed(url: str) -> bool:
-    return bool(_REMOTE_URL.fullmatch(url)) and "::" not in url
+    return (bool(_REMOTE_URL.fullmatch(url)) and "::" not in url) or _box_proxy_route(url)
+
+
+def _protocol_config() -> tuple[str, ...]:
+    # Plain http only in a box with a proxy; _has_origin admits no http URL but its routes.
+    if _box_proxy_base() is None:
+        return _PROTOCOL_CONFIG
+    return (*_PROTOCOL_CONFIG, "-c", "protocol.http.allow=always")
 
 
 async def _has_origin(top: Path) -> bool:
