@@ -1,6 +1,7 @@
 """The home Tests section reads whether this workspace is connected to a Zof company."""
 
 import logging
+from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -8,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from zof_neutral.db.db_models import workspace_scope
+from zof_neutral.server import zof_instance_credential as instance
 from zof_neutral.server import zof_status
 from zof_neutral.server.routes.zof_status import create_zof_status_router
 from zof_neutral.server.zof_repository_binding import ControlPlaneRepositories
@@ -224,6 +226,21 @@ async def test_unconfigured_is_not_configured(monkeypatch: pytest.MonkeyPatch) -
     assert await workspace_status() == expected
 
 
+class _EmptyStore:
+    """A credential store with nothing saved yet."""
+
+    def read(self) -> None:
+        return None
+
+
+@pytest.fixture
+def empty_store() -> Iterator[None]:
+    instance.configure(_EmptyStore())  # type: ignore[arg-type]  # a stand-in store
+    yield
+    instance.configure(None)
+
+
+@pytest.mark.usefixtures("empty_store")
 async def test_set_up_without_a_credential_is_not_connected_so_an_admin_can_connect(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -232,6 +249,18 @@ async def test_set_up_without_a_credential_is_not_connected_so_an_admin_can_conn
     with workspace_scope(17):
         assert await workspace_status() == ZofStatus(
             connected=False, state="not_connected", reason="instance_not_connected"
+        )
+
+
+async def test_set_up_without_a_credential_store_says_so_instead_of_offering_connect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    instance.configure(None)
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://cp.example.test")
+    monkeypatch.setenv("ZOF_CONSOLE_ORIGIN", "https://console.example.test")
+    with workspace_scope(17):
+        assert await workspace_status() == ZofStatus(
+            connected=False, state="not_connected", reason="credential_store_not_configured"
         )
 
 

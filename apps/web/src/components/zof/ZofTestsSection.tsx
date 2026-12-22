@@ -36,6 +36,7 @@ import {
   ZOF_CONNECT_RESULT_PARAM,
   ZOF_LINK_RESULT_PARAM,
   ZOF_STATUS_QUERY_KEY,
+  zofNeedsCredentialStore,
   ZOF_TESTS,
   type ZofConnected,
   type ZofConnectResult,
@@ -47,7 +48,7 @@ import {
   zofTestUrl,
 } from "@/lib/zofTests";
 import type { ZofRunKind } from "@/lib/zofRuns";
-import { ConnectToZof, LinkZofAccount } from "./ConnectToZof";
+import { ConnectToZof, LinkZofAccount, ZofConnectFailure } from "./ConnectToZof";
 import { ZofRunLauncher } from "./ZofRun";
 
 /** The cards Neutral can start: a website test is a routine run; the rest stay in the console. */
@@ -74,6 +75,12 @@ const ICONS: Record<ZofTestKind, LucideIcon> = {
 function ConnectZof({ status }: { status: ZofStatus }) {
   const info = useServerInfo();
   const isAdmin = useThirdEyeAdmin();
+  if (zofNeedsCredentialStore(status) && isAdmin)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        <ZofConnectFailure code="credential_store_not_configured" />
+      </p>
+    );
   if (status.state !== "not_configured") return <ConnectToZof isAdmin={isAdmin} />;
   if (info === "loading") return null;
   const consoleEnabled = (info.enabled_connections ?? []).includes("zof");
@@ -108,7 +115,9 @@ function TestDetails({
           <DialogTitle>{test.title}</DialogTitle>
           <DialogDescription className="leading-relaxed">
             {test.details}{" "}
-            {run ? "Run it here as yourself and watch it live." : "You run this test in the Zof console, not in Neutral."}
+            {run
+              ? "Run it here as yourself and watch it live."
+              : "You run this test in the Zof console, not in Neutral."}
           </DialogDescription>
         </DialogHeader>
         {run && <ZofRunLauncher kind={run} />}
@@ -341,7 +350,11 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
       {openTest && (
         <TestDetails
           test={openTest}
-          run={connected && availability?.actorStatus === "linked" ? (RUNNABLE[openTest.kind] ?? null) : null}
+          run={
+            connected && availability?.actorStatus === "linked"
+              ? (RUNNABLE[openTest.kind] ?? null)
+              : null
+          }
           onClose={() => setOpenTest(null)}
           nextStep={
             openTestUrl ? (

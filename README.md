@@ -183,7 +183,7 @@ With access, an operator sets these on the server:
 - **Personal Zof workspaces:** `ZOF_CONSOLE_ORIGIN`, and `ZOF_NEUTRAL_CREDENTIAL_CIPHER` set to `vault`, `kms` or `azure` to encrypt each sign-in.
 - **Commit checks:** `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN`, plus `ZOF_CONTROL_PLANE_URL` and `ZOF_CONTROL_PLANE_TOKEN`.
 
-A workspace admin connects the Neutral workspace to a Zof company once. With `ZOF_CONTROL_PLANE_URL` and `ZOF_CONSOLE_ORIGIN` set and no credential yet, the admin chooses **Connect to Zof** on the Tests page or in **Settings → Integrations → Accounts**, then approves it in the Zof Console. That saves this server's credential, so you don't set one yourself. Members see a note to ask an admin. After that, any room in the workspace can check commits from any repository that company connected to Zof. Rooms need no setup.
+A workspace admin connects the Neutral workspace to a Zof company once. With `ZOF_CONTROL_PLANE_URL` and `ZOF_CONSOLE_ORIGIN` set and no credential yet, the admin chooses **Connect to Zof** on the Tests page or in **Settings → Integrations → Accounts**, then approves it in the Zof Console. That saves this server's credential in its credential store, so you don't set one yourself. The store needs a cipher first: set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data (see [Turn them on](#turn-them-on)). Until then, admins see that message instead of **Connect to Zof**. Members see a note to ask an admin. After that, any room in the workspace can check commits from any repository that company connected to Zof. Rooms need no setup.
 
 Then, in a room:
 

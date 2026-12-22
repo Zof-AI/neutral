@@ -22,7 +22,8 @@ export function ZofConnectFailure({ code }: { code: string }) {
   if (code === "credential_store_not_configured") {
     return (
       <>
-        This server needs a credential store key before it can connect.{" "}
+        This server needs a credential store key before it can connect. Set{" "}
+        <code>ZOF_NEUTRAL_CREDENTIAL_CIPHER</code> first.{" "}
         <a
           href={ZOF_SETUP_GUIDE_URL}
           target="_blank"

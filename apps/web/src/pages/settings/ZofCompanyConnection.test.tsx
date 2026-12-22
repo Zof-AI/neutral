@@ -108,3 +108,11 @@ it("asks nothing until the viewer's role is known", () => {
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.queryByText("Zof for this workspace")).toBeNull();
 });
+
+it("tells an admin to set the credential cipher first when the server has no credential store", async () => {
+  status({ connected: false, state: "not_connected", reason: "credential_store_not_configured" });
+  mount();
+  expect(await screen.findByText(/ZOF_NEUTRAL_CREDENTIAL_CIPHER/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "See the setup guide" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: CONNECT })).toBeNull();
+});

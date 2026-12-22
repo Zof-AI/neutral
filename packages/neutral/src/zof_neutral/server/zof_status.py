@@ -173,24 +173,25 @@ def _waiting(answer: ZofStatus, remaining: float) -> ZofStatus:
     return answer.model_copy(update=update)
 
 
-def _can_connect() -> bool:
-    """Zof is set up here but has no credential yet, so an admin can start the connect flow."""
+def _not_connected_reason() -> str | None:
+    """Why a server set up for Zof but holding no credential isn't connected, or ``None`` when
+    Zof isn't set up here. Without a credential store, Connect can't save what it gets."""
     origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()
-    return (
-        _valid_origin(origin)
-        and configured_console_origin() is not None
-        and enrollment_blocker() in (None, "credential_store_not_configured")
-    )
+    if not _valid_origin(origin) or configured_console_origin() is None:
+        return None
+    blocker = enrollment_blocker()
+    if blocker is None:
+        return "instance_not_connected"
+    return blocker if blocker == "credential_store_not_configured" else None
 
 
 async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
     """The current workspace's connection, reused for 30 s per Control Plane and workspace."""
     lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
-        if _can_connect():
-            return ZofStatus(
-                connected=False, state="not_connected", reason="instance_not_connected"
-            )
+        reason = _not_connected_reason()
+        if reason is not None:
+            return ZofStatus(connected=False, state="not_connected", reason=reason)
         return ZofStatus(connected=False, state="not_configured", reason="not_configured")
     answer, _ = await workspace_binding(lookup, current_workspace_id())
     return answer

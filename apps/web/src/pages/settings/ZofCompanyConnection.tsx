@@ -8,6 +8,7 @@ import {
   openZofConsole,
   startZofConnect,
   ZOF_STATUS_QUERY_KEY,
+  zofNeedsCredentialStore,
   type ZofStatus,
 } from "@/lib/zofTests";
 import { SettingsEntryLabel, SettingsItem } from "./search/SettingsItem";
@@ -41,6 +42,10 @@ export function ZofCompanyConnection() {
       {status.connected ? (
         <p role="status" className="text-sm">
           Connected to {status.companyName ?? "your Zof company"}.
+        </p>
+      ) : isAdmin && zofNeedsCredentialStore(status) ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          <ZofConnectFailure code="credential_store_not_configured" />
         </p>
       ) : isAdmin ? (
         <ConnectWorkspace note={note ?? ""} />

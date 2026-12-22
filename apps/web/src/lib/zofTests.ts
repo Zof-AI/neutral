@@ -92,6 +92,8 @@ export type ZofStatus =
       connected: false;
       /** Couldn't check only: seconds until Retry can ask the Control Plane again. */
       retryIn?: number;
+      /** Not connected only: `credential_store_not_configured` means Connect can't work yet. */
+      reason?: string;
     };
 
 const NOT_CONNECTED_STATES = new Set<string>([
@@ -137,13 +139,20 @@ export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
         : COULDNT_CHECK;
     }
     if (typeof state === "string" && NOT_CONNECTED_STATES.has(state)) {
-      return { state: state as ZofNotConnectedState, connected: false };
+      const reason = typeof record.reason === "string" ? record.reason : undefined;
+      return reason && state === "not_connected"
+        ? { state: "not_connected", connected: false, reason }
+        : { state: state as ZofNotConnectedState, connected: false };
     }
     return COULDNT_CHECK;
   } catch {
     return COULDNT_CHECK;
   }
 }
+
+/** The server can't save a Zof credential yet, so Connect would only fail. */
+export const zofNeedsCredentialStore = (status: ZofStatus | undefined): boolean =>
+  status?.connected === false && status.reason === "credential_store_not_configured";
 
 export const ZOF_STATUS_QUERY_KEY = ["zof", "status"] as const;
 

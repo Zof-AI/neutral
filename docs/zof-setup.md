@@ -8,6 +8,9 @@ For whoever runs this Neutral server. Two steps; restart Neutral after each.
    workspace's rooms. Copilot needs no shared secret or tenant ID. Without the credential, set
    `ZOF_CONSOLE_ORIGIN` too: a workspace admin then chooses **Connect to Zof** on the Tests page
    or in **Settings → Integrations → Accounts**, and Neutral saves the credential it gets.
+   Saving it needs the credential store's cipher: set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to
+   `vault`, `kms` or `azure` with that backend's key setting, or to `local` to keep a key file
+   next to Neutral's data. Until it is set, admins see this step instead of **Connect to Zof**.
 2. **Offer personal Zof Console sign-in (optional).** Set `ZOF_CONSOLE_ORIGIN` and
    `ZOF_NEUTRAL_CREDENTIAL_CIPHER` (needs Neutral's accounts sign-in). Each person then connects their own account under
    **Settings → Integrations → Zof**, and approves it in Zof Console.
