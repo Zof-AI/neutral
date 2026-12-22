@@ -7,6 +7,7 @@ client credential header and attaches the real one for the named upstream.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import hmac
@@ -19,9 +20,9 @@ import socket
 import stat
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -61,6 +62,30 @@ _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, 
 
 
 @dataclass(frozen=True)
+class Admission:
+    """A gate's yes: the credential to send instead of the upstream's own, and an after-hook."""
+
+    secret: str = field(repr=False)
+    finish: Callable[[int], None] | None = None
+
+
+class RequestGate(Protocol):
+    """Decides requests ``permits`` refuses, such as a push the server allowed for a while."""
+
+    def head_limit(self, method: str, path: str, query: str) -> int:
+        """How many body bytes to read before :meth:`admit`; 0 reads none."""
+        ...
+
+    def release_head(self, method: str, path: str, query: str) -> None:
+        """A body :meth:`head_limit` allowed was never handed to :meth:`admit`."""
+        ...
+
+    async def admit(
+        self, method: str, path: str, query: str, headers: Mapping[str, str], head: bytes
+    ) -> Admission | None: ...
+
+
+@dataclass(frozen=True)
 class Upstream:
     """One named upstream; ``secret`` is called per request so refreshing sources stay current.
 
@@ -76,6 +101,8 @@ class Upstream:
     permits: Callable[[str, str, str], bool] | None = None
     # A local unix socket to send requests over, such as a model relay's data socket.
     unix_socket: str | None = None
+    # Asked about requests ``permits`` refuses; it may admit one with its own credential.
+    gate: RequestGate | None = None
 
     def __post_init__(self) -> None:
         if _NAME_RE.fullmatch(self.name) is None:
@@ -206,16 +233,47 @@ class CredentialProxyApp:
         if not _safe_path(rest):
             return _refuse(400, "path_invalid")
         query = request.scope.get("query_string", b"").decode("latin-1")
+        admission: Admission | None = None
+        content: AsyncIterator[bytes] | None = _body(request) if _has_body(request) else None
         if upstream.permits is not None and not upstream.permits(request.method, rest, query):
-            return _refuse(403, "request_not_permitted")
+            if upstream.gate is None:
+                return _refuse(403, "request_not_permitted")
+            head = b""
+            limit = upstream.gate.head_limit(request.method, rest, query)
+            admitting = False
+            try:
+                if limit > 0:
+                    try:
+                        head, content = await _read_head(request, limit)
+                    except Exception:  # noqa: BLE001 - a dropped or broken body is refused
+                        return _refuse(400, "body_unreadable")
+                admitting = True
+                try:
+                    admission = await upstream.gate.admit(
+                        request.method, rest, query, request.headers, head
+                    )
+                except Exception:  # noqa: BLE001 - a gate fault is a refusal, never a crash
+                    logger.warning("gate failed for upstream %s", upstream.name)
+                    admission = None
+            finally:
+                if limit > 0 and not admitting:
+                    # Admit never saw the body, so the gate's read is given back here.
+                    upstream.gate.release_head(request.method, rest, query)
+            if admission is None:
+                return _refuse(403, "request_not_permitted")
         try:
-            value = upstream.secret()
-            real = (value if isinstance(value, str) else await value).strip()
+            if admission is not None:
+                real = admission.secret.strip()
+            else:
+                value = upstream.secret()
+                real = (value if isinstance(value, str) else await value).strip()
         except Exception:  # noqa: BLE001 - any source failure must refuse, not crash
             # The source's message may quote what it read, so only the code goes out.
             logger.warning("credential unavailable for upstream %s", upstream.name)
+            _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
         if _HEADER_VALUE_RE.fullmatch(real) is None:
+            _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
 
         url = upstream.base_url.rstrip("/") + "/" + rest
@@ -232,14 +290,16 @@ class CredentialProxyApp:
             request.method,
             url,
             headers=headers,
-            content=_body(request) if _has_body(request) else None,
+            content=content,
         )
         try:
             upstream_response = await client.send(outbound, stream=True)
         except httpx.HTTPError:
             logger.warning("upstream %s unreachable", upstream.name)
+            _finish(admission, 502)
             return _refuse(502, "upstream_unreachable", retry_after=True)
         logger.info("%s %s -> %d", request.method, upstream.name, upstream_response.status_code)
+        _finish(admission, upstream_response.status_code)
         return StreamingResponse(
             upstream_response.aiter_raw(),
             status_code=upstream_response.status_code,
@@ -257,6 +317,37 @@ def _safe_path(rest: str) -> bool:
     if not rest.isascii() or "%" in rest or "\\" in rest:
         return False
     return all(segment not in (".", "..") for segment in rest.split("/"))
+
+
+def _finish(admission: Admission | None, status: int) -> None:
+    if admission is not None and admission.finish is not None:
+        try:
+            admission.finish(status)
+        except Exception:  # noqa: BLE001 - an audit hook never changes the answer
+            logger.warning("gate finish hook failed")
+
+
+async def _read_head(request: Request, limit: int) -> tuple[bytes, AsyncIterator[bytes]]:
+    """Up to *limit* bytes of the body for a gate, and the whole body to forward after it."""
+    stream = request.stream().__aiter__()
+    buffered = bytearray()
+    ended = False
+    while len(buffered) < limit:
+        try:
+            buffered += await stream.__anext__()
+        except StopAsyncIteration:
+            ended = True
+            break
+
+    async def whole() -> AsyncIterator[bytes]:
+        if buffered:
+            yield bytes(buffered)
+        if not ended:
+            async for chunk in stream:
+                if chunk:
+                    yield chunk
+
+    return bytes(buffered), whole()
 
 
 def _has_body(request: Request) -> bool:
@@ -396,9 +487,117 @@ class LocalCredentialProxy:
         self._sock.close()
 
 
+@dataclass(frozen=True)
+class RoutedProxy:
+    """One box's share of a router: its own path prefix, token and upstreams."""
+
+    route: str
+    session_token: str = field(repr=False)
+    _router: CredentialProxyRouter = field(repr=False, compare=False)
+
+    def stop(self) -> None:
+        self._router.remove(self.route)
+
+
+class CredentialProxyRouter:
+    """``/<route>/<upstream>/...`` reaches only that box's proxy app; any other route is a 401."""
+
+    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._transport = transport
+        self._lock = threading.Lock()
+        self._apps: dict[str, CredentialProxyApp] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def add(self, upstreams: Iterable[Upstream]) -> RoutedProxy:
+        token = secrets.token_urlsafe(32)
+        route = secrets.token_hex(16)
+        app = CredentialProxyApp(upstreams, session_token=token, transport=self._transport)
+        with self._lock:
+            self._apps[route] = app
+        return RoutedProxy(route, token, self)
+
+    def remove(self, route: str) -> None:
+        with self._lock:
+            app = self._apps.pop(route, None)
+            loop = self._loop
+        # The app's clients belong to the serving loop, so they are closed there.
+        if app is not None and loop is not None and loop.is_running():
+            asyncio.run_coroutine_threadsafe(app.aclose(), loop)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+            return
+        if scope["type"] != "http":
+            return
+        raw_path: bytes = scope.get("raw_path") or scope["path"].encode()
+        route, _, rest = raw_path.lstrip(b"/").partition(b"/")
+        with self._lock:
+            app = self._apps.get(route.decode("latin-1"))
+        if app is None:
+            # Same answer as a wrong token, so routes cannot be probed.
+            await _refuse(401, "session_token_invalid")(scope, receive, send)
+            return
+        path = scope["path"].lstrip("/").partition("/")[2]
+        await app({**scope, "path": "/" + path, "raw_path": b"/" + rest}, receive, send)
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "lifespan.startup":
+                self._loop = asyncio.get_running_loop()
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                with self._lock:
+                    apps, self._apps = list(self._apps.values()), {}
+                for app in apps:
+                    await app.aclose()
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+
+
+class SharedCredentialProxy:
+    """Many boxes on one fixed port: a cluster pod reaches the server on a Service port."""
+
+    def __init__(
+        self, sock: socket.socket, *, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        self._router = CredentialProxyRouter(transport=transport)
+        self._sock = sock
+        self._server = uvicorn.Server(
+            uvicorn.Config(self._router, log_config=None, access_log=False, lifespan="on")
+        )
+        self._thread: threading.Thread | None = None
+
+    def add(self, upstreams: Iterable[Upstream]) -> RoutedProxy:
+        return self._router.add(upstreams)
+
+    @property
+    def port(self) -> int:
+        return int(self._sock.getsockname()[1])
+
+    def start(self) -> None:
+        self._sock.listen(128)
+        self._thread = threading.Thread(
+            target=self._server.run, kwargs={"sockets": [self._sock]}, daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+        self._sock.close()
+
+
 __all__ = [
+    "Admission",
     "CredentialProxyApp",
+    "CredentialProxyRouter",
     "LocalCredentialProxy",
+    "RequestGate",
+    "RoutedProxy",
+    "SharedCredentialProxy",
     "Upstream",
     "anthropic",
     "bind_loopback",

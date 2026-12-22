@@ -36,6 +36,11 @@ logger = logging.getLogger(__name__)
 _SECRET_FILENAME = "accounts-cookie-secret"
 
 
+def cookie_secret_stored(data_dir: str | os.PathLike[str]) -> bool:
+    """Whether a server with accounts has already run on *data_dir* and kept its secret there."""
+    return (Path(data_dir) / _SECRET_FILENAME).exists()
+
+
 def load_or_generate_cookie_secret(data_dir: str | os.PathLike[str]) -> str:
     """Return a 64-hex-char cookie secret, persisting on first boot.
 

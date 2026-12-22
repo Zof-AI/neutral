@@ -64,18 +64,9 @@ ArgoCD renders Kustomize natively — no plugin or Helm chart needed.
      namespace/zof-neutral-sandboxes --timeout=300s
    ```
 
-7. **Create the harness-credentials Secret** — LLM API keys for runner Pods.
-   Not in Git (credentials don't belong there):
-
-   ```bash
-   kubectl create secret generic zof-neutral-creds -n zof-neutral-sandboxes \
-     --from-literal=ANTHROPIC_API_KEY=sk-ant-... \
-     --from-literal=OPENAI_API_KEY=sk-...
-   ```
-
-   For production, manage this with
-   [sealed-secrets](https://github.com/bitnami-labs/sealed-secrets) or
-   [external-secrets](https://external-secrets.io/).
+7. **Model keys go on the server**, not in runner Pods: runner Pods reach them through
+   the server's credential proxy (see the
+   [sandbox-runners README](../sandbox-runners/README.md#credentials-no-key-in-the-pod)).
 
 ## What ArgoCD does not create
 
@@ -83,10 +74,6 @@ ArgoCD does not *create* these resources — but it **owns the namespaces they
 live in**. Deleting the Application (with the default finalizer) deletes both
 namespaces and garbage-collects everything inside them, including:
 
-- **`zof-neutral-creds` Secret** (step 7 above) — without it, runner Pods stall
-  in `CreateContainerConfigError`. See the
-  [sandbox-runners README](../sandbox-runners/README.md#apply) for which keys
-  to set.
 - **OIDC / external-auth Secrets** — if you front the server with OIDC, create
   the provider Secret separately (see the
   [base README](../../README.md#use-your-own-idp-instead-oidc--optional)).

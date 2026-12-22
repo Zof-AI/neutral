@@ -26,6 +26,10 @@ HOST_NAME_ENV_VAR = "ZOF_NEUTRAL_HOST_NAME"
 # treated as managed, like the git and Databricks credential gates already do.
 MANAGED_SANDBOX_ENV_VAR = "IS_SANDBOX"
 
+# The box's own credential-proxy base URL, set by the launcher; its repo routes under it are
+# the only plain-http remotes a room may push to, and only through the server's push window.
+GIT_PROXY_URL_ENV_VAR = "ZOF_NEUTRAL_GIT_PROXY_URL"
+
 
 def in_managed_sandbox() -> bool:
     """Return whether this process runs inside a server-managed sandbox host."""

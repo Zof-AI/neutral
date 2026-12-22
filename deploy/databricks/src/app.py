@@ -263,7 +263,7 @@ try:
     )
     from zof_neutral.spec import parse_default_policies, parse_server_llm
 
-    cfg = load_server_config()
+    cfg = load_server_config(strict=True)
     server_llm = parse_server_llm(cfg.get("llm"))
     routing_settings = parse_routing_settings(cfg.get("routing"))
     routing_backends = _build_routing_backends(cfg, server_llm, routing_settings)

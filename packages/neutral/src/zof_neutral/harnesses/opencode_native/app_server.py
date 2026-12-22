@@ -350,6 +350,40 @@ def build_tui_command(
     ]
 
 
+_NATIVE_TMP_DIR = "tmp"
+
+
+def _noexec(path: Path) -> bool:
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_NOEXEC)
+    except (OSError, AttributeError):
+        return False
+
+
+def native_library_tmpdir_env(bridge_dir: Path, current: str | None) -> dict[str, str]:
+    """``TMPDIR`` for OpenCode when the temp dir it would use is mounted ``noexec``.
+
+    OpenCode is a Bun binary: it extracts its native libraries (the PTY behind its shell,
+    the file watcher) into ``$TMPDIR`` and dlopens them, which a ``noexec`` ``/tmp``, as in
+    a sandbox box, refuses. A private dir in the session's bridge keeps ``/tmp`` noexec.
+
+    :param bridge_dir: Native OpenCode bridge directory.
+    :param current: The ``TMPDIR`` OpenCode would otherwise get, or ``None`` for ``/tmp``.
+    :returns: ``{"TMPDIR": ...}`` when a switch is needed and possible, else ``{}``.
+    """
+    if not _noexec(Path(current or "/tmp")):
+        return {}
+    target = bridge_dir / _NATIVE_TMP_DIR
+    try:
+        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(target, 0o700)
+    except OSError:
+        return {}
+    if _noexec(target):
+        return {}
+    return {"TMPDIR": str(target)}
+
+
 def filtered_server_env(
     *,
     bridge_dir: Path,
@@ -411,6 +445,7 @@ def filtered_server_env(
         for name in relay_credential_env_names() | _PROVIDER_KEY_VARS:
             env.pop(name, None)
     env.update(extra_env or {})
+    env.update(native_library_tmpdir_env(bridge_dir, env.get("TMPDIR")))
     env["XDG_DATA_HOME"] = str(xdg_data_home_for_bridge_dir(bridge_dir))
     env["XDG_CONFIG_HOME"] = str(xdg_config_home_for_bridge_dir(bridge_dir))
     env[OPENCODE_DB_ENV_VAR] = str(opencode_db_path_for_bridge_dir(bridge_dir))
@@ -455,6 +490,7 @@ def opencode_terminal_env(
     *,
     xdg_data_home: Path | None = None,
     xdg_config_home: Path | None = None,
+    bridge_dir: Path | None = None,
 ) -> dict[str, str]:
     """
     Build the environment for the OpenCode TUI terminal process.
@@ -464,6 +500,8 @@ def opencode_terminal_env(
         out of the user's global OpenCode data dir; ``None`` leaves it unset.
     :param xdg_config_home: Per-session ``XDG_CONFIG_HOME``; ``None`` leaves it
         unset.
+    :param bridge_dir: The session's bridge, for an exec-allowed ``TMPDIR`` when the
+        default temp dir is ``noexec`` (see :func:`native_library_tmpdir_env`).
     :returns: Env carrying the password as ``OPENCODE_PASSWORD`` and the legacy
         ``OPENCODE_SERVER_PASSWORD``.
     """
@@ -475,6 +513,8 @@ def opencode_terminal_env(
         env["XDG_DATA_HOME"] = str(xdg_data_home)
     if xdg_config_home is not None:
         env["XDG_CONFIG_HOME"] = str(xdg_config_home)
+    if bridge_dir is not None:
+        env.update(native_library_tmpdir_env(bridge_dir, os.environ.get("TMPDIR")))
     return env
 
 

@@ -1,0 +1,60 @@
+# Runner Pods reach this server (tunnel + credential proxy), DNS and the public internet,
+# never another in-cluster service or the cloud metadata endpoint. Needs a CNI that
+# enforces NetworkPolicy (Calico, Cilium, ...); without one these objects do nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zof-neutral-runner-egress
+  namespace: zof-neutral-sandboxes
+spec:
+  podSelector:
+    matchLabels:
+      neutral.zof.ai/role: sandbox-host
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: zof-neutral
+          podSelector:
+            matchLabels:
+              app: zof-neutral
+      ports:
+        - {protocol: TCP, port: 8000} # host tunnel (server_url)
+        - {protocol: TCP, port: 8788} # credential proxy (credential_proxy_port)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+---
+# Only runner Pods reach the server's credential proxy port; the app port stays open.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zof-neutral-credential-proxy-ingress
+  namespace: zof-neutral
+spec:
+  podSelector:
+    matchLabels:
+      app: zof-neutral
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8000}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: zof-neutral-sandboxes
+          podSelector:
+            matchLabels:
+              neutral.zof.ai/role: sandbox-host
+      ports:
+        - {protocol: TCP, port: 8788}

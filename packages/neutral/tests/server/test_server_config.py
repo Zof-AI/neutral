@@ -9,6 +9,7 @@ for ``admins`` / ``allowed_domains``.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
@@ -23,6 +24,7 @@ from zof_neutral.server.server_config import (
     BRANDING_ASSET_MAX_DIMENSION,
     BRANDING_ASSET_MAX_FRAMES,
     BRANDING_ASSETS_DIRNAME,
+    ServerConfigError,
     automation_trigger_poll_minutes,
     branding_config,
     branding_logo_asset,
@@ -189,6 +191,45 @@ def test_load_server_config_non_mapping_is_empty(
     _pin_data_dir(monkeypatch, tmp_path)
     (tmp_path / "config.yaml").write_text("- a\n- b\n")
     assert load_server_config() == {}
+
+
+def test_strict_load_refuses_a_named_file_that_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Startup must fail, not run without the ``sandbox:`` section, when the named file is gone."""
+    missing = tmp_path / "etc" / "config.yaml"
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(missing))
+    with pytest.raises(ServerConfigError, match=re.escape(str(missing))):
+        load_server_config(strict=True)
+    # Request-time readers keep failing open.
+    assert load_server_config() == {}
+
+
+@pytest.mark.parametrize("text", ["admins: [unclosed\n", "- a\n- b\n"])
+def test_strict_load_refuses_a_malformed_or_non_mapping_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    _pin_data_dir(monkeypatch, tmp_path)
+    (tmp_path / "config.yaml").write_text(text)
+    with pytest.raises(ServerConfigError, match="won't start"):
+        load_server_config(strict=True)
+
+
+@pytest.mark.parametrize("text", ["", "{}\n", "sandbox:\n  provider: kubernetes\n"])
+def test_strict_load_accepts_empty_and_valid_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    path = tmp_path / "named.yaml"
+    path.write_text(text)
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(path))
+    assert isinstance(load_server_config(strict=True), dict)
+
+
+def test_strict_load_with_no_file_is_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _pin_data_dir(monkeypatch, tmp_path)
+    assert load_server_config(strict=True) == {}
 
 
 # ── config_str_list ───────────────────────────────────────────────
