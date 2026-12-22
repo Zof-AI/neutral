@@ -5,9 +5,9 @@ it anyway. Signed builds follow once Apple signing is set up.
 
 ## Download
 
-- Apple silicon (M1 and later): [Zof-Neutral-0.25.0-preview.9-arm64-unsigned.dmg](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/Zof-Neutral-0.25.0-preview.9-arm64-unsigned.dmg)
-- Intel: [Zof-Neutral-0.25.0-preview.9-x64-unsigned.dmg](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/Zof-Neutral-0.25.0-preview.9-x64-unsigned.dmg)
-- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.9/SHA256SUMS.txt)
+- Apple silicon (M1 and later): [Zof-Neutral-0.25.0-preview.10-arm64-unsigned.dmg](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.10/Zof-Neutral-0.25.0-preview.10-arm64-unsigned.dmg)
+- Intel: [Zof-Neutral-0.25.0-preview.10-x64-unsigned.dmg](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.10/Zof-Neutral-0.25.0-preview.10-x64-unsigned.dmg)
+- [SHA256SUMS.txt](https://github.com/Zof-AI/neutral/releases/download/desktop-preview-v0.25.0-preview.10/SHA256SUMS.txt)
 
 ## Check the download
 

@@ -2,9 +2,9 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
-    "python_full_version == '3.13.*'",
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform != 'win32'",
 ]
@@ -3742,9 +3742,9 @@ name = "protobuf"
 version = "6.33.6"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version == '3.13.*'",
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform != 'win32'",
 ]
@@ -3764,9 +3764,9 @@ name = "protobuf"
 version = "7.35.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version == '3.13.*'",
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform != 'win32'",
 ]
@@ -5976,7 +5976,7 @@ wheels = [
 
 [[package]]
 name = "zof-neutral"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "." }
 default-groups = []
 dependencies = [
@@ -6332,7 +6332,7 @@ test = [
 
 [[package]]
 name = "zof-neutral-client"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "httpx" },
@@ -6349,7 +6349,7 @@ requires-dist = [
 
 [[package]]
 name = "zof-neutral-slack"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/slack" }
 dependencies = [
     { name = "aiohttp" },
@@ -6374,7 +6374,7 @@ requires-dist = [
 
 [[package]]
 name = "zof-neutral-ui-sdk"
-version = "0.25.0.dev0"
+version = "0.26.0.dev0"
 source = { editable = "packages/sdk-ui" }
 dependencies = [
     { name = "prompt-toolkit" },
@@ -6388,7 +6388,7 @@ requires-dist = [
     { name = "prompt-toolkit", specifier = ">=3" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "rich", specifier = ">=13" },
-    { name = "zof-neutral-client", specifier = "==0.25.0.dev0" },
+    { name = "zof-neutral-client", specifier = "==0.26.0.dev0" },
 ]
 
 [[package]]

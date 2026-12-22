@@ -143,10 +143,23 @@ def test_a_member_links_their_own_account() -> None:
     assert request.headers["Authorization"] == f"Bearer {CREDENTIAL}"
     assert json.loads(request.content) == {
         "neutral_user_id": "member-1",
+        "neutral_user_label": "member-1",
         "return_url": f"{PUBLIC}/v1/zof/link/callback",
     }
     assert result(back(http)) == "linked"
     assert cp.bodies(FINISH) == [{"code": CODE, "neutral_user_id": "member-1"}]
+
+
+def test_a_long_user_id_is_shortened_for_the_consent_page_label() -> None:
+    cp = ControlPlane()
+    user = "m" * 150 + "@example.test"
+    assert start(client(cp, user)).status_code == 200
+    [body] = cp.bodies(START)
+    assert body["neutral_user_id"] == user
+    label = body["neutral_user_label"]
+    assert isinstance(label, str)
+    assert len(label) == 100
+    assert label.endswith("…")
 
 
 def test_the_body_cannot_name_someone_else() -> None:

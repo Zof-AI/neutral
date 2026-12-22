@@ -13,9 +13,9 @@ resources:
   - role.yaml # Role in zof-neutral-sandboxes (scoped Pod + Secret rights)
   - rolebinding.yaml # cross-ns binding: server SA → runner-ns Role
   - sandbox-config.yaml # server config (zof-neutral); points at runner ns
-# The harness-credentials Secret (sandbox.kubernetes.secret_name, default
-# zof-neutral-creds) is NOT checked in — create it out of band like the base
-# OIDC secret (see README.md "Apply"). Prefer sealed-secrets/external-secrets.
+  - networkpolicy.yaml # runners reach only the server, DNS and the internet
+# No credentials Secret goes into runner Pods: model keys stay in the server's config
+# and env, and Pods reach them and GitHub through the server's credential proxy.
 
 # Use the server image variant that includes the kubernetes client extra
 # (built by CI with ZOF_NEUTRAL_EXTRAS=kubernetes). The base image omits it, so a
@@ -28,3 +28,4 @@ images:
 
 patches:
   - path: deployment-patch.yaml
+  - path: service-patch.yaml

@@ -162,6 +162,18 @@ def test_resolve_config_defaults_to_no_remote_store(_entrypoint_env: None) -> No
     assert _resolve_config().artifact_store_uri is None
 
 
+def test_a_named_config_that_cannot_be_read_stops_startup(
+    _entrypoint_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A mounted path that doesn't match ZOF_NEUTRAL_CONFIG must not start without ``sandbox:``."""
+    from deploy.docker.entrypoint import _resolve_config
+    from zof_neutral.server.server_config import ServerConfigError
+
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(tmp_path / "elsewhere" / "config.yaml"))
+    with pytest.raises(ServerConfigError, match="won't start"):
+        _resolve_config()
+
+
 def test_resolve_config_rejects_non_s3_artifact_uri(
     _entrypoint_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

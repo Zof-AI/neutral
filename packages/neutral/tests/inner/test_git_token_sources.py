@@ -280,3 +280,60 @@ async def test_a_repo_route_is_read_only_so_a_box_cannot_push(
 async def test_write_is_allowed_only_when_asked_for() -> None:
     upstream = repository_upstream("repo-1", REPO, OwnerGitTokens(lambda: None), write=True)
     assert upstream.permits is None
+
+
+LAND_REASON = "0123456789abcdef0123456789abcdef#refs/heads/neutral/room-1/combined"
+
+
+async def test_a_write_token_is_minted_for_one_land_and_never_cached() -> None:
+    broker = _ControlPlane((201, _answer(access="write")))
+    source = ControlPlaneGitTokens(broker.post, 42, clock=_Clock())
+    first = await source.write_token(REPO, reason=LAND_REASON)
+    await source.write_token(REPO, reason=LAND_REASON)
+    assert first.token == MINTED
+    assert len(broker.calls) == 2
+    path, body = broker.calls[0]
+    assert path == "/internal/neutral/workspaces/42/git-tokens"
+    assert body == {
+        "repository": REPO,
+        "access": "write",
+        "reason": {"kind": "land", "ref": LAND_REASON},
+    }
+
+
+async def test_a_read_token_is_never_used_to_write() -> None:
+    broker = _ControlPlane((201, _answer(access="read")))
+    source = ControlPlaneGitTokens(broker.post, 42, clock=_Clock())
+    with pytest.raises(GitTokenUnavailable) as raised:
+        await source.write_token(REPO, reason=LAND_REASON)
+    assert raised.value.code == "unavailable"
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (409, "fix_app_not_installed"),
+        (409, "git_permission_not_granted"),
+        (503, "not_configured"),
+        (429, "rate_limited"),
+        (404, "workspace_not_bound"),
+        (422, "write_reason_required"),
+        (500, "something_new"),
+    ],
+)
+async def test_a_refused_write_names_only_known_codes(status: int, code: str) -> None:
+    source = ControlPlaneGitTokens(_ControlPlane((status, {"code": code})).post, 42)
+    with pytest.raises(GitTokenUnavailable) as raised:
+        await source.write_token(REPO, reason=LAND_REASON)
+    known = code not in ("write_reason_required", "something_new")
+    assert raised.value.code == (code if known else "unavailable")
+
+
+@pytest.mark.parametrize("reason", ["", "x" * 201, "land id with spaces", "a\nb"])
+async def test_a_reason_the_control_plane_would_refuse_is_never_sent(reason: str) -> None:
+    broker = _ControlPlane((201, _answer(access="write")))
+    source = ControlPlaneGitTokens(broker.post, 42)
+    with pytest.raises(GitTokenUnavailable) as raised:
+        await source.write_token(REPO, reason=reason)
+    assert raised.value.code == "unavailable"
+    assert broker.calls == []

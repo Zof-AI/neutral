@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -141,14 +142,17 @@ class _ProxiedManaged:
 
 
 class _ProxiedHostStore(_FakeHostStore):
-    """A host in a docker sandbox, whose git goes through the server-side proxy."""
+    """A host in a docker or kubernetes sandbox, whose git goes through the server-side proxy."""
+
+    provider = "docker"
 
     def resolve_launch_token(self, host_id: str, token: str) -> _ProxiedManaged | None:
         managed = super().resolve_launch_token(host_id, token)
-        return None if managed is None else _ProxiedManaged(managed.user_id, "docker")
+        return None if managed is None else _ProxiedManaged(managed.user_id, self.provider)
 
 
-def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> None:
+@pytest.mark.parametrize("provider", ["docker", "kubernetes"])
+def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str, provider: str) -> None:
     store = GithubConnectionStore(db_uri, SecretBox("enc-secret"))
     store.upsert(
         "alice@example.com",
@@ -156,7 +160,9 @@ def test_a_proxied_sandbox_never_gets_the_owner_github_token(db_uri: str) -> Non
         github_user_id=42,
         tokens=GitHubTokenSet("ghu_live", "ghr_x", None, None, "repo"),
     )
-    tc = _app(_ProxiedHostStore("host1", "launch-tok", "alice@example.com"), github_store=store)
+    host_store = _ProxiedHostStore("host1", "launch-tok", "alice@example.com")
+    host_store.provider = provider
+    tc = _app(host_store, github_store=store)
     resp = tc.get("/v1/hosts/host1/credentials/github", headers=_HDR)
     assert resp.status_code == 200
     assert resp.json() == {"connected": False, "reason": "credential_proxy"}

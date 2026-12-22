@@ -35,6 +35,7 @@ from zof_neutral.server.zof_instance_credential import control_plane_bearer
 CALLBACK_PATH: Final = "/v1/zof/link/callback"
 _MAX_PENDING: Final = 4_096
 _LINK_ID: Final = re.compile(r"[0-9a-fA-F-]{32,36}")
+_LABEL_MAX: Final = 100
 
 # custom-lint: disable-next=workspace-scoped-cache -- the key holds the workspace id
 _pending: dict[tuple[int, str], Pending] = {}
@@ -47,6 +48,11 @@ def clear_pending() -> None:
 def valid_user(user: str) -> bool:
     """The Control Plane's rule for a Neutral user id."""
     return 1 <= len(user) <= 200 and user.isprintable()
+
+
+def user_label(user: str) -> str:
+    """The id as the consent page shows it; the Control Plane caps labels at 100 characters."""
+    return user if len(user) <= _LABEL_MAX else user[: _LABEL_MAX - 1] + "…"
 
 
 def pending_for(user: str, workspace_id: int, cookie: str | None, now: float) -> Pending | None:
@@ -79,7 +85,7 @@ async def start(
     status, payload, retry_after = await _post(
         f"{origin}/internal/neutral/workspaces/{workspace_id}/member-link-intents",
         bearer,
-        {"neutral_user_id": user, "return_url": callback},
+        {"neutral_user_id": user, "neutral_user_label": user_label(user), "return_url": callback},
         transport,
     )
     if status not in (200, 201):
