@@ -35,6 +35,7 @@ from zof_neutral.harnesses.opencode_native.client import (
 from zof_neutral.harnesses.opencode_native.permissions import (
     OpenCodePermissionRequest,
     PolicyDecision,
+    command_has_parts,
     decision_to_reply,
     evaluate_elicitation_id,
     map_verdict_to_decision,
@@ -146,8 +147,9 @@ class _SessionTurn:
     reasoning_started: set[tuple[str, int]] = field(default_factory=set)
     # Tool call id -> tool name from ``session.tool.input.started``.
     tool_names: dict[str, str] = field(default_factory=dict)
-    # Unfinished shell call id -> the exact command, which a permission request lacks.
-    shell_commands: dict[str, str] = field(default_factory=dict)
+    # (assistantMessageID, call id) -> an unfinished shell call's exact command, or ``None``
+    # when two calls share the id. Some models reuse call ids across messages.
+    shell_commands: dict[tuple[str, str], str | None] = field(default_factory=dict)
     # Tool call id -> last ``metadata.output`` streamed as a delta.
     tool_output: dict[str, str] = field(default_factory=dict)
     # Retry notice currently shown on the running edge.
@@ -762,6 +764,7 @@ class OpenCodeNativeForwarder:
     ) -> None:
         """Post the terminal edge stamped with the turn's id and reset per-turn state."""
         turn.generation += 1
+        turn.shell_commands.clear()
         await self._flush_pending_text(turn)
         await self._persist_partial_text(turn)
         turn.turn_active = False
@@ -1030,9 +1033,12 @@ class OpenCodeNativeForwarder:
             return
         call_id = _str_field(event.data, "id")
         raw_input = event.data.get("input")
-        command = _shell_command_of(turn.tool_names.get(call_id or ""), raw_input)
-        if call_id is not None and command is not None:
-            turn.shell_commands[call_id] = command
+        message_id = _str_field(event.data, "assistantMessageID")
+        if call_id is not None and message_id is not None:
+            command = _shell_command_of(turn.tool_names.get(call_id), raw_input)
+            known = turn.shell_commands.setdefault((message_id, call_id), command)
+            if known != command:
+                turn.shell_commands[message_id, call_id] = None
         if call_id is None or not self.state.mark(self._key("tool-call", call_id)):
             return
         arguments = dict(raw_input) if isinstance(raw_input, Mapping) else {}
@@ -1056,16 +1062,24 @@ class OpenCodeNativeForwarder:
         await self._flush_pending_text(turn)
         await self._persist_partial_text(turn)
 
+    @staticmethod
+    def _forget_shell_command(turn: _SessionTurn, event: OpenCodeEvent) -> None:
+        """Drop a finished call's command, so a later call with its id can't show it."""
+        message_id = _str_field(event.data, "assistantMessageID")
+        call_id = _str_field(event.data, "id")
+        if message_id is not None and call_id is not None:
+            turn.shell_commands.pop((message_id, call_id), None)
+
     async def _on_tool_success(self, event: OpenCodeEvent) -> None:
         """Handle ``session.tool.success`` — mirror the result as ``function_call_output``."""
         turn = await self._active_turn(event)
         if turn is None:
             return
         call_id = _str_field(event.data, "id")
+        self._forget_shell_command(turn, event)
         if call_id is None or not self.state.mark(self._key("tool-out", call_id)):
             return
         turn.tool_output.pop(call_id, None)
-        turn.shell_commands.pop(call_id, None)
         await self._post_tool_output(
             turn,
             call_id,
@@ -1082,6 +1096,7 @@ class OpenCodeNativeForwarder:
         turn = await self._active_turn(event)
         if turn is None:
             return
+        self._forget_shell_command(turn, event)
         call_id = _str_field(event.data, "id")
         if call_id is None:
             return
@@ -1094,7 +1109,6 @@ class OpenCodeNativeForwarder:
         if not self.state.mark(self._key("tool-out", call_id)):
             return
         turn.tool_output.pop(call_id, None)
-        turn.shell_commands.pop(call_id, None)
         output = opencode_tool_content_text(
             event.data.get("content"), error=event.data.get("error")
         )
@@ -1563,29 +1577,41 @@ class OpenCodeNativeForwarder:
         return map_verdict_to_decision(verdict)
 
     async def _requested_shell_command(self, request: OpenCodePermissionRequest) -> str | None:
-        """Find the exact command a shell request asks about, from its own tool call."""
-        call_id = request.tool_call_id
-        if request.action != "shell" or call_id is None:
+        """The exact command a shell request asks about; ``None`` unless its parts confirm it."""
+        if request.action != "shell":
+            return None
+        command = await self._called_shell_command(request)
+        if command is None or not command_has_parts(command, request.resources):
+            return None
+        return command
+
+    async def _called_shell_command(self, request: OpenCodePermissionRequest) -> str | None:
+        """Find the command of the one tool call a request names, by message and call id."""
+        message_id, call_id = request.message_id, request.tool_call_id
+        if message_id is None or call_id is None:
             return None
         session_id = request.session_id or self._opencode_session_id
         turn = self._turns.get(session_id)
-        if turn is not None and call_id in turn.shell_commands:
-            return turn.shell_commands[call_id]
+        if turn is not None and (message_id, call_id) in turn.shell_commands:
+            return turn.shell_commands[message_id, call_id]
         # The call was missed live, such as before a reconnect.
         try:
             messages = await self._opencode.list_messages(session_id)
         except Exception:
             _logger.warning("Could not read the command OpenCode asks about", exc_info=True)
             return None
-        for message in reversed(messages):
-            content = message.get("content")
-            for item in content if isinstance(content, list) else []:
-                if not isinstance(item, Mapping) or item.get("id") != call_id:
-                    continue
-                state = item.get("state")
-                tool_input = state.get("input") if isinstance(state, Mapping) else None
-                return _shell_command_of(_str_field(item, "name"), tool_input)
-        return None
+        calls = [
+            item
+            for message in messages
+            if message.get("id") == message_id and isinstance(message.get("content"), list)
+            for item in message["content"]
+            if isinstance(item, Mapping) and item.get("id") == call_id
+        ]
+        if len(calls) != 1:
+            return None
+        state = calls[0].get("state")
+        tool_input = state.get("input") if isinstance(state, Mapping) else None
+        return _shell_command_of(_str_field(calls[0], "name"), tool_input)
 
     async def _on_permission_replied(self, event: OpenCodeEvent) -> None:
         """Handle ``permission.replied`` — first answer wins.

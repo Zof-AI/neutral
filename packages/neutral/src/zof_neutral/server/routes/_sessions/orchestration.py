@@ -3319,6 +3319,7 @@ async def _hold_native_ask_gate_impl(
     result: PolicyResult,
     conversation_store: ConversationStore,
     elicitation_id: str | None = None,
+    harness: str | None = None,
 ) -> bool:
     """
     Hold a server-side ASK gate until a human resolves it.
@@ -3368,6 +3369,7 @@ async def _hold_native_ask_gate_impl(
         used by ``POST /policies/evaluate`` retries so a hook retry after
         a transient 5xx / connect-drop does not prompt the human twice.
         ``None`` mints a fresh id (the default for non-retry callers).
+    :param harness: The harness whose hook asks, e.g. ``"opencode-native"``.
     :returns: ``True`` iff a human accepted; ``False`` on cancel /
         timeout / disconnect (fail closed).
     :raises ElicitationDeclinedError: when the human explicitly
@@ -3375,7 +3377,7 @@ async def _hold_native_ask_gate_impl(
         turn rather than continuing with a DENY.
     """
     from zof_neutral.harnesses.opencode_native.permissions import (
-        COMMAND_PARTS_ARGUMENT,
+        OPENCODE_NATIVE_HARNESS,
         approval_card,
     )
 
@@ -3388,8 +3390,8 @@ async def _hold_native_ask_gate_impl(
     # The card already names OpenCode, so the policy's own name would only be noise.
     if asks_for_opencode:
         message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
-    # Any policy's card must say when it only knows a command's parts.
-    if asks_for_opencode or COMMAND_PARTS_ARGUMENT in arguments:
+    # Any policy's card shows OpenCode's exact command, or says it isn't known.
+    if asks_for_opencode or (harness == OPENCODE_NATIVE_HARNESS and tool_name == "shell"):
         card |= approval_card(str(tool_name), arguments) or {}
     params = ElicitationRequestParams(
         mode="form",

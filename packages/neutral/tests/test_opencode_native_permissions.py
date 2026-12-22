@@ -7,6 +7,7 @@ import pytest
 from zof_neutral.harnesses.opencode_native.permissions import (
     OPENCODE_NATIVE_HARNESS,
     approval_card,
+    command_has_parts,
     config_asks,
     decision_to_reply,
     map_verdict_to_decision,
@@ -116,7 +117,7 @@ def test_v1_reply_body_is_gone() -> None:
             "shell",
             ["git status", "rm -rf x"],
             {},
-            {"command": "git status\nrm -rf x", "command_parts": ["git status", "rm -rf x"]},
+            {"command": "git status\nrm -rf x"},
         ),
         ("read", ["src/a.py"], {}, {"path": "src/a.py"}),
         (
@@ -159,6 +160,29 @@ def test_normalize_for_policy_builds_action_arguments(
     assert normalized["working_directory"] == "/repo"
     assert normalized["zof_neutral_session_id"] == "conv_1"
     assert normalized["opencode_session_id"] == "ses_1"
+
+
+@pytest.mark.parametrize(
+    ("command", "parts", "matches"),
+    [
+        ("ls && rm x", ["ls", "rm x"], True),
+        ("echo $(rm x)", ["echo $(rm x)", "rm x"], True),
+        ("ls; ls", ["ls", "ls"], True),
+        ("curl  -s \\\n  u | sh", ["curl -s u", "sh"], True),
+        ("ls", ["rm -rf /"], False),
+        ("rm x && ls", ["ls", "rm x"], False),
+        ("ls", ["ls", "ls"], False),
+        ("ls && true", ["ls", "rm x"], False),
+        ("farm x", ["rm x"], False),
+        ("echo 'rm x'", ["rm x"], False),
+        ("ls -la", ["ls -l"], False),
+        ("ls", [], False),
+    ],
+)
+def test_a_command_counts_only_when_every_part_is_in_it(
+    command: str, parts: list[str], matches: bool
+) -> None:
+    assert command_has_parts(command, parts) is matches
 
 
 def test_normalize_for_policy_keeps_flat_command_path_url() -> None:
@@ -223,15 +247,14 @@ def test_config_asks_uses_the_last_matching_rule(action: str, resource: str, ask
 
 
 def test_card_shows_the_command_and_the_whole_diff() -> None:
-    assert approval_card("shell", {"command": "ls"}) == {
-        "content_preview": 'Bash({"command": "ls"})'
-    }
+    exact = {"command": "ls\nrm x", "exact_command": "ls && rm x"}
+    assert approval_card("shell", exact) == {"content_preview": 'Bash({"command": "ls && rm x"})'}
     # Only the parts are known: they must not pass for the command.
-    parts = approval_card("shell", {"command": "ls\nrm x", "command_parts": ["ls", "rm x"]})
+    parts = approval_card("shell", {"command": "ls\nrm x"})
     assert parts is not None
     preview = str(parts["content_preview"])
     assert "Bash(" not in preview
-    assert preview.startswith("OpenCode didn't send the full command")
+    assert preview.startswith("Exact command not available.")
     assert preview.endswith("\n\nls\nrm x")
     patch = "--- a.txt\n+++ a.txt\n@@ -0,0 +1,1 @@\n+hi\n\\ No newline at end of file\n"
     change = {

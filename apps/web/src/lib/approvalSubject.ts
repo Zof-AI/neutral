@@ -1,6 +1,7 @@
 // Claude previews may end mid-JSON; recover only received command text and report truncation.
 
 import type { ElicitationRequest } from "./events";
+import { revealHiddenCharacters } from "./hiddenCharacters";
 
 export interface BashRequestField {
   name: string;
@@ -44,7 +45,7 @@ function decodeJsonString(raw: string): string {
 }
 
 function fieldValue(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return revealHiddenCharacters(typeof value === "string" ? value : JSON.stringify(value));
 }
 
 /**
@@ -63,7 +64,7 @@ export function bashCommandOf(contentPreview: string): BashCommandSubject | null
     const { command, ...rest } = parsed as Record<string, unknown>;
     if (typeof command !== "string") return null;
     return {
-      command,
+      command: revealHiddenCharacters(command),
       commandTruncated: false,
       requestTruncated: false,
       fields: Object.entries(rest).map(([name, value]) => ({ name, value: fieldValue(value) })),
@@ -74,7 +75,7 @@ export function bashCommandOf(contentPreview: string): BashCommandSubject | null
   }
   const field = COMMAND_FIELD.exec(body);
   return {
-    command: field ? decodeJsonString(field[1]) : "",
+    command: field ? revealHiddenCharacters(decodeJsonString(field[1])) : "",
     commandTruncated: field === null || field[2] !== '"',
     requestTruncated: true,
     fields: [],

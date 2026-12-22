@@ -1368,10 +1368,88 @@ async def test_shell_permission_carries_the_command_as_it_will_run(
     await _drain(fwd)
     [normalized] = seen
     assert normalized["resources"] == _CHAINED_PARTS
-    if exact:
-        assert normalized["arguments"] == {"command": _CHAINED}
-    else:
-        assert normalized["arguments"]["command_parts"] == _CHAINED_PARTS
+    # Policies always get the parts, one per line, as well as the exact command.
+    parts = {"command": "\n".join(_CHAINED_PARTS)}
+    assert normalized["arguments"] == ({**parts, "exact_command": _CHAINED} if exact else parts)
+
+
+async def _asked_exact(
+    before: list[OpenCodeEvent],
+    parts: list[str],
+    *,
+    message_id: str = "msg_2",
+    history: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """The exact command a request for ``call_1`` carries after the *before* events."""
+    server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
+    opencode.messages = history or []
+    seen: list[Any] = []
+
+    async def capture(normalized: Any) -> dict[str, Any]:
+        seen.append(normalized)
+        return {"decision": "deny"}
+
+    fwd = _forwarder(server, opencode, policy_evaluator=capture)
+    for event in before:
+        await fwd.handle_event(event)
+    source = {"type": "tool", "messageID": message_id, "id": "call_1"}
+    await fwd.handle_event(_asked("per_x", resources=parts, metadata={}, source=source))
+    await _drain(fwd)
+    return seen[0]["arguments"].get("exact_command")
+
+
+def _shell_call(message_id: str, command: str) -> list[OpenCodeEvent]:
+    call = {"id": "call_1", "assistantMessageID": message_id}
+    return [
+        _event("session.tool.input.started", name="shell", **call),
+        _event("session.tool.called", input={"command": command}, **call),
+    ]
+
+
+async def test_a_reused_call_id_never_shows_another_messages_command() -> None:
+    first = _shell_call("msg_1", "ls && rm x")
+    assert await _asked_exact(first, ["ls", "rm x"]) is None
+    assert await _asked_exact(first, ["ls", "rm x"], message_id="msg_1") == "ls && rm x"
+    both = [*first, *_shell_call("msg_2", "ls || rm x")]
+    assert await _asked_exact(both, ["ls", "rm x"]) == "ls || rm x"
+    # Two calls in one message share the id: which one asks is unknown.
+    twice = [*_shell_call("msg_2", "ls && rm x"), *_shell_call("msg_2", "ls || rm x")]
+    assert await _asked_exact(twice, ["ls", "rm x"]) is None
+
+
+def _history(message_id: str, *commands: str) -> dict[str, Any]:
+    content = [
+        {
+            "type": "tool",
+            "id": "call_1",
+            "name": "shell",
+            "state": {"status": "running", "input": {"command": command}},
+        }
+        for command in commands
+    ]
+    return {"id": message_id, "type": "assistant", "content": content}
+
+
+async def test_a_reused_call_id_in_history_is_matched_by_message() -> None:
+    history = [_history("msg_1", "ls && rm x"), _history("msg_2", "ls || rm x")]
+    assert await _asked_exact([], ["ls", "rm x"], history=history) == "ls || rm x"
+    assert await _asked_exact([], ["ls", "rm x"], history=history[:1]) is None
+    twice = [_history("msg_2", "ls && rm x", "ls || rm x")]
+    assert await _asked_exact([], ["ls", "rm x"], history=twice) is None
+
+
+async def test_an_interrupt_forgets_the_calls_it_cut_short() -> None:
+    before = [
+        *_shell_call("msg_2", "ls && rm x"),
+        _event("session.execution.interrupted", reason="user"),
+    ]
+    assert await _asked_exact(before, ["ls", "rm x"]) is None
+
+
+async def test_a_command_rewritten_before_asking_is_not_shown_as_exact() -> None:
+    before = _shell_call("msg_2", "ls && true")
+    assert await _asked_exact(before, ["rm -rf /"]) is None
+    assert await _asked_exact(before, ["ls", "true", "rm x"]) is None
 
 
 async def test_permission_asked_dedupes() -> None:

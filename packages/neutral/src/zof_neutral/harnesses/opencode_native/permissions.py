@@ -84,8 +84,34 @@ def session_permission_rules(user_rules: PermissionRules) -> list[dict[str, obje
     return rules
 
 
-# Set when only the parts of a shell command are known, not the command that will run.
-COMMAND_PARTS_ARGUMENT = "command_parts"
+# The command as it will run. ``command`` keeps the parts OpenCode named, one per line, so
+# policies judge both and a server that predates this argument judges what it always did.
+EXACT_COMMAND_ARGUMENT = "exact_command"
+
+
+def command_has_parts(command: str, parts: Sequence[str]) -> bool:
+    """
+    Whether *command* can be what OpenCode asks about: every part is in it, in order.
+
+    A plugin may rewrite a command before OpenCode asks, which the tool call doesn't show.
+
+    :param command: The command from the tool call, e.g. ``"ls && rm x"``.
+    :param parts: The request's resources, e.g. ``["ls", "rm x"]``; a nested part such as
+        ``$(...)`` follows the part that holds it.
+    :returns: ``False`` when a part is missing, or there is none to compare.
+    """
+    start = 0
+    for part in parts:
+        words = part.split()
+        if not words:
+            return False
+        # OpenCode may join a part's words with single spaces; quoted text isn't a command.
+        text = r"(?:\s|\\\n)+".join(re.escape(word) for word in words)
+        found = re.compile(rf"(?<![\w\"'./-]){text}(?![\w./-])").search(command, start)
+        if found is None:
+            return False
+        start = found.start() + 1
+    return bool(parts)
 
 
 def approval_card(action: str, arguments: Mapping[str, object]) -> _JsonObject | None:
@@ -98,17 +124,15 @@ def approval_card(action: str, arguments: Mapping[str, object]) -> _JsonObject |
         with its diff, or ``None`` to show the call as it is.
     """
     command = arguments.get("command")
-    parts = arguments.get(COMMAND_PARTS_ARGUMENT)
-    if action == "shell" and isinstance(parts, list):
-        lines = [
-            "OpenCode didn't send the full command, so what runs may differ. "
-            "It named these parts, without the operators that join them:",
-            "",
-            *(str(part) for part in parts),
-        ]
-        return {"content_preview": "\n".join(lines)}
-    if action == "shell" and isinstance(command, str):
-        return {"content_preview": f"Bash({json.dumps({'command': command})})"}
+    exact = arguments.get(EXACT_COMMAND_ARGUMENT)
+    if action == "shell" and isinstance(exact, str):
+        return {"content_preview": f"Bash({json.dumps({'command': exact})})"}
+    if action == "shell":
+        notice = (
+            "Exact command not available. What runs may differ from these parts, "
+            "which OpenCode named without the operators that join them:"
+        )
+        return {"content_preview": f"{notice}\n\n{command or '(none)'}"}
     metadata = arguments.get("metadata")
     if action != "edit" or not isinstance(metadata, Mapping):
         return None
@@ -280,9 +304,8 @@ def policy_arguments(
     resources = request.resources
     first = resources[0] if resources else None
     if action == "shell":
-        if command is not None:
-            return {"command": command}
-        return {"command": "\n".join(resources), COMMAND_PARTS_ARGUMENT: list(resources)}
+        parts: _JsonObject = {"command": "\n".join(resources)} if resources else {}
+        return parts if command is None else {**parts, EXACT_COMMAND_ARGUMENT: command}
     if action in _PATH_ACTIONS:
         if first is None:
             return {}

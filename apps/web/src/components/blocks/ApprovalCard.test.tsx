@@ -3501,6 +3501,14 @@ describe("ApprovalCard — naming the request it shows", () => {
     fetched.mockRestore();
   });
 
+  it("shows characters that would hide part of a command", () => {
+    const command = "ls \u202e#\u001b[2K\r ok";
+    render(<ApprovalCard {...shown} contentPreview={`Bash(${JSON.stringify({ command })})`} />);
+    expect(screen.getByTestId("approval-card-command").textContent).toBe(
+      "ls ⟨U+202E⟩#⟨U+001B⟩[2K⟨U+000D⟩ ok",
+    );
+  });
+
   it("approves a cut request from the card only when the card draws all of it", () => {
     const onSubmit = vi.fn();
     const cut = {

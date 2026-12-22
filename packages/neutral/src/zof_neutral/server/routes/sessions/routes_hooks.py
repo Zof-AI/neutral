@@ -1337,6 +1337,7 @@ def register_hooks_routes(
                                 result=result,
                                 conversation_store=conversation_store,
                                 elicitation_id=hook_elicitation_id,
+                                harness=ctx.harness,
                             )
                         except ElicitationDeclinedError as exc:
                             # Explicit user decline: interrupt the native
