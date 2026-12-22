@@ -106,7 +106,7 @@ from zof_neutral.runner.background_titles.service import BACKGROUND_TITLE_MAX_PR
 from zof_neutral.runner.background_work_reports import BackgroundWorkReporter
 from zof_neutral.runner.chrome_browser import register_chrome_browser_routes
 from zof_neutral.runner.codex.goal import CodexGoalRunner
-from zof_neutral.runner.command_check import report_hook_state, sdk_hook_off
+from zof_neutral.runner.command_check import report_hook_state, sdk_hook_state
 from zof_neutral.runner.journal_tools import (
     answer_arrives_as_message,
     cancel_session_questions,
@@ -4313,10 +4313,10 @@ def create_runner_app(
         )
 
     async def _report_sdk_hook(session_id: str, harness: str) -> None:
-        off = sdk_hook_off(harness)
-        if off is None or _reported_sdk_hooks.get(session_id) == harness:
+        state = sdk_hook_state(harness)
+        if state is None or _reported_sdk_hooks.get(session_id) == harness:
             return
-        if await report_hook_state(server_client, session_id, harness, off=off):
+        if await report_hook_state(server_client, session_id, harness, state):
             _reported_sdk_hooks[session_id] = harness
 
     @app.post("/v1/sessions")

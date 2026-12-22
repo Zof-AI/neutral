@@ -18,12 +18,13 @@ from fastapi import FastAPI
 
 from zof_neutral.db.utils import generate_agent_id
 from zof_neutral.runtime import get_caps
+from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
-from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
+from zof_neutral.util.command_check import HOOK_LABEL_KEY, HOOK_REASON_LABEL_KEY
 
 
 @pytest_asyncio.fixture()
@@ -460,7 +461,7 @@ async def test_an_agent_whose_policy_hook_is_off_brings_the_notice(
 
     for hook_off, noticed in (("cursor", True), ("hermes", False), ("", False)):
         patched = await client.patch(
-            f"/v1/sessions/{session_id}", json={"labels": {HOOK_OFF_LABEL_KEY: hook_off}}
+            f"/v1/sessions/{session_id}", json={"labels": {HOOK_LABEL_KEY: hook_off}}
         )
         assert patched.status_code == 200
         check = await _command_check(client, session_id)
@@ -475,3 +476,52 @@ async def test_an_agent_that_cannot_be_loaded_counts_as_unchecked(
 
     assert check is not None
     assert check["policy_notice"].startswith("This agent doesn't check")
+
+
+async def test_a_sub_agent_that_is_not_checked_brings_the_notice(
+    client: httpx.AsyncClient, db_uri: str, session_id: str
+) -> None:
+    """A policy on a session also applies to the agents it starts."""
+    invalidate_default_policy_specs_cache()
+    store = SqlAlchemyConversationStore(db_uri)
+    parent = store.update_conversation(session_id, harness_override="claude-sdk")
+    assert parent is not None
+    assert await _command_check(client, session_id) is None
+    for _ in range(2):
+        child = store.create_conversation(
+            kind="sub_agent", parent_conversation_id=session_id, agent_id=parent.agent_id
+        )
+        store.update_conversation(child.id, harness_override="codex")
+
+    before = await _command_check(client, session_id)
+    assert before is not None
+    assert before["policy_notice"].startswith("Codex SDK doesn't check")
+    assert before["policy_notice"].count("Codex SDK") == 1
+    assert before["session_notice"] is None
+
+    created = await client.post(
+        f"/v1/sessions/{session_id}/policies",
+        json={"name": "p", "type": "python", "handler": _BLAST_RADIUS, "factory_params": {}},
+    )
+    assert created.status_code == 200
+    after = await _command_check(client, session_id)
+    assert after is not None
+    assert after["session_notice"].startswith("Codex SDK doesn't check")
+
+
+async def test_a_hook_that_is_off_counts_for_every_policy(
+    client: httpx.AsyncClient, db_uri: str, session_id: str
+) -> None:
+    """Without its hook an agent skips the policies on its other tools too."""
+    invalidate_default_policy_specs_cache()
+    store = SqlAlchemyConversationStore(db_uri)
+    store.update_conversation(session_id, harness_override="codex-native")
+    created = await client.post(f"/v1/sessions/{session_id}/policies", json=_policy_payload())
+    assert created.status_code == 200
+    labels = {HOOK_LABEL_KEY: "codex-native", HOOK_REASON_LABEL_KEY: "Upgrade Codex."}
+    store.set_labels(session_id, labels)
+
+    check = await _command_check(client, session_id)
+
+    assert check is not None
+    assert check["session_notice"].endswith("so your policies can't stop them. Upgrade Codex.")

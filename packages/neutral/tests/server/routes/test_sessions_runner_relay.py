@@ -30,6 +30,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
 )
 from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.entities.scheduled_task import ScheduledRunLogContext
+from zof_neutral.util.command_check import HOOK_LABEL_KEY
 
 factory_app = beta_make
 
@@ -4568,6 +4569,19 @@ async def test_native_policy_notice_logs_its_persisted_cause_once(
     assert notice["message"] == item.data.message
     assert reason in notice["message"]
     published.assert_called_once_with(conversation.id, item.data)
+
+
+@pytest.mark.asyncio
+async def test_native_policy_notice_is_not_repeated_beside_the_sessions_own(db_uri: str) -> None:
+    from zof_neutral.server.routes._sessions import helpers
+
+    store = SqlAlchemyConversationStore(db_uri)
+    conversation = store.create_conversation()
+    store.set_labels(conversation.id, {HOOK_LABEL_KEY: "codex-native"})
+
+    await helpers._persist_native_policy_notice(conversation.id, store, "Upgrade Codex.")
+
+    assert store.list_items(conversation.id, type="error").data == []
 
 
 @pytest.mark.asyncio

@@ -1842,9 +1842,23 @@ async def test_only_the_sessions_runner_reports_a_terminals_line(
     assert ("whole" in response.text) is from_runner
 
 
-@pytest.mark.parametrize("from_runner", [True, False])
+@pytest.mark.parametrize(
+    ("from_runner", "answer", "judged"),
+    [
+        (True, {}, TerminalLine(("ec",))),
+        # Pi without its relay calls the server itself, so the server asks the runner.
+        (False, {"result": TerminalLine(("asked",)).to_wire()}, TerminalLine(("asked",))),
+        # An older runner doesn't know the question.
+        (False, {"error": {"code": -32601, "message": "Method not found"}}, TerminalLine()),
+    ],
+)
 async def test_runner_gets_back_the_line_a_send_was_judged_with(
-    client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch, from_runner: bool
+    client: httpx.AsyncClient,
+    db_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+    from_runner: bool,
+    answer: dict[str, Any],
+    judged: TerminalLine,
 ) -> None:
     agent = await create_test_agent(client)
     session_id = await _create_session(client, agent["id"])
@@ -1853,7 +1867,11 @@ async def test_runner_gets_back_the_line_a_send_was_judged_with(
     executed: list[dict[str, Any]] = []
 
     def runner(request: httpx.Request) -> httpx.Response:
-        executed.append(json.loads(request.content)["params"])
+        body = json.loads(request.content)
+        if body["method"] == "terminal/line":
+            assert not from_runner
+            return httpx.Response(200, json=answer)
+        executed.append(body["params"])
         return httpx.Response(200, json={"result": {"output": "ok"}})
 
     transport = httpx.MockTransport(runner)
@@ -1871,7 +1889,7 @@ async def test_runner_gets_back_the_line_a_send_was_judged_with(
                 headers={RUNNER_TUNNEL_TOKEN_HEADER: token} if from_runner else {},
             )
     send, read = executed
-    assert send[TERMINAL_LINE_PARAM] == (line if from_runner else TerminalLine().to_wire())
+    assert send[TERMINAL_LINE_PARAM] == judged.to_wire()
     assert TERMINAL_LINE_PARAM not in read
 
 
@@ -1913,3 +1931,47 @@ async def test_approval_card_leaves_out_typed_text(
         resolve = f"/v1/sessions/{session_id}/elicitations/{event['elicitation_id']}/resolve"
         assert (await client.post(resolve, json={"action": "decline"})).status_code == 202
     assert "hunter2" not in (await asked).text
+
+
+async def test_approved_send_runs_on_the_line_it_was_asked_about(
+    client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line that changes while the card waits is not the one the person approved."""
+    _patch_default_policies(monkeypatch, "zof_neutral.policies.builtins.safety.ask_on_os_tools")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    lines = iter([TerminalLine(("first",)), TerminalLine(("second",))])
+    executed: list[dict[str, Any]] = []
+
+    def runner(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body.get("method") == "terminal/line":
+            return httpx.Response(200, json={"result": next(lines).to_wire()})
+        if request.url.path.endswith("/mcp/execute"):
+            executed.append(body["params"])
+        return httpx.Response(200, json={"result": {"output": "ok"}})
+
+    transport = httpx.MockTransport(runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        params: dict[str, Any] = {
+            "name": "sys_terminal_send",
+            "arguments": {"terminal": "bash", "session": "s1", "text": "ls"},
+        }
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+        asked = (await client.post(f"/v1/sessions/{session_id}/mcp", json=body)).json()["result"]
+        (elicitation_id,) = asked["inputRequests"]
+        resolve = f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve"
+        assert (await client.post(resolve, json={"action": "accept"})).status_code == 202
+        params |= {
+            "requestState": asked["requestState"],
+            "inputResponses": {elicitation_id: {"action": "accept"}},
+        }
+        done = await client.post(f"/v1/sessions/{session_id}/mcp", json=body)
+    assert "error" not in done.json(), done.text
+    assert [params[TERMINAL_LINE_PARAM] for params in executed] == [
+        TerminalLine(("first",)).to_wire()
+    ]

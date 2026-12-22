@@ -29,6 +29,8 @@ from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
 from zof_neutral.runtime.policies.command_check import (
+    RunningAgent,
+    declared_sub_agents,
     load_agent_spec,
     policy_notice_for_all,
     running_agent,
@@ -212,6 +214,10 @@ def create_default_policies_router(
             for row in recent
             if (agent := running_agent(row, specs[row.agent_id])).harness or row.agent_id
         }
+        for spec in specs.values():
+            agents |= {
+                RunningAgent(child.executor.harness_kind) for child in declared_sub_agents(spec)
+            }
         return policy_notice_for_all(agents)
 
     @router.post("/policies")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from collections.abc import Callable, Collection, Mapping
@@ -29,6 +30,8 @@ _COMMAND_ARGUMENTS = frozenset(
 )
 # The rest of that command; ``argv`` may also be all of it.
 _ARGS_ARGUMENTS = frozenset({"args", "arguments", "commandargs", "argv"})
+# Arguments an agent may send as JSON text, which then holds the real ones.
+_JSON_ARGUMENTS = _ARGS_ARGUMENTS | {"input", "toolinput", "params", "parameters"}
 # What agents send beside a command that runs nothing. Text under any other name may be part
 # of the command, such as its flags or standard input.
 _OTHER_ARGUMENTS = frozenset(
@@ -38,6 +41,9 @@ _OTHER_ARGUMENTS = frozenset(
     | {"timeout", "timeoutms", "timeoutsecs", "background", "isbackground", "runinbackground"}
     | {"kind", "type", "name", "id", "callid", "toolcallid", "shellid", "sessionid"}
     | {"possiblepaths", "possibleurls", "watchpatterns", "sandboxpermissions", "prefixrule"}
+    # What a command may reach: Codex's ``additional_permissions``, Cursor's
+    # ``required_permissions``.
+    | {"additionalpermissions", "requiredpermissions"}
 )
 _MAX_ARGUMENT_DEPTH = 6
 
@@ -46,6 +52,20 @@ _KINDS_WITHOUT_A_COMMAND = frozenset(
     {"read", "edit", "delete", "move", "search", "think", "fetch", "switch_mode"}
 )
 _COMMAND_KIND = "execute"
+
+# A name an agent gives its shell tool, e.g. ``run_shell_command`` or ``Execute-Bash``.
+_SHELL_TOOL_NAME_RE = re.compile(
+    r"(?i)(?:\w+__)?(?:run|exec|execute)?[\W_]*"
+    r"(?:bash|sh|zsh|fish|shell|terminal|cmd|powershell|pwsh|exec|execute)"
+    r"(?:[\W_]*(?:command|cmd|tool|exec|execute|run))?"
+)
+# A title that announces a command, e.g. ``Running: ls`` or one in backticks.
+_COMMAND_TITLE_RE = re.compile(
+    r"(?i)\s*(?:`|\$ |run(?:ning)?\s*[:`]|exec(?:ut(?:e|ing))?\b"
+    r"|run(?:ning)?\s+(?:an?\s+|the\s+)?(?:\w+\s+)?(?:command|shell|bash|terminal|script)\b)"
+)
+# Text meant as JSON: no shell command starts with an object's first key or a list of objects.
+_JSON_TEXT_RE = re.compile(r"""\s*(?:\{\s*("[^"]*"|'[^']*')\s*:|\[\s*(?:\{\s*["']|"[^"]*"\s*,))""")
 
 
 @dataclass(frozen=True)
@@ -91,7 +111,10 @@ def shell_call(
         complete = found.complete and not found.unrecognised
         return ShellCall(found.commands, complete and bool(found.commands))
     if not found.present:
-        return None
+        looks_like_one = kind not in _KINDS_WITHOUT_A_COMMAND and _looks_like_a_shell(
+            name, arguments
+        )
+        return ShellCall((), complete=False) if looks_like_one else None
     # What an agent calls a read may still be a command such as ``cat``, so it is judged too.
     return ShellCall(found.commands, found.complete and kind in _KINDS_WITHOUT_A_COMMAND)
 
@@ -122,6 +145,17 @@ def without_typed_reason(call: ShellCall, verdict: PolicyResponse | None) -> Pol
     asks = verdict["result"] == "ASK"
     ending = "needs approval." if asks else "is not allowed by this policy."
     return {**verdict, "reason": f"{TYPED_TEXT.capitalize()} {ending}"}
+
+
+def _looks_like_a_shell(title: object, arguments: object) -> bool:
+    """Whether a call names a shell or announces a command, going by its title or arguments."""
+    names = [title]
+    if isinstance(arguments, dict):
+        names += [arguments.get("name"), arguments.get("tool")]
+    return any(
+        _names_a_shell(name) or (isinstance(name, str) and _COMMAND_TITLE_RE.match(name))
+        for name in names
+    )
 
 
 @dataclass(frozen=True)
@@ -163,25 +197,43 @@ class _Reader:
             return any(inside)
         if depth == 0:
             # The arguments are the command itself.
-            self._add(value, [], several=True)
+            self._add(value, [], depth, several=True)
             return True
         return False
 
     def _read_object(self, value: Mapping[object, object], depth: int) -> bool:
         named = [(_plain(key), item) for key, item in value.items()]
+        named = [
+            (key, _from_json(item) or item if key in _JSON_ARGUMENTS else item)
+            for key, item in named
+        ]
         if any(key == "fullcommandtext" for key, _ in named):
             # Copilot also lists the names of the programs in its command.
             named = [(key, item) for key, item in named if not _only_names_programs(item)]
         rest = [item for key, item in named if key in _ARGS_ARGUMENTS]
         heads = [(key, item) for key, item in named if key in _COMMAND_ARGUMENTS]
+        if not heads:
+            # The program itself may be what is named, e.g. ``{"name": "ls", "args": ["-l"]}``.
+            heads = [
+                (key, item) for key, item in named if key == "name" and any(map(_is_argv, rest))
+            ]
+            shell = any(key == "name" and _names_a_shell(item) for key, item in named)
+            if shell and (texts := [args for args in rest if isinstance(args, str) and args]):
+                # What a shell does with one text isn't sure, but it is likely the command.
+                heads = [("args", text) for text in texts]
+                rest, self.complete = [], False
         present = bool(heads)
         for key, item in heads:
-            self._add(item, rest, several=key in {"commands", "cmds"})
+            self._add(item, rest, depth, several=key in {"commands", "cmds"})
         for key, item in named:
+            unrecognised = self.unrecognised
             inside = isinstance(item, dict | list) and self.read(item, depth + 1)
+            if key in _OTHER_ARGUMENTS and not inside:
+                # Nothing in it runs, so what its own keys are called doesn't matter.
+                self.unrecognised = unrecognised
             present = present or inside
             if key == "argv" and item not in (None, "", []):
-                self._add(item, [], several=False)
+                self._add(item, [], depth, several=False)
                 present = True
                 continue
             known = key in _COMMAND_ARGUMENTS or key in _OTHER_ARGUMENTS or inside
@@ -191,10 +243,41 @@ class _Reader:
                 self.unrecognised = True
         return present
 
-    def _add(self, value: object, rest: list[object], *, several: bool) -> None:
+    def _add(self, value: object, rest: list[object], depth: int, *, several: bool) -> None:
+        if isinstance(value, str) and (inside := _from_json(value)) is not None:
+            # Agents may send their arguments as JSON text, with the command inside.
+            if _is_argv(inside):
+                value, several = inside, False
+            else:
+                self.complete = self.read(inside, depth + 1) and self.complete and not rest
+                return
+        elif isinstance(value, str) and _JSON_TEXT_RE.match(value):
+            self.complete = False
         read = [] if value is None else _joined(value, rest, several=several)
         self.complete = self.complete and read is not None
         self.commands += read or ()
+
+
+def _names_a_shell(value: object) -> bool:
+    return isinstance(value, str) and _SHELL_TOOL_NAME_RE.fullmatch(value.strip()) is not None
+
+
+def _from_json(text: object) -> dict[str, object] | list[object] | None:
+    """Return the object or list that *text* spells, or ``None`` when it isn't exactly one."""
+
+    def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        if len({key for key, _ in pairs}) < len(pairs):
+            # Which of two equal keys counts depends on who reads it.
+            raise ValueError
+        return dict(pairs)
+
+    if not isinstance(text, str) or not text.lstrip().startswith(("{", "[")):
+        return None
+    try:
+        value = json.loads(text, object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict | list) else None
 
 
 def _only_names_programs(value: object) -> bool:
@@ -281,6 +364,7 @@ SHELL_COVERAGE: Mapping[str, ShellCoverage] = {
         CommandCheck.AFTER,
         frozenset({"run_command"}),
         "Its commands are read from its transcript, after they ran.",
+        name="Antigravity",
     ),
     "claude-native": _before("Bash"),
     "claude-sdk": _before("Bash"),

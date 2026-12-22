@@ -36,7 +36,13 @@ from zof_neutral.native import owner_claim
 from zof_neutral.runner.identity import strip_runner_auth_secrets
 from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.telemetry.process_logging import redact_log_text
-from zof_neutral.terminal_line import EMPTY_LINE, TerminalLine, read_send
+from zof_neutral.terminal_line import (
+    ANY_LINE,
+    EMPTY_LINE,
+    TerminalLine,
+    read_send,
+    typed_by_person,
+)
 from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
@@ -1293,6 +1299,10 @@ class TerminalInstance:
     # What the next send adds to, so a command typed in pieces is judged whole.
     line: TerminalLine = field(default=EMPTY_LINE, init=False, repr=False)
     _last_line_mark: int = field(default=0, init=False, repr=False)
+    # The unknown line a person is typing on, and what it holds; that never leaves the host.
+    _person_line: tuple[TerminalLine, TerminalLine] | None = field(
+        default=None, init=False, repr=False
+    )
     launch_cwd: str | None = None
     # Runtime-owned observation; never part of the portable terminal spec.
     program_status_app: str | None = None
@@ -1374,19 +1384,23 @@ class TerminalInstance:
         Whether a send may be typed now. Call it with the terminal's lock held until it is.
 
         :param judged: The line this very call was allowed with, or ``None`` when nobody
-            judged it.
+            judged it. ``ANY_LINE`` when the server is too old to say.
         """
         send = read_send(self.line, text, keys)
-        return judged == self.line or (send.complete and not send.submitted)
+        return judged in (self.line, ANY_LINE) or (send.complete and not send.submitted)
 
     def _unknown_line(self, *, escaped: bool = False) -> TerminalLine:
         self._last_line_mark += 1
         return TerminalLine(None, escaped, self._last_line_mark)
 
     def note_typed_by_person(self, data: bytes) -> None:
-        """Forget the line once a person types on it; Enter leaves it empty."""
-        if typed := _TERMINAL_REPORT_RE.sub(b"", data):
-            self.line = EMPTY_LINE if typed.endswith(b"\r") else self._unknown_line()
+        """Take the line as unknown once a person types on it, until it is surely empty."""
+        if not (typed := _TERMINAL_REPORT_RE.sub(b"", data)):
+            return
+        issued, held = self._person_line or (None, self.line)
+        after = typed_by_person(held if issued == self.line else self.line, typed)
+        self.line = EMPTY_LINE if after == EMPTY_LINE else self._unknown_line()
+        self._person_line = None if after == EMPTY_LINE else (self.line, after)
 
     def note_client_interaction(self) -> None:
         """Record that a web client just interacted with this terminal.
@@ -2202,6 +2216,13 @@ class TerminalInstance:
         if self.line == typing:
             unknown = after.parts is None
             self.line = self._unknown_line(escaped=after.escaped) if unknown else after
+            if unknown and "enter" in keys.lower().split():
+                return {
+                    "status": "sent",
+                    "note": "Neutral can't tell whether the terminal's line is empty now, so a "
+                    "policy may ask about each send. If no program is running there, send the "
+                    "key C-c to clear the line.",
+                }
         return {"status": "sent"}
 
     async def read(self, scrollback: int = 0, *, join_wrapped: bool = False) -> TerminalResult:

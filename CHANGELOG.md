@@ -37,10 +37,15 @@ Unreleased until it ships to `main`.
 - A command typed into a terminal in several sends is judged whole when it is
   submitted, and runs only if nothing on the line changed since. Keys that
   submit nothing, such as arrows, no longer ask. Approval
-  cards and reasons no longer show text typed into a terminal.
+  cards and reasons no longer show text typed into a terminal. With a server
+  too old to check this, a host types sends as before.
 - When an agent in use isn't fully checked, the policy form says what the
   policy can't do. So does the start of a session, in the app and the terminal,
-  if a policy on commands applies to it.
+  if a policy on commands applies to it. Agents a session may start count too,
+  and a line that appears during a session is shown below the latest message.
+- A command inside JSON text, such as `{"command": "…"}`, is judged as that
+  command. An ACP call without a kind that looks like a shell call but shows no
+  command asks.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 - Claude Code with no Claude key is refused before a Docker or Kubernetes

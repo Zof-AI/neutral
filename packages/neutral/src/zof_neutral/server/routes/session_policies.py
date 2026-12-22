@@ -41,7 +41,7 @@ from zof_neutral.server.schemas import (
 )
 from zof_neutral.spec.types import FunctionPolicySpec, PolicySpec
 from zof_neutral.stores import AgentStore, ConversationStore
-from zof_neutral.stores.entities import Policy
+from zof_neutral.stores.entities import Conversation, Policy
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
 from zof_neutral.telemetry import emit as _tel_emit
@@ -51,6 +51,9 @@ from zof_neutral.telemetry.events import PolicyRegisteredEvent as _TelPolicyRegi
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 
 _logger = logging.getLogger(__name__)
+
+# The newest sub-agent sessions read to say which agents aren't checked.
+_MAX_TREE = 500
 
 
 def _generate_policy_id() -> str:
@@ -159,9 +162,18 @@ def create_session_policies_router(
         conversation = conversation_store.get_conversation(session_id)
         if conversation is None or agent_store is None:
             return None
+        started: list[Conversation] = []
+        if conversation.root_conversation_id == conversation.id:
+            tree = conversation_store.list_spawn_tree(conversation.id, limit=_MAX_TREE).data
+            started = [row for row in tree if row.id != conversation.id and not row.archived]
+        specs = {
+            agent_id: load_agent_spec(agent_id, agent_store, agent_cache)
+            for agent_id in {row.agent_id for row in (conversation, *started)}
+        }
         return session_command_check(
-            spec=load_agent_spec(conversation.agent_id, agent_store, agent_cache),
+            spec=specs[conversation.agent_id],
             conversation=conversation,
+            children=[(row, specs[row.agent_id]) for row in started],
             default_policies=get_caps().default_policies,
             policy_store=store,
         )

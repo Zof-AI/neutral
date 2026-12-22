@@ -291,7 +291,9 @@ event.type != "tool_call" ? null
 
 Use a [sandbox](#enforce_sandbox) to limit what an agent can do.
 
-**Text typed into a terminal** with `sys_terminal_send` is judged when it is submitted, together with what earlier sends left on the line. If the line isn't known, for example after Tab, Up or a person's typing, submitting it asks for approval. A send that submits something runs only if the line is still the one it was judged with; otherwise nothing is typed and the agent is told to send it again. Keys that submit nothing don't ask. Typed text may be a password, so approval cards and reasons never show it.
+**Text typed into a terminal** with `sys_terminal_send` is judged when it is submitted, together with what earlier sends left on the line. If the line isn't known, for example after Tab or Up, or while a person is typing there, submitting it asks for approval. It stays unknown until Ctrl-C clears it, since Enter may leave a quote open. A send that submits something runs only if the line is still the one it was judged with; otherwise nothing is typed and the agent is told to send it again. Keys that submit nothing don't ask. Typed text may be a password, so approval cards and reasons never show it.
+
+This needs a server and a host that both support it. A new host on an older server types sends as before and logs that once. A new server with an older host can't see the line, so its policies ask before each submit.
 
 #### Which agents are checked before a command runs
 
@@ -309,11 +311,13 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 | `codex`, `kimi` | No |
 | `zof` | It has no shell |
 
-These agents aren't checked in some states. The session then says so, as it does for an agent marked No:
+A policy on a session also applies to the agents it starts, so the session names those that aren't checked.
+
+These agents aren't fully checked in some states. The session then says so, as it does for an agent marked No:
 
 - **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted.
-- **`hermes` and `cursor`**: when they run without a Neutral server URL or a session ID.
-- **`cursor`**: on anything other than Linux and macOS.
+- **`hermes`**: when it runs without a Neutral server URL or a session ID.
+- **`cursor`** on Windows: commands are checked first, but Cursor may run one when the check itself fails.
 
 ### Safety
 

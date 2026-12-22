@@ -1188,10 +1188,10 @@ async def _prepare_codex_terminal(
     """
     timeout = httpx.Timeout(30.0, read=120.0)
     from zof_neutral.cli_auth import open_server_client
-    from zof_neutral.runner.command_check import report_hook_state
-    from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
+    from zof_neutral.runner.command_check import codex_hook_state, report_hook_state
+    from zof_neutral.util.command_check import HOOK_LABEL_KEY
 
-    hook_off = ""
+    hook_label = ""
 
     async with open_server_client(base_url, headers=headers, timeout=timeout) as client:
         bridge_id: str
@@ -1214,7 +1214,7 @@ async def _prepare_codex_terminal(
                     f"Conversation {session_id!r} is not a codex-native session."
                 )
             bridge_id = str(labels.get(CODEX_NATIVE_BRIDGE_ID_LABEL_KEY) or session_id)
-            hook_off = str(labels.get(HOOK_OFF_LABEL_KEY) or "")
+            hook_label = str(labels.get(HOOK_LABEL_KEY) or "")
             existing_terminal = await _find_running_codex_terminal(client, session_id)
             external_session_id = payload.get("external_session_id")
             thread_id = external_session_id if isinstance(external_session_id, str) else None
@@ -1314,8 +1314,9 @@ async def _prepare_codex_terminal(
                 client,
                 session_id,
                 "codex-native",
-                off=app_server.policy_hook_disabled_reason is not None,
-                recorded=hook_off,
+                codex_hook_state(app_server.policy_hook_disabled_reason),
+                reason=app_server.policy_hook_disabled_reason,
+                recorded=hook_label,
             )
             if thread_id is None:
                 event_client = client_for_transport(

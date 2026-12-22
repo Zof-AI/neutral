@@ -38,7 +38,10 @@ import {
 import { sendableQueuedHead, useChatStore } from "@/store/chatStore";
 import { TranscriptScrollbar } from "@/pages/TranscriptScrollbar";
 import { TurnRail, type Turn } from "@/pages/TurnRail";
-import { SessionCommandCheckNotice } from "@/components/CommandCheckNotice";
+import {
+  SessionCommandCheckNotice,
+  useSessionCommandCheckNotice,
+} from "@/components/CommandCheckNotice";
 import { FloatingBannerStack, StreamBudgetBanner } from "@/components/StreamBudgetBanner";
 import { useSessionTasks } from "@/hooks/useSessionTasks";
 import { FactorySessionIdentity } from "@/projectHome/FactorySessionIdentity";
@@ -444,6 +447,7 @@ function TranscriptImpl({
         .map((bubble) => bubble.itemId),
     [display.bubbles, hideSessionMessages],
   );
+  const commandCheck = useSessionCommandCheckNotice(conversationId, userMessageIds.at(-1));
   const nav = useUserMessageNav(userMessageIds, ensureItemVisible, scroller?.el);
   useMessageDeepLink(conversationId ?? null, {
     root: scroller?.el,
@@ -529,7 +533,7 @@ function TranscriptImpl({
             {!hasMoreHistory && !loadingConversation && conversationId && (
               <>
                 <FactorySessionIdentity sessionId={conversationId} />
-                <SessionCommandCheckNotice sessionId={conversationId} />
+                {!commandCheck.isNew && <SessionCommandCheckNotice notice={commandCheck.notice} />}
               </>
             )}
             {display.bubbles.length === 0 && !showWorkingIndicator && !display.mcpStartupActive ? (
@@ -598,6 +602,7 @@ function TranscriptImpl({
                 {/* MCP-server startup band (codex-native); clears once the
                 round settles (failures stay in host logs, not the chat). */}
                 <McpStartupIndicator />
+                {commandCheck.isNew && <SessionCommandCheckNotice notice={commandCheck.notice} />}
               </>
             )}
             {/* Frames the initially loaded turn at the top of the viewport. */}

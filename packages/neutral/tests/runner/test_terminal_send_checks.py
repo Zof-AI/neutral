@@ -180,3 +180,76 @@ async def test_background_send_runs_only_on_the_line_it_was_judged_with(changed:
         await registry.close(_SESSION, "bash", "s1")
     assert judged == [EMPTY_LINE.to_wire()]
     assert ("nothing was sent" in result["output"]) is changed
+
+
+@pytest.mark.parametrize(
+    ("version", "sent", "logged"),
+    [
+        # What a released server without these checks answers.
+        (httpx.Response(200, json={"version": "0.28.0"}), True, 1),
+        (httpx.Response(200, json={"version": "x", "capabilities": ["terminal_line"]}), False, 0),
+        # Nobody can tell what this server supports.
+        (httpx.Response(503), False, 0),
+        (httpx.Response(200, text="<html>"), False, 0),
+        (httpx.Response(200, json={"capabilities": []}), False, 0),
+    ],
+)
+async def test_send_without_a_line_runs_only_for_a_server_that_has_none(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    version: httpx.Response,
+    sent: bool,
+    logged: int,
+) -> None:
+    monkeypatch.setattr("zof_neutral.runner.terminal_lines._logged_old_server", False)
+    spec = AgentSpec(spec_version=1, name="t", terminals={"bash": TerminalEnvSpec(command="cat")})
+    registry = TerminalRegistry()
+    await registry.launch(_SESSION, "bash", "s1", spec.terminals["bash"])
+
+    def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/version":
+            return httpx.Response(version.status_code, content=version.content)
+        return httpx.Response(404, json={})
+
+    async def resolve(agent_id: str, session_id: str | None = None) -> AgentSpec:
+        del agent_id, session_id
+        return spec
+
+    transport = httpx.MockTransport(server)
+    arguments = {"terminal": "bash", "session": "s1", "text": "ls"}
+    call = {"name": "sys_terminal_send", "arguments": arguments}
+    outputs = []
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://server") as upstream:
+            app = create_runner_app(
+                process_manager=_FakeProcessManager(_ScriptedHarnessClient([])),  # type: ignore[arg-type]
+                spec_resolver=resolve,
+                server_client=upstream,
+                terminal_registry=registry,
+            )
+            async with _runner_client(app) as client:
+                session = {"session_id": _SESSION, "agent_id": _AGENT}
+                assert (await client.post("/v1/sessions", json=session)).status_code == 201
+                for _ in range(2):
+                    ran = await client.post(
+                        f"/v1/sessions/{_SESSION}/mcp/execute",
+                        json={"method": "tools/call", "params": call},
+                    )
+                    outputs.append(ran.json()["result"]["output"])
+                line = await client.post(
+                    f"/v1/sessions/{_SESSION}/mcp/execute",
+                    json={"method": "terminal/line", "params": call},
+                )
+    finally:
+        await registry.close(_SESSION, "bash", "s1")
+    expected = '"status": "sent"' if sent else "nothing was sent"
+    assert all(expected in output for output in outputs), outputs
+    assert (
+        sum(
+            "terminal" in record.getMessage()
+            for record in caplog.records
+            if record.name.endswith("terminal_lines")
+        )
+        == logged
+    )
+    assert line.json() == {"result": EMPTY_LINE.to_wire()}

@@ -12,12 +12,15 @@ from zof_neutral.policies.registry import get_registry, load_registry
 from zof_neutral.runtime.policies.command_check import (
     SEVERAL_AGENTS_NOTICE,
     RunningAgent,
+    declared_sub_agents,
     judges_commands,
+    notice_for,
     policy_notice,
     policy_notice_for_all,
     session_notice,
 )
-from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
+from zof_neutral.spec.types import AgentSpec, ExecutorSpec, FunctionPolicySpec, FunctionRef
+from zof_neutral.util.command_check import HookState
 
 _BUILTINS = "zof_neutral.policies.builtins."
 
@@ -94,10 +97,66 @@ def test_several_agents_get_one_line_without_names() -> None:
 )
 def test_a_checked_agent_whose_hook_is_off_gets_the_notice(harness: str, name: str) -> None:
     line = f"{name} doesn't check with Neutral before running commands"
+    agent = RunningAgent(harness, HookState.OFF, "Upgrade it.")
 
-    assert policy_notice(harness, hook_off=True) == f"{line}, so this policy can't stop them."
-    assert session_notice(harness, hook_off=True) == f"{line}, so your policies can't stop them."
-    assert policy_notice_for_all([RunningAgent(harness, hook_off=True)]) is not None
+    assert notice_for([agent]) == f"{line}, so this policy can't stop them. Upgrade it."
+    assert notice_for([agent], in_session=True) == (
+        f"{line}, so your policies can't stop them. Upgrade it."
+    )
+    assert policy_notice_for_all([agent]) == notice_for([agent])
+
+
+def test_a_hook_that_may_fail_is_not_called_off() -> None:
+    agent = RunningAgent("cursor", HookState.CAN_FAIL)
+
+    assert notice_for([agent]) == (
+        "Cursor may run a command when its check fails, so this policy may not stop every command."
+    )
+
+
+@pytest.mark.parametrize(
+    ("harnesses", "expected"),
+    [
+        (
+            ["claude-sdk", "codex", "codex"],
+            "Codex SDK doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
+        (
+            ["codex", "goose-native", "claude-sdk", "kimi"],
+            "Codex SDK, Goose CLI and Kimi SDK don't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
+        (
+            ["codex", "goose"],
+            "Codex SDK doesn't check with Neutral before running commands, "
+            "so this policy can't stop them. "
+            "This policy applies only when Goose asks permission.",
+        ),
+        (
+            ["claude-sdk", "antigravity-native"],
+            "This policy can only warn after Antigravity has run a command.",
+        ),
+        (["claude-sdk", "pi"], None),
+    ],
+)
+def test_each_unchecked_agent_is_named_once(harnesses: list[str], expected: str | None) -> None:
+    assert notice_for([RunningAgent(harness) for harness in harnesses]) == expected
+
+
+def test_declared_sub_agents_are_found_at_every_level() -> None:
+    def agent(harness: str, *children: AgentSpec) -> AgentSpec:
+        executor = ExecutorSpec(config={"harness": harness})
+        return AgentSpec(spec_version=1, executor=executor, sub_agents=list(children))
+
+    root = agent("claude-sdk", agent("pi", agent("codex")), agent("goose"))
+
+    assert [spec.executor.harness_kind for spec in declared_sub_agents(root)] == [
+        "pi",
+        "codex",
+        "goose",
+    ]
+    assert list(declared_sub_agents(None)) == []
 
 
 def test_every_built_in_policy_says_whether_it_judges_commands() -> None:
