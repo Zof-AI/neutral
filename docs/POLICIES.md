@@ -270,7 +270,9 @@ Quoted text, comments and here-document text are not treated as nested commands.
 **CEL rules** see `event.data.arguments.command` exactly as it was sent, so existing rules decide as before. A rule can also use:
 
 - `event.data.shell_commands`: the nested commands as a list of strings, without wrappers such as `sudo`;
-- `event.data.shell_commands_complete`: `false` when part of the command couldn't be read.
+- `event.data.shell_commands_complete`: `false` when part of the command couldn't be read. It is also `false` when a shell tool's command is missing or isn't text, and when a tool Neutral doesn't know as a shell is given a command.
+
+Each listed command leaves out its redirects and assignments (`A=1 echo a > /etc/x` is listed as `echo a`) and keeps its arguments' quotes (`git push "origin"`). To judge those, use `event.data.arguments.command`.
 
 ```cel
 event.type != "tool_call" ? null
@@ -285,10 +287,27 @@ event.type != "tool_call" ? null
 - encoded text, such as base64 that is decoded and run;
 - scripts on disk, and commands run by other programs (`python -c`, `make`, `ssh`, `find -delete`) or wrappers not listed above, such as `doas`, `busybox` or `watch`;
 - aliases, and what a command does once it runs;
-- agents whose shell tool has a name or argument these policies don't know: Qwen Code (`run_shell_command`), Devin (`exec`), Antigravity (`run_command`), Copilot's own shell tool, and ACP agents that name it otherwise;
-- text typed into a terminal with `sys_terminal_send`.
+- agents that don't ask Neutral before running a command; see the table below.
 
 Use a [sandbox](#enforce_sandbox) to limit what an agent can do.
+
+**Text typed into a terminal** with `sys_terminal_send` is judged as a command. Text left on the line, and keys that can change it (such as Tab or Up), ask for approval.
+
+#### Which agents are checked before a command runs
+
+Policies always check Neutral's own tools, such as `sys_os_shell`, before they run. This table is about the shell an agent brings with it.
+
+| Agent | Checked before a command runs? |
+|-------|--------------------------------|
+| Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes |
+| `claude-sdk`, `cursor`, `hermes`, `pi` | Yes |
+| `antigravity`, `openai-agents`, `open-responses` | Yes. They run commands only with Neutral's own tools |
+| `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
+| `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
+| Antigravity in the terminal (`antigravity-native`) | No. A warning appears after the command ran |
+| Cursor, Goose, Kiro and Qwen Code in the terminal (`cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
+| `codex`, `kimi` | No |
+| `zof` | It has no shell |
 
 ### Safety
 
@@ -310,7 +329,7 @@ rate_limit:
 
 #### `ask_on_os_tools`
 
-Requires user approval before any `sys_os_read`, `sys_os_write`, `sys_os_edit`, or `sys_os_shell` tool call. No parameters (direct callable).
+Requires user approval before any `sys_os_read`, `sys_os_write`, `sys_os_edit`, or `sys_os_shell` tool call, and before an agent's own file and shell tools where [Neutral is asked first](#which-agents-are-checked-before-a-command-runs). No parameters (direct callable).
 
 ```yaml
 approve_file_ops:

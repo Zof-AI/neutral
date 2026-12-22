@@ -19,6 +19,8 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_HARNESS,
     OPENCODE_OWN_TOOL_PREFIX,
 )
+from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_calls import TERMINAL_SEND_TOOL, shell_call
 from zof_neutral.policies.schema import (
     PolicyCallable,
     PolicyEvent,
@@ -317,19 +319,13 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
         | _OPENCODE_NATIVE_OS_TOOLS
         | _CODEX_IN_PROCESS_OS_TOOLS
     )
-    if tool in _all_os_tools:
+    # Any harness's shell tool, by its name or the kind its agent declared.
+    call = shell_call(data)
+    if call is not None or tool in _all_os_tools or tool in SHELL_TOOLS:
         args = data.get("arguments", {})
         # Build a short preview of what the tool is doing.
-        if tool in (
-            "sys_os_shell",
-            "Bash",
-            "bash",
-            "Shell",
-            "terminal",
-            "developer__shell",
-            "shell",
-        ):
-            preview = args.get("command", "") if isinstance(args, dict) else ""
+        if tool != TERMINAL_SEND_TOOL and (call is not None or tool in SHELL_TOOLS):
+            preview = call.command if call is not None else ""
         elif tool in ("Grep", "Glob", "search_files", "grep", "glob"):
             preview = args.get("pattern", "") if isinstance(args, dict) else ""
         elif tool == "execute_code":

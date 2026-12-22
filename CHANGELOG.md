@@ -26,6 +26,11 @@ Unreleased until it ships to `main`.
   `gate_pushes: false`, so an unattended run may wait for an approval.
 - CEL rules can read the nested commands as `event.data.shell_commands`.
   Existing rules see the same command text as before.
+- The shell command policies now also see commands from Qwen Code, Devin,
+  Copilot, Antigravity and any ACP agent that declares it runs a command, and
+  text typed into a terminal with `sys_terminal_send`.
+  [docs/POLICIES.md](docs/POLICIES.md) lists which agents are checked before a
+  command runs.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

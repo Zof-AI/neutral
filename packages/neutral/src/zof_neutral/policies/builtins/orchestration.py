@@ -16,6 +16,7 @@ from collections.abc import Callable, Collection
 from typing import Any, TypeAlias
 
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_calls import shell_call
 from zof_neutral.policies.builtins._shell_nesting import nested_commands
 from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
 
@@ -419,17 +420,11 @@ def blast_radius(
             factory params).
         :returns: ALLOW / ASK / DENY decision dict.
         """
-        # Native harnesses use different names for the same command-shaped
-        # shell tool; all are normalized to a ``command`` argument.
-        args = _tool_call(event, _SHELL_TOOLS)
-        if args is None:
+        data = event.get("data") if event.get("type") == "tool_call" else None
+        call = shell_call(data, _SHELL_TOOLS) if isinstance(data, dict) else None
+        if call is None:
             return _ALLOW
-        command = args.get("command")
-        # A Bash / sys_os_shell call always carries a string ``command`` by
-        # contract; a non-str is a malformed payload no pattern can classify, so
-        # there is nothing to gate.
-        if not isinstance(command, str):
-            return _ALLOW
+        command = call.command
         # rm + git push are classified by flag/refspec-robust helpers (a regex
         # missed split/long rm flags, root children, and force/delete refspecs);
         # the remaining regex patterns cover git-reset / gh / infra tools.
@@ -451,7 +446,7 @@ def blast_radius(
                 else deny_reason
             )
             return _decision(normalized_risky_action, f"{reason}: {command!r}")
-        if not nested.complete:
+        if not (nested.complete and call.complete):
             return _decision(
                 normalized_risky_action,
                 f"Part of this command could not be read, so it needs approval: {command!r}",

@@ -63,6 +63,8 @@ _XARGS_VALUE_FLAGS = frozenset(
         "--process-slot-var",
     }
 )
+# What ``find -exec`` and ``xargs -I`` commonly replace with their input.
+_PLACEHOLDERS = frozenset({"{}", "%"})
 # Zsh ones besides "builtin", as "repeat" is.
 _PLAIN_WRAPPERS = frozenset({"builtin", "noglob", "nocorrect"})
 # Files that hold what another command writes.
@@ -816,16 +818,24 @@ class _Reader:
                 # The words before may belong to an assignment such as "a[x y]=1".
                 self._resolve_nested(_Simple(words[index + 1 :]))
                 break
+        after_env = from_input = False
         while words:
             self._charge(len(words))
-            if _APPEND.match(words[0].bare):
+            # ``env`` takes any word with "=" as a variable, whatever its name.
+            if _APPEND.match(words[0].bare) or (after_env and "=" in words[0].value):
                 words = words[1:]
                 continue
             values = [word.value for word in words]
             rest = real_invocation_tokens(values)
-            words = words[len(values) - len(rest) :]
+            skipped = values[: len(values) - len(rest)]
+            after_env = after_env or any(word.rsplit("/", 1)[-1] == "env" for word in skipped)
+            words = words[len(skipped) :]
             if not words:
+                if from_input:
+                    self.found.complete = False
                 return
+            if after_env and "=" in rest[0]:
+                continue
             if is_unresolved_invocation(rest):
                 self._after_unknown_options(words)
                 return
@@ -833,6 +843,8 @@ class _Reader:
                 self.found.complete = False
             head = rest[0].rsplit("/", 1)[-1]
             self._record(head, words, rest)
+            if head in _PLACEHOLDERS:
+                self.found.complete = False
             if head in SHELL_INTERPRETERS:
                 self._shell(rest, simple.scripts)
                 return
@@ -860,6 +872,8 @@ class _Reader:
                 words = words[2:]
             elif head == "xargs":
                 words = words[skip_wrapper_options(rest, 1, _XARGS_VALUE_FLAGS) :]
+                # With no command left after a wrapper, its input names the command.
+                from_input = bool(words)
             else:
                 return
 
@@ -882,6 +896,9 @@ class _Reader:
             # Each of these takes the next word.
             i += option.count("o") + option.count("O")
         if "c" in flags:
+            if i >= len(argv):
+                # What runs it, such as ``xargs``, may add the script.
+                self.found.complete = False
             for script in argv[i : i + 1]:
                 self._nested(script)
         else:

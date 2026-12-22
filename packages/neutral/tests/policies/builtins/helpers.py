@@ -40,6 +40,13 @@ def tool_call_event(
     }
 
 
+def shell_arguments(tool: str, command: str) -> dict[str, Any]:  # type: ignore[explicit-any]
+    """Return the arguments *tool* runs *command* with; a terminal has it typed."""
+    if tool == "sys_terminal_send":
+        return {"terminal": "bash", "session": "s1", "text": command}
+    return {"command": command}
+
+
 def llm_request_event(
     model: str = "gpt-4o",
     messages_count: int = 10,

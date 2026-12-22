@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 
+from tests.policies.builtins.helpers import shell_arguments
 from tests.policies.builtins.helpers import tool_call_event as tc
 from zof_neutral.policies.builtins._shell import (
     SHELL_TOOLS,
@@ -365,7 +366,9 @@ def test_shell_surface_covers_every_harness(tool: str) -> None:
     :param tool: A shell tool name from the shared default set.
     """
     policy = github_policy(write_repos=[_REPO])
-    result = policy(tc(tool, {"command": "git push https://github.com/octo/secret main"}))
+    result = policy(
+        tc(tool, shell_arguments(tool, "git push https://github.com/octo/secret main"))
+    )
     assert result is not None and result["result"] == "DENY"
 
 

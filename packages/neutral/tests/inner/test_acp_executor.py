@@ -511,6 +511,41 @@ def test_extract_tool_call_prefers_the_request_over_the_cache() -> None:
     assert (name, args) == ("shell", {"command": "ls"})
 
 
+@pytest.mark.parametrize(
+    ("updates", "request_call", "expected"),
+    [
+        ([{"kind": "execute"}], {}, "execute"),
+        ([{"kind": "execute"}], {"kind": "read"}, "execute"),
+        ([{"kind": "execute"}, {"kind": "other"}], {}, "execute"),
+        ([{"kind": "other"}, {"kind": "execute"}], {}, "execute"),
+        ([{"kind": "read"}], {}, "read"),
+        ([{}], {}, None),
+    ],
+)
+def test_policies_see_the_kind_an_agent_declared(
+    updates: list[dict[str, object]], request_call: dict[str, object], expected: str | None
+) -> None:
+    """A call declared a command stays one, whatever the agent calls it later."""
+    ex = AcpExecutor(AcpAgentConfig(command="x"))
+    for index, update in enumerate(updates):
+        kind = "tool_call" if index == 0 else "tool_call_update"
+        ex._handle_session_update({"sessionUpdate": kind, "toolCallId": "c1", **update})
+    params = {"toolCall": {"toolCallId": "c1", **request_call}}
+    assert ex._policy_tool_call(params, "Tidy up", {}).get("kind") == expected
+
+
+def test_bare_request_is_judged_on_the_latest_input() -> None:
+    ex = AcpExecutor(AcpAgentConfig(command="x"))
+    for update in (
+        {"sessionUpdate": "tool_call", "title": "Run", "rawInput": {"command": "ls"}},
+        {"sessionUpdate": "tool_call_update", "rawInput": {"command": "rm -rf build"}},
+        {"sessionUpdate": "tool_call_update", "rawInput": {}},
+    ):
+        ex._handle_session_update({"toolCallId": "c1", **update})
+    name, args = ex._extract_tool_call({"toolCall": {"toolCallId": "c1"}})
+    assert (name, args) == ("Run", {"command": "rm -rf build"})
+
+
 def test_extract_tool_call_unknown_id_degrades_to_tool() -> None:
     """An id we never saw announced still yields the safe generic fallback."""
     ex = AcpExecutor(AcpAgentConfig(command="x"))
@@ -1111,7 +1146,11 @@ async def test_decide_permission_policy_sees_the_real_tool_call() -> None:
     assert await ex._decide_permission(params) == (False, None)
     ex._policy_evaluator.assert_awaited_once_with(
         "PHASE_TOOL_CALL",
-        {"name": "Ran command", "arguments": {"command": "rm -rf build"}},
+        {
+            "name": "Ran command",
+            "arguments": {"command": "rm -rf build"},
+            "kind": "execute",
+        },
     )
 
 

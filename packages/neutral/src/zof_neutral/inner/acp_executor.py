@@ -170,6 +170,8 @@ _AGENT_METHOD_SET_MODEL = "session/set_model"
 # ACP tool-call lifecycle statuses (the terminal ones close a tool card).
 _TOOL_STATUS_COMPLETED = "completed"
 _TOOL_STATUS_FAILED = "failed"
+# The ACP tool kind for running a command.
+_TOOL_KIND_EXECUTE = "execute"
 
 # Idle (time-without-progress) timeout for a prompt turn, in seconds.
 # Some ACP agents stay silent while an external interaction is pending, so
@@ -558,6 +560,7 @@ class AcpExecutor(Executor):
         # request that names only the id can still say what is about to run.
         self._tool_names: dict[str, str] = {}
         self._tool_inputs: dict[str, _AcpJsonObject] = {}
+        self._tool_kinds: dict[str, str] = {}
 
         # Context-window size (tokens) reported via ``usage_update``; surfaced by
         # :meth:`max_context_tokens` so the UI context meter fills.
@@ -1193,6 +1196,28 @@ class AcpExecutor(Executor):
             args = cached if isinstance(cached, dict) else {}
         return str(name), args
 
+    def _note_tool_kind(self, call_id: str, update: _AcpJsonObject) -> None:
+        """Remember the kind declared for a call; one declared a command stays one."""
+        kind = update.get("kind")
+        if isinstance(kind, str) and self._tool_kinds.get(call_id) != _TOOL_KIND_EXECUTE:
+            self._tool_kinds[call_id] = kind
+
+    def _policy_tool_call(
+        self, params: _AcpJsonObject, tool_name: str, tool_input: _AcpJsonObject
+    ) -> _AcpJsonObject:
+        """The call as policies see it, with the kind the agent declared for it."""
+        call: _AcpJsonObject = {"name": tool_name, "arguments": tool_input}
+        tool_call = params.get("toolCall") or {}
+        call_id = tool_call.get("toolCallId")
+        kinds = (
+            tool_call.get("kind"),
+            self._tool_kinds.get(call_id) if isinstance(call_id, str) else None,
+        )
+        declared = [kind for kind in kinds if isinstance(kind, str) and kind]
+        if declared:
+            call["kind"] = _TOOL_KIND_EXECUTE if _TOOL_KIND_EXECUTE in declared else declared[0]
+        return call
+
     @property
     def _bypass_permissions(self) -> bool:
         """Whether the user opted out of approval cards for this agent.
@@ -1306,7 +1331,7 @@ class AcpExecutor(Executor):
             action: str | None
             try:
                 verdict = await policy_eval(
-                    "PHASE_TOOL_CALL", {"name": tool_name, "arguments": tool_input}
+                    "PHASE_TOOL_CALL", self._policy_tool_call(params, tool_name, tool_input)
                 )
                 action = getattr(verdict, "action", None)
             except Exception as exc:  # noqa: BLE001 — fail open to elicitation
@@ -1570,6 +1595,7 @@ class AcpExecutor(Executor):
         self._system_prompt_sent = False
         self._tool_names.clear()
         self._tool_inputs.clear()
+        self._tool_kinds.clear()
         self._bridge_tool_aliases = frozenset()
 
     def _handle_session_update(self, update: _AcpJsonObject) -> list[ExecutorEvent]:
@@ -1630,6 +1656,7 @@ class AcpExecutor(Executor):
             if isinstance(call_id, str) and call_id:
                 self._tool_names[call_id] = str(name)
                 self._tool_inputs[call_id] = args
+                self._note_tool_kind(call_id, update)
                 metadata: _AcpJsonObject = {"call_id": call_id}
                 # An agent-native tool ran inside the agent's own loop and never
                 # round-trips Zof Neutral dispatch. Leaving its id in the correlation
@@ -1640,12 +1667,18 @@ class AcpExecutor(Executor):
         elif update_type == _UPDATE_TOOL_CALL_UPDATE:
             call_id = update.get("toolCallId")
             status = update.get("status")
+            if isinstance(call_id, str) and call_id in self._tool_names:
+                # A bare permission request is judged on what the agent said last.
+                if isinstance(latest := update.get("rawInput"), dict) and latest:
+                    self._tool_inputs[call_id] = latest
+                self._note_tool_kind(call_id, update)
             if isinstance(call_id, str) and status in (
                 _TOOL_STATUS_COMPLETED,
                 _TOOL_STATUS_FAILED,
             ):
                 name = self._tool_names.pop(call_id, "tool")
                 self._tool_inputs.pop(call_id, None)
+                self._tool_kinds.pop(call_id, None)
                 events.append(
                     ToolCallComplete(
                         name=name,

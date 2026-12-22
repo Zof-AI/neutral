@@ -98,7 +98,7 @@ try:
 except ImportError:
     celpy = None  # type: ignore[assignment]
 
-from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_calls import may_run_a_command, shell_call
 from zof_neutral.policies.builtins._shell_nesting import nested_commands
 from zof_neutral.policies.function import _build_event
 from zof_neutral.policies.schema import (
@@ -388,14 +388,13 @@ def _cel_event(event: PolicyEvent, expression: str) -> dict[str, object]:
 
 def _shell_commands(data: Mapping[str, object]) -> dict[str, object]:
     """Return the commands nested in a shell tool's command, for rules that name them."""
-    arguments = data.get("arguments")
-    command = arguments.get("command") if isinstance(arguments, dict) else None
-    if data.get("name") not in SHELL_TOOLS or not isinstance(command, str):
-        return {"shell_commands": [], "shell_commands_complete": True}
-    found = nested_commands(command)
+    call = shell_call(data)
+    if call is None:
+        return {"shell_commands": [], "shell_commands_complete": not may_run_a_command(data)}
+    found = nested_commands(call.command)
     return {
         "shell_commands": [nested.text for nested in found.commands],
-        "shell_commands_complete": found.complete,
+        "shell_commands_complete": found.complete and call.complete,
     }
 
 

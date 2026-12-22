@@ -11278,9 +11278,13 @@ def _build_evaluation_context(
         tool_name = raw_tool_name if isinstance(raw_tool_name, str) else ""
         raw_args = structured_data.get("arguments")
         args = raw_args if isinstance(raw_args, dict) else {}
+        content: dict[str, Any] = {"name": tool_name, "arguments": args}
+        # An ACP agent's tool name is free text; the kind it declares says what the call is.
+        if isinstance(kind := structured_data.get("kind"), str):
+            content["kind"] = kind
         return EvaluationContext(
             phase=phase,
-            content={"name": tool_name, "arguments": args},
+            content=content,
             tool_name=tool_name or None,
             actor=actor,
             model=hook_model,
