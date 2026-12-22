@@ -4979,7 +4979,7 @@ describe("NewChatLandingScreen", () => {
     renderLanding();
 
     const picker = screen.getByTestId("new-chat-landing-agent-select");
-    expect(picker).not.toHaveTextContent("Claude Code");
+    expect(picker).toHaveTextContent("Claude Code· Opus 4.8");
     expect(picker).not.toHaveTextContent("Default");
     expect(picker).toHaveAccessibleName("Claude Code, Model Opus 4.8");
     // The hover summary is a styled tooltip with bold keys, never the
@@ -13022,7 +13022,7 @@ describe("NewChatLandingScreen bundle-agent Smart Routing", () => {
     saveConfig();
 
     const chip = screen.getByTestId("new-chat-landing-agent-select");
-    expect(chip).toHaveTextContent("PollyCodex");
+    expect(chip).toHaveTextContent("Polly· Codex");
     fireEvent.pointerEnter(chip);
     fireEvent.focus(chip);
     const tooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");

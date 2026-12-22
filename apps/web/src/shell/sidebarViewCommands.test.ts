@@ -87,7 +87,7 @@ describe("sidebarViewCommands", () => {
       "Session List: Sort by": "Updated",
       "Session List: Property visibility: Last Updated Time": "Off",
       "Session List: Property visibility: Environment": "Off",
-      "Session List: Property visibility: Harness": "Off",
+      "Session List: Property visibility: Agent": "Off",
       "Session List: Property visibility: Project": "Off",
       "Session List: Property visibility: Repo": "On",
       "Session List: Property visibility: Branch": "Off",
