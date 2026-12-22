@@ -19,6 +19,9 @@ sandbox:
     # With network: egress, only these hosts (exact, or *.domain); [] allows
     # none, and leaving it out allows any public address.
     # egress_allow_hosts: [github.com, "*.github.com", pypi.org, registry.npmjs.org]
+    # Under gVisor the egress proxy resolves names itself (Docker's DNS is out of
+    # its reach): by default with this server's resolvers, else 8.8.8.8/8.8.4.4.
+    # egress_dns: [10.0.0.2]
     # auto uses gVisor (runsc), else rootless Docker, else user namespaces;
     # runsc requires gVisor; default skips gVisor. Plain rootful Docker is
     # refused unless allow_shared_kernel is true (or the compose overlay's

@@ -761,6 +761,7 @@ def build_gateway_spec(
     runtime: str | None = None,
     deny: Sequence[str] = (),
     allow_hosts: Sequence[str] | None = None,
+    dns: Sequence[str] = (),
     extra_relays: Sequence[tuple[int, str]] = (),
     extra_hosts: Sequence[str] = (),
 ) -> dict[str, Any]:
@@ -775,6 +776,7 @@ def build_gateway_spec(
         + "".join(f" --deny {shlex.quote(item)}" for item in deny)
         + (" --restrict-hosts" if allow_hosts is not None else "")
         + "".join(f" --allow-host {shlex.quote(item)}" for item in allow_hosts or ())
+        + "".join(f" --dns {shlex.quote(item)}" for item in dns)
     )
     spec = build_container_spec(
         image=image,
@@ -827,6 +829,25 @@ if {egress!r}:
     print("internet-ok" if via_proxy("example.com:443") else "internet-failed")
 """
     return ["bash", "-lc", f"exec python3 -c {shlex.quote(script)}"]
+
+
+# What Docker itself falls back to when the host has no usable resolver.
+_DOCKER_FALLBACK_RESOLVERS: tuple[str, ...] = ("8.8.8.8", "8.8.4.4")
+
+
+def _host_resolvers(resolv_conf: Path = Path("/etc/resolv.conf")) -> list[str]:
+    """This server's non-loopback nameservers; inside a container usually none (127.0.0.11)."""
+    try:
+        lines = resolv_conf.read_text().splitlines()
+    except OSError:
+        return []
+    found = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == "nameserver" and _is_ip(fields[1]):
+            if not ipaddress.ip_address(fields[1]).is_loopback:
+                found.append(fields[1])
+    return found
 
 
 def _server_addresses() -> list[str]:
@@ -945,6 +966,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         allow_shared_kernel: bool | None = None,
         max_lifetime_s: int | None = None,
         egress_allow_hosts: Sequence[str] | None = None,
+        egress_dns: Sequence[str] | None = None,
         max_concurrent: int | None = None,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -1003,6 +1025,13 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 REASON_CONFIG_INVALID,
                 "sandbox.docker.egress_allow_hosts applies only with network: egress",
             )
+        for item in egress_dns or ():
+            if not _is_ip(item):
+                raise DockerSandboxError(
+                    REASON_CONFIG_INVALID,
+                    f"sandbox.docker.egress_dns entry '{item}' is not an IP address",
+                )
+        self._egress_dns = tuple(egress_dns or ())
         # None: any public host. Empty: no external host at all.
         self._egress_allow_hosts = (
             tuple(egress_allow_hosts) if egress_allow_hosts is not None else None
@@ -1400,6 +1429,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 runtime=runtime,
                 deny=self._host_denylist(engine, gateway_network) if egress else (),
                 allow_hosts=self._egress_allow_hosts if egress else None,
+                dns=self._egress_resolvers(runtime) if egress else (),
                 extra_relays=extra_relays,
                 extra_hosts=[f"{server_container}:{server_ip}"] if server_ip else (),
             )
@@ -1435,6 +1465,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         finally:
             with _capacity_lock:
                 _inflight.discard(sandbox_id)
+
+    def _egress_resolvers(self, runtime: str | None) -> tuple[str, ...]:
+        """Resolvers the egress proxy asks itself; none where Docker's embedded DNS works."""
+        if self._egress_dns:
+            return self._egress_dns
+        if runtime != "runsc":
+            return ()
+        # gVisor's netstack can't reach Docker's embedded DNS (127.0.0.11).
+        return tuple(_host_resolvers()) or _DOCKER_FALLBACK_RESOLVERS
 
     @staticmethod
     def _pin_gateway_names(
