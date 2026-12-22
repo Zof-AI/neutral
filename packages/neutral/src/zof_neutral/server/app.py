@@ -2421,7 +2421,9 @@ def create_app(
         session_title_instructions,
     )
 
-    resolved_server_config = load_server_config() if server_config is None else server_config
+    resolved_server_config = (
+        load_server_config(strict=True) if server_config is None else server_config
+    )
     branding_snapshot = load_branding_snapshot(resolved_server_config)
     picker_curation = load_picker_curation(resolved_server_config)
     title_instructions = session_title_instructions(resolved_server_config)

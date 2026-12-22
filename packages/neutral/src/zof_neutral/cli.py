@@ -173,6 +173,7 @@ def _resolve_server_configuration(
     """Resolve file settings and storage locations once for startup."""
     from zof_neutral.server.server_config import (
         SESSION_TITLE_INSTRUCTIONS_KEY,
+        ServerConfigError,
         load_server_config,
     )
 
@@ -195,7 +196,10 @@ def _resolve_server_configuration(
         # Without -c, create_app gets the resolved server config (ZOF_NEUTRAL_CONFIG
         # or <data_dir>/config.yaml); the user config only fills in
         # session_title_instructions when the server config leaves it unset.
-        resolved_server_config = dict(load_server_config())
+        try:
+            resolved_server_config = dict(load_server_config(strict=True))
+        except ServerConfigError as exc:
+            raise click.ClickException(str(exc)) from None
         title_instructions = _load_global_config().get(SESSION_TITLE_INSTRUCTIONS_KEY)
         if title_instructions is not None:
             resolved_server_config.setdefault(SESSION_TITLE_INSTRUCTIONS_KEY, title_instructions)

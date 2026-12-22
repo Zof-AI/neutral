@@ -129,7 +129,7 @@ def _resolve_config() -> _ResolvedConfig:
     # ZOF_NEUTRAL_CONFIG) — the same experience a laptop gets from
     # `zof-neutral server -c`. Secrets stay in the environment:
     # DATABASE_URL (carries the password) and the cookie / OIDC secrets.
-    cfg = load_server_config()
+    cfg = load_server_config(strict=True)
 
     # DATABASE_URL is env-first (compose/PaaS inject it; it's a secret),
     # with `database_uri:` in the config as a fallback for self-managed DBs.
