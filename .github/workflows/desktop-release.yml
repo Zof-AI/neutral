@@ -10,12 +10,19 @@ on:
       py: { description: "Python test files", default: "" }
       repeat: { description: "run the Python files this many times", default: "1" }
       note: { description: "which change this is for", default: "" }
+      shards: { description: "split web and Python tests into this many parallel jobs", default: "1" }
 permissions:
   contents: read
 env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}", NODE_OPTIONS: "--max-old-space-size=12288" }
 jobs:
-  web:
-    if: inputs.types == 'yes' || inputs.web != ''
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { list: "${{ steps.s.outputs.list }}" }
+    steps:
+      - id: s
+        run: echo "list=[$(seq -s, 1 "${{ inputs.shards }}")]" >> "$GITHUB_OUTPUT"
+  types:
+    if: inputs.types == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -25,14 +32,29 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: 22 }
       - run: git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter web
-      - if: inputs.types == 'yes'
-        run: pnpm --filter web run type-check; s=$?; echo "GATE types exit=$s"; exit $s
+      - run: pnpm --filter web run type-check; s=$?; echo "GATE types exit=$s"; exit $s
         shell: bash {0}
-      - if: "!cancelled() && inputs.web != ''"
-        run: cd "$([ -d apps/web ] && echo apps/web || echo web)" && pnpm exec vitest run $WEB; s=$?; echo "GATE web exit=$s"; exit $s
+  web:
+    needs: plan
+    if: inputs.web != ''
+    strategy: { fail-fast: false, matrix: { shard: "${{ fromJSON(needs.plan.outputs.list) }}" } }
+    name: web ${{ matrix.shard }}/${{ inputs.shards }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - run: git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter web
+      - run: cd "$([ -d apps/web ] && echo apps/web || echo web)" && pnpm exec vitest run --shard=${{ matrix.shard }}/${{ inputs.shards }} $WEB; s=$?; echo "GATE web shard ${{ matrix.shard }} exit=$s"; exit $s
         shell: bash {0}
   python:
+    needs: plan
     if: inputs.py != ''
+    strategy: { fail-fast: false, matrix: { shard: "${{ fromJSON(needs.plan.outputs.list) }}" } }
+    name: python ${{ matrix.shard }}/${{ inputs.shards }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -48,7 +70,9 @@ jobs:
         env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
       - run: |
           source .venv/bin/activate; worst=0
-          for n in $(seq "$REPEAT"); do python -m pytest -q -n 4 --dist loadfile --timeout=180 -p no:cacheprovider -rfE $PY; s=$?; echo "GATE python run $n exit=$s"; [ $s = 0 ] || worst=$s; done
+          FILES=$(python -m pytest --collect-only -q -p no:cacheprovider $PY 2>/dev/null | grep '::' | cut -d: -f1 | sort -u | awk -v i=${{ matrix.shard }} -v n=${{ inputs.shards }} 'NR%n==i%n')
+          echo "shard ${{ matrix.shard }}: $(echo "$FILES" | wc -w) files"
+          for n in $(seq "$REPEAT"); do python -m pytest -q -n 4 --dist loadfile --timeout=180 -p no:cacheprovider -rfE $FILES; s=$?; echo "GATE python run $n exit=$s"; [ $s = 0 ] || worst=$s; done
           exit $worst
         shell: bash {0}
         env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
