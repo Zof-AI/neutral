@@ -1129,8 +1129,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         except DockerUnavailableError as exc:
             raise DockerSandboxError(
                 REASON_DOCKER_UNAVAILABLE,
-                "cannot reach the Docker daemon. Mount the Docker socket into the server "
-                f"container or set sandbox.docker.docker_host ({exc})",
+                "cannot reach the Docker daemon. Is Docker running? Start it (Docker "
+                "Desktop on a laptop). If the server runs in a container, mount the Docker "
+                f"socket into it or set sandbox.docker.docker_host ({exc})",
             ) from None
         except DockerApiError as exc:
             raise DockerSandboxError(

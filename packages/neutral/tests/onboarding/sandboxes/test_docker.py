@@ -1039,6 +1039,7 @@ def test_docker_check_reports_an_unreachable_daemon(monkeypatch: pytest.MonkeyPa
     )
     assert result.exit_code == 1
     assert "docker_unavailable" in result.output
+    assert "Is Docker running?" in result.output
     assert "Traceback" not in result.output
 
 
