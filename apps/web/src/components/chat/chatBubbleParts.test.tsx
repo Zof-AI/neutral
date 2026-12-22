@@ -1720,6 +1720,38 @@ describe("AssistantBubble read aloud", () => {
   });
 });
 
+describe("a start failure the session got past", () => {
+  const reply: Bubble = {
+    ...errorBubble(),
+    responseId: "resp_reply",
+    stableId: "reply",
+    lifecycle: "completed",
+    items: [{ kind: "text", itemId: "reply", text: "Done.", final: true }],
+  };
+  const user: Bubble = { kind: "user", itemId: "user_1", content: [] };
+  const shown = (committed: Bubble[], failed: PendingInput[] = []) =>
+    withUncommittedUserBubbles(committed, [], failed, null);
+  const busy = errorBubble("sandbox_at_capacity");
+
+  it("is gone once the agent has answered", () => {
+    expect(shown([busy, user, reply])).toEqual([user, reply]);
+  });
+
+  it("stays while nothing has answered, or a message is still undelivered", () => {
+    const current = [reply, user, busy];
+    expect(shown(current)).toBe(current);
+    const waiting = [busy, user];
+    expect(shown(waiting)).toBe(waiting);
+    const lost = { pendingId: "pending_first", content: [] };
+    expect(shown([busy, user, reply], [lost])).toContain(busy);
+  });
+
+  it("leaves other errors in the history", () => {
+    const committed = [errorBubble("startup_input_failed"), user, reply];
+    expect(shown(committed)).toBe(committed);
+  });
+});
+
 describe("undelivered startup messages", () => {
   const lost = {
     pendingId: "pending_first",
