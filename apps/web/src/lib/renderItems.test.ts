@@ -86,6 +86,24 @@ describe("a room's Zof run and its posted result", () => {
     expect(bubblesEqual(done[0]!, cards(buildBubbles(after, null, cache))[0]!)).toBe(true);
   });
 
+  it("settles a plan card once its asker started that request, and marks older waiting ones", () => {
+    const request = { kind: "routine", name: "checkout" };
+    const ask = (id: string, asked_by: string, name = "checkout") =>
+      item(id, "zof_test_request", {
+        outcome: "needs_confirmation",
+        message: "A plan is waiting.",
+        asked_by,
+        request: { ...request, name },
+      });
+    const run = item("i_run", "zof_test_run", { asked_by: "a", request });
+    const items = [ask("q1", "a"), ask("q2", "b"), ask("q3", "a", "refund"), run, ask("q4", "a")];
+    const states = cards(buildBubbles(itemsToBlocks(items, "room-1"), null)).map(
+      (b) => b.kind === "zof_test_run" && b.plan,
+    );
+    // Only the asker's newest waiting plan is read from Zof on its own.
+    expect(states).toEqual(["started", "newest", "older", undefined, "newest"]);
+  });
+
   it("gives each of two runs its own result", () => {
     const of = (id: string, resource_type: string, run: string, resource: object) =>
       ({
