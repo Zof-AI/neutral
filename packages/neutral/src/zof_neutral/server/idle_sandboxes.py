@@ -13,6 +13,8 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Any
 
+import cachetools
+
 from zof_neutral.db.db_models import workspace_scope
 from zof_neutral.db.utils import now_epoch
 from zof_neutral.db.workspace_cache import WorkspaceScopedCache
@@ -31,6 +33,8 @@ _MAX_SESSIONS = 200
 _RUNNER_READ_TIMEOUT_S = 5.0
 # A message just handed to a runner shows as a running turn a moment later.
 _SETTLE_S = 10
+# Whoever brought a runner online or closed a terminal gets this long to use the sandbox.
+_HANDOVER_S = 60
 # Neutral's own agent screen, which like a native agent's waits for messages.
 _REPL_TERMINAL_NAME = "tui"
 
@@ -48,6 +52,10 @@ class IdleSandboxes:
         self._stopping: WorkspaceScopedCache[str, asyncio.Event] = WorkspaceScopedCache()
         # Session id -> open terminals and runner wakes.
         self._in_use: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
+        # Sessions whose use ended within the last _HANDOVER_S.
+        self._just_used: WorkspaceScopedCache[str, bool] = WorkspaceScopedCache(
+            lambda: cachetools.TTLCache(maxsize=4096, ttl=_HANDOVER_S)
+        )
 
     # ── what holds a sandbox ────────────────────────────
 
@@ -78,6 +86,7 @@ class IdleSandboxes:
         try:
             yield waited
         finally:
+            self._just_used[conv.id] = True
             left = self._in_use.get(conv.id, 1) - 1
             if left > 0:
                 self._in_use[conv.id] = left
@@ -306,7 +315,10 @@ class IdleSandboxes:
             or (launch is not None and not launch.settled.is_set())
             or (
                 not archived
-                and _session_status_from_cache(session_id, row.live_status) == "running"
+                and (
+                    session_id in self._just_used
+                    or _session_status_from_cache(session_id, row.live_status) == "running"
+                )
             )
         )
 

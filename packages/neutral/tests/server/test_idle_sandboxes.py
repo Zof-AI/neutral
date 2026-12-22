@@ -353,6 +353,9 @@ async def test_an_attached_terminal_keeps_the_sandbox(world):
     host = world.hosts.get_host(conv.host_id)
     async with world.idle.using(conv):
         assert await world.idle.stop_if_idle(host) is False
+    # What was just opened or woken is about to be used.
+    assert await world.idle.stop_if_idle(host) is False
+    world.idle._just_used.clear()
     assert await world.idle.stop_if_idle(host) is True
 
 
@@ -428,8 +431,10 @@ async def test_bringing_a_runner_online_waits_out_a_stop_and_holds_off_the_next(
         await asyncio.sleep(0.05)
         assert held == []
     await connecting
-    # While the runner comes up the sandbox is in use; afterwards it can stop again.
+    # In use while the runner comes up and is handed its work; later it can stop again.
     assert held == [False]
+    assert await world.idle.stop_if_idle(host) is False
+    world.idle._just_used.clear()
     assert await world.idle.stop_if_idle(host) is True
 
 
@@ -475,6 +480,14 @@ async def test_archiving_frees_the_slot_even_with_finished_helpers(world, monkey
     sandbox = world.sandbox(conv)
     assert await _archive(world, conv) is True
     assert world.launcher.stopped == [sandbox] and world.launcher.terminated == []
+
+
+async def test_archiving_frees_the_slot_of_a_sandbox_just_used(world, monkeypatch):
+    monkeypatch.setattr(_SlotLauncher, "stop_when_archived", lambda self, **_: True)
+    conv = await world.session()
+    async with world.idle.using(conv):
+        pass
+    assert await _archive(world, conv) is True
 
 
 async def test_archiving_leaves_a_sandbox_a_helper_or_another_session_uses(world, monkeypatch):
