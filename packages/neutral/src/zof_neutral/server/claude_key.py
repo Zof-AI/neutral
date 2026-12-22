@@ -160,20 +160,17 @@ def claude_credential_resolver(
 ) -> OwnerResolver | None:
     """A person's own key for their boxes, else the server's credential; ``None`` with neither.
 
-    Both come back as ``{"api_key": value}``; the proxy picks the header from the value.
+    Both come back as ``{"api_key": value}``; the proxy picks the header from the value. A store
+    fault raises rather than fall back, so a person with a saved key is never billed to the
+    server's credential without knowing; the proxy refuses that request and retries next time.
     """
     if people is None and server is None:
         return None
 
     def resolve(user_id: str) -> Mapping[str, object] | None:
-        if people is not None:
-            try:
-                found = people(user_id)
-            except Exception:  # noqa: BLE001 - the store's message may quote what it read
-                _logger.warning("could not read a saved Claude key; using the server's own")
-                found = None
-            if found:
-                return found
+        found = people(user_id) if people is not None else None
+        if found:
+            return found
         value = server.resolve() if server is not None else None
         return {"api_key": value} if value else None
 

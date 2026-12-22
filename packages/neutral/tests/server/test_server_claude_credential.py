@@ -133,19 +133,21 @@ def test_a_persons_own_key_wins_then_the_server_credential(
     assert resolve("bob@example.com") == {"api_key": OAUTH_TOKEN}
 
 
-def test_a_failing_key_store_falls_back_to_the_server_credential(
+def test_a_failing_key_store_fails_closed_instead_of_using_the_server_credential(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Alice may have a saved key; the server's credential must not silently stand in for it.
     monkeypatch.setenv("SERVER_CLAUDE_KEY", API_KEY)
 
     def broken(_user: str) -> None:
-        raise RuntimeError(PERSON_KEY)
+        raise RuntimeError("store down")
 
     resolve = claude_credential_resolver(
         broken, ServerClaudeCredential("api_key", "env:SERVER_CLAUDE_KEY")
     )
     assert resolve is not None
-    assert resolve("alice@example.com") == {"api_key": API_KEY}
+    with pytest.raises(RuntimeError):
+        resolve("alice@example.com")
 
 
 def test_with_neither_there_is_no_resolver_or_no_credential(

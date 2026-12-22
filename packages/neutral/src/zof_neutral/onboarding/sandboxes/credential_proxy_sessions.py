@@ -637,14 +637,26 @@ def box_has_claude_setup(
 ) -> bool:
     """Whether a box starts with a Claude credential route or the operator's own Claude setup.
 
-    Own setup means an Anthropic provider or a Claude binding in the box config, or an
-    ``ANTHROPIC_*`` / ``CLAUDE_CODE_USE_*`` setting in its environment.
+    Own setup means an Anthropic provider or a Claude binding in the box config, or a Claude
+    sign-in setting in its environment (``ANTHROPIC_*``, ``CLAUDE_CODE_USE_*``,
+    ``CLAUDE_CODE_OAUTH_TOKEN``), with or without the ``ZOF_NEUTRAL_`` prefix.
     """
     if credential:
         return True
-    if any(name.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_")) for name in env_names):
+    if any(_is_claude_env_name(name) for name in env_names):
         return True
     return _config_has_claude(host_config or {})
+
+
+# Exact names Claude Code signs in with, besides the ANTHROPIC_* and CLAUDE_CODE_USE_* families.
+_CLAUDE_ENV_NAMES: Final = frozenset(
+    {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"}
+)
+
+
+def _is_claude_env_name(name: str) -> bool:
+    bare = name.removeprefix("ZOF_NEUTRAL_")
+    return bare in _CLAUDE_ENV_NAMES or bare.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))
 
 
 def _config_has_claude(config: dict[str, object]) -> bool:

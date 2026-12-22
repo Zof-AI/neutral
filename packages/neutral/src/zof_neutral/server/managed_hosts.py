@@ -3552,10 +3552,10 @@ async def _claude_key_source(
     owner: str,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
 ) -> ClaudeKeySource | None:
-    """The owner's own Claude key for this box's proxy, re-read each minute; ``None`` without one.
+    """The box's Claude credential for its proxy, re-read each minute; ``None`` without one.
 
-    Only proxied boxes get it, and only when the owner has a key now, so a box without one
-    keeps the server's own Claude setup. A store fault at launch means no key, never a shared one.
+    The owner's own key, else the server's ``sandbox.claude`` credential. Only proxied boxes get
+    it. A store fault at launch means no credential, never the server's in place of the owner's.
     """
     if not _uses_credential_proxy(launcher):
         return None

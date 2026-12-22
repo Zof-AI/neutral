@@ -264,3 +264,21 @@ def test_with_the_relay_on_claude_uses_the_server_credential_and_codex_the_relay
     box = _box_text(engine)
     assert OAUTH_TOKEN not in box and OWN_CLAUDE_PROVIDER in box
     sessions.require_box_claude("host_1", "claude-native", None)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+        "ZOF_NEUTRAL_CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_USE_BEDROCK",
+    ],
+)
+def test_a_box_env_that_signs_claude_in_counts_as_its_own_setup(name: str) -> None:
+    assert sessions.box_has_claude_setup(None, [name], credential=False)
+
+
+def test_unrelated_box_env_does_not_count_as_a_claude_setup() -> None:
+    assert not sessions.box_has_claude_setup(None, ["LANG", "CLAUDE_CONFIG_DIR"], credential=False)
