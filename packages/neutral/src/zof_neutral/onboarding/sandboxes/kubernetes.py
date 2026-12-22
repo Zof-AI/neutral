@@ -67,7 +67,11 @@ from zof_neutral.host.identity import (
     HOST_NAME_ENV_VAR,
     HOST_TOKEN_ENV_VAR,
 )
-from zof_neutral.host.identity_env import GIT_PROXY_URL_ENV_VAR, MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.host.identity_env import (
+    GIT_PROXY_URL_ENV_VAR,
+    MANAGED_BOX_ENV_VAR,
+    MANAGED_SANDBOX_ENV_VAR,
+)
 from zof_neutral.onboarding.sandboxes.base import (
     DEFAULT_HOST_IMAGE,
     SandboxHostLauncher,
@@ -285,6 +289,7 @@ _RESERVED_ENV_NAMES: frozenset[str] = frozenset(
     {
         "HOME",
         MANAGED_SANDBOX_ENV_VAR,
+        MANAGED_BOX_ENV_VAR,
         HOST_ID_ENV_VAR,
         HOST_NAME_ENV_VAR,
         HOST_TOKEN_ENV_VAR,
@@ -1049,6 +1054,7 @@ def build_job_manifest(
     host_env: list[dict[str, object]] = [
         {"name": "HOME", "value": _HOME_DIR},
         {"name": MANAGED_SANDBOX_ENV_VAR, "value": "1"},
+        {"name": MANAGED_BOX_ENV_VAR, "value": "1"},
         {"name": HOST_ID_ENV_VAR, "value": host_id},
         {"name": HOST_NAME_ENV_VAR, "value": host_name},
         {

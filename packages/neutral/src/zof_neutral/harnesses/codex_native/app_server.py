@@ -36,7 +36,7 @@ from cachetools import TTLCache
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed
 
-from zof_neutral.host.identity_env import in_managed_sandbox
+from zof_neutral.host.identity_env import in_launcher_managed_box
 from zof_neutral.models import model_catalog
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_ENV_VAR
 from zof_neutral.util.env_credentials import static_printf_secret
@@ -4585,7 +4585,7 @@ def build_codex_native_server(
                 'sandbox_mode="danger-full-access"',
             ]
         )
-    elif in_managed_sandbox():
+    elif in_launcher_managed_box():
         # Threads this app-server starts itself match the box's terminal (managed_box_codex_args).
         config_overrides.append(MANAGED_BOX_CODEX_SANDBOX)
     # Every launch is explicit: the resolved model rides argv (``-c model=``)
@@ -5516,9 +5516,10 @@ _SANDBOX_CONFIG_KEYS = frozenset({"sandbox_mode", "default_permissions"})
 def managed_box_codex_args(args: Sequence[str]) -> list[str]:
     """*args* with Codex's sandbox choice replaced by ``danger-full-access`` in a managed box.
 
-    Outside a managed box (``IS_SANDBOX=1``), *args* come back unchanged.
+    Outside a box our launcher started (``in_launcher_managed_box``), *args* come back
+    unchanged; a devcontainer's ``IS_SANDBOX=1`` alone keeps Codex's own sandbox.
     """
-    if not in_managed_sandbox():
+    if not in_launcher_managed_box():
         return list(args)
     kept: list[str] = []
     index = 0
