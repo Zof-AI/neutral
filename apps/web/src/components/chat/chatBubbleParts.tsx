@@ -370,7 +370,11 @@ export function buildUndeliveredBubbles(
 function isStartupFailureBubble(bubble: Bubble): boolean {
   return (
     bubble.kind === "assistant" &&
-    bubble.items.some((item) => item.kind === "error" && item.code === "startup_input_failed")
+    bubble.items.some(
+      (item) =>
+        item.kind === "error" &&
+        (item.code === "startup_input_failed" || item.code === "sandbox_at_capacity"),
+    )
   );
 }
 

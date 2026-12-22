@@ -1690,6 +1690,8 @@ def test_cap_zero_refuses_every_launch() -> None:
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "sandbox_at_capacity"
+    # No slot will ever free up, so idle sandboxes must not be stopped for one.
+    assert not isinstance(excinfo.value, SandboxCapacityError)
     assert not engine.containers
 
 

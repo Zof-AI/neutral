@@ -397,7 +397,14 @@ the header menu), and each place is a separate entry point.
   decides so), archiving also stops the managed sandbox when no other session
   uses it (another session on the host, or a side chat or sub-agent of the
   session, keeps it running); the next message after an unarchive resumes it,
-  unless the managed sandbox reaper has terminated it by then.
+  unless the managed sandbox reaper has terminated it by then. Docker sandboxes
+  always stop on archive, and only a side chat or sub-agent still at work keeps
+  one running.
+- `busy-sandboxes`: when a new or waking session finds every Docker sandbox in
+  use, the server stops the longest-idle one and takes its place. A stopped
+  sandbox keeps its files, and its session's next message starts it again. If
+  all are working, the session shows "All sandboxes are busy. Try again when one
+  frees up."; sending again or Resume session tries again in the same session.
 - `row-quick-actions`: sidebar rows show hover Pin and Archive buttons beside the
   "…" menu. Settings → Appearance → Sidebar → Show Pin and Archive buttons on
   session rows (on by default) turns them off, leaving both actions in the row

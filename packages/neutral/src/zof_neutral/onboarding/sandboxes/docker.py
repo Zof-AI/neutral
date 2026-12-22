@@ -1823,7 +1823,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 if c.get("State") not in ("exited", "dead")
             } - {sandbox_id}
             if len(live | _inflight) >= self._max_concurrent:
-                raise DockerCapacityError(
+                # With no slots at all, stopping idle sandboxes would free none.
+                refusal = DockerCapacityError if self._max_concurrent else DockerSandboxError
+                raise refusal(
                     REASON_AT_CAPACITY,
                     f"this Docker host is at its limit of {self._max_concurrent} running "
                     "sandboxes (sandbox.docker.max_concurrent); try again shortly, when a "

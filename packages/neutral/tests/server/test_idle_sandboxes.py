@@ -200,6 +200,47 @@ async def test_a_sandbox_of_another_workspace_can_be_released(world):
     assert world.launcher.stopped == [other_sandbox]
 
 
+async def test_waking_hands_the_new_proxy_its_repositories_and_credentials(world, monkeypatch):
+    # Stopping the sandbox ended its proxy and revoked what that one held.
+    from zof_neutral.inner.git_token_sources import OwnerGitTokens
+    from zof_neutral.onboarding.sandboxes.types import RepoWorkspace
+    from zof_neutral.server import zof_repository_binding as binding
+    from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
+
+    async def no_control_plane():
+        return binding.FixedRepositories(None)
+
+    monkeypatch.setattr(binding, "lookup_from_env", no_control_plane)
+    conv = await world.session()
+    await world.idle.stop_if_idle(world.hosts.get_host(conv.host_id))
+    capabilities = replace(world.launcher.capabilities, uses_credential_proxy=True)
+    monkeypatch.setattr(_SlotLauncher, "capabilities", capabilities)
+    started: list[dict[str, Any]] = []
+
+    def start_host(_self, _sandbox_id, **kwargs):
+        started.append(kwargs)
+        world.hosts.upsert_on_connect(
+            host_id=kwargs["host_id"], name=kwargs["host_name"], user_id=_OWNER
+        )
+        return "/workspace"
+
+    monkeypatch.setattr(_SlotLauncher, "start_host", start_host)
+    repo = RepoWorkspace(url="https://github.com/acme/widgets.git", branch=None, repo_name="w")
+    config = replace(
+        world.config,
+        owner_credentials={
+            "github": lambda _owner: {"token": "gho_fake"},
+            CLAUDE_KEY_CREDENTIAL: lambda _owner: {"api_key": "sk-ant-fake"},
+        },
+    )
+    await resume_managed_host(conv.host_id, world.hosts, config, repos=[repo], force=True)
+
+    [start] = started
+    assert list(start["repos"]) == [repo]
+    assert isinstance(start["git_tokens"], OwnerGitTokens)
+    assert start["claude_key"] is not None
+
+
 def _running(world, conv, monkeypatch):
     world.conversations.set_session_live_status(conv.id, "running")
 
@@ -360,6 +401,36 @@ async def test_a_message_arriving_while_its_sandbox_stops_waits_for_it(world):
     assert early == [False, False, False]
     assert await asyncio.gather(*waits) == [True, True, True]
     assert await world.idle.wait_until_stopped(conv) is False
+
+
+async def test_bringing_a_runner_online_waits_out_a_stop_and_holds_off_the_next(
+    world, monkeypatch
+):
+    conv = await world.session()
+    host = world.hosts.get_host(conv.host_id)
+    held: list[bool] = []
+
+    async def connect(**_kwargs):
+        held.append(await world.idle.stop_if_idle(host))
+        return None, conv
+
+    monkeypatch.setattr(orchestration, "_ensure_runner_connected", connect)
+    with world.idle._hold(conv.host_id, [conv.id]):
+        connecting = asyncio.create_task(
+            orchestration.ensure_runner_connected(
+                session_id=conv.id,
+                conv=conv,
+                app_state=world.state,
+                conversation_store=world.conversations,
+                runner_router=None,
+            )
+        )
+        await asyncio.sleep(0.05)
+        assert held == []
+    await connecting
+    # While the runner comes up the sandbox is in use; afterwards it can stop again.
+    assert held == [False]
+    assert await world.idle.stop_if_idle(host) is True
 
 
 async def test_a_failed_stop_tries_the_next_and_frees_waiting_messages(world, monkeypatch):

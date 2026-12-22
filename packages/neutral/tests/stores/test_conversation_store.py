@@ -7588,10 +7588,15 @@ def test_fork_only_dropped_label_keys_match_sandbox_repo_constant() -> None:
     from zof_neutral.server.managed_hosts import (
         MANAGED_REPO_LABEL_KEY,
         REQUESTED_HOST_ID_LABEL_KEY,
+        SANDBOX_PROVIDER_LABEL_KEY,
+        SANDBOX_REFUSED_BUSY_LABEL_KEY,
     )
     from zof_neutral.stores.conversation_store import _FORK_ONLY_DROPPED_LABEL_KEYS
 
     assert MANAGED_REPO_LABEL_KEY in _FORK_ONLY_DROPPED_LABEL_KEYS
+    # A fork makes its own launch: neither the source's provider nor its refusal applies.
+    assert SANDBOX_PROVIDER_LABEL_KEY in _FORK_ONLY_DROPPED_LABEL_KEYS
+    assert SANDBOX_REFUSED_BUSY_LABEL_KEY in _FORK_ONLY_DROPPED_LABEL_KEYS
     assert REQUESTED_HOST_ID_LABEL_KEY in _FORK_ONLY_DROPPED_LABEL_KEYS
 
 

@@ -38,6 +38,7 @@ import { DisabledActionTooltip } from "@/components/DisabledActionTooltip";
 import { useScopedConversationId } from "@/components/chat/conversationScope";
 import { copyText } from "@/lib/clipboard";
 import { getSessionSignInLink, SIGN_IN_EXPIRED_CODE } from "@/lib/sessionsApi";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { useChatStore } from "@/store/chatStore";
 import { useForkDialog } from "@/shell/ForkDialogContext";
 import type { RelatedRenderError, RenderErrorDetails } from "@/lib/renderItems";
@@ -76,6 +77,7 @@ interface ErrorBannerProps {
  * two in sync.
  */
 const FAILURE_CODE_DESCRIPTIONS: Record<string, string> = {
+  sandbox_at_capacity: SANDBOXES_BUSY_MESSAGE,
   required_terminal_exited:
     "The agent's terminal exited unexpectedly, so the session can't continue.",
   terminal_launch_failed: "The agent's terminal couldn't be started on the host.",
@@ -126,6 +128,7 @@ const COMPACTION_MODEL_FAILED_CODE = "codex_compaction_model_failed";
 const NEUTRAL_TONE_CODES = new Set(["budget_exhausted", COMPACTION_MODEL_FAILED_CODE]);
 
 const RETRYABLE_ERROR_CODES = new Set([
+  "sandbox_at_capacity",
   "required_terminal_exited",
   "terminal_launch_failed",
   "runner_disconnected",
@@ -160,6 +163,8 @@ const UNAVAILABLE_OUTPUT =
 const EMPTY_RELATED_ERRORS: RelatedRenderError[] = [];
 
 function errorHeadline(error: RenderErrorDetails): string {
+  // Says it all in one line, whichever code it came with.
+  if (error.message === SANDBOXES_BUSY_MESSAGE) return error.message;
   return (
     error.title ||
     FAILURE_CODE_DESCRIPTIONS[error.code] ||
@@ -373,7 +378,8 @@ export function ErrorBanner({
     [parsed.lastOutput, parsed.terminal],
   );
   // The hint already shows this card's error and cause, so its Message section would repeat them.
-  const inlineMessage = code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause);
+  const inlineMessage =
+    (code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause)) || message === SANDBOXES_BUSY_MESSAGE;
   const expandable = !inlineMessage || relatedDetails.length > 0 || diagnostics.length > 0;
   const [expanded, setExpanded] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);

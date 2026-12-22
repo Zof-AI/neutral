@@ -2443,8 +2443,9 @@ def register_events_routes(
             may_wait_for_startup
             and SANDBOX_REFUSED_BUSY_LABEL_KEY in conv.labels
             and relaunch_busy_sandbox is not None
-            and await relaunch_busy_sandbox(cast("Request", request), session_id)
         ):
+            await relaunch_busy_sandbox(cast("Request", request), session_id)
+            # Read again either way: a message sent alongside may have started it.
             conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
         if (held := await wait_for_startup(conv)) is not None:
             return held
