@@ -140,6 +140,7 @@ import { SHELL_MENTION_REFUSAL } from "@/components/composer/composerHighlight";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
+import { fetchClaudeKeyStatus } from "@/lib/claudeKey";
 import { authenticatedFetch, getCurrentUserId, resolveIdentity } from "@/lib/identity";
 import { sandboxSessionCatalogKey, writeModelCatalogCache } from "@/lib/modelCatalogCache";
 import { BACKGROUND_SESSION_TITLES_STORAGE_KEY } from "@/lib/backgroundSessionTitlesPreferences";
@@ -350,6 +351,9 @@ vi.mock("@/hooks/useHostFilesystem", () => ({
 }));
 // Mocked so it doesn't hit authenticatedFetch (which would pollute the
 // call list the create-flow assertions index into positionally).
+vi.mock("@/lib/claudeKey", () => ({
+  fetchClaudeKeyStatus: vi.fn(async () => ({ sandboxes_without_claude: [] })),
+}));
 vi.mock("@/hooks/useHostWorktrees", async (importOriginal) => ({
   ...(await importOriginal<typeof HostWorktreesModule>()),
   useHostWorktrees: vi.fn(),
@@ -6782,18 +6786,12 @@ describe("NewChatLandingScreen", () => {
     { missing: ["docker"], agent: "a2", shown: false },
   ])("says Claude Code has no key before sending, without blocking it: %o", async (scenario) => {
     localStorage.setItem(LAST_AGENT_KEY, scenario.agent);
-    authenticatedFetchMock.mockImplementation(async (url) =>
-      Response.json(
-        url === "/v1/connections/claude/status"
-          ? {
-              enabled: true,
-              connected: false,
-              connected_at: null,
-              sandboxes_without_claude: scenario.missing,
-            }
-          : {},
-      ),
-    );
+    vi.mocked(fetchClaudeKeyStatus).mockClear().mockResolvedValueOnce({
+      enabled: true,
+      connected: false,
+      connected_at: null,
+      sandboxes_without_claude: scenario.missing,
+    });
     renderLanding({
       managed_sandboxes_enabled: true,
       sandbox_provider: "docker",
@@ -6808,9 +6806,7 @@ describe("NewChatLandingScreen", () => {
       );
     } else {
       if (scenario.agent === "a1") {
-        await waitFor(() =>
-          expect(authenticatedFetchMock).toHaveBeenCalledWith("/v1/connections/claude/status"),
-        );
+        await waitFor(() => expect(fetchClaudeKeyStatus).toHaveBeenCalled());
       }
       await act(async () => {});
       expect(screen.queryByTestId("new-chat-landing-claude-key")).toBeNull();
