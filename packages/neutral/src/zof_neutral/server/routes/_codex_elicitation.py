@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
@@ -846,7 +847,8 @@ def _codex_command_preview(params: dict[str, Any]) -> str | None:
     if isinstance(command, list) and command:
         parts = [part for part in command if isinstance(part, str)]
         if parts:
-            return " ".join(parts)
+            # Quoted, so an argument holding spaces or operators still reads as one argument.
+            return shlex.join(parts)
     return None
 
 

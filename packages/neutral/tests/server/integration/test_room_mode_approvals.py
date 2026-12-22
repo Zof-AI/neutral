@@ -174,7 +174,7 @@ async def test_session_outside_a_room_still_offers_auto_mode(
 ) -> None:
     session_id = await _room_session(client, db_uri, {})
     prompt = asyncio.create_task(_next_prompt(session_id))
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.05)  # custom-lint: disable=sleep-then-assert -- subscribe first
     hook = asyncio.create_task(
         client.post(
             f"/v1/sessions/{session_id}/hooks/permission-request",

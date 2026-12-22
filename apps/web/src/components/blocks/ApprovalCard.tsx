@@ -77,6 +77,7 @@ import { askUserQuestionSignature } from "@/lib/askUserQuestionDrafts";
 import { splitSentSessionMentions } from "@/lib/composerMentions";
 import { isNativePolicyName, nativeCodingAgentForPolicyName } from "@/lib/nativeCodingAgents";
 import { type BashCommandSubject, bashCommandOf } from "@/lib/approvalSubject";
+import { revealHiddenCharacters } from "@/lib/hiddenCharacters";
 import { formatPreview } from "@/lib/previewFormat";
 import { type FullRequest, getFullRequest } from "@/lib/sessionsApi";
 import type { RenderItem } from "@/lib/renderItems";
@@ -795,10 +796,12 @@ export function ApprovalCard({
   // approvals get a dedicated command render below, so showing the
   // transport JSON would expose unrelated ids and duplicate details.
   // A Bash prompt shows its command as text with real line breaks, not as the JSON preview.
-  const shellCommand = useMemo(
-    () => (fullRequest ? null : bashCommandOf(contentPreview)),
-    [contentPreview, fullRequest],
-  );
+  const shellCommand = useMemo(() => {
+    if (!fullRequest) return bashCommandOf(contentPreview);
+    // Text after the call, such as its folder, can't be split off, so that stays as it came.
+    const whole = bashCommandOf(fullRequest.text);
+    return whole?.requestTruncated ? null : whole;
+  }, [contentPreview, fullRequest]);
   const formattedPreview =
     isAskUserQuestion ||
     isExitPlanMode ||
@@ -1233,7 +1236,7 @@ export function ApprovalCard({
               <>
                 {codexCommand.reason && <span>{codexCommand.reason}</span>}
                 <pre className="max-h-64 overflow-auto rounded bg-muted px-2 py-1 font-mono text-sm whitespace-pre-wrap">
-                  {codexCommand.command}
+                  {revealHiddenCharacters(codexCommand.command)}
                 </pre>
                 {codexCommand.cwd && (
                   <span>
@@ -1349,7 +1352,9 @@ export function ApprovalCard({
               <ElicitationMessage message={message} className="whitespace-pre-line" />
             )}
             <pre className="max-h-64 overflow-y-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap break-words">
-              {isCodexCommandApproval ? codexCommand.command : contentPreview}
+              {revealHiddenCharacters(
+                isCodexCommandApproval ? codexCommand.command : contentPreview,
+              )}
             </pre>
             {readOnly ? (
               waitingForEditor
@@ -1402,7 +1407,7 @@ export function ApprovalCard({
             <span>Codex wants to run this command.</span>
             {codexCommand.reason && <span className="text-foreground">{codexCommand.reason}</span>}
             <pre className="max-h-64 overflow-auto rounded bg-muted px-2 py-1 font-mono text-sm text-foreground whitespace-pre-wrap">
-              {codexCommand.command}
+              {revealHiddenCharacters(codexCommand.command)}
             </pre>
             {codexCommand.cwd && (
               <span className="text-sm">
