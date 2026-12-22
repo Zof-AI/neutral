@@ -38,7 +38,7 @@ import type * as AgentLabelsModule from "@/lib/agentLabels";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
 
@@ -55,6 +55,8 @@ vi.mock("@/lib/routing", () => ({
   useLocation: () => ({ hash: "", state: null }),
   useReplaceSearchParams: () => replaceSearchParamsMock,
   useNavigate: () => vi.fn(),
+  // The home Tests teaser links to /tests.
+  Link: ({ to, ...rest }: ComponentProps<"a"> & { to: string }) => <a href={to} {...rest} />,
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
