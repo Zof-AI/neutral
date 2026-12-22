@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from typing import Any, Final
 
@@ -22,6 +23,24 @@ REQUEST_CHANGED = "This request changed. Reload to see the current request."
 REQUEST_NOT_NAMED = "This page is out of date. Reload to see the current request."
 REQUEST_CUT_SHORT = "Open the full request before approving it."
 REQUEST_GONE = "This request was already answered or is no longer waiting."
+
+
+# Controls, text-direction marks and invisible characters, which can hide or reorder what a
+# card shows. Emoji joiners stay, since they are common in ordinary text.
+_HIDING_CHARACTERS = re.compile(
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180b-\u180f\u200b\u200e\u200f"
+    "\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e0fff]"
+)
+
+
+def show_hidden_characters(text: str) -> str:
+    """Write characters that would hide text as ``\\uXXXX``, which also keeps JSON valid."""
+
+    def escaped(match: re.Match[str]) -> str:
+        units = match[0].encode("utf-16-be")
+        return "".join(f"\\u{units[i]:02x}{units[i + 1]:02x}" for i in range(0, len(units), 2))
+
+    return _HIDING_CHARACTERS.sub(escaped, text)
 
 
 def request_digest(request: Mapping[str, Any]) -> str:
@@ -82,7 +101,7 @@ def _full_request_text(params: Mapping[str, Any]) -> str:
             lines.append(f"{label}: {value}")
     if questions := params.get("ask_user_question"):
         lines.append(json.dumps(questions, indent=2, ensure_ascii=False))
-    text = "\n\n".join(line for line in lines if line)
+    text = show_hidden_characters("\n\n".join(line for line in lines if line))
     # An unpaired surrogate can't be sent as UTF-8.
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
@@ -120,6 +139,9 @@ def seal_request(
             "shown": {key: value for key, value in params.items() if key != "native_delivery"},
         }
     )
+    for key in ("message", "content_preview"):
+        if isinstance(params.get(key), str):
+            params[key] = show_hidden_characters(params[key])
     preview = params.get("content_preview")
     cut = isinstance(preview, str) and len(preview) > SHOWN_REQUEST_MAX_CHARS
     full_text = _full_request_text(params)

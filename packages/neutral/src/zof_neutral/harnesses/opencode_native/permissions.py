@@ -84,6 +84,41 @@ def session_permission_rules(user_rules: PermissionRules) -> list[dict[str, obje
     return rules
 
 
+# The command as it will run. ``command`` keeps the parts OpenCode named, one per line, so
+# policies judge both and a server that predates this argument judges what it always did.
+EXACT_COMMAND_ARGUMENT = "exact_command"
+# Matching parts takes quadratic time on repetitive text, and it runs on the runner's event loop.
+_MAX_MATCHED_COMMAND_CHARS = 8_000
+
+
+def command_has_parts(command: str, parts: Sequence[str]) -> bool:
+    """
+    Whether *command* can be what OpenCode asks about: every part is in it, in order.
+
+    A plugin may rewrite a command before OpenCode asks, which the tool call doesn't show.
+
+    :param command: The command from the tool call, e.g. ``"ls && rm x"``.
+    :param parts: The request's resources, e.g. ``["ls", "rm x"]``; a nested part such as
+        ``$(...)`` follows the part that holds it.
+    :returns: ``False`` when a part is missing, there is none to compare, or the command is too
+        long to check.
+    """
+    if len(command) > _MAX_MATCHED_COMMAND_CHARS:
+        return False
+    start = 0
+    for part in parts:
+        words = part.split()
+        if not words:
+            return False
+        # OpenCode may join a part's words with single spaces; quoted text isn't a command.
+        text = r"(?:\s|\\\n)+".join(re.escape(word) for word in words)
+        found = re.compile(rf"(?<![\w\"'./-]){text}(?![\w./-])").search(command, start)
+        if found is None:
+            return False
+        start = found.start() + 1
+    return bool(parts)
+
+
 def approval_card(action: str, arguments: Mapping[str, object]) -> _JsonObject | None:
     """
     How an approval card shows an OpenCode command or edit, in the shapes Claude's and Codex's use.
@@ -94,8 +129,15 @@ def approval_card(action: str, arguments: Mapping[str, object]) -> _JsonObject |
         with its diff, or ``None`` to show the call as it is.
     """
     command = arguments.get("command")
-    if action == "shell" and isinstance(command, str):
-        return {"content_preview": f"Bash({json.dumps({'command': command})})"}
+    exact = arguments.get(EXACT_COMMAND_ARGUMENT)
+    if action == "shell" and isinstance(exact, str):
+        return {"content_preview": f"Bash({json.dumps({'command': exact})})"}
+    if action == "shell":
+        notice = (
+            "Exact command not available. What runs may differ from these parts, "
+            "which OpenCode named without the operators that join them:"
+        )
+        return {"content_preview": f"{notice}\n\n{command or '(none)'}"}
     metadata = arguments.get("metadata")
     if action != "edit" or not isinstance(metadata, Mapping):
         return None
@@ -252,18 +294,23 @@ _SINGLE_RESOURCE_ARGUMENT = {
 }
 
 
-def policy_arguments(request: OpenCodePermissionRequest) -> _JsonObject:
+def policy_arguments(
+    request: OpenCodePermissionRequest, *, command: str | None = None
+) -> _JsonObject:
     """
     Build policy ``data.arguments`` for a v2 permission request.
 
     :param request: The parsed permission request.
+    :param command: For ``shell``, the exact command from the matching tool call. A request's
+        own resources are only its parts: OpenCode drops the operators between them.
     :returns: Action-specific arguments, e.g. ``{"command": "ls"}`` for ``shell``.
     """
     action = request.action or ""
     resources = request.resources
     first = resources[0] if resources else None
     if action == "shell":
-        return {"command": "\n".join(resources)} if resources else {}
+        parts: _JsonObject = {"command": "\n".join(resources)} if resources else {}
+        return parts if command is None else {**parts, EXACT_COMMAND_ARGUMENT: command}
     if action in _PATH_ACTIONS:
         if first is None:
             return {}
@@ -292,6 +339,7 @@ def normalize_for_policy(
     *,
     zof_neutral_session_id: str,
     workspace: str | None,
+    shell_command: str | None = None,
 ) -> _JsonObject:
     """
     Build a Zof Neutral policy-evaluation input from a permission request.
@@ -304,9 +352,10 @@ def normalize_for_policy(
     :param request: The normalized OpenCode permission request.
     :param zof_neutral_session_id: Owning Zof Neutral conversation id.
     :param workspace: Session working directory, when known.
+    :param shell_command: The exact command a ``shell`` request asks about, when known.
     :returns: A flat dict suitable for policy evaluation.
     """
-    arguments = policy_arguments(request)
+    arguments = policy_arguments(request, command=shell_command)
     command = arguments.get("command")
     path = arguments.get("path")
     url = arguments.get("url")

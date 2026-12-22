@@ -18,6 +18,8 @@
 // never adds, drops, or reorders content, so truncated previews stay
 // verbatim — just readable.
 
+import { revealHiddenCharacters } from "./hiddenCharacters";
+
 const INDENT = "  ";
 
 /**
@@ -93,6 +95,10 @@ function formatJsonish(text: string): string {
  * server cap cut off mid-token); anything else is returned unchanged.
  */
 export function formatPreview(raw: string): string {
+  return revealHiddenCharacters(formatted(raw));
+}
+
+function formatted(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
   if (trimmed[0] === "{" || trimmed[0] === "[") {

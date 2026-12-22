@@ -7,6 +7,18 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Fixed
+
+- OpenCode's approval card shows the exact command that will run, with its
+  operators (`&&`, `||`, `;`, `|`), instead of a list of its parts. When the
+  exact command isn't known, the card says so. Policies check both the exact
+  command and its parts, and the stricter answer wins.
+- Approval cards show hidden and text-direction characters as their codes.
+- An approval card for a long command opens in full before it can be approved;
+  it no longer ends silently after 1,024 characters.
+- Codex command approvals keep argument quotes, and Hermes ones keep line
+  breaks.
+
 ## [2026-12-22] — 0.28.0: Claude Code in sandboxes, and clearer Zof refusals
 
 ### Added
