@@ -48,6 +48,7 @@ from zof_neutral.harness_availability import (
     HARNESS_CLI_UNRESPONSIVE,
     HARNESS_NEEDS_AUTH,
     HARNESS_TMUX_UNAVAILABLE,
+    HARNESS_VERSION_TOO_HIGH,
     HARNESS_VERSION_TOO_LOW,
 )
 from zof_neutral.harnesses.claude_native import PEER_MESSAGE_WAKE_KIND, PEER_MESSAGE_WAKE_TEXT
@@ -12966,6 +12967,7 @@ _NATIVE_UNAVAILABLE_READINESS: frozenset[object] = frozenset(
         HARNESS_CLI_UNRESPONSIVE,
         HARNESS_NEEDS_AUTH,
         HARNESS_VERSION_TOO_LOW,
+        HARNESS_VERSION_TOO_HIGH,
         HARNESS_TMUX_UNAVAILABLE,
     }
 )

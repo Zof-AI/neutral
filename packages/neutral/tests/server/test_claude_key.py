@@ -91,6 +91,42 @@ def test_a_subscription_token_is_refused_with_a_plain_reason(db_uri: str) -> Non
     assert client.get(f"{PREFIX}/status").json()["connected"] is False
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"api_key": "sk-ant-api03-" + "x" * 2000},
+        {"api_key": KEY, "extra": KEY},
+        {"key": KEY},
+        {"api_key": 12345},
+    ],
+    ids=["too-long", "extra-field", "wrong-field", "not-a-string"],
+)
+def test_a_bad_body_gets_a_plain_422_that_never_echoes_it(db_uri: str, body: object) -> None:
+    client = _client(db_uri)
+    reply = client.put(PREFIX, json=body, headers=SAME_ORIGIN)
+    assert reply.status_code == 422
+    assert reply.json() == {
+        "code": "invalid_claude_key_request",
+        "detail": "That doesn't look like a Claude API key. Copy it again from the Claude "
+        "Console.",
+    }
+    assert reply.headers["cache-control"] == "no-store"
+    assert KEY not in reply.text and "xxxxxxxx" not in reply.text
+    assert client.get(f"{PREFIX}/status").json()["connected"] is False
+
+
+def test_a_body_that_is_not_json_gets_the_same_plain_422(db_uri: str) -> None:
+    client = _client(db_uri)
+    reply = client.put(
+        PREFIX,
+        content=f'{{"api_key": "{KEY}"',
+        headers={**SAME_ORIGIN, "Content-Type": "application/json"},
+    )
+    assert reply.status_code == 422
+    assert reply.json()["code"] == "invalid_claude_key_request"
+    assert KEY not in reply.text
+
+
 def test_an_agent_cannot_read_set_or_remove_a_key(db_uri: str) -> None:
     client = _client(db_uri)
     agent = {**SAME_ORIGIN, ORCHESTRATION_SOURCE_HEADER: "session-1"}

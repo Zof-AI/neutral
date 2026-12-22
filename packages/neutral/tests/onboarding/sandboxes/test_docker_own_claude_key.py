@@ -91,7 +91,11 @@ def _token(sandbox_id: str) -> str:
 def _owner_box(engine: FakeEngine, key: list[str | None], **kwargs: object) -> str:
     launcher = _launcher(engine)
     sandbox_id = launcher.provision("s")
-    _start(launcher, sandbox_id, claude_key=lambda: key[0], **kwargs)
+
+    async def claude_key() -> str | None:
+        return key[0]
+
+    _start(launcher, sandbox_id, claude_key=claude_key, **kwargs)
     return sandbox_id
 
 
@@ -283,4 +287,7 @@ def test_relay_harnesses_keep_the_relay_while_claude_uses_the_owner_key() -> Non
 
 
 def _own_route() -> ModelRoute:
-    return sessions.own_claude_route(lambda: OWNER_KEY)
+    async def claude_key() -> str | None:
+        return OWNER_KEY
+
+    return sessions.own_claude_route(claude_key)

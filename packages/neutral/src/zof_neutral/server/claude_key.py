@@ -1,8 +1,8 @@
 """Each person's own Claude API key, kept encrypted on this server for their own sandboxes.
 
-The key never enters a sandbox: the sandbox's credential proxy reads it per request and only
-for boxes the key's owner launched. A Claude subscription token is refused, because Anthropic
-doesn't allow apps to store or forward those.
+The key never enters a sandbox: the sandbox's credential proxy reads it at most once a minute,
+and only for boxes the key's owner launched. A Claude subscription token is refused, because
+Anthropic doesn't allow apps to store or forward those.
 """
 
 from __future__ import annotations

@@ -3539,7 +3539,7 @@ async def _claude_key_source(
     owner: str,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
 ) -> ClaudeKeySource | None:
-    """The owner's own Claude key for this box's proxy, read per request; ``None`` without one.
+    """The owner's own Claude key for this box's proxy, re-read each minute; ``None`` without one.
 
     Only proxied boxes get it, and only when the owner has a key now, so a box without one
     keeps the server's own Claude setup. A store fault at launch means no key, never a shared one.
@@ -3562,7 +3562,11 @@ async def _claude_key_source(
     except Exception:  # noqa: BLE001 - the store's message may quote what it read
         _logger.warning("could not read the session owner's Claude key; launching without it")
         return None
-    return read if present else None
+    if not present:
+        return None
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import CachedClaudeKey
+
+    return CachedClaudeKey(read, present)
 
 
 async def _register_and_start_host(

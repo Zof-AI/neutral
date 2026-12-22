@@ -929,6 +929,23 @@ function harnessWarningMessage(
       </>
     );
   }
+  if (reason === "version-too-high" && !!harness && isNativeOpenCodeHarness(harness)) {
+    return (
+      <>
+        {agentName} on {hostName} is newer than supported — run{" "}
+        <code>npm i -g @opencode/cli@2.0.32</code> or <code>zof-neutral setup</code> on that
+        machine.
+      </>
+    );
+  }
+  if (reason === "version-too-high") {
+    return (
+      <>
+        {agentName} on {hostName} is newer than supported — run <code>zof-neutral setup</code> to
+        install a supported version.
+      </>
+    );
+  }
   // Native harnesses run in tmux on the host. The desktop app keeps the PATH it
   // started with, so a tmux installed later may need an app restart to be seen.
   if (reason === "tmux-unavailable") {

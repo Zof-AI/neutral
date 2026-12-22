@@ -36,8 +36,10 @@ from zof_neutral.harness_accounts import HarnessAccounts, normalize_harness_acco
 from zof_neutral.harness_availability import (
     HARNESS_CLI_UNRESPONSIVE,
     HARNESS_TMUX_UNAVAILABLE,
+    HARNESS_VERSION_TOO_HIGH,
     HARNESS_VERSION_TOO_LOW,
     HarnessAvailability,
+    HarnessUnavailableReason,
     is_harness_availability,
 )
 from zof_neutral.host.harness_startup import HarnessStartup
@@ -1977,8 +1979,13 @@ HostFrame = (
 
 
 # Older servers reject a readiness frame holding a state they don't know, so an
-# unresponsive CLI travels as "version-too-low" plus this list for newer servers.
+# unresponsive or too-new CLI travels as "version-too-low" plus a list for newer servers.
 _CLI_UNRESPONSIVE_HARNESSES_KEY = "cli_unresponsive_harnesses"
+_VERSION_TOO_HIGH_HARNESSES_KEY = "version_too_high_harnesses"
+_COMPATIBLE_STATES: dict[HarnessUnavailableReason, str] = {
+    HARNESS_CLI_UNRESPONSIVE: _CLI_UNRESPONSIVE_HARNESSES_KEY,
+    HARNESS_VERSION_TOO_HIGH: _VERSION_TOO_HIGH_HARNESSES_KEY,
+}
 
 
 def _encode_configured_harnesses(
@@ -1992,19 +1999,23 @@ def _encode_configured_harnesses(
     """
     if configured_harnesses is None:
         return {"configured_harnesses": None}
-    unresponsive = [
-        harness
-        for harness, availability in configured_harnesses.items()
-        if availability == HARNESS_CLI_UNRESPONSIVE
-    ]
-    if not unresponsive:
+    fields: _JsonObject = {}
+    for state, key in _COMPATIBLE_STATES.items():
+        harnesses = [
+            h for h, availability in configured_harnesses.items() if availability == state
+        ]
+        if harnesses:
+            fields[key] = harnesses
+    if not fields:
         return {"configured_harnesses": configured_harnesses}
     return {
         "configured_harnesses": {
-            harness: HARNESS_VERSION_TOO_LOW if harness in unresponsive else availability
+            harness: HARNESS_VERSION_TOO_LOW
+            if isinstance(availability, str) and availability in _COMPATIBLE_STATES
+            else availability
             for harness, availability in configured_harnesses.items()
         },
-        _CLI_UNRESPONSIVE_HARNESSES_KEY: unresponsive,
+        **fields,
     }
 
 
@@ -4469,12 +4480,15 @@ def _decode_configured_harnesses(msg: _JsonObject) -> dict[str, HarnessAvailabil
     :returns: The readiness map, or ``None`` when absent or malformed.
     """
     configured_harnesses = _optional_str_availability_map(msg, "configured_harnesses")
-    unresponsive = msg.get(_CLI_UNRESPONSIVE_HARNESSES_KEY)
-    if configured_harnesses is None or not isinstance(unresponsive, list):
-        return configured_harnesses
-    for harness in unresponsive:
-        if isinstance(harness, str) and harness in configured_harnesses:
-            configured_harnesses[harness] = HARNESS_CLI_UNRESPONSIVE
+    if configured_harnesses is None:
+        return None
+    for state, key in _COMPATIBLE_STATES.items():
+        listed = msg.get(key)
+        if not isinstance(listed, list):
+            continue
+        for harness in listed:
+            if isinstance(harness, str) and harness in configured_harnesses:
+                configured_harnesses[harness] = state
     return configured_harnesses
 
 
