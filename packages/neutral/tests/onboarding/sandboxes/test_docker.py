@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -1335,6 +1336,68 @@ def test_docker_check_runs_the_probe_and_prints_config(
     assert "gVisor" in result.output
     assert "cloud metadata" in result.output
     assert "provider: docker" in result.output
+
+
+@pytest.mark.parametrize("several", [False, True])
+def test_docker_check_uses_the_servers_sandbox_settings_and_flags_win(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, several: bool
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli_sandbox import sandbox
+
+    settings = {
+        "image": "registry.example.com/host:1",
+        "instance": "team",
+        "network": "egress",
+        "egress_allow_hosts": ["example.com"],
+        "server_container": "from-config",
+    }
+    entry = {"provider": "docker", "docker": settings}
+    section = {
+        "server_url": SERVER_URL,
+        **({"providers": [entry, {"provider": "kubernetes"}]} if several else entry),
+    }
+    config = tmp_path / "config.yaml"
+    config.write_text(json.dumps({"sandbox": section}))
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(config))
+    seen: list[tuple[Any, str]] = []
+
+    def diagnose(self: Any, *, server_url: str, probe: bool) -> list[tuple[bool, str]]:
+        seen.append((self, server_url))
+        return [(True, "checked")]
+
+    monkeypatch.setattr(docker_sbx.DockerSandboxLauncher, "diagnose", diagnose)
+
+    result = CliRunner().invoke(sandbox, ["docker-check"])
+    assert result.exit_code == 0, result.output
+    assert "Add this to the server config" not in result.output
+    flags = ["--network", "none", "--server-container", "mine", "--server-url", "http://other:1"]
+    result = CliRunner().invoke(sandbox, ["docker-check", *flags])
+    assert result.exit_code == 0, result.output
+
+    (configured, url), (flagged, flagged_url) = seen
+    assert configured._resolve_image() == flagged._resolve_image() == "registry.example.com/host:1"
+    assert configured._instance_id() == flagged._instance_id() == "team"
+    assert (configured._network, configured._server_container) == ("egress", "from-config")
+    assert (flagged._network, flagged._server_container) == ("none", "mine")
+    assert (url, flagged_url) == (SERVER_URL, "http://other:1")
+
+
+def test_docker_check_reports_a_server_config_it_cannot_use(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli_sandbox import sandbox
+
+    config = tmp_path / "config.yaml"
+    config.write_text(json.dumps({"sandbox": {"provider": "docker", "server_url": SERVER_URL, "docker": {"imag": "x"}}}))
+    monkeypatch.setenv("ZOF_NEUTRAL_CONFIG", str(config))
+    result = CliRunner().invoke(sandbox, ["docker-check"])
+    assert result.exit_code == 1
+    assert "imag" in result.output
+    assert "Traceback" not in result.output
 
 
 # ── isolation ──────────────────────────────────────────

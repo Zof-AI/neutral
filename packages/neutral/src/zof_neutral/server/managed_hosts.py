@@ -1895,7 +1895,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         )
         token_ttl_s = KUBERNETES_MANAGED_TOKEN_TTL_S
     elif provider == "docker":
-        launcher_factory = _docker_launcher_factory(raw)
+        launcher_factory = docker_launcher_factory(raw)
         token_ttl_s = DOCKER_MANAGED_TOKEN_TTL_S
     elif provider in community:
         # A provider contributed through the `zof_neutral.sandbox_providers`
@@ -1968,7 +1968,7 @@ def _reject_unknown_keys(mapping: dict[str, object], allowed: set[str], path: st
         )
 
 
-def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHostLauncher]:
+def docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHostLauncher]:
     """Validate the ``sandbox.docker`` block and build its launcher factory."""
     from zof_neutral.onboarding.sandboxes.docker import (
         MAX_LIFETIME_LIMIT_S,
