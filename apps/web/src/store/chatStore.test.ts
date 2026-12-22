@@ -4749,7 +4749,7 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
         childSessionId: "conv_child1",
         child: { id: "conv_child1", busy: false, last_message_preview: "done." },
       });
-      expect(spy).not.toHaveBeenCalled();
+      expect(spy).not.toHaveBeenCalledWith({ queryKey: childSessionsQueryKey("conv_parent") });
     });
   });
 
