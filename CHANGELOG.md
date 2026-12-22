@@ -7,6 +7,28 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-22] — 0.28.0: Claude Code in sandboxes, and clearer Zof refusals
+
+### Added
+
+- Each person can save their own Claude API key in Settings > Accounts >
+  Claude. Their Docker and Kubernetes sandboxes use it through the session's
+  credential proxy, so the box never holds it. Admins can turn it off with the
+  `own_claude_key` feature.
+- An operator can set one server-wide Claude credential for every sandbox,
+  `sandbox.claude` with `api_key_ref` or `oauth_token_ref`. The proxy adds it;
+  a person's own key wins over it.
+
+### Fixed
+
+- When Zof refuses a linked account, Neutral says why and what to do (link
+  again, turn on two-step sign-in, approved networks, or ask your admin). The
+  live view stops retrying, and the cached Zof token is dropped.
+- Removing your Claude key or turning the feature off applies within a minute,
+  and a bad key-save request never echoes what was sent.
+- An agent CLI newer than the supported range says "newer than supported", and
+  a CLI that can't run says "not installed", instead of "outdated".
+
 ## [2026-12-22] — 0.27.1: Clearer sharing and a calmer first visit
 
 ### Added
