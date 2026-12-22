@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
@@ -1045,6 +1046,107 @@ def test_a_failed_restart_keeps_the_files(step: str) -> None:
     launcher.resume(sandbox_id)
     _start(launcher, sandbox_id)
     assert launcher.is_running(sandbox_id) is True
+
+
+@pytest.mark.parametrize("step", ["start_container", "create_container"])
+def test_a_failed_restart_frees_its_slot(step: str) -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _stopped(launcher)
+    launcher.resume(sandbox_id)
+    original = getattr(engine, step)
+
+    def fail(name: str, *args: Any) -> Any:
+        if name == sandbox_id:
+            raise DockerApiError(500, "boom")
+        return original(name, *args)
+
+    setattr(engine, step, fail)
+    with pytest.raises(DockerSandboxError):
+        _start(launcher, sandbox_id)
+    setattr(engine, step, original)
+    assert engine.containers == {}
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    # Known to be stopped, so the session's next message wakes it.
+    assert launcher.is_running(sandbox_id) is False
+    _start(launcher, launcher.provision("next"))
+
+
+def _cut_short(engine: FakeEngine, launcher: DockerSandboxLauncher) -> str:
+    """A server that died between creating a waking box's container and starting it."""
+    sandbox_id = _stopped(launcher)
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+    engine.containers[sandbox_id]["State"] = "created"
+    return sandbox_id
+
+
+def test_a_box_created_but_never_started_stops_holding_its_slot() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _cut_short(engine, launcher)
+    engine.containers[sandbox_id]["Created"] = time.time()  # another server may start it still
+    with pytest.raises(SandboxCapacityError):
+        _start(launcher, launcher.provision("early"))
+    engine.containers[sandbox_id]["Created"] = time.time() - 600
+    _start(launcher, launcher.provision("next"))
+
+
+def test_the_sweep_clears_a_restart_cut_short_but_keeps_its_files() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = _cut_short(engine, launcher)
+    now = time.time()
+    with docker_sbx._changing_box(sandbox_id):
+        launcher.sweep_orphans(now=now + 3_600)
+    assert sandbox_id in engine.containers
+    assert launcher.sweep_orphans(now=now + 3_600) == []
+    assert engine.containers == {}
+    assert f"{sandbox_id}-net" not in engine.networks
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+
+
+def test_a_box_that_died_on_its_own_keeps_its_files_until_its_lifetime_ends() -> None:
+    # As when the Docker daemon or the machine restarts.
+    engine = FakeEngine()
+    now = time.time()
+    launcher = _launcher(engine, max_lifetime_s=10_000, clock=lambda: now)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    for container in engine.containers.values():
+        container["State"] = "exited"
+    assert launcher.sweep_orphans(now=now + 3_600) == []
+    assert f"{sandbox_id}-gw" not in engine.containers
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+    engine.containers[sandbox_id]["State"] = "exited"
+    assert launcher.sweep_orphans(now=now + 10_001) == [sandbox_id]
+    assert _no_session_objects(engine)
+
+
+def test_the_host_starts_without_reading_the_boxs_own_shell_profile() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = _stopped(launcher)
+    _start(launcher, sandbox_id)
+    shell, flag, script = engine.containers[sandbox_id]["Spec"]["Cmd"]
+    assert (shell, flag) == ("bash", "-c")
+    # The image's own profile puts zof-neutral on PATH.
+    assert script.startswith("[ -r /etc/profile ] && . /etc/profile\n")
+
+
+def test_waking_survives_a_broken_git_config(tmp_path: Any) -> None:
+    import subprocess
+
+    (tmp_path / ".gitconfig").write_text("[user\nname = broken")
+    script = docker_sbx._reset_git_proxy_command("server") + (
+        "git config --global --add credential.helper test"
+    )
+    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}
+    subprocess.run(["bash", "-ec", script], check=True, env=env)
+    assert (tmp_path / ".gitconfig.unreadable").read_text() == "[user\nname = broken"
 
 
 def test_a_box_that_cannot_be_stopped_is_left_working() -> None:

@@ -1540,6 +1540,29 @@ async def test_shell_echo(
 
 
 @pytest.mark.asyncio
+async def test_a_running_shell_command_counts_as_runner_work(
+    client: httpx.AsyncClient, workspace: Path
+) -> None:
+    """The server asks before it stops an idle sandbox, so a long command must show."""
+    assert (await client.get("/v1/runner/work")).json() == {"working": False}
+    command = asyncio.create_task(
+        client.post(
+            f"/v1/sessions/conv_test/resources/environments/{DEFAULT_ENVIRONMENT_ID}/shell",
+            json={"command": "while [ ! -e finish ]; do sleep 0.05; done"},
+        )
+    )
+    for _ in range(100):
+        if (await client.get("/v1/runner/work")).json()["working"]:
+            break
+        await asyncio.sleep(0.02)
+    else:
+        pytest.fail("the running command never showed as work")
+    (workspace / "finish").touch()
+    assert (await command).status_code == 200
+    assert (await client.get("/v1/runner/work")).json() == {"working": False}
+
+
+@pytest.mark.asyncio
 async def test_shell_nonzero_exit(
     client: httpx.AsyncClient,
 ) -> None:

@@ -162,9 +162,13 @@ const UNAVAILABLE_OUTPUT =
   /^unavailable(?:[.!]|\. The process exited before Zof Neutral captured a pane snapshot\.)?$/i;
 const EMPTY_RELATED_ERRORS: RelatedRenderError[] = [];
 
+/** Whether the message is the whole story in one line, so the card has nothing to expand. */
+function isOneLine(error: { code: string; message: string }): boolean {
+  return error.message === SANDBOXES_BUSY_MESSAGE || error.code === "sandbox_paused";
+}
+
 function errorHeadline(error: RenderErrorDetails): string {
-  // Says it all in one line, whichever code it came with.
-  if (error.message === SANDBOXES_BUSY_MESSAGE) return error.message;
+  if (isOneLine(error)) return error.message;
   return (
     error.title ||
     FAILURE_CODE_DESCRIPTIONS[error.code] ||
@@ -379,7 +383,7 @@ export function ErrorBanner({
   );
   // The hint already shows this card's error and cause, so its Message section would repeat them.
   const inlineMessage =
-    (code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause)) || message === SANDBOXES_BUSY_MESSAGE;
+    (code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause)) || isOneLine({ code, message });
   const expandable = !inlineMessage || relatedDetails.length > 0 || diagnostics.length > 0;
   const [expanded, setExpanded] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);

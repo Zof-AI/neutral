@@ -1481,15 +1481,35 @@ def register_core_routes(
                 or conv.host_id is not None
                 or conv.runner_id is not None
                 or conv.archived
-                or SANDBOX_REFUSED_BUSY_LABEL_KEY not in conv.labels
             ):
+                return False
+            tracker = getattr(request.app.state, "managed_launches", None)
+            launch = tracker.get(session_id) if tracker is not None else None
+            if launch is not None and not launch.settled.is_set():
+                return True
+            if SANDBOX_REFUSED_BUSY_LABEL_KEY not in conv.labels:
                 return False
             owner = await asyncio.to_thread(
                 conversation_store.get_session_owner_authority, session_id
             )
-            await asyncio.to_thread(
-                conversation_store.delete_label, session_id, SANDBOX_REFUSED_BUSY_LABEL_KEY
-            )
+
+            async def started() -> None:
+                # Only once the launch is registered, so a failure before it can still be
+                # retried; and before it runs, so this never clears a new refusal.
+                try:
+                    await asyncio.to_thread(
+                        conversation_store.delete_label,
+                        session_id,
+                        SANDBOX_REFUSED_BUSY_LABEL_KEY,
+                    )
+                except Exception:
+                    _logger.warning(
+                        "Could not clear the busy-sandbox label of %s",
+                        session_id,
+                        exc_info=True,
+                        extra={"session_id": session_id},
+                    )
+
             await _schedule_managed_launch(
                 request,
                 session_id=session_id,
@@ -1499,6 +1519,7 @@ def register_core_routes(
                 else _get_user_id(request, auth_provider),
                 sandbox_provider=conv.labels.get(SANDBOX_PROVIDER_LABEL_KEY),
                 workspaces=read_managed_repo_workspaces(conv.labels),
+                before_start=started,
             )
             return True
 

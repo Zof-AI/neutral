@@ -45,7 +45,10 @@ from zof_neutral.runtime import pending_inputs
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
 from zof_neutral.server.feature_flags import resolve_feature_flags
-from zof_neutral.server.managed_hosts import parse_sandbox_config
+from zof_neutral.server.managed_hosts import (
+    SANDBOX_REFUSED_BUSY_LABEL_KEY,
+    parse_sandbox_config,
+)
 from zof_neutral.server.routes._sessions.helpers import _HostLaunchAttempt
 from zof_neutral.server.routes.sessions import routes_core
 from zof_neutral.server.scheduled.telemetry import scheduled_run_scope
@@ -2044,6 +2047,30 @@ async def test_resume_after_a_refusal_launches_again_and_sends_the_message(
     )
     assert resumed.status_code == 202, resumed.text
     await poll_until_async(lambda: len(launches) == 3)
+
+
+async def test_a_retry_that_could_not_start_can_be_tried_again(
+    startup_env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = startup_env
+    launches = _record_launches(monkeypatch)
+    session_id = await _create(env)
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+    config = env.app.state.sandbox_config
+    retry = {"type": "retry_session"}
+
+    env.app.state.sandbox_config = None
+    failed = await env.client.post(f"/v1/sessions/{session_id}/events", json=retry)
+    assert failed.status_code >= 400
+    assert len(launches) == 1
+
+    env.app.state.sandbox_config = config
+    for _ in range(2):  # the second joins the launch the first one started
+        resumed = await env.client.post(f"/v1/sessions/{session_id}/events", json=retry)
+        assert resumed.status_code == 202, resumed.text
+    await poll_until_async(lambda: len(launches) == 2)
+    conv = env.conv_store.get_conversation(session_id)
+    assert conv is not None and SANDBOX_REFUSED_BUSY_LABEL_KEY not in conv.labels
 
 
 async def test_undelivered_inputs_name_the_transcript_items_around_them(

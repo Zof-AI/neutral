@@ -2147,7 +2147,12 @@ def create_runner_app(
                 )
         return held
 
+    # Commands people run through the environment shell route, while they run.
+    _user_commands: set[object] = set()
+
     def _has_active_work(*, include_pane_activity: bool = True) -> bool:
+        if _user_commands:
+            return True
         if _session_compact_dispatching:
             return True
         if _active_turns:
@@ -2217,6 +2222,13 @@ def create_runner_app(
     # input or output also comes from someone just viewing it. A prompt typed into
     # the pane still counts once the harness reports its turn in flight.
     app.state.has_sandbox_work = lambda: _has_active_work(include_pane_activity=False)
+
+    @app.get("/v1/runner/work")
+    async def get_runner_work() -> dict[str, bool]:
+        """Whether stopping this runner now would cut off work; the server asks first."""
+        # The entry point adds the events it has accepted but not dispatched yet.
+        entry_check = getattr(app.state, "has_runner_work", None)
+        return {"working": bool((entry_check or _has_active_work)())}
 
     def _drain_session_streams() -> None:
         for queue in list(_session_event_queues.values()):
@@ -10253,11 +10265,16 @@ def create_runner_app(
                     }
                 },
             )
-        result = await _run_os_env_async(
-            env.shell,
-            command,
-            timeout,
-        )
+        running = object()
+        _user_commands.add(running)
+        try:
+            result = await _run_os_env_async(
+                env.shell,
+                command,
+                timeout,
+            )
+        finally:
+            _user_commands.discard(running)
         return JSONResponse(
             status_code=200,
             content={

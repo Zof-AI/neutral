@@ -132,6 +132,14 @@ class _World:
         with self.conversations._session("test_meta") as db:
             db.query(SqlConversationMetadata).filter_by(id=session_id).update(values)
 
+    def connect_runner(self, monkeypatch, conv, answer) -> None:
+        """Bind *conv* to a connected runner whose requests *answer* handles."""
+        self.conversations.replace_runner_id(conv.id, "runner-1")
+        client = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://runner")
+        monkeypatch.setattr(sessions_facade, "_get_runner_client", AsyncMock(return_value=client))
+        monkeypatch.setattr(orchestration, "_stop_host_runner_intentionally", AsyncMock())
+        self.used(conv.id, _LONG_AGO)
+
     def sandbox(self, conv) -> str:
         return self.hosts.get_host(conv.host_id).sandbox_id
 
@@ -321,6 +329,111 @@ async def test_a_sandbox_no_session_uses_yet_is_not_released(db_uri):
     await _refused(world)
 
 
+def _ok(body: Any) -> httpx.Response:
+    return httpx.Response(200, json=body)
+
+
+def _runner(*, work=lambda: _ok({"working": False}), terminals=lambda: _ok({"data": []})):
+    def answer(request: httpx.Request) -> httpx.Response:
+        return work() if request.url.path == "/v1/runner/work" else terminals()
+
+    return answer
+
+
+def _no_answer() -> httpx.Response:
+    raise httpx.ReadTimeout("no answer")
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        lambda: _ok({"working": True}),  # a timer, an async tool or a command still runs
+        lambda: httpx.Response(404, json={"detail": "Not Found"}),  # an older runner
+        lambda: httpx.Response(500),
+        lambda: _ok({}),
+        lambda: httpx.Response(200, text="not json"),
+        _no_answer,
+    ],
+    ids=["working", "older-runner", "error", "no-field", "not-json", "no-answer"],
+)
+async def test_only_a_runner_that_says_it_is_idle_lets_its_sandbox_stop(db_uri, monkeypatch, work):
+    world = _World(db_uri, slots=1)
+    conv = await world.session()
+    world.connect_runner(monkeypatch, conv, _runner(work=work))
+    await _refused(world)
+    assert world.launcher.stopped == []
+
+    world.connect_runner(monkeypatch, conv, _runner())
+    await world.launch()
+    assert world.launcher.stopped == [world.sandbox(conv)]
+
+
+async def test_a_runner_that_never_answers_counts_as_working(db_uri, monkeypatch):
+    from zof_neutral.server import idle_sandboxes
+
+    monkeypatch.setattr(idle_sandboxes, "_RUNNER_READ_TIMEOUT_S", 0.05)
+    world = _World(db_uri, slots=1)
+    conv = await world.session()
+
+    async def hang(_request):
+        await asyncio.sleep(30)
+
+    world.connect_runner(monkeypatch, conv, hang)
+    assert await world.idle.stop_if_idle(world.hosts.get_host(conv.host_id)) is False
+
+
+async def test_archiving_leaves_a_helper_whose_runner_has_a_timer(world, monkeypatch):
+    monkeypatch.setattr(_SlotLauncher, "stop_when_archived", lambda self, **_: True)
+    conv = await world.session()
+    child = world.conversations.create_conversation(
+        kind="sub_agent", parent_conversation_id=conv.id
+    )
+    world.connect_runner(monkeypatch, child, _runner(work=lambda: _ok({"working": True})))
+    assert await _archive(world, conv) is False
+    world.connect_runner(monkeypatch, child, _runner())
+    assert await _archive(world, conv) is True
+
+
+async def test_a_sandbox_idle_for_a_moment_is_not_taken(db_uri):
+    # Otherwise two people sharing the last slot would keep stopping each other.
+    from zof_neutral.db.utils import now_epoch
+
+    world = _World(db_uri, slots=1)
+    conv = await world.session(used_at=now_epoch() - 240)
+    await _refused(world)
+    world.used(conv.id, now_epoch() - 301)
+    await world.launch()
+    assert world.launcher.stopped == [world.sandbox(conv)]
+
+
+async def test_the_owner_of_a_sandbox_paused_to_make_room_is_told_once(world):
+    from zof_neutral.server.idle_sandboxes import SANDBOX_PAUSED_CODE, SANDBOX_PAUSED_NOTICE
+
+    first = await world.session(used_at=_LONG_AGO)
+    second = await world.session(used_at=_LONG_AGO + 50)
+    child = world.conversations.create_conversation(
+        kind="sub_agent", parent_conversation_id=first.id
+    )
+    world.used(child.id, _LONG_AGO)
+    await world.launch()
+
+    def notices(session_id: str) -> list[Any]:
+        return [
+            (item.data.code, item.data.message, item.data.level)
+            for item in world.conversations.list_items(session_id).data
+        ]
+
+    assert notices(first.id) == [(SANDBOX_PAUSED_CODE, SANDBOX_PAUSED_NOTICE, "info")]
+    assert notices(second.id) == notices(child.id) == []
+
+
+async def test_archiving_posts_no_notice(world, monkeypatch):
+    monkeypatch.setattr(_SlotLauncher, "stop_when_archived", lambda self, **_: True)
+    conv = await world.session()
+    assert await _archive(world, conv) is True
+    assert world.conversations.list_items(conv.id).data == []
+
+
 @pytest.mark.parametrize(
     ("terminal", "released"),
     [
@@ -335,15 +448,10 @@ async def test_an_open_shell_keeps_the_sandbox_but_the_agents_own_screen_does_no
     db_uri, monkeypatch, terminal, released
 ):
     world = _World(db_uri, slots=1)
-    conv = await world.session(runner_id="runner-1")
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(
-            lambda _request: httpx.Response(200, json={"data": [{"metadata": terminal}]})
-        ),
-        base_url="http://runner",
+    conv = await world.session()
+    world.connect_runner(
+        monkeypatch, conv, _runner(terminals=lambda: _ok({"data": [{"metadata": terminal}]}))
     )
-    monkeypatch.setattr(sessions_facade, "_get_runner_client", AsyncMock(return_value=client))
-    monkeypatch.setattr(orchestration, "_stop_host_runner_intentionally", AsyncMock())
     host = world.hosts.get_host(conv.host_id)
     assert await world.idle.stop_if_idle(host) is released
 
@@ -355,7 +463,7 @@ async def test_an_attached_terminal_keeps_the_sandbox(world):
         assert await world.idle.stop_if_idle(host) is False
     # What was just opened or woken is about to be used.
     assert await world.idle.stop_if_idle(host) is False
-    world.idle._just_used.clear()
+    world.idle._last_used.clear()
     assert await world.idle.stop_if_idle(host) is True
 
 
@@ -434,7 +542,7 @@ async def test_bringing_a_runner_online_waits_out_a_stop_and_holds_off_the_next(
     # In use while the runner comes up and is handed its work; later it can stop again.
     assert held == [False]
     assert await world.idle.stop_if_idle(host) is False
-    world.idle._just_used.clear()
+    world.idle._last_used.clear()
     assert await world.idle.stop_if_idle(host) is True
 
 

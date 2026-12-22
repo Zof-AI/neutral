@@ -117,7 +117,7 @@ function runningPromptCopy({ runningCount, sessionCount }: PendingRunningPrompt)
     return {
       title: "Archive running session?",
       description:
-        "This session's agent is still working. Archiving stops it. You can unarchive the session later.",
+        "This session's agent is still working. Archiving stops it and ends its timers and running commands. You can unarchive the session later.",
     };
   }
   const one = runningCount === 1;

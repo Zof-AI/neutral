@@ -2946,6 +2946,26 @@ def register_resources_routes(
         if method == "GET":
             return await _proxy_get_to_runner(session_id, path, conv)
         _refuse_room_folder_write(request, conv)
+        idle = getattr(request.app.state, "idle_sandboxes", None) if request is not None else None
+        async with contextlib.AsyncExitStack() as in_use:
+            if idle is not None:
+                # A long command keeps its sandbox from being stopped as idle.
+                await in_use.enter_async_context(idle.using(conv))
+            return await _proxy_fs_change(
+                session_id, method, path, body, conv, request, environment_id, publish_invalidation
+            )
+
+    async def _proxy_fs_change(
+        session_id: str,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        conv: Conversation,
+        request: Request | None,
+        environment_id: str,
+        publish_invalidation: bool,
+    ) -> Any:
+        """Send a write or a command to the runner; see :func:`_proxy_fs_response`."""
         if method == "PUT":
             # Reads can use the host tunnel, but saving needs a runner to
             # enforce the environment's write policy. Reconnect before saving

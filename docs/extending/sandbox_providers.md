@@ -302,7 +302,8 @@ A provider with a fixed number of slots raises `SandboxCapacityError` from
 `start_host()` when all are taken. If it also declares `resume_stopped` and
 `pauses_only_on_stop` (its sandboxes never pause on their own), the server stops
 its longest-idle sandbox and tries again, before telling the user that all
-sandboxes are busy.
+sandboxes are busy. A sandbox counts as idle after five minutes without use, and
+only if its runner answers `GET /v1/runner/work` with `{"working": false}`.
 
 Right after building a launcher, and before `prepare_for_launch()` or
 `provision()`, the server calls `bind_owner(owner)` once. It runs on every

@@ -638,15 +638,25 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
 **Capacity.** `max_concurrent` (default 4) caps the sandboxes running on one
 Docker host, counted across every session and every server instance on that
 daemon. Archiving a session stops its sandbox and frees the slot. A launch over
-the cap first stops the longest-idle sandbox: one with no turn or background
-work running, no approval waiting and no open terminal. A stopped sandbox keeps
-its files until its `max_lifetime_s` ends, and the session's next message starts
-it again with a new credential proxy; processes left running in it are lost. If
-every sandbox is working, the session says "All sandboxes are busy. Try again
+the cap first stops the longest-idle sandbox: one unused for at least five
+minutes, with no turn, timer, command or background work running, no approval
+waiting and no open terminal. The server asks the sandbox's runner, and one that
+does not answer, or is too old to say, counts as working. The paused session gets
+a one-line notice. A stopped sandbox keeps its files (its home, with the
+workspace) until its `max_lifetime_s` ends, and the session's next message starts
+it again with a new credential proxy. `/tmp`, `/var/tmp` and any process the agent
+left running on its own, such as a dev server, are lost. A sandbox that exits by
+itself, or with the Docker daemon, keeps its files the same way. If no sandbox
+can be stopped, the session says "All sandboxes are busy. Try again
 when one frees up." and can be retried in place; the server log names the limit
 (`sandbox_at_capacity`). `0` refuses every launch. Two server processes sharing a daemon
 can each pass the check at the same instant, so the cap can be exceeded by one
 per extra process.
+
+**Rolling back.** Server versions from before sandboxes could be stopped treat a
+stopped one as abandoned: their cleanup deletes it, files included, within
+minutes of starting. Before you roll back to one, send a message to each session
+whose files matter so its sandbox runs, or have the work pushed.
 
 **Isolation** (`sandbox.docker.runtime`). A container shares the host's
 kernel, and the server next to it holds the Docker socket, so the server

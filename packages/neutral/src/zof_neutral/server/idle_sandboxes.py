@@ -1,7 +1,8 @@
 """Stop idle managed sandboxes, keeping their files, so a new one can take their slot.
 
 Only providers whose sandboxes restart on their own files (``pauses_only_on_stop``) are
-touched. Anything unreadable counts as in use. While a sandbox stops, messages and terminals
+touched. Anything unreadable counts as in use, and each runner is asked whether it still has
+work, such as a timer, that no session status shows. While a sandbox stops, messages and terminals
 for its sessions wait, then wake it again through the normal path.
 """
 
@@ -12,6 +13,7 @@ import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import cachetools
 
@@ -35,8 +37,13 @@ _RUNNER_READ_TIMEOUT_S = 5.0
 _SETTLE_S = 10
 # Whoever brought a runner online or closed a terminal gets this long to use the sandbox.
 _HANDOVER_S = 60
+# Nobody's sandbox is taken sooner, or people sharing the last slot would stop each other's.
+_MIN_IDLE_S = 300
 # Neutral's own agent screen, which like a native agent's waits for messages.
 _REPL_TERMINAL_NAME = "tui"
+
+SANDBOX_PAUSED_CODE = "sandbox_paused"
+SANDBOX_PAUSED_NOTICE = "Paused to make room. Your files are safe. Send a message to resume."
 
 
 class IdleSandboxes:
@@ -52,9 +59,9 @@ class IdleSandboxes:
         self._stopping: WorkspaceScopedCache[str, asyncio.Event] = WorkspaceScopedCache()
         # Session id -> open terminals and runner wakes.
         self._in_use: WorkspaceScopedCache[str, int] = WorkspaceScopedCache()
-        # Sessions whose use ended within the last _HANDOVER_S.
-        self._just_used: WorkspaceScopedCache[str, bool] = WorkspaceScopedCache(
-            lambda: cachetools.TTLCache(maxsize=4096, ttl=_HANDOVER_S)
+        # Session id -> when such a use last ended.
+        self._last_used: WorkspaceScopedCache[str, int] = WorkspaceScopedCache(
+            lambda: cachetools.TTLCache(maxsize=4096, ttl=_MIN_IDLE_S)
         )
 
     # ── what holds a sandbox ────────────────────────────
@@ -86,7 +93,7 @@ class IdleSandboxes:
         try:
             yield waited
         finally:
-            self._just_used[conv.id] = True
+            self._last_used[conv.id] = now_epoch()
             left = self._in_use.get(conv.id, 1) - 1
             if left > 0:
                 self._in_use[conv.id] = left
@@ -109,7 +116,8 @@ class IdleSandboxes:
     # ── stopping ────────────────────────────────────────
 
     async def release_one(self, provider: str, keep_host_id: str) -> bool:
-        """Stop *provider*'s longest-idle sandbox; whether one was stopped."""
+        """Stop *provider*'s longest-idle sandbox and tell its owner; whether one was stopped."""
+        oldest_use = now_epoch() - _MIN_IDLE_S
         idle: list[tuple[int, int, Host]] = []
         cursor: ManagedSandboxScanCursor | None = None
         while True:
@@ -129,7 +137,7 @@ class IdleSandboxes:
                     if await self._stoppable(host) is None:
                         continue
                     since = await self._idle_since(host, await self._sessions(host.host_id))
-                if since is not None:
+                if since is not None and since <= oldest_use:
                     idle.append((since, workspace_id, host))
             if len(page) < _SCAN_PAGE:
                 break
@@ -138,15 +146,52 @@ class IdleSandboxes:
             cursor = (last.sandbox_id, workspace_id, last.host_id)
         for _since, workspace_id, host in sorted(idle, key=lambda row: row[:2]):
             with workspace_scope(workspace_id):
-                if await self.stop_if_idle(host):
+                if await self.stop_if_idle(host, min_idle_s=_MIN_IDLE_S):
+                    await self._tell_owner(host)
                     return True
         return False
 
-    async def stop_if_idle(self, host: Host, *, archived_session: str | None = None) -> bool:
-        """Stop *host*'s sandbox unless it is in use; whether it was stopped.
+    async def _tell_owner(self, host: Host) -> None:
+        """Say in the sandbox's own session that it was paused to make room."""
+        from zof_neutral.entities import ErrorData, NewConversationItem
+        from zof_neutral.server.routes._sessions.helpers import (
+            _publish_external_conversation_item,
+        )
+
+        try:
+            for session_id in await asyncio.to_thread(
+                self._conversations.list_host_conversation_ids, host.host_id, limit=_MAX_SESSIONS
+            ):
+                conv = await asyncio.to_thread(
+                    self._conversations.get_conversation, session_id, label_keys=()
+                )
+                if conv is None or conv.archived or conv.parent_conversation_id:
+                    continue
+                notice = NewConversationItem(
+                    type="error",
+                    response_id=f"turn_{uuid4().hex}",
+                    data=ErrorData(
+                        source="execution",
+                        code=SANDBOX_PAUSED_CODE,
+                        message=SANDBOX_PAUSED_NOTICE,
+                        level="info",
+                    ),
+                )
+                saved = await asyncio.to_thread(self._conversations.append, session_id, [notice])
+                for item in saved:
+                    _publish_external_conversation_item(session_id, item)
+        except Exception:
+            _logger.warning(
+                "Could not tell the owner of host %s it was paused", host.host_id, exc_info=True
+            )
+
+    async def stop_if_idle(
+        self, host: Host, *, archived_session: str | None = None, min_idle_s: int = _SETTLE_S
+    ) -> bool:
+        """Stop *host*'s sandbox unless it was in use in the last *min_idle_s*; whether it stopped.
 
         *archived_session* was just archived and torn down: then every session on the host
-        must be archived too, and that one's own last status is not held against it.
+        must be archived too, and what that one did or ran is not held against it.
         """
         from zof_neutral.server.managed_hosts import _resume_locks
 
@@ -162,7 +207,10 @@ class IdleSandboxes:
                 # Read again now that new work waits: it may have arrived since the listing.
                 if await self._sessions(host.host_id) != sessions:
                     return False
-                if await self._idle_since(host, sessions, archived_session) is None:
+                since = await self._idle_since(host, sessions, archived_session)
+                if since is None or (
+                    archived_session is None and since > now_epoch() - min_idle_s
+                ):
                     return False
                 return await self._stop(host, sessions, launcher)
 
@@ -292,9 +340,10 @@ class IdleSandboxes:
         # No await from here on, so work arriving now sees the stop and waits for it.
         if any(self._working(s, activity.get(s), s == archived_session) for s in sessions):
             return None
-        since = max(row.updated_at for row in activity.values())
-        settled = archived_session is not None or since <= now_epoch() - _SETTLE_S
-        return since if settled else None
+        return max(
+            *(row.updated_at for row in activity.values()),
+            *(self._last_used.get(s, 0) for s in sessions),
+        )
 
     async def _all_archived(self, host: Host, activity: dict[str, SessionActivity]) -> bool:
         bound = await asyncio.to_thread(
@@ -316,14 +365,14 @@ class IdleSandboxes:
             or (
                 not archived
                 and (
-                    session_id in self._just_used
+                    self._last_used.get(session_id, 0) > now_epoch() - _HANDOVER_S
                     or _session_status_from_cache(session_id, row.live_status) == "running"
                 )
             )
         )
 
     async def _runners_idle(self, host: Host, runners: dict[str, str | None]) -> bool:
-        """Whether no terminal is open in the sandbox and no call to its host is under way."""
+        """Whether every runner in the sandbox says it has no work and no terminal is open."""
         from zof_neutral.server.managed_hosts import is_move_claim
         from zof_neutral.server.routes._sessions.helpers import (
             _get_runner_client,
@@ -339,6 +388,7 @@ class IdleSandboxes:
         if any(pending):
             return False
         router = getattr(self._state, "runner_router", None)
+        asked: set[str] = set()
         for session_id, runner_id in runners.items():
             if not runner_id:
                 continue
@@ -351,6 +401,15 @@ class IdleSandboxes:
                 if status not in ("dead", "unknown"):
                     return False
                 continue
+            if runner_id not in asked:
+                # An older runner has no such route: it can't say, so it counts as working.
+                response = await asyncio.wait_for(
+                    client.get("/v1/runner/work"), timeout=_RUNNER_READ_TIMEOUT_S
+                )
+                response.raise_for_status()
+                if response.json()["working"] is not False:
+                    return False
+                asked.add(runner_id)
             response = await asyncio.wait_for(
                 client.get(
                     f"/v1/sessions/{session_id}/resources/terminals", params={"limit": "1000"}
@@ -358,7 +417,7 @@ class IdleSandboxes:
                 timeout=_RUNNER_READ_TIMEOUT_S,
             )
             if response.status_code == 404:
-                continue
+                continue  # The runner does not know this session, so it has no terminals.
             response.raise_for_status()
             if any(_is_open_shell(item) for item in response.json().get("data") or ()):
                 return False

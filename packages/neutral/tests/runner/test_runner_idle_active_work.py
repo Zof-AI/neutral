@@ -121,6 +121,24 @@ async def _assert_monitor_blocked_then_shuts_down(
 
 
 @pytest.mark.asyncio
+async def test_a_pending_timer_shows_as_runner_work() -> None:
+    """The server asks this route before it stops an idle sandbox, timers and all."""
+    app = _scaffold_app()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        assert (await client.get("/v1/runner/work")).json() == {"working": False}
+        timer = asyncio.create_task(asyncio.sleep(60))
+        _session_timers["conv_timer"] = {"timer_1": timer}
+        assert (await client.get("/v1/runner/work")).json() == {"working": True}
+        timer.cancel()
+        await asyncio.wait([timer])
+        assert (await client.get("/v1/runner/work")).json() == {"working": False}
+        # The entry point's own check also covers events accepted but not yet dispatched.
+        app.state.has_runner_work = lambda: True
+        assert (await client.get("/v1/runner/work")).json() == {"working": True}
+
+
+@pytest.mark.asyncio
 async def test_running_async_tool_blocks_idle_shutdown() -> None:
     """A live ``sys_call_async`` task prevents idle shutdown.
 

@@ -541,6 +541,18 @@ describe("ErrorBanner", () => {
     },
   );
 
+  it("says a sandbox was paused to make room in one plain line", () => {
+    const message = "Paused to make room. Your files are safe. Send a message to resume.";
+    render(
+      <ErrorBanner message={message} source="execution" code="sandbox_paused" level="info" />,
+    );
+    fireEvent.click(screen.getByTestId("error-headline"));
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.getByTestId("error-pill")).toHaveAttribute("data-level", "info");
+    expect(screen.queryByTestId("error-disclosure-icon")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume session" })).toBeNull();
+  });
+
   it("dismisses only the visible banner", () => {
     render(
       <div>

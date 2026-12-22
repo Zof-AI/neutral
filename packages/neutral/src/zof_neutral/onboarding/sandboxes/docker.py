@@ -192,7 +192,7 @@ _EXPIRES_LABEL = f"{_LABEL_PREFIX}/expires-at"
 _PROXY_LABEL = f"{_LABEL_PREFIX}/credential-proxy"
 _GATEWAY_ROLE = "sandbox-gateway"
 _GATEWAY_NETWORK_ROLE = "gateway-network"
-# Marks a box stopped on purpose; the sweep keeps its files until the box's lifetime ends.
+# Marks a box that has started once; the sweep keeps its files until the box's lifetime ends.
 _KEPT_ROLE = "kept"
 
 # The gateway answers on the session network as the server_url host (a relay
@@ -241,6 +241,8 @@ _LOG_TAIL_LINES = 20
 
 # Orphans younger than this may belong to a start_host still in flight.
 _ORPHAN_GRACE_S = 600.0
+# A container is started right after it is created; one older than this never will be.
+_CREATED_GRACE_S = 120.0
 # start_host runs the orphan sweep at most this often per instance.
 _SWEEP_INTERVAL_S = 300.0
 _STOPPED_STATES: frozenset[str] = frozenset({"created", "exited", "dead"})
@@ -788,7 +790,8 @@ def _host_command(
         f"exec timeout -s TERM -k {_LIFETIME_KILL_AFTER_S} {max_lifetime_s} "
         f"zof-neutral host --server {shlex.quote(server_url)}"
     )
-    return ["bash", "-lc", script]
+    # The image's profile, but never the box's own saved one: a broken one would stop it waking.
+    return ["bash", "-c", f"[ -r /etc/profile ] && . /etc/profile\n{script}"]
 
 
 def _reset_git_proxy_command(server_host: str) -> str:
@@ -799,6 +802,9 @@ def _reset_git_proxy_command(server_host: str) -> str:
     pattern = rf"^(url|http)\.http://{re.escape(server_host)}:[0-9]+/"
     return (
         'rm -f -- "$HOME/.gitconfig.lock"\n'
+        # Set aside rather than fail: the box could never wake again.
+        'if [ -e "$HOME/.gitconfig" ] && ! git config --global --list >/dev/null 2>&1; then '
+        'mv -f -- "$HOME/.gitconfig" "$HOME/.gitconfig.unreadable"; fi\n'
         f"git config --global --name-only --get-regexp {shlex.quote(pattern)} 2>/dev/null "
         "| sort -u | while IFS= read -r key; do "
         'git config --global --unset-all "$key" || true; done\n'
@@ -1528,7 +1534,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         labels[_EXPIRES_LABEL] = str(
             expires_at if restarting else int(self._clock()) + self._max_lifetime_s
         )
-        give_up = self._power_off_best_effort if restarting else self._best_effort_teardown
+        give_up = self._abandon_restart if restarting else self._best_effort_teardown
         if agent_name and _NAME_RE.fullmatch(agent_name):
             labels[_AGENT_LABEL] = agent_name
         image = self._resolve_image()
@@ -1597,6 +1603,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             engine.start_container(sandbox_id)
             if wait:
                 self._wait_started(engine, sandbox_id, secret_values)
+            if not restarting:
+                # From here on it has work worth keeping, even if the machine restarts.
+                try:
+                    self._mark_kept(engine, sandbox_id, int(labels[_EXPIRES_LABEL]))
+                except (DockerApiError, DockerUnavailableError):
+                    _logger.warning(
+                        "could not mark the files of docker sandbox %s as kept", sandbox_id
+                    )
         except DockerSandboxError:
             give_up(sandbox_id)
             raise
@@ -1816,11 +1830,14 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     def _reserve_slot(self, engine: DockerEngine, sandbox_id: str) -> None:
         """Count every live sandbox on this Docker host, any server instance, then reserve one."""
         labels = {_MANAGED_BY_LABEL: _MANAGED_BY_VALUE, _ROLE_LABEL: _ROLE_VALUE}
+        abandoned = time.time() - _CREATED_GRACE_S
         with _capacity_lock:
             live = {
                 str((c.get("Labels") or {}).get(_SANDBOX_LABEL) or "")
                 for c in engine.list_containers(labels)
                 if c.get("State") not in ("exited", "dead")
+                # A server that died mid-start never starts it; the sweep removes it.
+                and not (c.get("State") == "created" and (c.get("Created") or 0) <= abandoned)
             } - {sandbox_id}
             if len(live | _inflight) >= self._max_concurrent:
                 # With no slots at all, stopping idle sandboxes would free none.
@@ -2038,6 +2055,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         ]
         self._run_steps(sandbox_id, steps)
 
+    def _abandon_restart(self, sandbox_id: str) -> None:
+        """Undo a restart that failed or was cut short: only the box's files stay."""
+        self._power_off_best_effort(sandbox_id)
+        # A container that was created but not started would go on holding a slot.
+        self._run_steps(
+            sandbox_id,
+            [("container", lambda: self._client().remove_container(sandbox_id))],
+        )
+
     def resume(self, sandbox_id: str) -> None:
         """Check a stopped box still has its files; :meth:`start_host` then runs it again."""
         self._check_sandbox_id(sandbox_id)
@@ -2046,7 +2072,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if expires_at is None or expires_at <= self._clock() + _START_SETTLE_S:
                 raise SandboxGoneError(f"docker sandbox '{sandbox_id}' no longer exists")
             try:
-                # Also covers a box that crashed: it has no marker of its own yet.
+                # Also covers a box from before every started box had a marker.
                 self._mark_kept(self._client(), sandbox_id, expires_at)
             except (DockerApiError, DockerUnavailableError) as exc:
                 raise DockerSandboxError(
@@ -2071,7 +2097,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     def is_running(self, sandbox_id: str) -> bool | None:
         """Whether the sandbox container runs; ``None`` when this daemon can't say.
 
-        Only a container this daemon holds can be reported stopped. A missing one may
+        Only a box whose container or files this daemon holds can be reported stopped. Others may
         live on another replica's daemon, so it is unknown and callers keep relying on
         the host's heartbeat.
         """
@@ -2079,9 +2105,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             return None
         try:
             details = self._client().inspect_container(sandbox_id)
+            if details is None:
+                # A restart that failed leaves only the files.
+                labels = self._base_labels() | {_SANDBOX_LABEL: sandbox_id}
+                volumes = self._client().list_volumes(labels)
+                return False if self._kept_boxes(volumes, time.time()) else None
         except (DockerApiError, DockerUnavailableError):
-            return None
-        if details is None:
             return None
         return (details.get("State") or {}).get("Status") == "running"
 
@@ -2108,7 +2137,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         Remove this instance's stopped sandboxes and their leftover gateways, networks
         and volumes.
 
-        A box stopped on purpose keeps its files until its lifetime ends. Running sandboxes
+        A box that once started keeps its files until its lifetime ends. Running sandboxes
         are left to the server's managed-sandbox reaper, which knows which sessions are live.
         Objects younger than the grace period are skipped because a start may still be
         creating them.
@@ -2124,6 +2153,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         without_proxy: set[str] = set()
         with_host: set[str] = set()
         leftovers: list[tuple[str, float | None]] = []
+        running: set[str] = set()
+        # What a stop or restart cut short left of a kept box, besides its files.
+        half_done: set[str] = set()
         for container in engine.list_containers(base):
             labels = container.get("Labels") or {}
             sandbox_id = labels.get(_SANDBOX_LABEL)
@@ -2135,6 +2167,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 with_host.add(sandbox_id)
                 stopped = container.get("State") in _STOPPED_STATES
                 old = created_at is not None and created_at <= cutoff
+                if not stopped:
+                    running.add(sandbox_id)
+                elif old and container.get("State") == "created":
+                    half_done.add(sandbox_id)
                 if stopped and old and sandbox_id not in kept:
                     candidates.add(sandbox_id)
                 expires = str(labels.get(_EXPIRES_LABEL) or "")
@@ -2146,8 +2182,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                     without_proxy.add(sandbox_id)
             else:
                 leftovers.append((sandbox_id, created_at))
+        networks = engine.list_networks(base)
+        for net in networks:
+            created_at = _parse_rfc3339(net.get("Created"))
+            sandbox_id = (net.get("Labels") or {}).get(_SANDBOX_LABEL)
+            # Its network goes last, so one that is still here means it was not finished.
+            if sandbox_id and created_at is not None and created_at <= cutoff:
+                half_done.add(sandbox_id)
         for item, created_key in (
-            *((net, "Created") for net in engine.list_networks(base)),
+            *((net, "Created") for net in networks),
             *((vol, "CreatedAt") for vol in volumes),
         ):
             sandbox_id = (item.get("Labels") or {}).get(_SANDBOX_LABEL)
@@ -2160,6 +2203,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 candidates.add(sandbox_id)
         for sandbox_id in sorted(without_proxy - candidates):
             self._stop_without_proxy(sandbox_id)
+        for sandbox_id in sorted((half_done & kept) - running - candidates):
+            with _changing_box(sandbox_id, wait=False) as held:
+                if held and self.is_running(sandbox_id) is False:
+                    self._abandon_restart(sandbox_id)
         removed: list[str] = []
         for sandbox_id in sorted(candidates):
             if not _NAME_RE.fullmatch(sandbox_id):
@@ -2180,7 +2227,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
 
     @staticmethod
     def _kept_boxes(volumes: Sequence[Mapping[str, Any]], now: float) -> set[str]:
-        """Boxes stopped on purpose whose files are still here and whose lifetime runs."""
+        """Boxes that once started, whose files are still here and whose lifetime runs."""
         names = {volume.get("Name") for volume in volumes}
         kept: set[str] = set()
         for volume in volumes:
