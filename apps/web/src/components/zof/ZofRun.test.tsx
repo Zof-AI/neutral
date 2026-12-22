@@ -206,6 +206,7 @@ describe("a room's run card once the result is posted", () => {
     label: "Run Checkout",
     askedBy: "a@example.test",
     watchUrl: null,
+    request: null,
   } as const;
 
   it("shows a member with no Zof link the posted result, without asking Zof", async () => {
