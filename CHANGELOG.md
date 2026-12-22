@@ -16,7 +16,7 @@ Update the server and every host together: the command policies need both.
 - Until a host is updated, a command policy asks before every terminal command
   an agent submits there. The approval card shows the text that was sent, or
   says that the host needs an update. Terminal commands sent in the background
-  are refused.
+  also wait for approval.
 - An updated host on an older server works as before, without the new terminal
   checks.
 - Command policies ask more often than before, so an unattended run may wait
@@ -24,8 +24,9 @@ Update the server and every host together: the command policies need both.
 
 ### Added
 
-- The Tests page shows the plan and its cost before a test starts, with Start
-  and Cancel. In a room, only the person who asked sees a plan that is waiting.
+- A test with no saved steps shows its plan and its cost first, with Start and
+  Cancel; tests with saved steps start at once. In a room, only the person who
+  asked sees a plan that is waiting.
 - When an agent in use isn't fully checked by a command policy, the policy form
   and the session say so, for the agents it may start too.
 - CEL rules can read every command a call would run as
