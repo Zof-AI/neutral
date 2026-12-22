@@ -14,7 +14,12 @@ import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { cn } from "@/lib/utils";
 
 /** Composer menu that turns workspace connectors on or off for the open session. */
-export function ComposerConnectorsMenu(props: { sessionId: string; canEdit: boolean }) {
+export function ComposerConnectorsMenu(props: {
+  sessionId: string;
+  canEdit: boolean;
+  /** True in a view-only session, where the chip only shows the count. */
+  disabled?: boolean;
+}) {
   const info = useServerInfo();
   if (info === "loading" || !info.enabled_connections?.includes("mcp")) return null;
   return <ConnectorsMenu {...props} />;
@@ -23,10 +28,12 @@ export function ComposerConnectorsMenu(props: { sessionId: string; canEdit: bool
 function ConnectorsMenu({
   sessionId,
   canEdit,
+  disabled = false,
 }: {
   sessionId: string;
   /** False for viewers; the server also refuses their changes. */
   canEdit: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
@@ -73,7 +80,8 @@ function ConnectorsMenu({
           title="Connectors"
           data-testid="composer-connectors-chip"
           data-mobile-icon-button
-          className="flex h-8 mobile-touch-target mobile-app:h-auto min-w-0 w-auto cursor-pointer items-center justify-center gap-1 rounded-lg bg-transparent px-2 text-foreground transition-colors hover:bg-muted/70 dark:hover:bg-muted/50 md:h-7"
+          disabled={disabled}
+          className="flex h-8 mobile-touch-target mobile-app:h-auto min-w-0 w-auto cursor-pointer items-center justify-center gap-1 rounded-lg bg-transparent px-2 text-foreground transition-colors hover:bg-muted/70 disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent dark:hover:bg-muted/50 md:h-7"
         >
           <PlugIcon className="size-3 shrink-0" />
           <span

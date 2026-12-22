@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import hashlib
 import re
 import time
 from collections.abc import Callable
@@ -21,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from zof_neutral.db.db_models import INBOX_MAX_STORED_BYTES
 from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.runtime.workflow import _find_spec_by_name
-from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ, RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.inbox_dedupe import (
     DedupeInputs,
     InvalidLinkError,
@@ -30,10 +31,12 @@ from zof_neutral.server.inbox_dedupe import (
     find_duplicate,
     log_post_decision,
     normalize_topic,
+    server_card_key,
 )
 from zof_neutral.server.inbox_media import MAX_MEDIA_BLOCKS, InboxMediaBlock, stored_media
+from zof_neutral.server.permissions import session_owner_id
 from zof_neutral.server.routes._agent_origin import require_agent_origin
-from zof_neutral.server.routes._auth_helpers import require_user
+from zof_neutral.server.routes._auth_helpers import require_access_and_level, require_user
 from zof_neutral.stores import AgentStore, ConversationStore, PermissionStore
 from zof_neutral.stores.entities import InboxItem
 from zof_neutral.stores.inbox_item_store import (
@@ -59,6 +62,10 @@ _ITEM_ID = re.compile(r"[0-9a-f]{32}")
 _CURSOR = re.compile(r"([0-9]{1,19}):([0-9a-f]{32})")
 # Largest value a signed 64-bit (BIGINT) timestamp column holds.
 MAX_EPOCH = 2**63 - 1
+# How long one edit-access request holds; within it, asking again doesn't post another card.
+EDIT_ACCESS_REQUEST_SECONDS = 24 * 60 * 60
+# Stands in for the posting agent on a card a session without an agent asks for.
+_NO_AGENT_ID = "0" * 32
 # Matches the ``topic`` column, measured after normalization.
 MAX_TOPIC_CHARS = 128
 # Names the stored-size limit, so an agent whose post is refused knows to shorten it.
@@ -406,5 +413,100 @@ def create_inbox_items_router(
             "unread_count": unread,
             "unread_count_capped": unread >= UNREAD_COUNT_LIMIT,
         }
+
+    def _edit_access_inputs(session_id: str, requester: str) -> DedupeInputs:
+        # A hash keeps the requester's address out of the stored topic, and one key per pair.
+        digest = hashlib.sha256(requester.encode("utf-8")).hexdigest()[:24]
+        return DedupeInputs(
+            kind="followup",
+            primary_link=f"session:{session_id}",
+            topic=f"edit-access-{digest}",
+        )
+
+    async def _edit_access_target(request: Request, session_id: str) -> tuple[str, Any]:
+        """Return the reader asking and the session's root, refusing anyone who can't ask."""
+        requester = require_user(request, auth_provider)
+        if requester is None or permission_store is None:
+            # Without accounts there is no one else to ask.
+            raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
+        access = await require_access_and_level(
+            requester, session_id, LEVEL_READ, permission_store, conversation_store
+        )
+        if access.level is not None and access.level >= LEVEL_EDIT:
+            raise ZofNeutralError("You can already edit this session", code=ErrorCode.CONFLICT)
+        conversation = access.conversation or await asyncio.to_thread(
+            conversation_store.get_conversation, session_id
+        )
+        if conversation is None:
+            raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
+        root = conversation
+        if conversation.root_conversation_id != conversation.id:
+            root = await asyncio.to_thread(
+                conversation_store.get_conversation, conversation.root_conversation_id
+            )
+            if root is None:
+                raise ZofNeutralError("Session not found", code=ErrorCode.NOT_FOUND)
+        return requester, root
+
+    def _pending_request(owner: str, inputs: DedupeInputs, now: int) -> InboxItem | None:
+        existing = store.get_by_dedupe_key(owner, server_card_key(inputs))
+        if existing is None or (existing.expires_at is not None and existing.expires_at <= now):
+            return None
+        return existing
+
+    @router.get("/sessions/{session_id}/edit-access-request")
+    async def get_edit_access_request(request: Request, session_id: str) -> dict[str, Any]:
+        """Report whether the caller's request for edit access is still pending."""
+        requester, root = await _edit_access_target(request, session_id)
+        owner = await asyncio.to_thread(
+            session_owner_id, conversation_store, permission_store, root
+        )
+        if owner is None:
+            return {"pending": False}
+        inputs = _edit_access_inputs(root.id, requester)
+        pending = await asyncio.to_thread(_pending_request, owner, inputs, int(time.time()))
+        return {"pending": pending is not None}
+
+    @router.post("/sessions/{session_id}/edit-access-request")
+    async def request_edit_access(request: Request, session_id: str) -> dict[str, Any]:
+        """Post one card to the session owner's Inbox asking them to grant the caller Edit."""
+        requester, root = await _edit_access_target(request, session_id)
+        owner = await asyncio.to_thread(
+            session_owner_id, conversation_store, permission_store, root
+        )
+        if owner is None or owner == requester:
+            raise ZofNeutralError("This session has no owner to ask", code=ErrorCode.CONFLICT)
+        now = int(time.time())
+        inputs = _edit_access_inputs(root.id, requester)
+        key = server_card_key(inputs)
+        existing = await asyncio.to_thread(store.get_by_dedupe_key, owner, key)
+        if existing is not None and (existing.expires_at is None or existing.expires_at > now):
+            return {"pending": True, "duplicate": True}
+        assert permission_store is not None
+        names = await asyncio.to_thread(permission_store.display_names, [requester])
+        name = names.get(requester) or requester
+        title = root.title or "Untitled session"
+        new_item = NewInboxItem(
+            user_id=owner,
+            source_session_id=root.id,
+            agent_id=root.agent_id or _NO_AGENT_ID,
+            kind=inputs.kind,
+            title=f"{name} asked to edit “{title}”"[:200],
+            body_md="Open the session and choose **Share** to give them Edit access.",
+            links=[{"type": "session", "ref": root.id, "label": title[:200]}],
+            actions=[],
+            media=[],
+            primary_link=inputs.primary_link,
+            topic=inputs.topic,
+            dedupe_key=key,
+            expires_at=now + EDIT_ACCESS_REQUEST_SECONDS,
+        )
+        retire = existing.id if existing is not None else None
+        try:
+            await asyncio.to_thread(lambda: store.create(new_item, retire_item_id=retire))
+        except DuplicateInboxItemError:
+            # A concurrent click won the insert.
+            return {"pending": True, "duplicate": True}
+        return {"pending": True, "duplicate": False}
 
     return router

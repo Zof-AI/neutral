@@ -375,6 +375,7 @@ import {
   useSpaceComposerQuotes,
 } from "@/lib/spaceComposerQuotes";
 import { isRoomAgentSession, readOnlyReasonForSessionLabels } from "@/lib/sessionCapabilities";
+import { ReadOnlyComposerNotice } from "@/components/composer/ReadOnlyComposerNotice";
 import { modelPickerKindForConv, type NativeModelPickerKind } from "@/lib/composerCapabilities";
 
 import { isClaudeNativeSession } from "@/lib/claudePermissionMode";
@@ -5623,6 +5624,10 @@ function ComposerImpl(
                 <ComposerFeedbackRow tone="error">{attachmentError}</ComposerFeedbackRow>
               )}
               <ComposerLocalReviewChips comments={localReviewComments} />
+              {/* A member shared for reading only; structural read-only sessions say why in the placeholder. */}
+              {isReadOnly && readOnlyReason === null && (
+                <ReadOnlyComposerNotice sessionId={composerSessionId} />
+              )}
               {/* Inline slash-command feedback: errors and /help output. It closes on
                   Escape, so page-wide Escape shortcuts leave it the key. */}
               {commandError !== null && (
@@ -5635,7 +5640,7 @@ function ComposerImpl(
           leading: (
             <>
               <ComposerAddMenu
-                disabled={false}
+                disabled={isReadOnly}
                 attachDisabled={
                   disabled || isReadOnly || hasPendingElicitation || composerLockedByBtw
                 }
@@ -5711,6 +5716,7 @@ function ComposerImpl(
                 <ComposerConnectorsMenu
                   sessionId={composerSessionId}
                   canEdit={isOwnerLevel(permissionLevel) && !isReadOnly}
+                  disabled={isReadOnly}
                 />
               )}
             </>
