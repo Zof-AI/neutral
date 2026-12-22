@@ -112,7 +112,7 @@ const client = {
 };
 const sandbox = {
   document,
-  window: { zof_neutral: { connect: async () => client, isZofNeutralError: () => false } },
+  window: { zofNeutral: { connect: async () => client, isZofNeutralError: () => false } },
   console,
 };
 const observed = [];
