@@ -154,3 +154,26 @@ def test_configured_key_root_holds_key_sessions(
 
     assert bridge_dir.parent == mount
     assert bridge_dir_for_bridge_id("conv-key") == bridge_dir
+
+
+def test_executor_spawned_before_a_key_launch_reads_the_key_bridge(hosted: Path) -> None:
+    """The harness gets its bridge path before the terminal launch picks the key root."""
+    from zof_neutral.harnesses.codex_native.bridge import build_codex_native_spawn_env
+    from zof_neutral.inner.codex_native_executor import CodexNativeExecutor
+
+    spawn_env = build_codex_native_spawn_env("conv-box")
+    executor = CodexNativeExecutor(
+        bridge_dir=Path(spawn_env[codex_native_bridge.CODEX_NATIVE_BRIDGE_DIR_ENV_VAR])
+    )
+    bridge_dir = prepare_bridge_dir("conv-box", provider_key=True, workspace=hosted)
+    state = CodexNativeBridgeState(
+        session_id="conv-box",
+        socket_path="ws://127.0.0.1:4500",
+        thread_id="thread-box",
+        codex_home=str(codex_home_for_bridge_dir(bridge_dir)),
+    )
+    write_bridge_state(bridge_dir, state)
+
+    assert bridge_dir.parent == codex_native_bridge.key_bridge_root()
+    assert executor._bridge_dir == bridge_dir
+    assert read_bridge_state(executor._bridge_dir) == state

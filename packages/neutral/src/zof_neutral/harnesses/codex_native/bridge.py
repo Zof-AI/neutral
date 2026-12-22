@@ -302,6 +302,23 @@ def bridge_dir_for_bridge_id(bridge_id: str) -> Path:
     return _BRIDGE_ROOT / name
 
 
+def current_bridge_dir(bridge_dir: Path) -> Path:
+    """
+    Return where the bridge for *bridge_dir* lives now.
+
+    The harness gets its bridge path when it spawns, before the terminal launch
+    picks the root; a provider-key launch then moves the bridge to the key root.
+
+    :param bridge_dir: A bridge directory, e.g. from :func:`bridge_dir_for_bridge_id`.
+    :returns: Its key-root twin once that exists, else *bridge_dir*.
+    """
+    if bridge_dir.parent == _BRIDGE_ROOT:
+        key_dir = _KEY_BRIDGE_ROOT / bridge_dir.name
+        if key_dir.is_dir():
+            return key_dir
+    return bridge_dir
+
+
 def _bridge_dir_name(bridge_id: str) -> str:
     return hashlib.sha256(bridge_id.encode("utf-8")).hexdigest()[:32]
 
