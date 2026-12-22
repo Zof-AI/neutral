@@ -137,11 +137,13 @@ from zof_neutral.onboarding.sandboxes.profiles import PROFILE_ID_PATTERN
 # without importing zof_neutral.server; re-exported here (its parser is here) so
 # existing `from zof_neutral.server.managed_hosts import RepoWorkspace` keeps working.
 from zof_neutral.onboarding.sandboxes.types import GitCloneOptions, RepoWorkspace
+from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 
 if TYPE_CHECKING:
     from zof_neutral.inner.git_token_sources import GitTokenSource
     from zof_neutral.onboarding.sandboxes import SandboxHostLauncher
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import ClaudeKeySource
     from zof_neutral.server.session_mcp_selection import SessionMcpSelection
     from zof_neutral.stores.agent_store import AgentStore
     from zof_neutral.stores.conversation_store import Conversation, ConversationStore
@@ -3399,11 +3401,13 @@ async def _start_sandbox_host(
     agent_name: str | None = None,
     on_stage: SandboxStageObserver | None = None,
     git_tokens: GitTokenSource | None = None,
+    claude_key: ClaudeKeySource | None = None,
 ) -> str:
     """Start a host without sending absent optional arguments to legacy launchers."""
     if _uses_credential_proxy(launcher):
         # A proxied launcher is in-tree and current, so it takes every keyword.
         start_proxied = cast(Callable[..., str], launcher.start_host)
+        extra: dict[str, object] = {} if claude_key is None else {"claude_key": claude_key}
         return await asyncio.to_thread(
             start_proxied,
             sandbox_id,
@@ -3416,6 +3420,7 @@ async def _start_sandbox_host(
             on_stage=on_stage,
             agent_name=agent_name,
             git_tokens=git_tokens,
+            **extra,
         )
     # Gated on the capability, not on the value: start_host is side-effecting and
     # non-idempotent, so we never probe the signature by passing then retrying.
@@ -3529,6 +3534,37 @@ async def _git_token_source(
     return OwnerGitTokens(lambda: context.copy().run(resolver, owner))
 
 
+async def _claude_key_source(
+    launcher: SandboxHostLauncher,
+    owner: str,
+    owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
+) -> ClaudeKeySource | None:
+    """The owner's own Claude key for this box's proxy, read per request; ``None`` without one.
+
+    Only proxied boxes get it, and only when the owner has a key now, so a box without one
+    keeps the server's own Claude setup. A store fault at launch means no key, never a shared one.
+    """
+    if not _uses_credential_proxy(launcher):
+        return None
+    resolver = (owner_credentials or {}).get(CLAUDE_KEY_CREDENTIAL)
+    if resolver is None:
+        return None
+    # The proxy calls from its own thread; the launch's workspace scope must go with it.
+    context = contextvars.copy_context()
+
+    def read() -> str | None:
+        found = context.copy().run(resolver, owner)
+        key = found.get("api_key") if found else None
+        return key if isinstance(key, str) and key else None
+
+    try:
+        present = await asyncio.to_thread(read)
+    except Exception:  # noqa: BLE001 - the store's message may quote what it read
+        _logger.warning("could not read the session owner's Claude key; launching without it")
+        return None
+    return read if present else None
+
+
 async def _register_and_start_host(
     *,
     launcher: SandboxHostLauncher,
@@ -3627,6 +3663,7 @@ async def _register_and_start_host(
         # Arm the token before the host starts so its first dial-back authenticates.
         # Providers may replace the reserved sandbox ID during startup.
         git_tokens = await _git_token_source(launcher, owner, owner_credentials, repos)
+        claude_key = await _claude_key_source(launcher, owner, owner_credentials)
         workspace = await _start_sandbox_host(
             launcher,
             sandbox_id,
@@ -3641,6 +3678,7 @@ async def _register_and_start_host(
             agent_name=agent_name,
             on_stage=on_stage,
             git_tokens=git_tokens,
+            claude_key=claude_key,
         )
         # Some providers assign the real sandbox id only at start (Lambda
         # MicroVMs' run-microvm returns a microvmId unknowable at provision

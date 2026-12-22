@@ -163,3 +163,78 @@ async def test_a_configured_but_unusable_control_plane_refuses_instead_of_the_ow
         is None
     )
     assert asked == []
+
+
+async def test_the_claude_key_source_reads_only_the_session_owner_key() -> None:
+    asked: list[str] = []
+    keys = {"alice@example.com": "sk-ant-api03-alice-fake", "bob@example.com": "sk-ant-bob"}
+
+    def resolve(owner: str) -> dict[str, object] | None:
+        asked.append(owner)
+        key = keys.get(owner)
+        return {"api_key": key} if key else None
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": resolve},
+    )
+    assert source is not None
+    assert source() == "sk-ant-api03-alice-fake"
+    del keys["alice@example.com"]
+    # Read per request: a removed key stops the running box at its next call.
+    assert source() is None
+    assert set(asked) == {"alice@example.com"}
+
+
+@pytest.mark.parametrize(
+    ("proxied", "resolvers"),
+    [
+        (False, {"anthropic": lambda _owner: {"api_key": "sk-ant-x"}}),
+        (True, {}),
+        (True, {"anthropic": lambda _owner: None}),
+    ],
+    ids=["unproxied-box", "feature-unavailable", "no-key-saved"],
+)
+async def test_no_claude_key_source_without_a_proxied_box_and_a_saved_key(
+    proxied: bool, resolvers: dict[str, Any]
+) -> None:
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=proxied),  # type: ignore[arg-type]
+        "alice@example.com",
+        resolvers,
+    )
+    assert source is None
+
+
+async def test_a_failing_key_store_launches_without_a_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(_owner: str) -> dict[str, object]:
+        raise RuntimeError("store said sk-ant-secret-fake")
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": broken},
+    )
+    assert source is None
+    assert "sk-ant-secret-fake" not in caplog.text
+
+
+async def test_start_passes_the_claude_key_only_when_there_is_one() -> None:
+    with_key, without = _Launcher(proxied=True), _Launcher(proxied=True)
+    for launcher, key in ((with_key, lambda: "sk-ant-x"), (without, None)):
+        await managed_hosts._start_sandbox_host(
+            launcher,  # type: ignore[arg-type]
+            "sb-1",
+            token="launch",
+            host_id="host_1",
+            host_name="managed-1",
+            server_url="http://zof-neutral:8000",
+            repos=(),
+            host_config=None,
+            claude_key=key,
+        )
+    assert with_key.calls[0]["claude_key"]() == "sk-ant-x"
+    assert "claude_key" not in without.calls[0]

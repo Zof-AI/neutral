@@ -80,12 +80,15 @@ from zof_neutral.onboarding.sandboxes.base import (
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     BoxModels,
+    ClaudeKeySource,
     CredentialProxyUnavailableError,
     git_proxy_config,
     github_repository,
     model_routes,
+    own_claude_route,
     repository_upstreams,
     shared_listener,
+    with_own_claude,
 )
 from zof_neutral.onboarding.sandboxes.types import SandboxCapabilities, clone_dir_names
 
@@ -1723,6 +1726,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         agent_name: str | None = None,
         on_stage: Callable[[str], None] | None = None,
         git_tokens: GitTokenSource | None = None,
+        claude_key: ClaudeKeySource | None = None,
     ) -> str:
         """
         Create the token Secret + runner Job and wait for the host to start.
@@ -1745,6 +1749,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         :param on_stage: Progress observer; invoked with ``"starting"``.
         :param git_tokens: Where the credential proxy gets one-repo GitHub tokens, or
             ``None`` to clone without credentials.
+        :param claude_key: Where the proxy reads the owner's own Claude key, or ``None``.
         :returns: The absolute in-sandbox workspace path.
         :raises click.ClickException: When creation fails or the host does not
             start in time.
@@ -1772,7 +1777,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                         "and the sandbox reaches both through the credential proxy"
                     )
                 host_config, proxy = self._start_credential_proxy(
-                    sandbox_id, repos, git_tokens, server_url, host_config, host_id
+                    sandbox_id, repos, git_tokens, server_url, host_config, host_id, claude_key
                 )
             if on_stage is not None:
                 on_stage("starting")
@@ -1929,6 +1934,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         server_url: str,
         host_config: dict[str, object] | None,
         host_id: str,
+        claude_key: ClaudeKeySource | None = None,
     ) -> tuple[dict[str, object] | None, _PodProxy]:
         """Serve the box's GitHub repos and model keys on this server's shared proxy listener.
 
@@ -1950,6 +1956,8 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                 f"a model key in sandbox.host_config cannot go through the credential proxy "
                 f"({exc}); the sandbox was not created"
             ) from None
+        if claude_key is not None:
+            routes.append(own_claude_route(claude_key))
         if not pairs and not routes:
             return host_config, _PodProxy(git_config=[])
         upstreams = [upstream for _, upstream in pairs] + [route.upstream for route in routes]
@@ -1972,14 +1980,23 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         )
         # The header carries the token, so the Pod builds it from its env instead.
         git_config = [pair for pair in git_config if not pair[0].endswith(".extraHeader")]
-        if routes and host_config is not None:
+        token_ref = f"env:{CREDENTIAL_PROXY_TOKEN_ENV_VAR}"
+        for route in routes:
+            if route.own:
+                host_config = with_own_claude(
+                    host_config or {},
+                    f"{proxy_url}/{route.upstream.name}",
+                    ("api_key_ref", token_ref),
+                )
+        keyed = [route for route in routes if not route.own]
+        if keyed and host_config is not None:
             host_config = copy.deepcopy(host_config)
             providers = cast("dict[str, dict[str, dict[str, object]]]", host_config["providers"])
-            for route in routes:
+            for route in keyed:
                 family = providers[route.provider][route.family]
                 family.pop("api_key", None)
                 family["base_url"] = f"{proxy_url}/{route.upstream.name}"
-                family["api_key_ref"] = f"env:{CREDENTIAL_PROXY_TOKEN_ENV_VAR}"
+                family["api_key_ref"] = token_ref
         PROXIES.set_models(sandbox_id, BoxModels(proxy_url, box.session_token, tuple(routes)))
         return host_config, _PodProxy(git_config, proxy_url, box.session_token)
 
