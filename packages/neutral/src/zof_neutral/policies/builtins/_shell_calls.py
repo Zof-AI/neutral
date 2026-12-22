@@ -24,9 +24,21 @@ from zof_neutral.terminal_line import (
 # ``command``, Copilot ``fullCommandText``, Antigravity ``CommandLine`` and Codex ``cmd``.
 _COMMAND_ARGUMENTS = frozenset(
     {"command", "commands", "fullcommand", "fullcommandtext", "commandline", "commandtext"}
-    | {"cmd", "cmds", "cmdline", "argv", "script", "shellcommand"}
+    | {"exactcommand", "cmd", "cmds", "cmdline", "script", "shellcommand"}
+    | {"program", "executable", "rawinput"}
 )
-_ARGS_ARGUMENTS = frozenset({"args", "arguments", "commandargs"})
+# The rest of that command; ``argv`` may also be all of it.
+_ARGS_ARGUMENTS = frozenset({"args", "arguments", "commandargs", "argv"})
+# What agents send beside a command that runs nothing. Text under any other name may be part
+# of the command, such as its flags or standard input.
+_OTHER_ARGUMENTS = frozenset(
+    {"description", "commanddescription", "justification", "intention", "explanation"}
+    | {"summary", "toolsummary", "toolaction", "title", "warning", "thought"}
+    | {"cwd", "workdir", "workingdir", "workingdirectory", "directory", "execdir"}
+    | {"timeout", "timeoutms", "timeoutsecs", "background", "isbackground", "runinbackground"}
+    | {"kind", "type", "name", "id", "callid", "toolcallid", "shellid", "sessionid"}
+    | {"possiblepaths", "possibleurls", "watchpatterns", "sandboxpermissions", "prefixrule"}
+)
 _MAX_ARGUMENT_DEPTH = 6
 
 # The kinds an ACP agent may declare for something other than a command.
@@ -75,8 +87,9 @@ def shell_call(
     kind = kind.strip().lower() if isinstance(kind, str) else ""
     found = _find_commands(arguments)
     if named or kind == _COMMAND_KIND:
-        # A shell call that doesn't give its command still runs one.
-        return ShellCall(found.commands, found.complete and bool(found.commands))
+        # A shell call that doesn't give its command, or not in a known way, still runs one.
+        complete = found.complete and not found.unrecognised
+        return ShellCall(found.commands, complete and bool(found.commands))
     if not found.present:
         return None
     # What an agent calls a read may still be a command such as ``cat``, so it is judged too.
@@ -117,36 +130,81 @@ class _Found:
     # Whether any argument may hold a command, read or not.
     present: bool
     complete: bool
+    # Whether other text came with it that may be part of a command.
+    unrecognised: bool
 
 
 def _find_commands(arguments: object) -> _Found:
     """Read every argument that may hold a command, at any level."""
-    commands: list[str] = []
-    present, complete = False, True
+    reader = _Reader()
+    present = reader.read(arguments, 0)
+    return _Found(
+        tuple(dict.fromkeys(reader.commands)), present, reader.complete, reader.unrecognised
+    )
 
-    def visit(value: object, depth: int) -> None:
-        nonlocal present, complete
-        if not isinstance(value, dict | list) or not value:
-            return
+
+class _Reader:
+    def __init__(self) -> None:
+        self.commands: list[str] = []
+        self.complete = True
+        self.unrecognised = False
+
+    def read(self, value: object, depth: int) -> bool:
+        """Read *value* and what is in it; return whether any of it may hold a command."""
+        if value is None or value in ("", [], {}):
+            return False
         if depth > _MAX_ARGUMENT_DEPTH:
-            present, complete = True, False
-            return
-        if isinstance(value, list):
-            for item in value:
-                visit(item, depth + 1)
-            return
-        rest = [item for key, item in value.items() if _plain(key) in _ARGS_ARGUMENTS]
-        for key, item in value.items():
-            if _plain(key) in _COMMAND_ARGUMENTS:
-                present = True
-                several = _plain(key) in {"commands", "cmds"}
-                read = [] if item is None else _joined(item, rest, several=several)
-                complete = complete and read is not None
-                commands.extend(read or ())
-            visit(item, depth + 1)
+            self.complete = False
+            return True
+        if isinstance(value, dict):
+            return self._read_object(value, depth)
+        if isinstance(value, list) and all(isinstance(item, dict | list) for item in value):
+            inside = [self.read(item, depth + 1) for item in value]
+            return any(inside)
+        if depth == 0:
+            # The arguments are the command itself.
+            self._add(value, [], several=True)
+            return True
+        return False
 
-    visit(arguments, 0)
-    return _Found(tuple(dict.fromkeys(commands)), present, complete)
+    def _read_object(self, value: Mapping[object, object], depth: int) -> bool:
+        named = [(_plain(key), item) for key, item in value.items()]
+        if any(key == "fullcommandtext" for key, _ in named):
+            # Copilot also lists the names of the programs in its command.
+            named = [(key, item) for key, item in named if not _only_names_programs(item)]
+        rest = [item for key, item in named if key in _ARGS_ARGUMENTS]
+        heads = [(key, item) for key, item in named if key in _COMMAND_ARGUMENTS]
+        present = bool(heads)
+        for key, item in heads:
+            self._add(item, rest, several=key in {"commands", "cmds"})
+        for key, item in named:
+            inside = isinstance(item, dict | list) and self.read(item, depth + 1)
+            present = present or inside
+            if key == "argv" and item not in (None, "", []):
+                self._add(item, [], several=False)
+                present = True
+                continue
+            known = key in _COMMAND_ARGUMENTS or key in _OTHER_ARGUMENTS or inside
+            known = known or (key in _ARGS_ARGUMENTS and bool(heads))
+            names_a_shell = key == "shell" and isinstance(item, str) and len(item.split()) <= 1
+            if isinstance(item, str | dict | list) and item and not (known or names_a_shell):
+                self.unrecognised = True
+        return present
+
+    def _add(self, value: object, rest: list[object], *, several: bool) -> None:
+        read = [] if value is None else _joined(value, rest, several=several)
+        self.complete = self.complete and read is not None
+        self.commands += read or ()
+
+
+def _only_names_programs(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(
+            isinstance(item, dict) and set(item) <= {"identifier", "readOnly"} for item in value
+        )
+    )
 
 
 def _plain(key: object) -> str:

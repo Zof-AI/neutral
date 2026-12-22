@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Protocol, TypeAlias
 
 from zof_neutral.inner import _proc
-from zof_neutral.inner._acp_metadata import _META_INPUT_ITEM_ID
+from zof_neutral.inner._acp_metadata import _META_INPUT_ITEM_ID, tool_arguments
 from zof_neutral.inner._acp_zof_neutral_mcp import ZofNeutralAcpMcp
 from zof_neutral.inner.agent_env import clean_agent_env, declared_passthrough
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
@@ -801,10 +801,7 @@ class GooseExecutor(Executor):
         meta_goose = (tool_call.get("_meta") or {}).get("goose") or {}
         inner = meta_goose.get("toolCall") or {}
         name = inner.get("toolName") or tool_call.get("title") or tool_call.get("kind") or "tool"
-        args = tool_call.get("rawInput")
-        if not isinstance(args, dict):
-            args = {}
-        return str(name), args
+        return str(name), tool_arguments(tool_call.get("rawInput"))
 
     async def _decide_permission(self, params: _AcpJsonObject) -> bool:
         """Decide allow/deny for a permission request — policy then elicitation.

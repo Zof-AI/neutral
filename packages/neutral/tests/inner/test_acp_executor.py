@@ -519,11 +519,12 @@ def test_extract_tool_call_prefers_the_request_over_the_cache() -> None:
         ([{"kind": "execute"}, {"kind": "other"}], {}, "execute"),
         ([{"kind": "other"}, {"kind": "execute"}], {}, "execute"),
         ([{"kind": "read"}], {}, "read"),
-        ([{}], {}, None),
+        # ACP takes a missing kind as "other".
+        ([{}], {}, "other"),
     ],
 )
 def test_policies_see_the_kind_an_agent_declared(
-    updates: list[dict[str, object]], request_call: dict[str, object], expected: str | None
+    updates: list[dict[str, object]], request_call: dict[str, object], expected: str
 ) -> None:
     """A call declared a command stays one, whatever the agent calls it later."""
     ex = AcpExecutor(AcpAgentConfig(command="x"))

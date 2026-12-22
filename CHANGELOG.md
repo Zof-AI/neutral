@@ -31,8 +31,8 @@ Unreleased until it ships to `main`.
   text typed into a terminal with `sys_terminal_send`.
   [docs/POLICIES.md](docs/POLICIES.md) lists which agents are checked before a
   command runs.
-- These policies judge every argument that may hold a command, and ask when one
-  can't be read. An ACP call of an unknown kind asks only when it carries a
+- These policies judge every argument that may hold a command, joined with its
+  arguments, and ask when one can't be read or isn't known. An ACP call of an unknown kind asks only when it carries a
   command.
 - A command typed into a terminal in several sends is judged whole when it is
   submitted. Keys that submit nothing, such as arrows, no longer ask. Approval

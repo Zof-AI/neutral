@@ -11278,7 +11278,9 @@ def _build_evaluation_context(
         raw_tool_name = structured_data.get("name")
         tool_name = raw_tool_name if isinstance(raw_tool_name, str) else ""
         raw_args = structured_data.get("arguments")
-        args = raw_args if isinstance(raw_args, dict) else {}
+        # Arguments that aren't an object may still be a command, so policies see them.
+        kept = {"rawInput": raw_args} if raw_args else {}
+        args = raw_args if isinstance(raw_args, dict) else kept
         content: dict[str, Any] = {"name": tool_name, "arguments": args}
         # An ACP agent's tool name is free text; the kind it declares says what the call is.
         if isinstance(kind := structured_data.get("kind"), str):

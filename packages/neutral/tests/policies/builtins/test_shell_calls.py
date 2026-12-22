@@ -186,7 +186,6 @@ def test_every_command_argument_is_judged(name: str, arguments: dict[str, object
         {"command": "ls", "args": [3]},
         {"command": "ls", "args": {"path": "/"}},
         {"note": "rm"},
-        "rm -rf /",
         None,
     ],
 )

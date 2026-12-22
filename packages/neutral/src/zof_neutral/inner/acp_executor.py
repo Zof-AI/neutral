@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any, Protocol, TypeAlias
 
 from zof_neutral.inner import _proc
-from zof_neutral.inner._acp_metadata import _META_INPUT_ITEM_ID
+from zof_neutral.inner._acp_metadata import _META_INPUT_ITEM_ID, tool_arguments
 from zof_neutral.inner._acp_zof_neutral_mcp import ZofNeutralAcpMcp
 from zof_neutral.inner.acp_extension import NO_ACP_EXTENSION, AcpExtension
 from zof_neutral.inner.acp_subagents import SubAgentActivity, SubAgentStart, read_subagent_events
@@ -1190,10 +1190,9 @@ class AcpExecutor(Executor):
             or (self._tool_names.get(call_id) if call_id else None)
             or "tool"
         )
-        args = tool_call.get("rawInput")
-        if not isinstance(args, dict):
-            cached = self._tool_inputs.get(call_id) if call_id else None
-            args = cached if isinstance(cached, dict) else {}
+        args = tool_arguments(tool_call.get("rawInput"))
+        if not isinstance(tool_call.get("rawInput"), dict):
+            args = {**(self._tool_inputs.get(call_id, {}) if call_id else {}), **args}
         return str(name), args
 
     def _note_tool_kind(self, call_id: str, update: _AcpJsonObject) -> None:
@@ -1652,8 +1651,7 @@ class AcpExecutor(Executor):
         elif update_type == _UPDATE_TOOL_CALL:
             call_id = update.get("toolCallId")
             name = update.get("title") or update.get("kind") or "tool"
-            raw_input = update.get("rawInput")
-            args = raw_input if isinstance(raw_input, dict) else {}
+            args = tool_arguments(update.get("rawInput"))
             if isinstance(call_id, str) and call_id:
                 self._tool_names[call_id] = str(name)
                 self._tool_inputs[call_id] = args
@@ -1670,7 +1668,7 @@ class AcpExecutor(Executor):
             status = update.get("status")
             if isinstance(call_id, str) and call_id in self._tool_names:
                 # A bare permission request is judged on what the agent said last.
-                if isinstance(latest := update.get("rawInput"), dict) and latest:
+                if latest := tool_arguments(update.get("rawInput")):
                     self._tool_inputs[call_id] = latest
                 self._note_tool_kind(call_id, update)
             if isinstance(call_id, str) and status in (

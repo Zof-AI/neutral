@@ -392,7 +392,8 @@ def test_event_selection_and_custom_denial_reason() -> None:
     assert response is not None and response["reason"].startswith("Project restricted.")
     assert policy(tool_call_event("gitlab_mcp_write", arguments)) is None
     assert policy({"type": "tool_result", "data": {}}) is None
-    assert policy(tool_call_event("custom_shell", {"command": None})) is None
+    unreadable = policy(tool_call_event("custom_shell", {"command": None}))
+    assert unreadable is not None and unreadable["result"] == "ASK"
 
 
 @pytest.mark.parametrize(
