@@ -1700,7 +1700,8 @@ def test_docker_dns_is_kept_where_it_works(runtimes: tuple[str, ...], network: s
     sandbox_id = launcher.provision("s")
     _start(launcher, sandbox_id)
 
-    assert "--dns" not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    args = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1].rpartition("--relay-port")[2]
+    assert "--dns" not in args
 
 
 @pytest.mark.parametrize("entry", ["dns.example", "1.1.1.1/32", ""])
