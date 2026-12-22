@@ -50,6 +50,7 @@ from rich.table import Table
 from zof_neutral.cli_common import (
     RESUME_PICKER_SENTINEL as _RESUME_PICKER_SENTINEL,
 )
+from zof_neutral.cli_common import use_plain_help_text
 
 # Interactive harness/credential configuration lives in zof_neutral.cli_config; the
 # config/setup Click commands and the first-run plan call these entry points.
@@ -16223,6 +16224,7 @@ cli.add_command(_room_command)
 from zof_neutral.room_waiting_cli import waiting as _waiting_command  # noqa: E402 — beside room
 
 cli.add_command(_waiting_command)
+use_plain_help_text(cli)
 
 
 if __name__ == "__main__":
