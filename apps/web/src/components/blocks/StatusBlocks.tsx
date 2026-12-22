@@ -580,7 +580,11 @@ export function ErrorBanner({
                 data-testid="error-headline"
                 title={headline}
                 className={cn(
-                  "min-w-0 truncate whitespace-nowrap leading-6",
+                  "min-w-0 leading-6",
+                  // Nothing expands to show the rest, so the whole sentence wraps.
+                  isOneLine({ code, message })
+                    ? "text-pretty break-words"
+                    : "truncate whitespace-nowrap",
                   neutral ? "text-foreground" : "text-destructive",
                 )}
               >

@@ -627,6 +627,8 @@ describe("ErrorBanner", () => {
       );
       fireEvent.click(screen.getByTestId("error-headline"));
       expect(screen.getAllByText(SANDBOXES_BUSY_MESSAGE)).toHaveLength(1);
+      // Nothing expands, so the whole sentence has to show.
+      expect(screen.getByTestId("error-headline")).not.toHaveClass("truncate");
       expect(screen.getByRole("button", { name: "Resume session" })).toBeInTheDocument();
     },
   );
