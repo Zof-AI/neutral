@@ -55,7 +55,7 @@ Neutral lets you:
   conversation to continue on their own.
 
 - **☁️ Run agents away from your laptop, in our free sandbox.** Run the server on
-  your own machine, or anywhere with one `docker compose up`, and each session
+  your own machine, or on any server with Docker Compose, and each session
   gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
   built into Neutral: free, no sandbox vendor or cloud account to sign up for,
   and no model keys or git tokens inside the box. Scale out on
@@ -832,8 +832,8 @@ Run the server somewhere with a stable URL and your sessions become reachable
 from anywhere, including your phone. The web UI is built for mobile, so you get
 the same chat, sub-agents, terminals, and files, in sync with your laptop.
 
-[`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. One `docker compose up` runs the server on any host you have (a VPS,
-a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
+[`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. Docker Compose runs the server on any host you have (a VPS,
+a home server); **Render** and **Railway** get one-click deploys once a Neutral image is published; **Fly.io**,
 **Hugging Face Spaces**, **Cloudflare** (serverless, scale-to-zero),
 and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
 are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**

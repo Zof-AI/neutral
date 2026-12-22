@@ -10,6 +10,11 @@ the machines that register as hosts (see [Execution model](#execution-model)).
 
 ## Deploy in one click
 
+> [!NOTE]
+> Not working yet. These deploys pull the published server image, and none is
+> published yet. Until then, use [Docker Compose](docker/README.md), which builds
+> the image from this checkout.
+
 No local tooling needed. Pick a platform, click the button, and your
 Zof Neutral server is live with HTTPS in a few minutes.
 
