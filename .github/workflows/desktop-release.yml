@@ -11,6 +11,8 @@ on:
       repeat: { description: "run the Python files this many times", default: "1" }
       note: { description: "which change this is for", default: "" }
       shards: { description: "split web and Python tests into this many parallel jobs", default: "1" }
+      docker: { description: "Python test files to run against real Docker with gVisor", default: "" }
+      docker_k: { description: "pytest -k filter for those", default: "" }
 permissions:
   contents: read
 env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}", NODE_OPTIONS: "--max-old-space-size=12288" }
@@ -76,3 +78,40 @@ jobs:
           exit $worst
         shell: bash {0}
         env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+  docker:
+    if: inputs.docker != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - name: Install the pinned gVisor release and register it with Docker
+        run: |
+          cd "$(mktemp -d)"
+          curl -fsSLO https://github.com/google/gvisor/releases/download/release-20261214.0/gvisor-x86_64.tar.zstd
+          echo "0017f87e94d855d103158a2d506933ba9ea047010d3edeaba5c8e93a6813a18c5fdb0e9e6c98b9605d8e8377244a121a9937eb0aec4154b4fa6d3c3bef6c51fb  gvisor-x86_64.tar.zstd" | sha512sum -c -
+          sudo tar --zstd -xf gvisor-x86_64.tar.zstd -C /usr/local/bin
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          runsc --version; docker version --format 'docker {{.Server.Version}}'
+          docker run --rm --runtime=runsc alpine:3.20 dmesg | head -3
+      - name: Build the host image from this commit
+        run: |
+          git log -1 --format='commit %H'
+          docker build -q -t neutral-host-e2e:test --target host -f deploy/docker/Dockerfile .
+          docker image prune -f >/dev/null; df -h / | tail -1
+      - run: |
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get update -qq; sudo apt-get install -y -qq tmux ripgrep >/dev/null
+          pipx install -q uv && uv sync -q --extra all --group dev
+        env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+      - run: |
+          source .venv/bin/activate
+          python -m pytest -v -p no:cacheprovider -p no:xdist -rfEs --tb=short -k "$DOCKER_K" $DOCKER_FILES; s=$?; echo "GATE docker exit=$s"; exit $s
+        shell: bash {0}
+        env:
+          ZOF_NEUTRAL_SKIP_WEB_UI: "true"
+          DOCKER_FILES: "${{ inputs.docker }}"
+          DOCKER_K: "${{ inputs.docker_k }}"
+          DOCKER_BOX_E2E_IMAGE: "neutral-host-e2e:test"
+          DOCKER_BOX_E2E_RESTART_DAEMON: "1"
