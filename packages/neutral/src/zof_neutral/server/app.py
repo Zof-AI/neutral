@@ -6691,6 +6691,16 @@ def create_app(
 
     app.include_router(create_zof_status_router(auth_provider), tags=["integrations"])
 
+    from zof_neutral.server.routes.zof_connect import create_zof_connect_router
+
+    app.include_router(
+        create_zof_connect_router(auth_provider, permission_store), tags=["integrations"]
+    )
+
+    from zof_neutral.server.routes.zof_member_link import create_zof_member_link_router
+
+    app.include_router(create_zof_member_link_router(auth_provider), tags=["integrations"])
+
     from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
 
     app.include_router(

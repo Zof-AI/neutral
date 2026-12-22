@@ -98,9 +98,9 @@ class Recorder:
         )
 
 
-async def _read(recorder: Recorder) -> ZofTestAvailability:
+async def _read(recorder: Recorder, user: str = "user-1") -> ZofTestAvailability:
     with workspace_scope(17):
-        return await read_test_availability(recorder.lookup())
+        return await read_test_availability(user, recorder.lookup())
 
 
 async def test_connected_reads_badges_with_a_console_workspace_token() -> None:
@@ -120,7 +120,7 @@ async def test_connected_reads_badges_with_a_console_workspace_token() -> None:
     ]
     mint, console = recorder.seen[1], recorder.seen[2]
     assert mint.headers["Authorization"] == f"Bearer {INSTANCE_CREDENTIAL}"
-    assert mint.read() == b'{"audience":"zof-console-mcp"}'
+    assert mint.read() == b'{"audience":"zof-console-mcp","neutral_user_id":"user-1"}'
     assert console.headers["Authorization"] == f"Bearer {WORKSPACE_TOKEN}"
     assert not console.url.query
     assert INSTANCE_CREDENTIAL not in str(console.headers)
@@ -134,7 +134,7 @@ async def test_not_connected_never_calls_the_console_or_mints_a_token() -> None:
 
 async def test_self_hosted_without_zof_makes_no_call() -> None:
     with workspace_scope(17):
-        assert (await read_test_availability()).tests == {}
+        assert (await read_test_availability("user-1")).tests == {}
 
 
 async def test_no_console_origin_means_no_badges(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -261,7 +261,8 @@ async def test_answers_are_cached_for_60_seconds_per_workspace(
 def test_route_returns_badges_and_never_a_token(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async def fake(lookup=None) -> ZofTestAvailability:
+    async def fake(user: str, lookup=None) -> ZofTestAvailability:
+        assert user == "local"
         return ZofTestAvailability(
             tests={"website": ZofTestBadge(state="ready", reason=None, link="/routines/new")},
             expires_in=60,
@@ -277,6 +278,7 @@ def test_route_returns_badges_and_never_a_token(
     assert response.json() == {
         "tests": {"website": {"state": "ready", "reason": None, "link": "/routines/new"}},
         "expires_in": 60,
+        "actor_status": None,
     }
 
 
@@ -297,3 +299,48 @@ def test_route_requires_a_signed_in_user() -> None:
     app.include_router(create_zof_status_router(NoUser()))  # type: ignore[arg-type]
     response = TestClient(app, raise_server_exceptions=False).get("/v1/zof/test-availability")
     assert response.status_code != 200
+
+
+@pytest.mark.parametrize(
+    ("minted", "shown"),
+    [("linked", "linked"), ("not_linked", "not_linked"), ("not_requested", None), (7, None)],
+)
+async def test_the_person_s_link_comes_from_their_own_mint(minted: object, shown: object) -> None:
+    answer = await _read(Recorder(token=(201, {**MINTED, "actor_status": minted})))
+    assert answer.actor_status == shown
+
+
+async def test_a_refused_console_still_says_whether_the_person_linked() -> None:
+    recorder = Recorder(
+        token=(201, {**MINTED, "actor_status": "linked"}), console=(503, {"code": "x"})
+    )
+    answer = await _read(recorder)
+    assert (answer.tests, answer.actor_status) == ({}, "linked")
+
+
+async def test_each_person_gets_their_own_answer_and_mint() -> None:
+    recorder = Recorder()
+    await _read(recorder, "user-1")
+    await _read(recorder, "user-2")
+    mints = [r.read() for r in recorder.seen if r.url.path.endswith("/tokens")]
+    assert mints == [
+        b'{"audience":"zof-console-mcp","neutral_user_id":"user-1"}',
+        b'{"audience":"zof-console-mcp","neutral_user_id":"user-2"}',
+    ]
+
+
+async def test_an_id_the_control_plane_would_refuse_is_not_sent() -> None:
+    recorder = Recorder()
+    await _read(recorder, "x" * 201)
+    [mint] = [r for r in recorder.seen if r.url.path.endswith("/tokens")]
+    assert mint.read() == b'{"audience":"zof-console-mcp"}'
+
+
+async def test_clearing_one_person_keeps_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = Recorder()
+    await _read(recorder, "user-1")
+    await _read(recorder, "user-2")
+    zof_test_availability.clear_cache("user-1")
+    await _read(recorder, "user-1")
+    await _read(recorder, "user-2")
+    assert sum(r.url.path.endswith("/tokens") for r in recorder.seen) == 3
