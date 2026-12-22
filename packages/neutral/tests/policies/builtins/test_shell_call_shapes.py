@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shlex
 from collections.abc import Callable
 from typing import Any
@@ -59,6 +60,19 @@ _SHAPES: dict[str, _Shape] = {
     "several commands": lambda w: {"commands": ["ls", shlex.join(w)]},
     "raw input string": lambda w: {"rawInput": shlex.join(w)},
     "raw input list": lambda w: {"rawInput": w},
+    "JSON object": lambda w: json.dumps({"command": shlex.join(w)}),
+    "JSON list": lambda w: json.dumps(w),
+    "command that is a JSON object": lambda w: {"command": json.dumps({"cmd": w})},
+    "command that is JSON with spaces": lambda w: {
+        "command": '\n { "command" : ' + json.dumps(w) + "}\n"
+    },
+    "raw input that is JSON": lambda w: {"rawInput": json.dumps({"command": shlex.join(w)})},
+    "arguments that are JSON": lambda w: {"arguments": json.dumps({"command": shlex.join(w)})},
+    "JSON in JSON": lambda w: json.dumps({"command": json.dumps({"command": shlex.join(w)})}),
+    "name and args object": lambda w: {"name": "bash", "args": {"command": shlex.join(w)}},
+    "name and args": lambda w: {"name": w[0], "args": w[1:]},
+    "shell name and args": lambda w: {"name": "bash", "args": ["-lc", shlex.join(w)]},
+    "shell name and args string": lambda w: {"name": "bash", "args": shlex.join(w)},
     "standard input": lambda w: {"command": "bash", "stdin": shlex.join(w)},
     "unknown key for the args": lambda w: {"command": w[0], "flags": w[1:]},
     "unknown key for the args, nested": lambda w: {"command": w[0], "options": {"x": w[1:]}},
@@ -82,6 +96,11 @@ _UNREADABLE: dict[str, object] = {
     "args of mixed types": {"program": "ls", "argv": ["-l", None]},
     "a second command that is an object": {"command": "ls", "cmd": {"run": "ls"}},
     "an unknown key": {"command": "ls", "todo": "x"},
+    "JSON without a command": {"command": '{"path": "a.txt"}'},
+    "broken JSON": '{"command": "ls"',
+    "JSON with single quotes": {"command": "{'command': 'ls'}"},
+    "JSON naming its command twice": '{"command": "ls", "command": "ls -l"}',
+    "JSON and more": '{"command": "ls"} ls',
     "too deep": {"a": {"a": {"a": {"a": {"a": {"a": {"a": {"a": {"command": "ls"}}}}}}}}},
 }
 
@@ -92,9 +111,11 @@ def _verdict(policy: str, data: dict[str, Any]) -> str:  # type: ignore[explicit
     return str(answer["result"]) if answer else "ALLOW"
 
 
-def _acp(raw_input: object, **kind: str) -> dict[str, Any]:  # type: ignore[explicit-any]
+def _acp(  # type: ignore[explicit-any]
+    raw_input: object, title: str = "Tidy up", **kind: str
+) -> dict[str, Any]:
     executor = AcpExecutor(AcpAgentConfig(command="agent"))
-    params: Any = {"toolCall": {"title": "Tidy up", "rawInput": raw_input, **kind}}
+    params: Any = {"toolCall": {"title": title, "rawInput": raw_input, **kind}}
     return executor._policy_tool_call(params, *executor._extract_tool_call(params))
 
 
@@ -138,7 +159,33 @@ def test_unreadable_command_is_never_allowed(shape: str, policy: str) -> None:
         ("Bash", {"cmd": "ls", "workdir": "/srv", "yield_time_ms": 1000, "shell": "/bin/zsh"}),
         ("Bash", {"command": ["bash", "-lc", "ls"], "justification": "It's needed"}),
         ("sys_os_shell", {"command": "ls", "timeout": 5, "cwd": "/srv"}),
-        ("Shell", {"command": "ls", "working_directory": "/srv", "description": "List"}),
+        (
+            "Shell",
+            {
+                "command": "ls",
+                "working_directory": "/srv",
+                "description": "List",
+                "block_until_ms": 1000,
+                "required_permissions": ["network"],
+            },
+        ),
+        (
+            "Bash",
+            {
+                "cmd": "ls",
+                "tty": True,
+                "login": False,
+                "max_output_tokens": 100,
+                "sandbox_permissions": "with_additional_permissions",
+                "additional_permissions": {
+                    "network": {"enabled": True},
+                    "file_system": {"write": ["/srv"], "note": "x"},
+                },
+                "prefix_rule": ["ls"],
+            },
+        ),
+        ("Bash", {"command": "{ ls; }"}),
+        ("Bash", {"command": '{ "ls" -l; }'}),
         ("terminal", {"command": "ls", "background": False, "workdir": "/srv"}),
         ("run_shell_command", {"command": "ls", "is_background": False, "directory": "/srv"}),
         ("run_command", {"CommandLine": "ls", "Cwd": "/srv", "SafeToAutoRun": True}),
@@ -167,3 +214,48 @@ def test_agents_own_arguments_do_not_make_a_command_unreadable(
 def test_ordinary_acp_calls_without_a_kind_do_not_ask() -> None:
     for arguments in ({"path": "a.txt"}, {"query": "rm -rf /"}, {}, None, ""):
         assert {_verdict(policy, _acp(arguments)) for policy in _BLOCKED} == {"ALLOW"}
+
+
+@pytest.mark.parametrize("command", ['[ "a" ] && ls', '[ "a" = "b" ]', '[ "a" ]'])
+def test_shell_test_is_not_taken_for_json(command: str) -> None:
+    call = {"name": "Bash", "arguments": {"command": command}}
+    assert _verdict("blast_radius", call) == "ALLOW"
+
+
+@pytest.mark.parametrize(
+    ("title", "arguments"),
+    [
+        ("Running: ls", None),
+        ("Run command", {}),
+        ("Execute ls", {"why": "x"}),
+        ("`ls`", None),
+        ("bash", {"input": "ls"}),
+        ("run_shell_command", {"text": "ls"}),
+        ("execute-bash", None),
+        ("developer__shell", {"note": "ls"}),
+        ("Tidy up", {"name": "bash", "args": 3}),
+        ("Tidy up", {"name": "terminal"}),
+    ],
+)
+def test_acp_call_that_looks_like_a_shell_call_but_shows_no_command_asks(
+    title: str, arguments: object
+) -> None:
+    for kind in ({}, {"kind": "other"}):
+        call = _acp(arguments, title, **kind)
+        assert "ALLOW" not in {_verdict(policy, call) for policy in _BLOCKED}
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Read shell.md",
+        "Running late",
+        "Search for bash",
+        "web_search",
+        "run_tests",
+        "Command list",
+    ],
+)
+def test_acp_call_that_only_mentions_a_shell_does_not_ask(title: str) -> None:
+    call = _acp({"path": "a.txt"}, title)
+    assert {_verdict(policy, call) for policy in _BLOCKED} == {"ALLOW"}
