@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -234,6 +235,8 @@ def boxes(
     holds.mkdir()
     config = tmp_path / "server.yaml"
 
+    slots, network = request.param if isinstance(request.param, tuple) else (request.param, "none")
+
     def write(port: int) -> None:
         provider = {
             "kind": "key",
@@ -251,7 +254,8 @@ def boxes(
                 "image": _IMAGE,
                 "runtime": "runsc",
                 "instance": instance,
-                "max_concurrent": request.param,
+                "network": network,
+                "max_concurrent": slots,
                 "cpus": 1,
                 "memory_mb": 2048,
             },
@@ -332,22 +336,32 @@ def _limits(details: dict[str, Any]) -> dict[str, Any]:
 
 
 def _isolation(boxes: _Boxes, session_id: str) -> dict[str, Any]:
-    """What a box is allowed, and what a program in it can really reach."""
+    """What a box is allowed, and what a program in it can reach without a proxy."""
     box = boxes.box(session_id)
     probe = _probe_command(
-        server_host="host.docker.internal", server_port=boxes.stack.port, egress=True
+        server_host="host.docker.internal", server_port=boxes.stack.port, egress=False
     )[2]
     # Without the probe's login shell, which would run the broken profile a test saves.
     seen = set(boxes.shell(session_id, probe).split())
-    assert {"direct-blocked", "metadata-blocked", "private-blocked"} <= seen, seen
+    assert seen == {"direct-blocked", "server-reachable"}
     kernel = boxes.shell(session_id, "cat /proc/version")
     gvisor = _docker("run", "--rm", "--runtime=runsc", "--entrypoint=cat", _IMAGE, "/proc/version")
     assert kernel.strip() == gvisor != Path("/proc/version").read_text().strip()
     return {
         "box": _limits(boxes.inspect(box)),
         "gateway": _limits(boxes.inspect(f"{box}-gw")),
-        "seen": seen,
     }
+
+
+def _through_proxy(boxes: _Boxes, session_id: str, target: str) -> str:
+    """What the box's own egress proxy answers when asked to connect to *target*."""
+    script = f"""
+import socket
+conn = socket.create_connection(("egress-proxy", 3128), timeout=20)
+conn.sendall(b"CONNECT {target} HTTP/1.1\\r\\n\\r\\n")
+print(conn.recv(64).split(b" ")[1].decode())
+"""
+    return boxes.shell(session_id, f"python3 -c {shlex.quote(script)}").strip()
 
 
 def _box_model(boxes: _Boxes, session_id: str) -> tuple[str, str]:
@@ -414,6 +428,30 @@ def test_a_paused_box_wakes_as_it_was_with_new_credentials(boxes: _Boxes) -> Non
     assert _model_status(new_url, old_token) in (401, 403)
 
 
+@pytest.mark.parametrize("boxes", [(1, "egress")], indirect=True, ids=["egress"])
+def test_a_woken_box_still_reaches_the_internet_but_no_private_address(boxes: _Boxes) -> None:
+    bridge = _docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
+    # Both answer this machine, so only the proxy's own rule can keep a box from them.
+    private, metadata = f"{bridge}:{boxes.stack.port}", "169.254.169.254:80"
+    for address in (private, metadata):
+        with httpx.Client(trust_env=False, timeout=10) as here:
+            here.get(f"http://{address}/")
+
+    def reached() -> dict[str, str]:
+        targets = {"internet": "example.com:443", "private": private, "metadata": metadata}
+        return {name: _through_proxy(boxes, first, target) for name, target in targets.items()}
+
+    allowed = {"internet": "200", "private": "403", "metadata": "403"}
+    first = boxes.session()
+    assert reached() == allowed
+    _let_idle()
+    boxes.session()
+    assert not boxes.running(boxes.box(first))
+    _let_idle()
+    boxes.say(first)
+    assert reached() == allowed
+
+
 @_slots(1)
 def test_a_short_timer_survives_a_launch_at_the_limit(boxes: _Boxes) -> None:
     model = f"mock-{uuid.uuid4().hex[:8]}"
@@ -466,6 +504,28 @@ def test_a_job_left_running_is_paused_only_after_the_longer_time(boxes: _Boxes) 
     boxes.session()
     assert not boxes.running(boxes.box(session_id))
     assert boxes.notices(session_id) == 1
+
+
+@_slots(1)
+def test_an_agent_the_agent_detached_counts_as_left_running(boxes: _Boxes) -> None:
+    session_id = boxes.session()
+    # A stand-in with an agent CLI's name: it only sleeps, and calls no model.
+    boxes.shell(
+        session_id,
+        "printf '#!/usr/bin/env python3\\nimport time\\ntime.sleep(900)\\n' > claude && "
+        "chmod +x claude && (nohup ./claude -p job > job.log 2>&1 < /dev/null &)",
+    )
+    find = """
+import psutil
+[job] = [p for p in psutil.process_iter() if p.cmdline()[1:] == ["./claude", "-p", "job"]]
+assert not job.children()
+print(job.ppid(), *job.parent().cmdline())
+"""
+    parent = boxes.shell(session_id, f"/opt/venv/bin/python -c {shlex.quote(find)}").split()
+    assert parent[0] != "1" and "host" in parent, parent
+    _let_idle()
+    boxes.refused()
+    assert boxes.running(boxes.box(session_id))
 
 
 @_slots(1)

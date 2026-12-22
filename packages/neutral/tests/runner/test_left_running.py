@@ -19,7 +19,7 @@ _SANDBOX = [
     Program(23, 22, (_PYTHON, "-P", "-m", "zof_neutral.inner.os_env")),
 ]
 _NATIVE = [
-    Program(30, 1, ("tmux", "-S", "/tmp/t", "new-session")),
+    Program(30, 8, ("tmux", "-S", "/tmp/t", "new-session")),
     Program(31, 30, ("bash", "-c", "claude --resume")),
     Program(32, 31, ("claude", "--resume")),
     Program(33, 20, ("node", "/usr/local/bin/codex", "app-server")),
@@ -35,16 +35,24 @@ def test_a_sandboxs_own_programs_do_not_count(programs: list[Program]) -> None:
 @pytest.mark.parametrize(
     "left",
     [
-        [Program(40, 1, ("sleep", "600"))],
-        [Program(40, 1, ("bash", "migrate.sh")), Program(41, 40, ("sleep", "5"))],
-        [Program(40, 1, ("bash", "-c", "while :; do :; done"))],
-        [Program(40, 1, ("node", "/app/node_modules/.bin/vite"))],
-        [Program(40, 1, (_PYTHON, "manage.py", "migrate"))],
-        [Program(40, 1, (_PYTHON, "-m", "http.server"))],
+        [Program(40, 8, ("sleep", "600"))],
+        [Program(40, 8, ("bash", "migrate.sh")), Program(41, 40, ("sleep", "5"))],
+        [Program(40, 8, ("bash", "-c", "while :; do :; done"))],
+        [Program(40, 8, ("node", "/app/node_modules/.bin/vite"))],
+        [Program(40, 8, (_PYTHON, "manage.py", "migrate"))],
+        [Program(40, 8, (_PYTHON, "-m", "http.server"))],
         [Program(40, 21, ("npm", "run", "dev"))],
         [Program(40, 1, ("claude", "-p", "a long job"))],
+        # The host is the subreaper, so what outlives its shell lands under it, not under init.
+        [Program(40, 8, ("claude", "-p", "a long job"))],
+        [Program(40, 8, ("node", "/usr/local/bin/codex", "exec", "a long job"))],
+        [
+            Program(40, 8, ("bash", "-c", "claude -p job; echo done")),
+            Program(41, 40, ("claude", "-p", "job")),
+        ],
+        [Program(41, 40, ("claude", "-p", "its parent just ended"))],
         [Program(39, 30, ("bash",)), Program(40, 39, ("make", "all"))],
-        [Program(40, 1, ())],
+        [Program(40, 8, ())],
     ],
     ids=[
         "nohup",
@@ -55,6 +63,10 @@ def test_a_sandboxs_own_programs_do_not_count(programs: list[Program]) -> None:
         "module",
         "child-of-the-agent",
         "detached-agent",
+        "agent-under-the-host",
+        "node-agent-under-the-host",
+        "agent-in-a-detached-shell",
+        "agent-without-a-parent",
         "tmux-job",
         "unreadable",
     ],

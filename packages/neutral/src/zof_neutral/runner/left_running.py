@@ -34,6 +34,8 @@ def _names(argv: tuple[str, ...]) -> set[str]:
 
 
 def _is_neutral(argv: tuple[str, ...]) -> bool:
+    if not argv:
+        return False
     if "zof-neutral" in _names(argv):
         return True
     if not PurePath(argv[0]).name.startswith("python") or "-m" not in argv[:-1]:
@@ -42,19 +44,35 @@ def _is_neutral(argv: tuple[str, ...]) -> bool:
     return module.split(".")[0] == "zof_neutral"
 
 
+def _is_host(argv: tuple[str, ...]) -> bool:
+    return _is_neutral(argv) and "host" in argv
+
+
 def has_other_programs(programs: Iterable[Program]) -> bool:
     """Whether *programs*, all those in a sandbox, include one that is not the sandbox's own.
 
     Its own are Docker's init, Neutral, tmux and the agent CLIs Neutral started. Anything else
-    counts, an MCP server too, since nothing tells it from a job.
+    counts. Known limit: a third-party local MCP server looks like a job, so its sandbox waits
+    the full hour.
     """
     from zof_neutral.onboarding.harness_install import harness_binaries
 
     agents = harness_binaries()
     listed = list(programs)
+    by_pid = {program.pid: program for program in listed}
     children: dict[int, list[Program]] = defaultdict(list)
     for program in listed:
         children[program.parent].append(program)
+
+    def detached(program: Program) -> bool:
+        """Whether what started *program* is gone, seen through the shells around it.
+
+        Orphans land under the host, which makes itself the subreaper, or under init.
+        """
+        starter = by_pid.get(program.parent)
+        while starter and starter.pid != 1 and starter.argv and _names(starter.argv) & _WRAPPERS:
+            starter = by_pid.get(starter.parent)
+        return starter is None or starter.pid == 1 or _is_host(starter.argv)
 
     def own(program: Program) -> bool:
         if program.pid == 1:
@@ -66,8 +84,8 @@ def has_other_programs(programs: Iterable[Program]) -> bool:
             return True
         if names & _WRAPPERS:
             return bool(children[program.pid])
-        # An agent CLI whose starter is gone was detached to work on its own.
-        return program.parent != 1 and bool(names & agents)
+        # A detached agent CLI works on its own, such as one started with nohup.
+        return bool(names & agents) and not detached(program)
 
     return not all(own(program) for program in listed)
 
