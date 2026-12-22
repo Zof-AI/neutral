@@ -3994,6 +3994,21 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
     return []
 
 
+async def trust_policy_gate_hook(request: CodexRequestFn, *, cwd: str, marker: str) -> bool:
+    """
+    Trust the SDK harness's policy hook, the one whose command has *marker*.
+
+    :returns: Whether Codex will run it.
+    """
+    listed = await request("hooks/list", {"cwds": [cwd]})
+    await _persist_hook_trust(request, _our_hooks_from_list(listed, cwd, marker))
+    relisted = await request("hooks/list", {"cwds": [cwd]})
+    return any(
+        hook.get("trustStatus") in _TRUSTED_HOOK_STATUSES and hook.get("enabled") is not False
+        for hook in _our_hooks_from_list(relisted, cwd, marker)
+    )
+
+
 async def trust_all_codex_hooks(
     request: CodexRequestFn, *, cwd: str, disable_project_hooks: bool = False
 ) -> list[str]:

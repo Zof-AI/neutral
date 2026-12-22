@@ -7,6 +7,22 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Upgrade notes
+
+- The `codex` agent now needs Codex 0.137 or later, and not 0.150 to 0.153,
+  which can't check every command. Neutral says so when it can't start one.
+- Update the host as well as the server. Until then, a `codex` session says
+  that its commands aren't checked.
+
+### Changed
+
+- Command policies now apply to the `codex` agent. It checks with Neutral
+  before each command, file change and tool call, and so do the sub-agents it
+  starts. Without an answer, the call doesn't run. On Windows its commands
+  still aren't checked, and the session says so.
+- The `codex` agent no longer types into a command that is already running,
+  because that text couldn't be checked.
+
 ## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
 
 Update the server and every host together: the command policies need both.

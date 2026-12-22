@@ -405,6 +405,8 @@ class SandboxPolicy:
     :param egress_socket_path: Absolute path (inside the namespace) to
         the Unix socket connecting to the parent's egress proxy. The
         relay forwards all traffic through this socket.
+    :param policy_socket_path: Unix socket the harness answers policy checks
+        on, reachable even without network access.
     :param deny_unix_socket_paths: Absolute paths to AF_UNIX (pathname)
         sockets the helper must NOT be able to ``connect(2)`` to, even
         when ``allow_network`` is true. Keeps a sandboxed pane from
@@ -458,6 +460,7 @@ class SandboxPolicy:
     egress_socket_path: str | None = None
     git_ssh_socket_path: str | None = None
     tcp_egress_socket_path: str | None = None
+    policy_socket_path: str | None = None
     deny_unix_socket_paths: list[Path] | None = None
     credential_source_paths: list[Path] | None = None
     # Parent-side only: the resolved credential-proxy policy. Read in
@@ -515,6 +518,7 @@ class SandboxPolicy:
             "egress_socket_path": self.egress_socket_path,
             "git_ssh_socket_path": self.git_ssh_socket_path,
             "tcp_egress_socket_path": self.tcp_egress_socket_path,
+            "policy_socket_path": self.policy_socket_path,
             "deny_unix_socket_paths": (
                 _json_string_list(self.deny_unix_socket_paths)
                 if self.deny_unix_socket_paths is not None
@@ -586,6 +590,10 @@ class SandboxPolicy:
         tcp_egress_socket_path = (
             str(tcp_egress_socket_path_raw) if tcp_egress_socket_path_raw is not None else None
         )
+        policy_socket_path_raw = data.get("policy_socket_path")
+        policy_socket_path = (
+            str(policy_socket_path_raw) if policy_socket_path_raw is not None else None
+        )
         deny_unix_socket_paths_data = data.get("deny_unix_socket_paths")
         deny_unix_socket_paths: list[Path] | None = None
         if isinstance(deny_unix_socket_paths_data, list):
@@ -631,6 +639,7 @@ class SandboxPolicy:
             egress_socket_path=egress_socket_path,
             git_ssh_socket_path=git_ssh_socket_path,
             tcp_egress_socket_path=tcp_egress_socket_path,
+            policy_socket_path=policy_socket_path,
             deny_unix_socket_paths=deny_unix_socket_paths,
             credential_source_paths=credential_source_paths,
             mask_scan_skip_roots=[Path(str(path)) for path in mask_scan_skip_data] or None,
@@ -1407,6 +1416,7 @@ def _clone_policy_with(
         egress_socket_path=policy.egress_socket_path,
         git_ssh_socket_path=policy.git_ssh_socket_path,
         tcp_egress_socket_path=policy.tcp_egress_socket_path,
+        policy_socket_path=policy.policy_socket_path,
         deny_unix_socket_paths=(
             list(policy.deny_unix_socket_paths)
             if policy.deny_unix_socket_paths is not None

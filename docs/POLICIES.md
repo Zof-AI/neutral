@@ -302,13 +302,13 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 | Agent | Checked before a command runs? |
 |-------|--------------------------------|
 | Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes, except as noted below |
-| `claude-sdk`, `cursor`, `hermes`, `pi` | Yes, except as noted below |
+| `claude-sdk`, `codex`, `cursor`, `hermes`, `pi` | Yes, except as noted below |
 | `antigravity`, `openai-agents`, `open-responses` | Yes. They run commands only with Neutral's own tools |
 | `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
 | `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
 | Antigravity in the terminal (`antigravity-native`) | No. A warning appears after the command ran |
 | Cursor, Goose, Kiro and Qwen Code in the terminal (`cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
-| `codex`, `kimi` | No |
+| `kimi` | No |
 | `zof` | It has no shell |
 
 A policy on a session also applies to the agents it starts, so the session names those that aren't checked.
@@ -316,6 +316,7 @@ A policy on a session also applies to the agents it starts, so the session names
 These agents aren't fully checked in some states. The session then says so, as it does for an agent marked No:
 
 - **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted.
+- **`codex`**: on Windows, or until its host is updated to a version of Neutral that checks it. It doesn't start with Codex 0.150 to 0.153, which can't check every command.
 - **`hermes`**: when it runs without a Neutral server URL or a session ID.
 - **`cursor`** on Windows: commands are checked first, but Cursor may run one when the check itself fails.
 

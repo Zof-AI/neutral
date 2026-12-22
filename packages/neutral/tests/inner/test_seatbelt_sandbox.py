@@ -626,6 +626,16 @@ def test_profile_network_section_for_allow_network_false_no_egress(
     assert "(allow network-inbound" not in profile
 
 
+def test_profile_reaches_the_policy_socket_without_network(tmp_path: Path) -> None:
+    policy = _make_policy(tmp_path, allow_network=False)
+    policy.policy_socket_path = str(tmp_path / "policy.sock")
+
+    rules = [line for line in _build_profile(policy, tmp_path).splitlines() if "network-" in line]
+
+    socket_path = _quote(str((tmp_path / "policy.sock").resolve()))
+    assert rules == [f"(allow network-outbound (remote unix-socket (path-literal {socket_path})))"]
+
+
 def test_profile_collapses_nested_credential_file_denials_without_losing_socket_rules(
     tmp_path: Path,
 ) -> None:

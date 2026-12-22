@@ -90,6 +90,15 @@ from ._subprocess_lifecycle import (
 from .async_utils import run_sync_on_thread
 from .codex_goal_command import goal_objective_from_content as _goal_objective_from_content
 from .codex_goal_command import goal_objective_length_error as _goal_objective_length_error
+from .codex_policy_gate import (
+    CONFIG_OVERRIDES,
+    HOOK_SCRIPT,
+    CodexPolicyGate,
+    CodexPolicyGateError,
+    PolicyEvaluator,
+    gate_supported,
+    require_checkable_version,
+)
 from .codex_staging import (
     CODEX_HOME_PREFIX,
     CODEX_SKILLS_PREFIX,
@@ -3304,6 +3313,12 @@ class _PendingToolResult:
     duration_ms: float = 0.0
 
 
+_UNCHECKED_COMMAND = (
+    "Codex started a command before Neutral could check it, so Neutral stopped Codex. "
+    "Send your message again to continue."
+)
+
+
 class _CodexAppServerSession:
     def __init__(
         self,
@@ -3415,6 +3430,9 @@ class _CodexAppServerSession:
         # tool-call responses don't interleave bytes on the pipe.
         self._stdin_lock = asyncio.Lock()
         self._supports_direct_tool_namespaces = False
+        # Installed by the executor. Commands then wait for its verdict.
+        self.policy_evaluator: PolicyEvaluator | None = None
+        self._policy_gate: CodexPolicyGate | None = None
 
     async def start(self) -> None:
         """Start signer and worker transactionally."""
@@ -3582,6 +3600,9 @@ class _CodexAppServerSession:
                 session_id=codex_router_session_id(self._env),
                 user_hooks_source=config_source / _CODEX_HOOKS_FILENAME,
             )
+        if self.policy_evaluator is not None and gate_supported():
+            self._policy_gate = CodexPolicyGate(self._codex_home_dir, self.policy_evaluator)
+            await self._policy_gate.start()
         # Override CODEX_HOME so Codex stores its data (including conversation
         # history) in a private temp directory rather than the user's ~/.codex/.
         # This prevents subagent sessions from polluting the user's Codex history.
@@ -3611,6 +3632,7 @@ class _CodexAppServerSession:
                     spawn_env_names=list(proc_env),
                     signer_readiness=self._signer_readiness,
                     worker_env=proc_env,
+                    policy_socket=self._policy_gate.socket_path if self._policy_gate else None,
                 )
             )
             self._worker_prepare_task = prepare_task
@@ -3668,9 +3690,15 @@ class _CodexAppServerSession:
                 if isinstance(user_agent, str)
                 else None
             )
-            self._supports_direct_tool_namespaces = version is not None and tuple(
-                int(part) for part in version.groups()
-            ) >= (0, 142, 0)
+            version_parts = (
+                (int(version[1]), int(version[2]), int(version[3])) if version else None
+            )
+            self._supports_direct_tool_namespaces = (
+                version_parts is not None and version_parts >= (0, 142, 0)
+            )
+            if self._policy_gate is not None:
+                require_checkable_version(version_parts)
+                await self._require_policy_hook()
             self._containment_confirmed = self._worker_launch.sandboxed
             if CODEX_PROVIDER_KEY_ENV in proc_env:
                 from zof_neutral.tools.mcp_disabled_servers import (
@@ -3713,6 +3741,10 @@ class _CodexAppServerSession:
         argv = [self._worker_launch.launch_path, "app-server"]
         for override in overrides:
             argv.extend(["-c", override])
+        if self._policy_gate is not None:
+            # Last, so no other setting turns the check off.
+            for override in (*CONFIG_OVERRIDES, self._policy_gate.config_override):
+                argv.extend(["-c", override])
         spawn_argv = argv
         pass_fds: tuple[int, ...] = ()
         liveness_read_fd: int | None = None
@@ -3768,6 +3800,30 @@ class _CodexAppServerSession:
                     "experimentalApi": True,
                 },
             },
+        )
+
+    async def _require_policy_hook(self) -> None:
+        """Have Codex trust the policy hook, or refuse to start without it."""
+        from zof_neutral.harnesses.codex_native.app_server import trust_policy_gate_hook
+
+        cwd = self._cwd or os.getcwd()
+        if not await trust_policy_gate_hook(self._request, cwd=cwd, marker=HOOK_SCRIPT.name):
+            raise CodexPolicyGateError(
+                "Codex didn't turn on Neutral's command check, so it didn't start. "
+                "Check that your organization's Codex settings allow hooks."
+            )
+
+    def _ran_unchecked(self, params: CodexParams) -> bool:
+        """Whether Codex started a command that the policy gate didn't let run."""
+        item = params.get("item")
+        if self._policy_gate is None or not isinstance(item, dict):
+            return False
+        # Others are the person's own command, or a read of one that was checked.
+        started = item.get("source") in (None, "agent", "unifiedExecStartup")
+        return (
+            item.get("type") == "commandExecution"
+            and started
+            and not self._policy_gate.allowed(item.get("id"))
         )
 
     async def _discard_early_exit_worker(self) -> None:
@@ -3977,6 +4033,9 @@ class _CodexAppServerSession:
                 else:
                     cleanup_complete = False
         finally:
+            gate, self._policy_gate = self._policy_gate, None
+            if gate is not None:
+                await gate.close()
             if not signer_close_task.done():
                 signer_close_task.cancel()
                 done, _pending = await asyncio.wait({signer_close_task}, timeout=1)
@@ -4021,6 +4080,9 @@ class _CodexAppServerSession:
             _kill_process_tree(signer_proc)
             close_subprocess_transport(signer_proc)
         owner_loop = self._loop
+        gate, self._policy_gate = self._policy_gate, None
+        if gate is not None and owner_loop is not None and owner_loop.is_running():
+            asyncio.run_coroutine_threadsafe(gate.close(), owner_loop)
         tasks = [self._signer_watch_task, self._worker_census_task]
         self._signer_watch_task = None
         for task in tasks:
@@ -4435,6 +4497,8 @@ class _CodexAppServerSession:
         if effort_via_turn_start:
             turn_params["effort"] = effort
             turn_params["summary"] = "detailed"
+        if self._policy_gate is not None:
+            self._policy_gate.begin_turn(str(tool.get("name")) for tool in tools)
         start_response = await self._request(
             "turn/start",
             turn_params,
@@ -4602,6 +4666,12 @@ class _CodexAppServerSession:
                 params = message.get("params", {})
 
                 if method == "item/started":
+                    if self._ran_unchecked(params):
+                        # Stops the command too, whichever agent started it.
+                        await self._interrupt_failed_turn("unchecked-command")
+                        await self.close()
+                        yield ExecutorError(message=_UNCHECKED_COMMAND, retryable=False)
+                        return
                     if not _event_turn_matches(params):
                         continue
                     item = params.get("item", {})
@@ -4931,6 +5001,8 @@ class _CodexAppServerSession:
                     yield ExecutorError(message=detail, retryable=True)
                     return
         finally:
+            if self._policy_gate is not None:
+                self._policy_gate.end_turn()
             if self.active_turn_id == active_turn_id:
                 self.active_turn_id = None
 
@@ -5618,6 +5690,8 @@ class CodexExecutor(Executor):
             # key accepts "live", "cached", or "disabled".
             self._codex_config_overrides.append('web_search="disabled"')
         self._tool_executor: CodexToolExecutor | None = None
+        # Installed by the runtime adapter before the first turn.
+        self._policy_evaluator: PolicyEvaluator | None = None
         self._session_states: dict[str, _CodexSessionState] = {}
         self._app_session_factory: _AppSessionFactory
         if app_session_factory is not None:
@@ -5776,6 +5850,7 @@ class CodexExecutor(Executor):
             skills_dir=self._skills_dir,
             os_env=self._os_env_spec,
         )
+        app_session.policy_evaluator = self._policy_evaluator
         state.app_session = app_session
         state.signature = signature
         return app_session
