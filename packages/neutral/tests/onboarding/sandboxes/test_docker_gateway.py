@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -298,10 +299,13 @@ def _dns_answer(query: bytes, records: dict[int, list[bytes]], *, rcode: int = 0
 def dns_server() -> Iterator[tuple[int, dict[int, list[bytes]], dict[str, int]]]:
     """A UDP resolver on loopback; tests set its records and its rcode."""
     records: dict[int, list[bytes]] = {}
-    state = {"rcode": 0}
+    state = {"rcode": 0, "spoof": 0}
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", 0))
     sock.settimeout(0.2)
+    # Another sender on the path that races the resolver with a forged answer.
+    spoofer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    spoofer.bind(("127.0.0.1", 0))
     stop = threading.Event()
 
     def serve() -> None:
@@ -310,6 +314,10 @@ def dns_server() -> Iterator[tuple[int, dict[int, list[bytes]], dict[str, int]]]
                 query, peer = sock.recvfrom(512)
             except OSError:
                 continue
+            if state["spoof"]:
+                forged = {1: [bytes([1, 2, 3, 4])], 28: []}
+                spoofer.sendto(_dns_answer(query, forged), peer)
+                time.sleep(0.05)
             sock.sendto(_dns_answer(query, records, rcode=state["rcode"]), peer)
 
     thread = threading.Thread(target=serve, daemon=True)
@@ -318,6 +326,7 @@ def dns_server() -> Iterator[tuple[int, dict[int, list[bytes]], dict[str, int]]]
     stop.set()
     thread.join()
     sock.close()
+    spoofer.close()
 
 
 def test_the_gateway_resolves_through_its_own_resolver(dns_server) -> None:
@@ -354,3 +363,13 @@ def test_the_gateway_resolver_never_lifts_the_private_address_block(dns_server) 
 def test_the_gateway_cli_takes_its_resolvers() -> None:
     assert gw.resolver_from_args(["1.1.1.1"]) is not gw._system_resolver
     assert gw.resolver_from_args([]) is gw._system_resolver
+
+
+def test_a_reply_from_another_address_is_ignored(dns_server) -> None:
+    """Only the resolver asked may answer: a forged reply with the right id is dropped."""
+    port, records, state = dns_server
+    state["spoof"] = 1
+    records[1] = [bytes([93, 184, 216, 34])]
+    resolve = gw.dns_resolver(["127.0.0.1"], port=port)
+
+    assert resolve("www.example.test", 443) == ["93.184.216.34"]
