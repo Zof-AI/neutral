@@ -756,6 +756,16 @@ _LOCAL_DAEMON_ENV_ALLOWLIST: frozenset[str] = frozenset(
         "XAI_API_KEY",
     }
 )
+# The Zof URLs the local server reads, so a `start`ed server can connect. Never the Zof bearers:
+# an admin connects from the UI and the server stores its own credential.
+_LOCAL_SERVER_ZOF_ENV_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "ZOF_CONSOLE_ORIGIN",
+        "ZOF_CONTROL_PLANE_URL",
+        "ZOF_COPILOT_URL",
+        "ZOF_VERIFICATION_URL",
+    }
+)
 _LOCAL_DAEMON_ENV_PREFIXES: tuple[str, ...] = (
     "ANTHROPIC_DEFAULT_",
     "AZURE_OPENAI_",
@@ -4073,6 +4083,7 @@ def _build_host_daemon_env(
         # The local server detects CI and usage opt-outs in its own environment.
         local_server_env_vars = (
             _LOCAL_DAEMON_ENV_ALLOWLIST
+            | _LOCAL_SERVER_ZOF_ENV_ALLOWLIST
             | CI_ENV_VARS
             | {
                 "DISABLE_TELEMETRY",
