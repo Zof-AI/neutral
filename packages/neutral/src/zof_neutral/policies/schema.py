@@ -262,7 +262,8 @@ class PolicyEvent(TypedDict, total=False):
       :func:`request_attachments` rather than assuming a bare string;
       those helpers also accept a plain string for backward compatibility.
     - ``"tool_call"``: ``data`` is ``{"name": "<tool-name>",
-      "arguments": {...}}``. ``target`` is the tool name.
+      "arguments": {...}}``. ``target`` is the tool name. An ACP agent's call
+      also has ``"kind"``, what the agent declares it to be, e.g. ``"execute"``.
     - ``"tool_result"``: ``data`` is ``{"result": <tool-output>}``.
       ``target`` is the tool name. ``request_data`` carries
       the original tool-call payload.

@@ -267,14 +267,14 @@ def _agent_rules(
     session: Conversation, agent_store: AgentStore, agent_cache: AgentCache | None
 ) -> list[GuardrailsSpec] | None:
     """The policies *session*'s agent brings, or ``None`` when they can't be read."""
-    from zof_neutral.runtime.policies.builder import _resolve_sub_agent_spec
+    from zof_neutral.runtime.policies.builder import resolve_sub_agent_spec
     from zof_neutral.server.routes._sessions.helpers import _load_agent_spec_for_session
 
     try:
         spec = _load_agent_spec_for_session(session, agent_store, agent_cache=agent_cache)
         if spec is None:
             return None
-        child = _resolve_sub_agent_spec(spec, session)
+        child = resolve_sub_agent_spec(spec, session)
     except Exception as exc:  # noqa: BLE001 — unreadable rules can't be compared
         _logger.warning("Agent of %s could not be read: %s", session.id, type(exc).__name__)
         return None

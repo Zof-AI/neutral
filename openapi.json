@@ -10025,6 +10025,18 @@
             ],
             "title": "Build"
           },
+          "confirmation": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,200}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
           "goals": {
             "anyOf": [
               {
@@ -10101,6 +10113,23 @@
               }
             ],
             "title": "Routine Id"
+          },
+          "show_only": {
+            "default": false,
+            "title": "Show Only",
+            "type": "boolean"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "const": "web",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           }
         },
         "required": [
@@ -21144,7 +21173,7 @@
     },
     "/api/version": {
       "get": {
-        "description": "Return the installed zof-neutral package version.\n\nUsed by the web UI to include version info in bug reports.\n\n**Returns:** `{\"version\": \"<semver string>\"}`, e.g. `{\"version\": \"0.1.0\"}`.",
+        "description": "Return the installed zof-neutral package version.\n\nUsed by the web UI to include version info in bug reports, and by a runner to learn\nwhat this server does for it.\n\n**Returns:** e.g. `{\"version\": \"0.1.0\", \"capabilities\": [\"terminal_line\"]}`.",
         "operationId": "version_api_version_get",
         "responses": {
           "200": {
@@ -21152,7 +21181,17 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    ]
                   },
                   "title": "Response Version Api Version Get",
                   "type": "object"
@@ -24316,7 +24355,7 @@
     },
     "/v1/policies": {
       "get": {
-        "description": "List all default policies.\n\nRequires authentication in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...]}`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401 if unauthenticated in multi-user mode.",
+        "description": "List all default policies.\n\nRequires authentication in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...], \"policy_notice\": ...}`. `policy_notice` tells an admin what a policy on commands can't do for the agents in use here, or is `null`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401 if unauthenticated in multi-user mode.",
         "operationId": "list_policies_v1_policies_get",
         "responses": {
           "200": {
@@ -30306,7 +30345,7 @@
     },
     "/v1/sessions/{session_id}/policies": {
       "get": {
-        "description": "List all policies for a session.\n\nReturns both store-persisted (`source=\"session\"`) and\nspec-declared (`source=\"spec\"`) policies. Spec policies\nhave `id=None` and cannot be patched or deleted.\n\nRequires `LEVEL_READ` on the session in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...]}`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401/403 if the user lacks read permission, 404 if the session is not found.",
+        "description": "List all policies for a session.\n\nReturns both store-persisted (`source=\"session\"`) and\nspec-declared (`source=\"spec\"`) policies. Spec policies\nhave `id=None` and cannot be patched or deleted.\n\nRequires `LEVEL_READ` on the session in multi-user mode.\n\n**Returns:** `{\"object\": \"list\", \"data\": [...], \"command_check\": ...}`. `command_check` is `null` when policies see every command before it runs. Otherwise `policy_notice` says what a policy on commands can't do here, and `session_notice` says it for the session, `null` unless one is in force.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 401/403 if the user lacks read permission, 404 if the session is not found.",
         "operationId": "list_policies_v1_sessions__session_id__policies_get",
         "parameters": [
           {
@@ -37530,6 +37569,25 @@
           }
         },
         "summary": "Cancel",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/routines": {
+      "get": {
+        "operationId": "list_routines_v1_zof_routines_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Routines",
         "tags": [
           "integrations"
         ]

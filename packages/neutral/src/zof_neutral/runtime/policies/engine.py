@@ -16,6 +16,10 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from zof_neutral.harnesses.opencode_native.permissions import (
+    EXACT_COMMAND_ARGUMENT,
+    OPENCODE_NATIVE_HARNESS,
+)
 from zof_neutral.models.llms.context_window import ModelPricing, compute_llm_cost
 from zof_neutral.policies.base import Policy
 from zof_neutral.policies.function import FunctionPolicy
@@ -25,12 +29,18 @@ from zof_neutral.session_level_cap import is_zof_turn_label, reject_level_cap_la
 from zof_neutral.spec.types import (
     DEFAULT_ASK_TIMEOUT,
     LabelDef,
+    Phase,
     PolicyAction,
     PolicySpec,
     StateUpdate,
     StateUpdateAction,
 )
 from zof_neutral.stores.conversation_store import ConversationStore, DailyCostState
+from zof_neutral.terminal_line import (
+    TERMINAL_LINE_KEY,
+    is_terminal_send,
+    without_typed_text,
+)
 
 # Number of recent conversation items the engine fetches from
 # the conversation store and threads onto :class:`EvaluationContext`
@@ -276,7 +286,7 @@ class PolicyEngine:
             # The content under evaluation (tool args / prompt) is recorded
             # only when content capture is on (redacted + capped).
             telemetry.record_message_payload(
-                {"content": ctx.content},
+                {"content": _recorded(ctx)},
                 span=evaluate_span,
                 key="policy.content",
             )
@@ -369,11 +379,19 @@ class PolicyEngine:
         ctx = self._inject_llm_client(ctx)
         ctx = self._inject_conversation_id(ctx)
         ctx = self._inject_conversation_title(ctx)
+        ctx, exact_command = _split_exact_command(ctx)
 
         for policy in self.policies:
             if not self._should_fire(policy.spec, ctx):
                 continue
             result = await _dispatch_policy(policy, ctx, context)
+            if exact_command is not None and result.action != PolicyAction.DENY:
+                result = _strictest(
+                    result,
+                    await _dispatch_policy(policy, _with_command(ctx, exact_command), context),
+                    ctx,
+                    exact_command,
+                )
             # Filter set_labels through the spec's whitelist
             # (when declared) — keys outside the whitelist
             # silently dropped per POLICIES.md §9.
@@ -1099,6 +1117,80 @@ def _apply_one(state: dict[str, Any], op: StateUpdate) -> None:
                     f"APPEND on key {op.key!r}: expected list, got {type(existing).__name__}",
                 )
             existing.append(op.value)
+
+
+def _recorded(ctx: EvaluationContext) -> object:
+    """Return the content to trace; text typed in a terminal may be a password."""
+    if not isinstance(ctx.content, dict) or not is_terminal_send(ctx.tool_name):
+        return ctx.content
+    content = {key: value for key, value in ctx.content.items() if key != TERMINAL_LINE_KEY}
+    arguments = without_typed_text(ctx.tool_name, _arguments_of(ctx))
+    return {**content, "arguments": arguments}
+
+
+def _arguments_of(ctx: EvaluationContext) -> dict[str, Any]:
+    """Return a tool call's arguments, empty for any other content."""
+    arguments = ctx.content.get("arguments") if isinstance(ctx.content, dict) else None
+    return arguments if isinstance(arguments, dict) else {}
+
+
+def _split_exact_command(ctx: EvaluationContext) -> tuple[EvaluationContext, str | None]:
+    """
+    Take the exact command out of an OpenCode shell call, leaving the parts it named.
+
+    :param ctx: The evaluation context.
+    :returns: The context policies see first, and the exact command to judge as well.
+    """
+    arguments = _arguments_of(ctx)
+    exact = arguments.get(EXACT_COMMAND_ARGUMENT)
+    # Other agents choose their own arguments, so theirs mean nothing here.
+    if (
+        ctx.phase != Phase.TOOL_CALL
+        or ctx.harness != OPENCODE_NATIVE_HARNESS
+        or ctx.tool_name != "shell"
+        or not isinstance(exact, str)
+    ):
+        return ctx, None
+    rest = {key: value for key, value in arguments.items() if key != EXACT_COMMAND_ARGUMENT}
+    return _with_arguments(ctx, rest), exact
+
+
+def _with_arguments(ctx: EvaluationContext, arguments: dict[str, Any]) -> EvaluationContext:
+    content = ctx.content if isinstance(ctx.content, dict) else {}
+    return replace(ctx, content={**content, "arguments": arguments})
+
+
+def _with_command(ctx: EvaluationContext, command: str) -> EvaluationContext:
+    return _with_arguments(ctx, {**_arguments_of(ctx), "command": command})
+
+
+def _strictest(
+    parts: PolicyResult, exact: PolicyResult, ctx: EvaluationContext, command: str
+) -> PolicyResult:
+    """
+    Combine one policy's verdicts on a command's parts and on its exact text.
+
+    The parts show commands nested in others; the exact text shows how they are joined.
+
+    :param parts: The verdict on the parts.
+    :param exact: The verdict on the exact command.
+    :param ctx: The context *parts* was judged in.
+    :param command: The exact command, which a reason must quote instead of the parts.
+    :returns: The stricter verdict, with one verdict's state updates so a call counts once.
+    """
+    rank = {PolicyAction.DENY: 2, PolicyAction.ASK: 1}
+    if rank.get(exact.action, 0) > rank.get(parts.action, 0):
+        return exact
+    reason = exact.reason if exact.action == parts.action else parts.reason
+    judged = _arguments_of(ctx).get("command")
+    if reason and isinstance(judged, str):
+        reason = reason.replace(repr(judged), repr(command))
+    return replace(
+        parts,
+        reason=reason,
+        set_labels={**(exact.set_labels or {}), **(parts.set_labels or {})} or None,
+        state_updates=parts.state_updates or exact.state_updates,
+    )
 
 
 async def _dispatch_policy(

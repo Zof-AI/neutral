@@ -13,10 +13,13 @@ import posixpath
 import re
 import shlex
 from collections.abc import Callable, Collection
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_calls import shell_call, without_typed_reason
+from zof_neutral.policies.builtins._shell_nesting import nested_commands, stricter
 from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
+from zof_neutral.policies.schema import PolicyResponse
 
 # Heterogeneous JSON-shaped maps — the V0 policy event + decision payloads.
 _Json: TypeAlias = dict[str, Any]  # type: ignore[explicit-any]
@@ -66,14 +69,20 @@ def _tool_call(event: _Json, tool_names: Collection[str]) -> _Json | None:
 # (``rm -r -f``, ``rm --recursive --force``), root children (``rm -rf /etc``),
 # and force/delete refspecs (``git push origin +main`` / ``--delete``). They are
 # classified by the flag/refspec-robust helpers below instead.
-_DENY_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bgit\b.*\breset\s+--hard\s+\w+/"),  # hard-reset to a remote ref
+# A pair matches when its second pattern follows its first on a line; one pattern
+# joined by ``.*`` would take quadratic time on repeated words.
+_DENY_PATTERNS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    # hard-reset to a remote ref
+    (re.compile(r"\bgit\b"), re.compile(r"\breset\s+--hard\s+\w+/")),
 )
 
 # Outward / destructive but recoverable — ASK the human first.
-_ASK_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bgh\s+(pr\s+merge|release|repo\s+delete)\b"),
-    re.compile(r"\b(kubectl|helm|terraform|databricks)\b.*\b(apply|deploy|destroy|delete)\b"),
+_ASK_PATTERNS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (re.compile(r"\bgh\b"), re.compile(r"(?<=\bgh)\s+(pr\s+merge|release|repo\s+delete)\b")),
+    (
+        re.compile(r"\b(kubectl|helm|terraform|databricks)\b"),
+        re.compile(r"\b(apply|deploy|destroy|delete)\b"),
+    ),
 )
 
 # Recursive-force ``rm`` of one of these (the directory itself) is catastrophic.
@@ -143,11 +152,11 @@ def _shell_statements(command: str) -> list[list[str]]:
 
     Splits on the common statement / pipe separators (``;`` ``&&`` ``||`` ``|``
     newline) and tokenizes each piece with :func:`shlex.split` (falling back to
-    a whitespace split on a quoting error). This is a heuristic for catching
-    obvious destructive commands — it deliberately does NOT model subshells,
-    command substitution, or ``eval``, which a determined caller could use to
-    evade it. The policy is a safety net against accidental / obvious damage,
-    not a security boundary (that is sandboxing).
+    a whitespace split on a quoting error). It does NOT model subshells, command
+    substitution or ``eval``; :func:`nested_commands` finds the commands inside
+    those. Neither sees text only known when the shell runs, so the policy is a
+    safety net against accidental / obvious damage, not a security boundary
+    (that is sandboxing).
 
     :param command: A shell command string, e.g. ``"cd repo && rm -rf build"``.
     :returns: One token list per statement, e.g.
@@ -165,6 +174,27 @@ def _shell_statements(command: str) -> list[list[str]]:
         if argv:
             statements.append(argv)
     return statements
+
+
+def _any_match(
+    patterns: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...], texts: list[str]
+) -> bool:
+    return any(_follows(*pair, text) for pair in patterns for text in texts)
+
+
+def _follows(first: re.Pattern[str], second: re.Pattern[str], text: str) -> bool:
+    """Whether *second* starts after *first* on the same line of *text*."""
+    position = 0
+    while (start := first.search(text, position)) is not None:
+        found = second.search(text, start.end())
+        if found is None:
+            return False
+        line_end = text.find("\n", start.end())
+        if line_end < 0 or found.start() <= line_end:
+            return True
+        # No line before the one *second* starts on can match.
+        position = text.rfind("\n", 0, found.start() + 1) + 1
+    return False
 
 
 def _rm_target_is_catastrophic(target: str) -> bool:
@@ -367,7 +397,8 @@ def blast_radius(
 
     :param gate_pushes: When ``True`` (default), recoverable-but-outward
         commands return ``risky_action``. When ``False`` only the
-        catastrophic DENY set is enforced — use only for trusted
+        catastrophic DENY set is enforced, and a command that can't be
+        read still returns ``risky_action`` — use only for trusted
         unattended batch runs.
     :param risky_action: Verdict for recoverable-but-outward commands:
         ``"ASK"`` (default) or ``"DENY"``.
@@ -381,6 +412,8 @@ def blast_radius(
             f"blast_radius: risky_action must be 'ASK' or 'DENY', got {risky_action!r}"
         )
 
+    risky: Literal["ASK", "DENY"] = "ASK" if normalized_risky_action == "ASK" else "DENY"
+
     def _evaluate(event: _Json, config: _Json) -> _Json:  # noqa: ARG001
         """
         Classify a ``sys_os_shell`` command by blast radius.
@@ -390,34 +423,45 @@ def blast_radius(
             factory params).
         :returns: ALLOW / ASK / DENY decision dict.
         """
-        # Native harnesses use different names for the same command-shaped
-        # shell tool; all are normalized to a ``command`` argument.
-        args = _tool_call(event, _SHELL_TOOLS)
-        if args is None:
+        data = event.get("data") if event.get("type") == "tool_call" else None
+        call = shell_call(data, _SHELL_TOOLS) if isinstance(data, dict) else None
+        if call is None:
             return _ALLOW
-        command = args.get("command")
-        # A Bash / sys_os_shell call always carries a string ``command`` by
-        # contract; a non-str is a malformed payload no pattern can classify, so
-        # there is nothing to gate.
-        if not isinstance(command, str):
-            return _ALLOW
+        verdict: PolicyResponse | None = None
+        for command in call.commands:
+            verdict = stricter(verdict, _judge(command))
+        if not call.complete:
+            verdict = stricter(verdict, _unread("\n".join(call.commands)))
+        verdict = without_typed_reason(call, verdict)
+        return dict(verdict) if verdict else _ALLOW
+
+    def _unread(command: str) -> PolicyResponse:
+        reason = "Part of this command could not be read, so it needs approval"
+        return {"result": risky, "reason": f"{reason}: {command!r}"}
+
+    def _judge(command: str) -> PolicyResponse | None:
         # rm + git push are classified by flag/refspec-robust helpers (a regex
         # missed split/long rm flags, root children, and force/delete refspecs);
         # the remaining regex patterns cover git-reset / gh / infra tools.
-        statements = _shell_statements(command)
+        nested = nested_commands(command)
+        nested_argv = [found.argv for found in nested.commands]
+        statements = [*_shell_statements(command), *nested_argv]
+        # Unquoting can join words the patterns missed; other text was already searched.
+        unquoted = (" ".join(argv) for argv in nested_argv)
+        texts = [command, *(text for text in unquoted if text not in command)]
         severities = {
             sev for stmt in statements for sev in (_rm_severity(stmt), _push_severity(stmt))
         }
-        if "DENY" in severities or any(p.search(command) for p in _DENY_PATTERNS):
-            return _decision("DENY", f"{deny_reason} (irreversible: {command!r})")
-        if gate_pushes and ("ASK" in severities or any(p.search(command) for p in _ASK_PATTERNS)):
+        if "DENY" in severities or _any_match(_DENY_PATTERNS, texts):
+            return {"result": "DENY", "reason": f"{deny_reason} (irreversible: {command!r})"}
+        if gate_pushes and ("ASK" in severities or _any_match(_ASK_PATTERNS, texts)):
             reason = (
                 "High-blast-radius command needs approval"
                 if normalized_risky_action == "ASK"
                 else deny_reason
             )
-            return _decision(normalized_risky_action, f"{reason}: {command!r}")
-        return _ALLOW
+            return {"result": risky, "reason": f"{reason}: {command!r}"}
+        return None if nested.complete else _unread(command)
 
     return _evaluate
 
@@ -690,6 +734,7 @@ def read_only_os(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.orchestration.blast_radius",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Block Dangerous Shell Commands",
         "description": "Allows safe shell commands, applies a configurable ASK or DENY action "
@@ -727,6 +772,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.spawn_bounds",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Limit Sub-Agent Dispatches Per Turn",
         "description": "Limits the number of sub-agent dispatches per turn "
@@ -734,6 +780,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.headless_subagent_purpose_guard",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Require Purpose on Sub-Agent Dispatches",
         "description": "Requires every sub-agent dispatch to declare a purpose "
@@ -741,6 +788,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.worktree_guard",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Restrict Writes to Git Worktree",
         "description": "Blocks file writes (sys_os_write/edit, Claude/Codex native "
@@ -749,6 +797,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.orchestration.read_only_os",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Report-Only (Deny File Writes)",
         "description": "Denies every file-mutating tool (sys_os_write/edit, Claude/Codex "

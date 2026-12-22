@@ -982,6 +982,8 @@ async def test_auto_create_codex_terminal_recovers_without_restarting_healthy_se
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
 
@@ -1326,6 +1328,8 @@ async def test_auto_create_codex_terminal_refused_resume_closes_app_server(
     class _FakeCodexAppServer:
         """Minimal app-server recording whether it was closed."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
 
@@ -1521,6 +1525,8 @@ async def test_auto_create_codex_terminal_retries_refused_resume_on_same_thread(
 
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
+
+        policy_hook_disabled_reason: str | None = None
 
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
@@ -1804,6 +1810,8 @@ async def test_auto_create_codex_terminal_unreadable_thread_starts_fresh(
 
     class _FakeCodexAppServer:
         """Minimal app-server recording whether it was closed."""
+
+        policy_hook_disabled_reason: str | None = None
 
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None

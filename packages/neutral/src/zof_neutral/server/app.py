@@ -260,6 +260,7 @@ from zof_neutral.telemetry.debug_logging import (
     set_current_session_id,
     set_current_user_id,
 )
+from zof_neutral.terminal_line import TERMINAL_LINE_CAPABILITY
 from zof_neutral.tools.builtins.session_message import SESSION_MESSAGE_MAX_CHARS
 from zof_neutral.util.checkout import source_checkout_root
 from zof_neutral.util.event_loop_watchdog import monitor_event_loop
@@ -3549,6 +3550,11 @@ def create_app(
                 _owner_credentials[CLAUDE_KEY_CREDENTIAL] = _claude
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
+        if host_store is not None:
+            from zof_neutral.server.idle_sandboxes import IdleSandboxes
+
+            app.state.idle_sandboxes = IdleSandboxes(app.state, conversation_store, host_store)
+            sandbox_config = _dc_replace(sandbox_config, idle=app.state.idle_sandboxes)
         app.state.sandbox_config = sandbox_config
     from zof_neutral.server.host_session_recovery import HostSessionRecoverer
 
@@ -4605,16 +4611,16 @@ def create_app(
         return result
 
     @app.get("/api/version")
-    async def version() -> dict[str, str]:
+    async def version() -> dict[str, str | list[str]]:
         """
         Return the installed zof-neutral package version.
 
-        Used by the web UI to include version info in bug reports.
+        Used by the web UI to include version info in bug reports, and by a runner to learn
+        what this server does for it.
 
-        :returns: ``{"version": "<semver string>"}``,
-            e.g. ``{"version": "0.1.0"}``.
+        :returns: e.g. ``{"version": "0.1.0", "capabilities": ["terminal_line"]}``.
         """
-        return {"version": _server_version()}
+        return {"version": _server_version(), "capabilities": [TERMINAL_LINE_CAPABILITY]}
 
     @app.get("/.well-known/zof-neutral.json")
     async def well_known_manifest() -> dict[str, object]:
@@ -5360,6 +5366,8 @@ def create_app(
                 conversation_store,
                 auth_provider=auth_provider,
                 permission_store=permission_store,
+                agent_store=agent_store,
+                agent_cache=agent_cache,
             ),
             prefix="/v1",
             tags=["session_policies"],
@@ -5369,6 +5377,9 @@ def create_app(
                 policy_store,
                 auth_provider=auth_provider,
                 permission_store=permission_store,
+                conversation_store=conversation_store,
+                agent_store=agent_store,
+                agent_cache=agent_cache,
             ),
             prefix="/v1",
             tags=["default_policies"],

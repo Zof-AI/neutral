@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.policies.builtins.helpers import shell_arguments
 from tests.policies.builtins.helpers import tool_call_event as tc
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
 from zof_neutral.policies.builtins.working_dir import block_working_dir_changes
@@ -88,7 +89,7 @@ def test_shell_surface_covers_every_harness(tool: str) -> None:
     :param tool: A shell tool name from the shared default set.
     """
     policy = block_working_dir_changes()
-    result = policy(tc(tool, {"command": "cd /etc"}))
+    result = policy(tc(tool, shell_arguments(tool, "cd /etc")))
     assert result is not None and result["result"] == "DENY"
 
 

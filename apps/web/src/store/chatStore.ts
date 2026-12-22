@@ -114,6 +114,7 @@ import type {
 } from "@/lib/events";
 import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
+import { CLAUDE_KEY_MISSING_MESSAGE, SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import {
@@ -148,6 +149,7 @@ import {
 } from "@/lib/sse";
 import { clearSseLog, pushSseEvent } from "@/lib/sseEventLog";
 import { childSessionsQueryKey, type ChildSessionInfo } from "@/hooks/useChildSessions";
+import { policiesQueryKey } from "@/hooks/usePolicies";
 import { applyJournalEntry } from "@/hooks/useSessionJournal";
 import { isFirstPlan } from "@/lib/sessionJournal";
 import { showTasksTabBesideChat } from "@/store/sessionTasksActions";
@@ -662,6 +664,13 @@ export function hydrateLocalConversation(
       .then(() => ensureBoundSession(agentId, useChatStore.getState, undefined, realId))
       .then(() => {
         if (!initialInputAccepted || restoredDraft) return;
+        // A launch refused at once fails before this stream opens, so no later status
+        // edge would end the create's optimistic "streaming".
+        setterFor(realId)((state) =>
+          state.sessionStatus === "failed" && state.activeResponse === null
+            ? { status: "idle", sendLatchedAt: null }
+            : {},
+        );
         // A managed create may have committed a direct reply before the room had
         // a stream. Its first snapshot is the receipt for our optimistic prompt.
         setterFor(realId)((state) => {
@@ -1878,7 +1887,9 @@ function waitForInitialDispatch(conversationId: string, tempId: string): Promise
         finish(
           false,
           new Error(
-            `The session's managed sandbox failed to launch${reason ? `: ${reason}` : "."}`,
+            reason === SANDBOXES_BUSY_MESSAGE || reason === CLAUDE_KEY_MISSING_MESSAGE
+              ? reason
+              : `The session's managed sandbox failed to launch${reason ? `: ${reason}` : "."}`,
           ),
         );
       } else if (!modelSelectionPending(state) && !nativeSandboxLaunching(state)) {
@@ -10904,6 +10915,8 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
         queryClient?.invalidateQueries({
           queryKey: childSessionsQueryKey(event.conversationId),
         });
+        // Policies here apply to the new agent too, which may not check with them.
+        queryClient?.invalidateQueries({ queryKey: policiesQueryKey(event.conversationId) });
       }
       return;
     case "session_superseded":
@@ -10963,6 +10976,10 @@ export function handleSessionEvent(event: StreamEvent, streamConversationId?: st
       // child-sessions cache in place (no refetch). Also covers the
       // snapshot-on-connect frames, which reuse this event shape.
       applyChildSessionUpdated(event.conversationId, event.childSessionId, event.child);
+      if (event.child.busy === false) {
+        // By then the agent's runner has said whether its policy hook works.
+        queryClient?.invalidateQueries({ queryKey: policiesQueryKey(event.conversationId) });
+      }
       // A claude-native child's turn-complete delta carries busy=false but no
       // last_message_preview (its reply lives in the tmux pane, not the
       // runner's in-process history). Refetch the parent's child list so the

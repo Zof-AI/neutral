@@ -66,6 +66,8 @@ class PolicyRegistryEntry:
         factory parameters. Only meaningful when ``kind`` is
         ``"factory"``. ``None`` when the handler takes no
         factory params.
+    :param judges_commands: Whether the policy decides about shell commands. ``None``
+        when the entry doesn't say, as a custom policy may not.
     """
 
     handler: str
@@ -74,6 +76,7 @@ class PolicyRegistryEntry:
     description: str
     params_schema: dict[str, object] | None = None
     internal_only: bool = False
+    judges_commands: bool | None = None
 
 
 # Module-level singleton. Populated by load_registry().
@@ -173,6 +176,7 @@ def load_registry(
             description_value = declaration.get("description")
             params_schema = _string_object_dict(declaration.get("params_schema"))
             internal_only_value = declaration.get("internal_only")
+            judges_commands_value = declaration.get("judges_commands")
             entry = PolicyRegistryEntry(
                 handler=handler_path,
                 kind=kind_value if isinstance(kind_value, str) else "callable",
@@ -181,6 +185,9 @@ def load_registry(
                 params_schema=params_schema,
                 internal_only=(
                     internal_only_value if isinstance(internal_only_value, bool) else False
+                ),
+                judges_commands=(
+                    judges_commands_value if isinstance(judges_commands_value, bool) else None
                 ),
             )
             _registry.append(entry)

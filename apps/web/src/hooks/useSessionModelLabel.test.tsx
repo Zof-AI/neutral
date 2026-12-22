@@ -31,6 +31,7 @@ interface Props {
   expectsCatalog: boolean;
   confirmed: boolean;
   hostOptions?: readonly NativeModelOption[];
+  launchFailed?: boolean;
 }
 const defaults: Props = { scope, model, options: [], expectsCatalog: true, confirmed: true };
 const loading = { label: null, loading: true, unavailable: false };
@@ -46,6 +47,7 @@ function renderLabel(overrides: Partial<Props> = {}) {
         props.expectsCatalog,
         props.confirmed,
         props.hostOptions,
+        props.launchFailed,
       ),
     { initialProps: { ...defaults, ...overrides } },
   );
@@ -69,6 +71,13 @@ afterEach(() => {
 });
 
 describe("useSessionModelLabel", () => {
+  it("stops loading at once when the sandbox failed, since no catalog will come", () => {
+    const { result, rerender } = renderLabel();
+    expect(result.current).toEqual(loading);
+    rerender({ ...defaults, launchFailed: true });
+    expect(result.current).toEqual({ label: null, loading: false, unavailable: true });
+  });
+
   it.each(["alias-a", model])("uses an exact host id or wire-model match: %s", (reported) => {
     const { result } = renderLabel({ model: reported, hostOptions: catalog });
     expect(result.current).toEqual(named);

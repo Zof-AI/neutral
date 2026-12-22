@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AnyBlock } from "@/lib/blocks";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import type { SandboxStatus } from "@/lib/types";
 import type * as ChatStoreModule from "@/store/chatStore";
 import { useChatStore } from "@/store/chatStore";
@@ -23,6 +25,13 @@ vi.mock("@/hooks/useSession", () => ({
 }));
 vi.mock("@/hooks/usePermissions", () => ({ useCanEdit: () => true }));
 
+const busyError: AnyBlock = {
+  type: "error",
+  ctx: { agent: null, depth: 0, turn: 0, timestamp: 0, responseId: "startup", itemId: "busy" },
+  message: SANDBOXES_BUSY_MESSAGE,
+  source: "execution",
+  code: "sandbox_at_capacity",
+};
 const SESSION = "c".repeat(32);
 const FIRST_MESSAGE = "Help me design the reusable workflow.";
 const initialStoreState = useChatStore.getState();
@@ -126,6 +135,15 @@ describe("FullSessionChat sandbox launch", () => {
       "Sandbox launch failed",
     );
     expect(screen.queryByTestId("runner-starting-indicator")).toBeNull();
+  });
+
+  it("shows one card when the transcript already says why the launch failed", () => {
+    seedSession({ sandboxStatus: { stage: "failed", error: SANDBOXES_BUSY_MESSAGE } });
+    conversationRegistry.acquire(SESSION).setState({ blocks: [busyError] });
+    renderChat();
+
+    expect(screen.getAllByText(SANDBOXES_BUSY_MESSAGE)).toHaveLength(1);
+    expect(screen.queryByTestId("sandbox-failed-indicator")).toBeNull();
   });
 
   it("says what a launch waiting on the user needs until it's dismissed", () => {

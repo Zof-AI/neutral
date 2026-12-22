@@ -83,6 +83,7 @@ from zof_neutral.native.native_coding_agents import (
 )
 from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
+from zof_neutral.onboarding.sandboxes.types import CLAUDE_KEY_MISSING_MESSAGE
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
     ElicitationRequest,
@@ -167,6 +168,7 @@ from zof_neutral.server.managed_hosts import (
     ManagedLaunchTracker,
     ManagedSandboxDeployment,
     RepoWorkspace,
+    host_only_reconnects,
     host_resume_supported,
     host_sandbox_is_running,
     parse_repo_workspace,
@@ -527,6 +529,15 @@ from zof_neutral.telemetry.events import SessionCreatedEvent as _TelSessionCreat
 from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
+from zof_neutral.terminal_line import (
+    OLDER_HOST_LINE,
+    TERMINAL_LINE_KEY,
+    TERMINAL_LINE_METHOD,
+    TERMINAL_LINE_PARAM,
+    TerminalLine,
+    is_terminal_send,
+    shown_for_approval,
+)
 from zof_neutral.util.session_lifecycle import (
     CLOSED_LABEL_KEY,
     CLOSED_LABEL_VALUE,
@@ -3319,6 +3330,7 @@ async def _hold_native_ask_gate_impl(
     result: PolicyResult,
     conversation_store: ConversationStore,
     elicitation_id: str | None = None,
+    harness: str | None = None,
 ) -> bool:
     """
     Hold a server-side ASK gate until a human resolves it.
@@ -3368,26 +3380,35 @@ async def _hold_native_ask_gate_impl(
         used by ``POST /policies/evaluate`` retries so a hook retry after
         a transient 5xx / connect-drop does not prompt the human twice.
         ``None`` mints a fresh id (the default for non-retry callers).
+    :param harness: The harness whose hook asks, e.g. ``"opencode-native"``.
     :returns: ``True`` iff a human accepted; ``False`` on cancel /
         timeout / disconnect (fail closed).
     :raises ElicitationDeclinedError: when the human explicitly
         declines (``action == "decline"``). Callers should abort the
         turn rather than continuing with a DENY.
     """
+    from zof_neutral.harnesses.opencode_native.permissions import (
+        OPENCODE_NATIVE_HARNESS,
+        approval_card,
+    )
+
     tool_name = data.get("name")
     tool_input = data.get("arguments")
     message = result.reason or "Approval required"
-    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    line = data.get(TERMINAL_LINE_KEY)
+    shown = {**data, "arguments": shown_for_approval(tool_name, tool_input, line)}
+    shown.pop(TERMINAL_LINE_KEY, None)
+    card: dict[str, Any] = {
+        "content_preview": json.dumps(shown if is_terminal_send(tool_name) else data)
+    }
     asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
+    arguments = tool_input if isinstance(tool_input, dict) else {}
+    # The card already names OpenCode, so the policy's own name would only be noise.
     if asks_for_opencode:
-        from zof_neutral.harnesses.opencode_native.permissions import approval_card
-
-        # The card already names OpenCode, so the policy's own name would only be noise.
         message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
-        card |= (
-            approval_card(str(tool_name), tool_input if isinstance(tool_input, dict) else {}) or {}
-        )
-    card["content_preview"] = card["content_preview"][:1024]
+    # Any policy's card shows OpenCode's exact command, or says it isn't known.
+    if asks_for_opencode or (harness == OPENCODE_NATIVE_HARNESS and tool_name == "shell"):
+        card |= approval_card(str(tool_name), arguments) or {}
     params = ElicitationRequestParams(
         mode="form",
         message=message,
@@ -5798,6 +5819,12 @@ async def _run_managed_launch(
             sandbox_config,
             saved_conversation.inference_snapshot,
         )
+        if await _launch_lacks_claude(
+            saved_conversation, sandbox_config, provider, relaunch_host, owner, agent_store
+        ):
+            tracker.fail(session_id, CLAUDE_KEY_MISSING_MESSAGE)
+            _publish_sandbox_status(session_id, "failed", CLAUDE_KEY_MISSING_MESSAGE)
+            return
 
     agent_name: str | None = None
     if agent_store is not None and agent_id is not None:
@@ -5853,6 +5880,33 @@ async def _run_managed_launch(
             sandbox_profile=profile,
             held_runner_id=held_runner_id,
         )
+
+
+async def _launch_lacks_claude(
+    conv: Conversation,
+    sandbox_config: ManagedSandboxDeployment,
+    provider: str | None,
+    relaunch_host: Host | None,
+    owner: str,
+    agent_store: AgentStore | None,
+) -> bool:
+    """Whether this launch would make a box only to refuse Claude Code for want of a credential."""
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import is_claude_harness
+    from zof_neutral.server.managed_hosts import box_lacks_claude
+
+    try:
+        harness = await asyncio.to_thread(_resolve_harness, conv, agent_store=agent_store)
+        if not is_claude_harness(harness):
+            return False
+        if relaunch_host is not None:
+            entry = sandbox_config.recorded(relaunch_host.sandbox_provider)
+            owner = relaunch_host.user_id
+        else:
+            entry = sandbox_config.for_provider(provider)
+        return entry is not None and await box_lacks_claude(entry, sandbox_config, owner)
+    except Exception:  # noqa: BLE001 - the launch reports its own fault; the runner start rechecks
+        _logger.warning("Could not check for a Claude credential before launch", exc_info=True)
+        return False
 
 
 class _SessionReboundDuringProvision(Exception):
@@ -6264,6 +6318,7 @@ async def _maybe_relaunch_managed_sandbox(
         host = await asyncio.to_thread(host_store.get_host, conv.host_id)
         if host is None or host.sandbox_provider is None:
             return False
+        known_stopped = False
         if host_is_live(host):
             host_registry = getattr(app_state, "host_registry", None)
             host_conn = host_registry.get(conv.host_id) if host_registry is not None else None
@@ -6276,12 +6331,21 @@ async def _maybe_relaunch_managed_sandbox(
                 # process has no usable tunnel, so the first post-idle message must
                 # attempt a wake immediately.
                 return False
+            if host_only_reconnects(host, sandbox_config):
+                running = await asyncio.to_thread(host_sandbox_is_running, host, sandbox_config)
+                if running is not False:
+                    return False
+                known_stopped = True
         launch = watch.joinable()
         if launch is None:
             if unattended:
                 _raise_if_unattended_relaunch_backing_off(tracker, session_id)
             await _raise_if_managed_wake_misses_host_tunnel(
-                conv=conv, host=host, request=request, app_state=app_state
+                conv=conv,
+                host=host,
+                request=request,
+                app_state=app_state,
+                known_stopped=known_stopped,
             )
             if keyed_wake is None:
                 keyed_wake = _managed_wake_is_keyed(conv, request)
@@ -6456,6 +6520,7 @@ async def _raise_if_managed_wake_misses_host_tunnel(
     host: Host,
     request: Any,
     app_state: Any,
+    known_stopped: bool = False,
 ) -> None:
     """
     Re-address a client request that would wake a managed host off its tunnel's replica.
@@ -6475,6 +6540,7 @@ async def _raise_if_managed_wake_misses_host_tunnel(
     :param host: The session's managed host row, already loaded by the caller.
     :param request: The inbound request, or ``None``/a non-HTTP context to skip.
     :param app_state: ``request.app.state`` — supplies the host registry.
+    :param known_stopped: The caller just read the sandbox as stopped, so it is not asked again.
     :raises WrongReplicaError: Naming the host's id, for a request that must be
         resent keyed by it.
     :raises ZofNeutralError: ``WRONG_REPLICA`` (no key to resend) for a request to
@@ -6493,9 +6559,9 @@ async def _raise_if_managed_wake_misses_host_tunnel(
         return
     keyed = _managed_wake_is_keyed(conv, request)
     routed_key = routed_slice_key(request)
-    if routed_key == (
-        conv.host_id if keyed else None
-    ) and not await _managed_host_connected_elsewhere(conv, host, app_state):
+    if routed_key == (conv.host_id if keyed else None) and (
+        known_stopped or not await _managed_host_connected_elsewhere(conv, host, app_state)
+    ):
         return
     if routed_key != conv.host_id and (keyed or routed_key is None):
         raise WrongReplicaError(
@@ -6576,6 +6642,12 @@ async def _maybe_wake_stale_resumable_managed_sandbox(
         and not runner_tunnel_stale
     ):
         return False
+    if (
+        host_row_online
+        and sandbox_running is not False
+        and host_only_reconnects(host, sandbox_config)
+    ):
+        return False
 
     if host_registry is not None:
         host_registry.deregister(conv.host_id)
@@ -6617,6 +6689,38 @@ async def ensure_runner_connected(
     raise_host_refusal: bool = False,
     request: Any = None,
     unattended: bool = False,
+) -> tuple[httpx.AsyncClient | None, Conversation]:
+    """
+    Bring a session's runner online, keeping its sandbox from being stopped meanwhile.
+
+    See :func:`_ensure_runner_connected` for the parameters and the recovery it runs.
+    """
+    idle = getattr(app_state, "idle_sandboxes", None)
+    async with contextlib.AsyncExitStack() as in_use:
+        if idle is not None and await in_use.enter_async_context(idle.using(conv)):
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
+        return await _ensure_runner_connected(
+            session_id=session_id,
+            conv=conv,
+            app_state=app_state,
+            conversation_store=conversation_store,
+            runner_router=runner_router,
+            raise_host_refusal=raise_host_refusal,
+            request=request,
+            unattended=unattended,
+        )
+
+
+async def _ensure_runner_connected(
+    *,
+    session_id: str,
+    conv: Conversation,
+    app_state: Any,
+    conversation_store: ConversationStore,
+    runner_router: RunnerRouter | None,
+    raise_host_refusal: bool,
+    request: Any,
+    unattended: bool,
 ) -> tuple[httpx.AsyncClient | None, Conversation]:
     """
     Bring a wakeable session's runner online for out-of-band resource access.
@@ -12384,6 +12488,7 @@ async def _register_policy_elicitation(
     actor: str | None = None,
     credential_user: str | None = None,
     answered_by: str | None = None,
+    terminal_line: object = None,
 ) -> str:
     """
     Publish an elicitation request event on the session stream.
@@ -12407,16 +12512,18 @@ async def _register_policy_elicitation(
     :param answered_by: The only person who may accept, shown so others see who to wait for.
     :param conversation_store: Store used to mirror child-session
         prompts into ancestor streams.
+    :param terminal_line: What a terminal send adds to, as the policies saw it.
     :returns: The generated elicitation id,
         e.g. ``"elicit_a1b2c3..."``.
     """
     elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    shown = shown_for_approval(tool_name, arguments, terminal_line)
     elicitation = ElicitationRequest(
         message=result.reason or "Approval required",
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=f"{tool_name}({json.dumps(arguments, ensure_ascii=False)})",
+        content_preview=f"{tool_name}({json.dumps(shown, ensure_ascii=False)})",
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -15702,6 +15809,55 @@ async def _child_session_summaries_from_conversations(
     ]
 
 
+def _pending_terminal_line(request_state: str) -> dict[str, object] | None:
+    """Return the line a waiting approval was asked with; the retry checks the rest."""
+    try:
+        elicitation_id = json.loads(request_state).get("elicitation_id")
+    except (ValueError, AttributeError):
+        return None
+    pending = _pending_policy_ask_writes.get(elicitation_id) if elicitation_id else None
+    return pending.terminal_line if pending is not None else None
+
+
+_METHOD_NOT_FOUND = -32601
+
+
+async def _ask_runner_for_line(
+    session_id: str,
+    runner_router: RunnerRouter | None,
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> dict[str, object]:
+    """
+    Ask the runner what a terminal send adds to, for a caller that isn't the runner.
+
+    :returns: The line; an unknown one when the runner is away, and ``OLDER_HOST_LINE`` when
+        it doesn't know the question.
+    """
+    from zof_neutral.runtime import get_runner_client
+
+    client = await _get_runner_client(session_id, runner_router) or get_runner_client()
+    answer: object = None
+    if client is not None:
+        try:
+            response = await client.post(
+                f"/v1/sessions/{session_id}/mcp/execute",
+                json={
+                    "method": TERMINAL_LINE_METHOD,
+                    "params": {"name": tool_name, "arguments": arguments},
+                },
+                timeout=10.0,
+            )
+            answer = response.json()
+        except (httpx.HTTPError, ConnectionError, ValueError) as exc:
+            _logger.warning("Runner didn't say what is on a terminal's line: %s", exc)
+    line = answer.get("result") if isinstance(answer, dict) else None
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict) and error.get("code") == _METHOD_NOT_FOUND:
+        return dict(OLDER_HOST_LINE)
+    return TerminalLine.from_wire(line).to_wire()
+
+
 async def _handle_mcp_tools_call(
     rpc_id: int | str | None,
     session_id: str,
@@ -15771,7 +15927,12 @@ async def _handle_mcp_tools_call(
 
     raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
+    raw_line = params.get(TERMINAL_LINE_PARAM)
+    params = {
+        key: value
+        for key, value in params.items()
+        if key not in TURN_PARAMS and key != TERMINAL_LINE_PARAM
+    }
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")
@@ -15815,7 +15976,11 @@ async def _handle_mcp_tools_call(
         return _mcp_error_response(
             rpc_id, -32000, f"Session not found or has no agent: {session_id!r}"
         )
-    from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
+    from zof_neutral.server.mcp_identity import (
+        request_carried_turn_ids,
+        request_turn_id,
+        runner_authorized,
+    )
 
     # Only the session's runner may name the turn; any other caller's call is from no known turn.
     turn_id = request_turn_id(request, conv, raw_turn_id) if request is not None else None
@@ -15823,6 +15988,25 @@ async def _handle_mcp_tools_call(
         request_carried_turn_ids(request, conv, raw_carried_turn_ids)
         if request is not None
         else ()
+    )
+
+    line_content: dict[str, Any] = {}
+    if raw_line is not None and request is not None and runner_authorized(request, conv):
+        line_content[TERMINAL_LINE_KEY] = raw_line
+    elif is_terminal_send(namespaced_name):
+        asked_with = _pending_terminal_line(request_state_str) if request_state_str else None
+        line_content[TERMINAL_LINE_KEY] = asked_with or await _ask_runner_for_line(
+            session_id, runner_router, namespaced_name, arguments
+        )
+    # The runner types a terminal send only on the line it was judged with.
+    judged_line: dict[str, Any] = (
+        {
+            TERMINAL_LINE_PARAM: TerminalLine.from_wire(
+                line_content.get(TERMINAL_LINE_KEY)
+            ).to_wire()
+        }
+        if is_terminal_send(namespaced_name)
+        else {}
     )
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
@@ -15948,7 +16132,7 @@ async def _handle_mcp_tools_call(
         # Re-evaluate policy on every retry; approval cannot override a denial.
         retry_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )
@@ -16010,7 +16194,7 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(rpc_id, -32000, connector_reason)
         call_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )
@@ -16089,12 +16273,14 @@ async def _handle_mcp_tools_call(
                 actor=(actor or {}).get("run_as"),
                 credential_user=credential_user,
                 answered_by=answered_by,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
             )
             # Keep the reviewed call and deferred writes together until approval.
             _pending_policy_ask_writes[elicitation_id] = _PendingPolicyAskWrites(
                 state_updates=call_result.state_updates,
                 set_labels=call_result.set_labels,
                 from_mcp=True,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
                 connector=connector_asks,
                 reviewed_arguments=arguments,
                 transformed_arguments=cast("dict[str, object] | None", call_result.data),
@@ -16191,7 +16377,7 @@ async def _handle_mcp_tools_call(
             exec_resp = await runner_client.post(
                 f"/v1/sessions/{session_id}/mcp/execute",
                 json=_runner_execute_body(
-                    {"name": namespaced_name, "arguments": arguments},
+                    {"name": namespaced_name, "arguments": arguments, **judged_line},
                     step="initial",
                 ),
                 # ``sys_session_send`` returns a launch handle immediately; this

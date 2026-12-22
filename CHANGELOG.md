@@ -7,6 +7,56 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
+
+Update the server and every host together: the command policies need both.
+
+### Upgrade notes
+
+- Until a host is updated, a command policy asks before every terminal command
+  an agent submits there. The approval card shows the text that was sent, or
+  says that the host needs an update. Terminal commands sent in the background
+  also wait for approval.
+- An updated host on an older server works as before, without the new terminal
+  checks.
+- Command policies ask more often than before, so an unattended run may wait
+  for an approval. This includes `blast_radius` with `gate_pushes: false`.
+
+### Added
+
+- A test with no saved steps shows its plan and its cost first, with Start and
+  Cancel; tests with saved steps start at once. In a room, only the person who
+  asked sees a plan that is waiting.
+- When an agent in use isn't fully checked by a command policy, the policy form
+  and the session say so, for the agents it may start too.
+- CEL rules can read every command a call would run as
+  `event.data.shell_commands`. Existing rules keep working.
+
+### Fixed
+
+- Approval cards show the exact command that will run, or say that it isn't
+  known. Hidden characters are shown as codes, and a long command opens in full
+  before it can be approved.
+- The command policies (`blast_radius`, GitHub, GitLab and working directory)
+  read commands more completely, cover more agents and terminals, and ask when
+  they can't read a command in full.
+  [docs/POLICIES.md](docs/POLICIES.md) lists what is checked for each agent.
+- Text typed into a terminal no longer appears on approval cards, except for a
+  host that needs an update. When what is on the terminal's line isn't known,
+  the card says so and how to clear it (Ctrl-C).
+- When every Docker sandbox is in use, a new or waking session takes the place
+  of the one idle longest. Its files are kept, its programs stop, and its next
+  message starts it again. If none can be stopped, the session says so and you
+  can try again. Archiving a session always stops its sandbox, and asks first
+  if it has a timer.
+- The website card on the Tests page lists only website routines, and shows
+  each result once: the status, the steps passed and the step that failed.
+- Claude Code with no Claude key is refused before a sandbox is made. New
+  session says so first, with a link to add a key.
+- A failed sandbox launch shows one message, and loading stops.
+- When New session skips your usual agent, it names the agent, the machine and
+  the reason.
+
 ## [2026-12-22] — 0.28.0: Claude Code in sandboxes, and clearer Zof refusals
 
 ### Added
@@ -21,6 +71,8 @@ Unreleased until it ships to `main`.
 
 ### Fixed
 
+- The check before the sandbox launcher starts an agent now also covers virtual
+  environments made with Debian's or Ubuntu's Python.
 - When Zof refuses a linked account, Neutral says why and what to do (link
   again, turn on two-step sign-in, approved networks, or ask your admin). The
   live view stops retrying, and the cached Zof token is dropped.

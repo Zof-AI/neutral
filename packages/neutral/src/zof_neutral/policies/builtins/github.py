@@ -86,6 +86,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_calls import judge_shell_call, shell_call
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
 _log = logging.getLogger(__name__)
@@ -1714,11 +1715,13 @@ def github_policy(
         args = data.get("arguments")
         args = args if isinstance(args, dict) else {}
 
-        if raw_tool in shell_tool_names:
-            command = args.get("command")
-            if not isinstance(command, str) or not command.strip():
-                return None
-            return _evaluate_shell(command)
+        call = shell_call(data, shell_tool_names)
+        if call is not None:
+            return judge_shell_call(
+                call,
+                _evaluate_shell,
+                _ask("The GitHub policy could not read all of this command. Approve to run it?"),
+            )
 
         return _evaluate_mcp(raw_tool, args)
 
@@ -1746,6 +1749,7 @@ def _worse(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.github.github_policy",
+        "judges_commands": True,
         "kind": "factory",
         "name": "GitHub Repo & Branch Access",
         "description": (

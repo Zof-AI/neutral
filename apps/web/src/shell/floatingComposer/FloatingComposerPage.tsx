@@ -74,7 +74,13 @@ export function FloatingComposerPage() {
       },
       openAppPage: (page) => {
         void Promise.resolve()
-          .then(() => floatingComposerBridge()?.openInMainWindow(page))
+          .then(async () => {
+            const bridge = floatingComposerBridge();
+            const opened = await bridge?.openInMainWindow(page);
+            // Older desktop apps refuse a page with a tab, so open it without one.
+            if (!opened || opened.ok || opened.error !== "bad-path") return opened;
+            return bridge?.openInMainWindow(page.split("?")[0]!);
+          })
           .catch(() => null)
           .then((opened) => {
             if (!opened?.ok) setError(OPEN_PAGE_ERROR);

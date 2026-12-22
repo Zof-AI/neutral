@@ -50,10 +50,32 @@ def err(error: dict[str, Any]) -> httpx.Response:
     )
 
 
+# Zof names a version only when it replays saved steps; a start from a plan shows the plan instead.
+SAVED = [{"label": "Site", "value": "shop.example.test"}, {"label": "Version", "value": "3"}]
+PLAN = [
+    {"label": "Kind", "value": "Checks a flow"},
+    {"label": "Site", "value": "shop.example.test"},
+    {"label": "Starts at", "value": "/cart"},
+    {"label": "What to do", "value": "Buy one item."},
+    {"label": "Worked when", "value": "shows \u201cThank you\u201d"},
+]
+
+
+def plan_preview(
+    token: str = CONFIRM, *, details: object = PLAN, credits: object = 0
+) -> httpx.Response:
+    return ok({
+        "status": "preview",
+        "will_run": {"label": "Record Checkout", "summary": "x", "details": details},
+        "estimated_credits": credits,
+        "confirm_token": token,
+    })  # fmt: skip
+
+
 def preview(credits: object = 0) -> httpx.Response:
     return ok({
         "status": "preview",
-        "will_run": {"label": "Run Checkout", "summary": "Saved steps.", "details": []},
+        "will_run": {"label": "Run Checkout", "summary": "Saved steps.", "details": SAVED},
         "estimated_credits": credits,
         "confirm_token": CONFIRM,
     })  # fmt: skip
@@ -344,12 +366,404 @@ async def test_a_finished_run_reads_as_its_result_and_only_true_is_a_pass() -> N
 
     failed = await _read(Recorder(console_for(finished(False))))
     assert isinstance(failed, zof_runs.RunResult)
-    assert (failed.state, failed.failures) == ("failed", ["Pay button missing"])
+    assert (failed.state, failed.failures) == ("failed", ["Failed at step 3: Pay button missing"])
     assert failed.report_url == f"{CONSOLE}/routines/jrn/runs/jrun_1"
     assert (await _read(Recorder(console_for(finished(True))))).state == "passed"  # type: ignore[union-attr]
     assert (await _read(Recorder(console_for(finished(None))))).state == "unknown"  # type: ignore[union-attr]
     running = await _read(Recorder(console_for(ok({"finished": False}))))
     assert running.state == "running"  # type: ignore[union-attr]
+
+
+def finished_run(**result: object) -> httpx.Response:
+    return ok({"run_id": "jrun_1", "kind": "routine", "finished": True, "result": result})
+
+
+async def test_a_failed_run_says_each_fact_once() -> None:
+    what = "Your app no longer has what this step uses."
+    failed = await _read(
+        Recorder(
+            console_for(
+                finished_run(
+                    kind="routine",
+                    status="failed",
+                    status_word="Failed",
+                    passed=False,
+                    summary=(
+                        f"Failed: Failed at step 11 of 19. {what} Record this step again."
+                        f" Failure code NOT_FOUND ({what}). Steps: 10 of 19 passed, 1 failed,"
+                        f" 8 skipped. Step 11 (Click) failed: {what}"
+                    ),
+                    steps={"passed": 10, "failed": 1, "skipped": 8, "total": 19},
+                    failures=[{"step": 11, "what": "Click", "why": what}],
+                )
+            )
+        )
+    )
+    assert isinstance(failed, zof_runs.RunResult)
+    assert failed.model_dump(exclude_none=True) == {
+        "state": "failed",
+        "status_word": "Failed",
+        "summary": what,
+        "steps": {"passed": 10, "total": 19},
+        "failures": ["Failed at step 11: Click"],
+        "more": "Record this step again.",
+        "code": "NOT_FOUND",
+    }
+
+
+async def test_a_run_that_never_started_keeps_zofs_word_and_is_neither_failed_nor_passed() -> None:
+    result = await _read(
+        Recorder(
+            console_for(
+                finished_run(
+                    kind="desktop",
+                    status="incomplete",
+                    status_word="Stopped on our side",
+                    passed=False,
+                    summary=(
+                        "Stopped on our side: Stopped on our side. Zof couldn't get a machine."
+                        " Nothing ran; try again. Your app is not at fault. Run it again."
+                        " Failure code ENGINE_ERROR (Something went wrong on our side.)."
+                    ),
+                    steps=None,
+                    failures=[],
+                )
+            )
+        )
+    )
+    assert isinstance(result, zof_runs.RunResult)
+    assert (result.state, result.status_word) == ("unknown", "Stopped on our side")
+    assert result.summary == "Zof couldn't get a machine."
+    assert result.more == "Nothing ran; try again. Your app is not at fault. Run it again."
+    assert (result.code, result.steps, result.failures) == ("ENGINE_ERROR", None, [])
+
+
+@pytest.mark.parametrize(
+    ("status", "passed", "state"),
+    [
+        ("passed", True, "passed"),
+        ("passed_with_repair", True, "passed"),
+        ("incomplete", True, "unknown"),
+        ("passed_with_assist", False, "unknown"),
+        ("blocked", False, "unknown"),
+        ("cancelled", False, "unknown"),
+        ("failed", False, "failed"),
+        ("failed", True, "unknown"),
+        ("failed", None, "unknown"),
+    ],
+)
+async def test_only_a_status_and_verdict_that_agree_are_a_pass_or_a_fail(
+    status: str, passed: object, state: str
+) -> None:
+    answer = finished_run(status=status, status_word="Word", passed=passed, summary="Word.")
+    result = await _read(Recorder(console_for(answer)))
+    assert isinstance(result, zof_runs.RunResult)
+    assert result.state == state
+
+
+async def test_a_pass_a_person_helped_with_is_told_apart_from_a_run_that_never_started() -> None:
+    async def read(status: str, word: str) -> zof_runs.RunResult:
+        answer = finished_run(status=status, status_word=word, passed=False, summary=f"{word}.")
+        result = await _read(Recorder(console_for(answer)))
+        assert isinstance(result, zof_runs.RunResult)
+        return result
+
+    helped = await read("passed_with_assist", "Passed with help")
+    assert (helped.state, helped.status_word, helped.helped) == (
+        "unknown",
+        "Passed with help",
+        True,
+    )
+    assert (await read("incomplete", "Stopped on our side")).helped is None
+
+
+async def test_a_pass_counts_its_steps_once() -> None:
+    answer = finished_run(
+        status="passed",
+        status_word="Passed",
+        passed=True,
+        summary="Passed: Passed. All 9 steps passed. Steps: 9 of 9 passed.",
+        steps={"passed": 9, "failed": 0, "skipped": 0, "total": 9},
+    )
+    result = await _read(Recorder(console_for(answer)))
+    assert isinstance(result, zof_runs.RunResult)
+    assert (result.summary, result.steps) == ("", zof_runs.Steps(passed=9, total=9))
+
+
+async def test_a_mobile_result_keeps_its_goals_and_findings_in_view() -> None:
+    answer = finished_run(
+        kind="mobile",
+        status="failed",
+        status_word="Failed",
+        passed=False,
+        summary="Failed. 1 of 2 goals done. 1 finding. 14 steps.",
+        steps=None,
+        failures=[{"step": 5, "what": "Pay", "why": "The card was declined."}],
+    )
+    result = await _read(Recorder(console_for(answer)))
+    assert isinstance(result, zof_runs.RunResult)
+    assert result.summary == "1 of 2 goals done. 1 finding. 14 steps."
+    assert result.failures == ["Failed at step 5: Pay. The card was declined."]
+
+
+def routine_row(**changes: object) -> dict[str, object]:
+    return {
+        "routine_id": "jrn_a",
+        "name": "Checkout",
+        "site": "shop.example.test",
+        "environment": "staging",
+        "last_result": {"status": "Passed", "at": "2026-12-01T00:00:00Z"},
+        "paused": False,
+        "can_run": True,
+        "description": "x",
+        "url": f"{CONSOLE}/routines/jrn_a",
+        **changes,
+    }
+
+
+async def _routines(recorder: Recorder) -> zof_runs.RoutineList | zof_runs.RunAnswer:
+    with workspace_scope(17):
+        return await zof_runs.list_routines("person-1", lookup=recorder.lookup())
+
+
+async def test_the_routine_list_says_web_or_desktop_only_when_zof_does() -> None:
+    recorder = Recorder(
+        console_for(
+            ok(
+                {
+                    "routines": [
+                        routine_row(),
+                        routine_row(routine_id="jrn_b", site="offline desktop app"),
+                        routine_row(routine_id="jrn_c", target="desktop"),
+                        routine_row(routine_id="jrn_d", target="web", last_result=None),
+                        routine_row(routine_id="a/b"),
+                        "not a row",
+                    ],
+                    "truncated": True,
+                }
+            )
+        )
+    )
+    answer = await _routines(recorder)
+    assert isinstance(answer, zof_runs.RoutineList)
+    assert recorder.calls() == [("zof_list_routines", {})]
+    assert answer.truncated is True
+    assert [(r.routine_id, r.target) for r in answer.routines] == [
+        ("jrn_a", None),
+        ("jrn_b", "desktop"),
+        ("jrn_c", "desktop"),
+        ("jrn_d", "web"),
+    ]
+    first = answer.routines[0]
+    assert (first.site, first.environment, first.last_result, first.paused, first.can_run) == (
+        "shop.example.test",
+        "staging",
+        "Passed",
+        False,
+        True,
+    )
+
+
+async def test_an_unreadable_or_refused_routine_list_is_an_answer_not_an_empty_list() -> None:
+    unreadable = await _routines(Recorder(console_for(ok({"routines": "x"}))))
+    assert isinstance(unreadable, zof_runs.RunAnswer) and unreadable.outcome == "paused"
+    lapsed = await _routines(Recorder(console_for(not_member("link_too_old"))))
+    assert isinstance(lapsed, zof_runs.RunAnswer) and lapsed.outcome == "link_zof_account"
+
+
+PLANNED = RunRequest(kind="routine", routine_id="jrn_checkout")
+SHOWN = "zofmcp_run_" + "b" * 43
+
+
+async def test_a_plan_is_shown_and_nothing_starts_without_the_persons_yes() -> None:
+    recorder = Recorder(console_for(plan_preview()))
+    answer = await _start(recorder, PLANNED)
+    assert (answer.outcome, answer.run_id, answer.label) == (
+        "needs_confirmation",
+        None,
+        "Record Checkout",
+    )
+    assert [(f.label, f.value) for f in answer.plan] == [(d["label"], d["value"]) for d in PLAN]
+    assert answer.confirmation == CONFIRM
+    assert answer.plan_url == f"{CONSOLE}/routines/jrn_checkout"
+    assert recorder.calls() == [("zof_run_routine", {"routine_id": "jrn_checkout"})]
+
+
+async def test_a_yes_starts_exactly_the_plan_that_was_shown() -> None:
+    recorder = Recorder(console_for(plan_preview(), STARTED))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.label) == ("started", "Record Checkout")
+    # The token of the plan the person saw, never the one of the plan as it is now.
+    assert recorder.calls()[1] == (
+        "zof_run_routine",
+        {"routine_id": "jrn_checkout", "confirm_token": SHOWN},
+    )
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        # Expired, used, another person's or another request's: Zof answers them all alike.
+        err({"code": "confirm_invalid", "detail": "x"}),
+        err(
+            {
+                "code": "needs_setup",
+                "detail": "x",
+                "missing": [{"code": "plan_changed", "detail": "The plan changed."}],
+            }
+        ),
+    ],
+)
+async def test_a_yes_zof_no_longer_takes_shows_the_plan_again(refusal: httpx.Response) -> None:
+    changed = [*PLAN[:3], {"label": "What to do", "value": "Buy two items."}]
+    recorder = Recorder(console_for(plan_preview(details=changed), refusal))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert answer.outcome == "needs_confirmation"
+    assert (answer.plan[-1].value, answer.confirmation) == ("Buy two items.", CONFIRM)
+    assert len(recorder.calls()) == 2
+
+
+async def test_a_stale_yes_never_starts_steps_saved_since() -> None:
+    invalid = err({"code": "confirm_invalid", "detail": "x"})
+    recorder = Recorder(console_for(preview(0), invalid))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.run_id) == ("refused", None)
+    assert len(recorder.calls()) == 2
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        None,
+        [],
+        "x",
+        [*PLAN, {"label": "Forms"}],
+        [d for d in PLAN if d["label"] != "What to do"],
+        [d for d in PLAN if d["label"] != "Site"],
+        [*PLAN, {"label": "More", "value": "x" * 601}],
+    ],
+)
+async def test_a_plan_we_cant_read_in_full_never_starts(details: object) -> None:
+    for asked in (PLANNED, PLANNED.model_copy(update={"confirmation": SHOWN})):
+        recorder = Recorder(console_for(plan_preview(details=details)))
+        answer = await _start(recorder, asked)
+        assert (answer.outcome, answer.confirmation) == ("refused", None)
+        assert "couldn't read" in answer.message
+        assert len(recorder.calls()) == 1
+
+
+async def test_a_paid_plan_is_approved_in_zof_not_here() -> None:
+    recorder = Recorder(console_for(plan_preview(credits=5)))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.confirmation) == ("needs_approval", None)
+    assert len(recorder.calls()) == 1
+
+
+async def test_a_desktop_apps_plan_and_a_find_issues_plan_are_shown_too() -> None:
+    desktop = [{"label": "Platform", "value": "Windows app"}, PLAN[3], PLAN[4]]
+    app = RunRequest(kind="desktop", app="Ledger")
+    explore = [{"label": "Kind", "value": "Finds issues"}, PLAN[1]]
+    for asked, details in ((app, desktop), (PLANNED, explore)):
+        console = console_for(plan_preview(details=details), ok({"routines": []}))
+        answer = await _start(Recorder(console), asked)
+        assert answer.outcome == "needs_confirmation"
+    assert "until the person who asked presses Start" in chat_reply(answer)
+
+
+async def test_looking_at_a_plan_again_never_starts_it_even_with_steps_saved_since() -> None:
+    look = PLANNED.model_copy(update={"show_only": True})
+    for shown in (plan_preview(), preview(0)):
+        recorder = Recorder(console_for(shown))
+        answer = await _start(recorder, look)
+        assert (answer.outcome, answer.confirmation) == ("needs_confirmation", CONFIRM)
+        assert len(recorder.calls()) == 1
+
+
+@pytest.mark.parametrize(
+    ("names", "truncated", "path"),
+    [
+        (["Checkout", "Refund"], False, "/routines/jrn_0"),
+        # Which of two it means, or whether the rest of the list has another, isn't known.
+        (["Checkout", "Checkout"], False, "/routines"),
+        (["Checkout"], True, "/routines"),
+    ],
+)
+async def test_a_plan_found_by_name_links_to_that_routine(
+    names: list[str], truncated: bool, path: str
+) -> None:
+    rows = [routine_row(routine_id=f"jrn_{i}", name=name) for i, name in enumerate(names)]
+    listed = ok({"routines": rows, "truncated": truncated})
+    recorder = Recorder(console_for(plan_preview(), listed))
+    answer = await _start(recorder, RunRequest(kind="routine", name="checkout"))
+    assert answer.outcome == "needs_confirmation"
+    assert answer.plan_url == f"{CONSOLE}{path}"
+    assert recorder.calls()[1][0] == "zof_list_routines"
+
+
+@pytest.mark.parametrize(
+    ("value", "shortened"),
+    [
+        ("Buy one item.", False),
+        ("Buy one\u2026 (full plan on the routine page)", True),
+        ("shows Thanks; and 2 more on the routine page", True),
+        ("Buy one\u2026", True),
+    ],
+)
+async def test_a_shortened_plan_says_so(value: str, shortened: bool) -> None:
+    details = [*PLAN[:3], {"label": "What to do", "value": value}]
+    answer = await _start(Recorder(console_for(plan_preview(details=details))), PLANNED)
+    assert answer.plan_shortened is shortened
+
+
+def test_a_confirmation_stays_out_of_logged_values() -> None:
+    assert SHOWN not in repr(PLANNED.model_copy(update={"confirmation": SHOWN}))
+    answer = zof_runs.RunAnswer(outcome="needs_confirmation", message="x", confirmation=SHOWN)
+    assert SHOWN not in repr(answer)
+
+
+async def test_a_website_card_starts_a_website_routine() -> None:
+    website = ok({
+        "status": "preview",
+        "will_run": {
+            "label": "Run Checkout",
+            "details": SAVED,
+        },
+        "estimated_credits": 0,
+        "confirm_token": CONFIRM,
+    })  # fmt: skip
+    recorder = Recorder(console_for(website, STARTED))
+    asked = RunRequest(kind="routine", routine_id="jrn_a", target="web")
+    assert (await _start(recorder, asked)).outcome == "started"
+    assert recorder.calls() == [
+        ("zof_run_routine", {"routine_id": "jrn_a"}),
+        ("zof_run_routine", {"routine_id": "jrn_a", "confirm_token": CONFIRM}),
+    ]
+
+
+async def test_a_website_card_never_starts_a_desktop_routine() -> None:
+    desktop = ok({
+        "status": "preview",
+        "will_run": {
+            "label": "Run Ledger",
+            "details": [
+                {"label": "Internet", "value": "Allowed to ledger.example.test"},
+                {"label": "Platform", "value": "Windows app"},
+                {"label": "Version", "value": "1"},
+            ],
+        },
+        "estimated_credits": 0,
+        "confirm_token": CONFIRM,
+    })  # fmt: skip
+    asked = RunRequest(kind="routine", routine_id="jrn_l", target="web")
+    recorder = Recorder(console_for(desktop))
+    answer = await _start(recorder, asked)
+    assert answer.outcome == "refused"
+    assert "desktop app" in answer.message
+    assert recorder.calls() == [("zof_run_routine", {"routine_id": "jrn_l"})]
+    # A room's "@Zof run" names no kind of app, so the same routine still starts there.
+    room = Recorder(console_for(desktop, STARTED))
+    started = await _start(room, RunRequest(kind="routine", routine_id="jrn_l"))
+    assert started.outcome == "started"
 
 
 @pytest.mark.parametrize(
@@ -425,6 +839,19 @@ def test_route_refuses_an_agent() -> None:
     assert rooms.starts == []
     read = client.get("/v1/zof/runs/jrun_1", headers={ORCHESTRATION_SOURCE_HEADER: "c1"})
     assert read.status_code == 403
+
+
+def test_route_lists_routines_for_a_person_not_an_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def listed(_user_id: str) -> zof_runs.RoutineList:
+        return zof_runs.RoutineList(routines=[], truncated=False)
+
+    monkeypatch.setattr(zof_runs, "list_routines", listed)
+    client = _client()
+    response = client.get("/v1/zof/routines")
+    assert response.json() == {"routines": [], "truncated": False}
+    assert "no-store" in response.headers["cache-control"]
+    agent = client.get("/v1/zof/routines", headers={ORCHESTRATION_SOURCE_HEADER: "c1"})
+    assert agent.status_code == 403
 
 
 def test_route_refuses_a_view_only_member_in_a_room() -> None:

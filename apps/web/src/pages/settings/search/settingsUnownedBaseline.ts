@@ -4,6 +4,10 @@
  * may find no more than the baseline allows.
  */
 export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: string }>> = {
+  "src/components/CommandCheckNotice.tsx › CommandCheckNotice › a": {
+    count: 1,
+    reason: "Docs link in a notice shared with sessions, not a setting of its own.",
+  },
   "src/components/ModelValueCombobox.tsx › ModelValueCombobox › button": {
     count: 1,
     reason: 'Model field\'s combobox; its accessible name includes "*".',

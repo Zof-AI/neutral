@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path  # used by ToolContext.workspace type hint
 from typing import Any
 
+from zof_neutral.terminal_line import TerminalLine
+
 # Tool name constraint: alphanumeric plus ``_`` and ``-``, up to
 # 256 characters. OpenAI enforces 1–64 but other providers allow
 # longer names, and client-side tools come from the user.
@@ -56,6 +58,8 @@ class ToolContext:
     :param caller_user_id: Authenticated actor for the current turn.
         ``None`` for system turns or dispatch paths without a trusted
         actor; tools that search across sessions must fail closed.
+    :param judged_terminal_line: What was on the terminal's line when policies allowed this
+        terminal send. ``None`` when they didn't judge it.
     """
 
     task_id: str
@@ -63,6 +67,7 @@ class ToolContext:
     workspace: Path | None = None
     conversation_id: str | None = None
     caller_user_id: str | None = None
+    judged_terminal_line: TerminalLine | None = None
 
 
 class Tool(abc.ABC):

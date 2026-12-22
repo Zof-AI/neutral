@@ -1,7 +1,7 @@
 import type { RoomAgentRef } from "./events";
 import type { RoomRequest } from "./roomRequestItems";
 import type { ZofCheck } from "./zofVerification";
-import type { ZofRoomRun } from "./zofRuns";
+import type { ZofRoomRun, ZofRunResult } from "./zofRuns";
 import type { ApprovalSendFailure } from "./approvalSendFailure";
 import type { NativePermissionDelivery } from "./nativePermissionDelivery";
 // Block walker — converts a flat `AnyBlock[]` into a list of bubble
@@ -204,6 +204,8 @@ export type RenderItem =
     };
 
 /** A bubble cluster. The page maps over these. */
+export type ZofPlanState = "newest" | "older" | "started";
+
 export type Bubble =
   | {
       kind: "user";
@@ -294,7 +296,16 @@ export type Bubble =
   | { kind: "zof_receipt"; itemId: string; receipt: ZofCheck }
   | { kind: "subagent_activity"; itemId: string; data: Record<string, unknown> }
   | { kind: "private_workspace_answer"; itemId: string; reference: string; roomId: string }
-  | { kind: "zof_test_run"; itemId: string; run: ZofRoomRun; roomId: string }
+  | {
+      kind: "zof_test_run";
+      itemId: string;
+      run: ZofRoomRun;
+      roomId: string;
+      /** The result the server posted for this run, shown in the run's own card. */
+      posted?: ZofRunResult;
+      /** Where a plan card stands: its run started, or which of its asker's waiting plans it is. */
+      plan?: ZofPlanState;
+    }
   | { kind: "zof_third_eye"; itemId: string; sessionId: string; inviteId: string }
   | { kind: "room_agent_changes"; itemId: string; changes: RoomAgentChanges }
   | { kind: "room_request"; itemId: string; request: RoomRequest }
@@ -486,6 +497,46 @@ function withoutMessagesShownAsRequests(blocks: AnyBlock[]): AnyBlock[] {
 }
 
 /**
+ * A plan card stops asking once its asker started it; only their newest is read from Zof unasked.
+ * One card per Zof run: the posted result moves into its run's card. The posted item stays stored,
+ * because it is what a later visitor or a member with no Zof link reads; it is a card of its own
+ * only when the run's start isn't loaded.
+ */
+function foldPostedZofResults(bubbles: Bubble[]): Bubble[] {
+  const posted = new Map<string, ZofRunResult>();
+  const started = new Set<string>();
+  const plans = new Map<string, ZofPlanState>();
+  const waiting = new Map<string, string[]>();
+  const newest = new Map<string | null, string>();
+  for (const bubble of bubbles) {
+    if (bubble.kind !== "zof_test_run") continue;
+    const { run } = bubble;
+    if (run.kind === "plan") {
+      const key = JSON.stringify([run.askedBy, run.request]);
+      waiting.set(key, [...(waiting.get(key) ?? []), bubble.itemId]);
+      newest.set(run.askedBy, bubble.itemId);
+      plans.set(bubble.itemId, "older");
+    }
+    if (run.kind === "run" && run.request) {
+      const key = JSON.stringify([run.askedBy, run.request]);
+      for (const id of waiting.get(key) ?? []) plans.set(id, "started");
+      waiting.delete(key);
+    }
+    if (bubble.run.kind === "result") posted.set(bubble.run.runId, bubble.run.result);
+    if (bubble.run.kind === "run") started.add(bubble.run.runId);
+  }
+  for (const id of newest.values()) if (plans.get(id) === "older") plans.set(id, "newest");
+  if (plans.size === 0 && (posted.size === 0 || started.size === 0)) return bubbles;
+  return bubbles.flatMap((bubble): Bubble[] => {
+    if (bubble.kind !== "zof_test_run") return [bubble];
+    if (bubble.run.kind === "result") return started.has(bubble.run.runId) ? [] : [bubble];
+    if (bubble.run.kind === "plan") return [{ ...bubble, plan: plans.get(bubble.itemId) }];
+    const result = bubble.run.kind === "run" ? posted.get(bubble.run.runId) : undefined;
+    return [result ? { ...bubble, posted: result } : bubble];
+  });
+}
+
+/**
  * Walk a flat block list and produce the bubble cluster list.
  *
  * @param blocks - the conversation's blocks in arrival order. Includes
@@ -518,13 +569,25 @@ export function buildBubbles(
   interruptedResponseIds: readonly string[] = EMPTY_INTERRUPTED_RESPONSE_IDS,
   sessionRunning = false,
 ): Bubble[] {
+  return foldPostedZofResults(
+    buildBlockBubbles(blocks, activeResponse, cache, interruptedResponseIds, sessionRunning),
+  );
+}
+
+function buildBlockBubbles(
+  blocks: AnyBlock[],
+  activeResponse: ActiveResponse | null,
+  cache?: BubbleCache,
+  interruptedResponseIds: readonly string[] = EMPTY_INTERRUPTED_RESPONSE_IDS,
+  sessionRunning = false,
+): Bubble[] {
   const shown = withoutMessagesShownAsRequests(blocks);
   if (shown !== blocks) {
-    return buildBubbles(shown, activeResponse, cache, interruptedResponseIds, sessionRunning);
+    return buildBlockBubbles(shown, activeResponse, cache, interruptedResponseIds, sessionRunning);
   }
   if (blocks.some((block) => block.type === "zof_receipt")) {
     const agentBlocks = blocks.filter((block) => block.type !== "zof_receipt");
-    const ordinary = buildBubbles(
+    const ordinary = buildBlockBubbles(
       agentBlocks,
       activeResponse,
       cache,
@@ -2325,7 +2388,13 @@ export function bubblesEqual(a: Bubble, b: Bubble): boolean {
     return a.itemId === b.itemId && a.roomId === b.roomId && a.reference === b.reference;
   }
   if (a.kind === "zof_test_run" && b.kind === "zof_test_run") {
-    return a.itemId === b.itemId && a.roomId === b.roomId && a.run === b.run;
+    return (
+      a.itemId === b.itemId &&
+      a.roomId === b.roomId &&
+      a.run === b.run &&
+      a.posted === b.posted &&
+      a.plan === b.plan
+    );
   }
   if (a.kind === "zof_third_eye" && b.kind === "zof_third_eye") {
     return a.inviteId === b.inviteId && a.sessionId === b.sessionId;

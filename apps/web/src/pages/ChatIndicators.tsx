@@ -4,7 +4,7 @@ import { Message, MessageContent } from "@/components/ai-elements/message";
 import { ErrorBanner } from "@/components/blocks/StatusBlocks";
 import { useConversationEntryValue } from "@/hooks/useConversationEntryState";
 import type { SessionLiveness } from "@/hooks/useSessionLiveness";
-import { SANDBOX_STAGE_LABELS } from "@/lib/sandboxStatus";
+import { SANDBOX_STAGE_LABELS, transcriptShowsSandboxFailure } from "@/lib/sandboxStatus";
 import type { SandboxStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useTerminalFirst } from "@/shell/TerminalFirstContext";
@@ -83,7 +83,13 @@ export function SandboxFailedIndicator({ status }: { status: SandboxStatus }) {
       role="status"
       className={cn("mx-auto w-full", CHAT_COLUMN_WIDTH)}
     >
-      <ErrorBanner message={status.error ?? ""} source="" code="" title="Sandbox launch failed" />
+      <ErrorBanner
+        message={status.error ?? ""}
+        source=""
+        code=""
+        title="Sandbox launch failed"
+        defaultExpanded={Boolean(status.error)}
+      />
     </div>
   );
 }
@@ -207,8 +213,12 @@ export function RunnerStartingIndicator({
 }) {
   const openSessionStatus = useChatStore((s) => s.sandboxStatus);
   const sandboxStatus = status === undefined ? openSessionStatus : status;
+  // The transcript may already say why, on the message the launch held.
+  const inTranscript = useChatStore(
+    (s) => status === undefined && transcriptShowsSandboxFailure(s.blocks, sandboxStatus),
+  );
   if (sandboxStatus?.stage === "failed") {
-    return <SandboxFailedIndicator status={sandboxStatus} />;
+    return inTranscript ? null : <SandboxFailedIndicator status={sandboxStatus} />;
   }
   // `ready` clears the store; only in-flight stages have progress copy.
   const sandboxLabel =

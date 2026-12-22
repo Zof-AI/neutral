@@ -50,6 +50,91 @@ function ctx(opts?: {
   };
 }
 
+describe("a room's Zof run and its posted result", () => {
+  const item = (id: string, resource_type: string, resource: Record<string, unknown>) =>
+    ({
+      id,
+      type: "resource_event",
+      response_id: id,
+      event_type: "zof.test_run",
+      resource_type,
+      resource_id: "jrun_1",
+      resource: { run_id: "jrun_1", ...resource },
+    }) as unknown as ConversationItem;
+  const started = item("i_run", "zof_test_run", { run_kind: "routine", label: "Run Checkout" });
+  const posted = item("i_result", "zof_test_result", { state: "failed", summary: "It broke." });
+  const cards = (bubbles: Bubble[]) => bubbles.filter((b) => b.kind === "zof_test_run");
+
+  it("is one card holding the result after a reload", () => {
+    const bubbles = cards(buildBubbles(itemsToBlocks([started, posted], "room-1"), null));
+    expect(bubbles).toHaveLength(1);
+    expect(bubbles[0]).toMatchObject({
+      itemId: "i_run",
+      run: { kind: "run", label: "Run Checkout" },
+      posted: { state: "failed", summary: "It broke." },
+    });
+  });
+
+  it("stays one card when the result arrives while the room is open, and re-renders it", () => {
+    const cache = createBubbleCache();
+    const before = itemsToBlocks([started], "room-1");
+    const running = cards(buildBubbles(before, null, cache));
+    const after = [...before, ...itemsToBlocks([posted], "room-1")];
+    const done = cards(buildBubbles(after, null, cache));
+    expect(done).toHaveLength(1);
+    expect(bubblesEqual(running[0]!, done[0]!)).toBe(false);
+    expect(bubblesEqual(done[0]!, cards(buildBubbles(after, null, cache))[0]!)).toBe(true);
+  });
+
+  it("settles a plan card once its asker started that request, and marks older waiting ones", () => {
+    const request = { kind: "routine", name: "checkout" };
+    const ask = (id: string, asked_by: string, name = "checkout") =>
+      item(id, "zof_test_request", {
+        outcome: "needs_confirmation",
+        message: "A plan is waiting.",
+        asked_by,
+        request: { ...request, name },
+      });
+    const run = item("i_run", "zof_test_run", { asked_by: "a", request });
+    const items = [ask("q1", "a"), ask("q2", "b"), ask("q3", "a", "refund"), run, ask("q4", "a")];
+    const states = cards(buildBubbles(itemsToBlocks(items, "room-1"), null)).map(
+      (b) => b.kind === "zof_test_run" && b.plan,
+    );
+    // Only the asker's newest waiting plan is read from Zof on its own.
+    expect(states).toEqual(["started", "newest", "older", undefined, "newest"]);
+  });
+
+  it("gives each of two runs its own result", () => {
+    const of = (id: string, resource_type: string, run: string, resource: object) =>
+      ({
+        ...item(id, resource_type, { ...resource, run_id: run }),
+        resource_id: run,
+      }) as ConversationItem;
+    const bubbles = cards(
+      buildBubbles(
+        itemsToBlocks(
+          [
+            of("i_a", "zof_test_run", "jrun_a", { label: "A" }),
+            of("i_b", "zof_test_run", "jrun_b", { label: "B" }),
+            of("i_b2", "zof_test_result", "jrun_b", { state: "passed", summary: "B passed." }),
+          ],
+          "room-1",
+        ),
+        null,
+      ),
+    );
+    expect(bubbles).toHaveLength(2);
+    expect(bubbles[0]).toMatchObject({ itemId: "i_a", run: { label: "A" } });
+    expect(bubbles[0]).not.toHaveProperty("posted");
+    expect(bubbles[1]).toMatchObject({ itemId: "i_b", posted: { summary: "B passed." } });
+  });
+
+  it("shows the posted result by itself when the start isn't loaded", () => {
+    const bubbles = cards(buildBubbles(itemsToBlocks([posted], "room-1"), null));
+    expect(bubbles).toMatchObject([{ itemId: "i_result", run: { kind: "result" } }]);
+  });
+});
+
 function mkExec(name: string, callId: string): ToolExecution {
   return {
     name,

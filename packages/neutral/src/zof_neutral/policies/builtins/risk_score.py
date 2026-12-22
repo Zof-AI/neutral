@@ -417,6 +417,7 @@ def risk_score_policy(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.risk_score.risk_score_policy",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Session Risk Score",
         "description": (

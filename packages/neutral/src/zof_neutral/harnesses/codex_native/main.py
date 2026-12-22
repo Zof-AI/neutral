@@ -722,6 +722,7 @@ def _run_with_local_server(
         _start_local_server,
         _stop_local_server,
         _wait_for_server,
+        echo_command_check_notice,
     )
 
     port = _find_free_port()
@@ -769,6 +770,7 @@ def _run_with_local_server(
                 enabled=auto_open_conversation,
                 warn=lambda message: click.echo(message, err=True),
             )
+            echo_command_check_notice(base_url=base_url, session_id=prepared.session_id)
             await _attach_with_forwarder(
                 base_url=base_url,
                 headers={},
@@ -818,7 +820,12 @@ def _run_with_remote_server(
         browser conversation URL after the session is prepared.
     :returns: None.
     """
-    from zof_neutral.chat import _bundle_agent, _remote_headers, _server_auth
+    from zof_neutral.chat import (
+        _bundle_agent,
+        _remote_headers,
+        _server_auth,
+        echo_command_check_notice,
+    )
     from zof_neutral.cli import _ensure_host_daemon
     from zof_neutral.host.identity import load_or_create_host_identity
 
@@ -870,6 +877,7 @@ def _run_with_remote_server(
                 enabled=auto_open_conversation,
                 warn=lambda message: click.echo(message, err=True),
             )
+            echo_command_check_notice(base_url=base_url, session_id=prepared.session_id)
 
             async def _recover() -> None:
                 """
@@ -1180,6 +1188,10 @@ async def _prepare_codex_terminal(
     """
     timeout = httpx.Timeout(30.0, read=120.0)
     from zof_neutral.cli_auth import open_server_client
+    from zof_neutral.runner.command_check import codex_hook_state, report_hook_state
+    from zof_neutral.util.command_check import HOOK_LABEL_KEY
+
+    hook_label = ""
 
     async with open_server_client(base_url, headers=headers, timeout=timeout) as client:
         bridge_id: str
@@ -1202,6 +1214,7 @@ async def _prepare_codex_terminal(
                     f"Conversation {session_id!r} is not a codex-native session."
                 )
             bridge_id = str(labels.get(CODEX_NATIVE_BRIDGE_ID_LABEL_KEY) or session_id)
+            hook_label = str(labels.get(HOOK_LABEL_KEY) or "")
             existing_terminal = await _find_running_codex_terminal(client, session_id)
             external_session_id = payload.get("external_session_id")
             thread_id = external_session_id if isinstance(external_session_id, str) else None
@@ -1297,6 +1310,14 @@ async def _prepare_codex_terminal(
         launched_terminal: LaunchedCodexTerminal | None = None
         try:
             await app_server.start()
+            await report_hook_state(
+                client,
+                session_id,
+                "codex-native",
+                codex_hook_state(app_server.policy_hook_disabled_reason),
+                reason=app_server.policy_hook_disabled_reason,
+                recorded=hook_label,
+            )
             if thread_id is None:
                 event_client = client_for_transport(
                     codex_ws_url,

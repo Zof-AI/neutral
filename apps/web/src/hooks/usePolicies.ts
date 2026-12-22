@@ -23,19 +23,33 @@ export interface PolicyRegistryEntry {
   name: string;
   description: string;
   params_schema: Record<string, unknown> | null;
+  /** Whether the policy decides about shell commands; `null` when a custom one doesn't say. */
+  judges_commands?: boolean | null;
+}
+
+/** What policies on commands can't do in a session; `null` when they check every command. */
+export interface SessionCommandCheck {
+  /** For the form that adds a policy. */
+  policy_notice: string;
+  /** For the session itself; `null` unless a policy on commands is in force. */
+  session_notice: string | null;
+}
+
+interface SessionPolicyList {
+  data: SessionPolicy[];
+  command_check?: SessionCommandCheck | null;
 }
 
 // ── Query helpers ────────────────────────────────────────────────────────────
 
-function policiesQueryKey(sessionId: string) {
+export function policiesQueryKey(sessionId: string) {
   return ["policies", sessionId];
 }
 
-async function fetchPolicies(sessionId: string): Promise<SessionPolicy[]> {
+async function fetchPolicies(sessionId: string): Promise<SessionPolicyList> {
   const res = await authenticatedFetch(`/v1/sessions/${encodeURIComponent(sessionId)}/policies`);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  const body = (await res.json()) as { object: string; data: SessionPolicy[] };
-  return body.data;
+  return (await res.json()) as SessionPolicyList;
 }
 
 async function fetchRegistry(): Promise<PolicyRegistryEntry[]> {
@@ -50,14 +64,23 @@ async function fetchRegistry(): Promise<PolicyRegistryEntry[]> {
 
 // ── Hooks ────────────────────────────────────────────────────────────────────
 
-/** Fetch session policies. Disabled when `sessionId` is falsy. */
-export function usePolicies(sessionId: string | null | undefined) {
-  return useQuery({
+function policiesQuery(sessionId: string | null | undefined) {
+  return {
     queryKey: policiesQueryKey(sessionId ?? ""),
     queryFn: () => fetchPolicies(sessionId!),
     enabled: !!sessionId,
     staleTime: 5_000,
-  });
+  };
+}
+
+/** Fetch session policies. Disabled when `sessionId` is falsy. */
+export function usePolicies(sessionId: string | null | undefined) {
+  return useQuery({ ...policiesQuery(sessionId), select: (list) => list.data });
+}
+
+/** What policies on commands can't do in a session. */
+export function useSessionCommandCheck(sessionId: string | null | undefined) {
+  return useQuery({ ...policiesQuery(sessionId), select: (list) => list.command_check ?? null });
 }
 
 /** Fetch the global policy registry (available handlers). */

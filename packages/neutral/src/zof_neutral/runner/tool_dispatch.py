@@ -80,6 +80,7 @@ from zof_neutral.runner.journal_tools import (
 )
 from zof_neutral.runner.session_requests import remember_session_host
 from zof_neutral.runner.space_tools import SPACE_TOOL_NAMES, execute_space_tool
+from zof_neutral.runner.terminal_lines import terminal_line_for
 from zof_neutral.runtime.mcp_tool_result import encode_mcp_image_result, native_image_payload
 from zof_neutral.spec.types import MEMORY_TOOL_NAMES
 from zof_neutral.stores.entities.scheduled_task import (
@@ -87,6 +88,7 @@ from zof_neutral.stores.entities.scheduled_task import (
     create_uses_default_automation_project,
 )
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY, TerminalLine
 from zof_neutral.tools import ToolManager
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.browser_agent_tools import ADVANCED_BROWSER_TOOL_NAMES
@@ -8651,6 +8653,7 @@ async def execute_tool(
     invocation_id: str | None = None,
     caller_user_id: str | None = None,
     session_workspace: Path | UnknownSessionWorkspace | None = None,
+    judged_terminal_line: object = None,
 ) -> str:
     """
     Execute a tool and return the output string.
@@ -8683,6 +8686,8 @@ async def execute_tool(
         runner can wake a session that is no longer in a turn.
     :param request_compaction: Queue compaction for the calling session once its
         current turn finishes; unavailable when the runner cannot schedule it.
+    :param judged_terminal_line: The line this terminal send was allowed with, as the
+        server gave it back, or ``ANY_LINE`` for a server too old to.
     :param call_id: The harness's tool call ID, when the caller has one; the
         journal tools key their writes on it.
     :param invocation_id: The harness's output item ID for this call (see
@@ -8782,6 +8787,7 @@ async def execute_tool(
                 runner_workspace=runner_workspace,
                 session_inbox=session_inbox,
                 publish_event=publish_event,
+                judged_terminal_line=judged_terminal_line,
             )
         elif tool_name in _ASYNC_INBOX_TOOLS:
             output = await _execute_async_inbox_tool(
@@ -9977,6 +9983,7 @@ async def _execute_terminal_tool(
     runner_workspace: Path | None = None,
     session_inbox: asyncio.Queue[_JsonObject] | None = None,
     publish_event: Callable[[str, _JsonObject], None] | None = None,
+    judged_terminal_line: object = None,
 ) -> str:
     """Execute a terminal tool using the runner's TerminalRegistry.
 
@@ -10012,6 +10019,11 @@ async def _execute_terminal_tool(
         agent_id=agent_id or "unknown",
         workspace=runner_workspace,
         conversation_id=conversation_id,
+        judged_terminal_line=(
+            judged_terminal_line
+            if judged_terminal_line is None or isinstance(judged_terminal_line, TerminalLine)
+            else TerminalLine.from_wire(judged_terminal_line)
+        ),
     )
 
     del session_inbox
@@ -10767,6 +10779,7 @@ async def _evaluate_async_tool_call_policy(
     *,
     server_client: httpx.AsyncClient,
     conversation_id: str,
+    terminal_line: _JsonObject | None = None,
 ) -> bool:
     """
     Evaluate PHASE_TOOL_CALL policy for an out-of-turn background dispatch.
@@ -10794,11 +10807,12 @@ async def _evaluate_async_tool_call_policy(
                 arguments_dict = {}
         except (json.JSONDecodeError, ValueError):
             arguments_dict = {}
+        data: _JsonObject = {"name": tool_name, "arguments": arguments_dict}
+        if terminal_line is not None:
+            data[TERMINAL_LINE_KEY] = terminal_line
         resp = await server_client.post(
             f"{_session_url(conversation_id)}/policies/evaluate",
-            json={
-                "event": {"type": phase, "data": {"name": tool_name, "arguments": arguments_dict}}
-            },
+            json={"event": {"type": phase, "data": data}},
             timeout=_ASK_GATE_DELIVERY_TIMEOUT,
         )
         if resp.status_code == 200:
@@ -10920,12 +10934,18 @@ def _spawn_async_tool(
             # turn has already ended, so we call the AP server directly instead
             # of going through the SSE round-trip. ASK is treated as DENY —
             # there is no active turn to surface an approval prompt.
+            judged_line: _JsonObject | None = None
             if server_client is not None and conversation_id is not None:
+                with contextlib.suppress(json.JSONDecodeError):
+                    judged_line = terminal_line_for(
+                        terminal_registry, conversation_id, target_tool, json.loads(target_args)
+                    )
                 allowed = await _evaluate_async_tool_call_policy(
                     target_tool,
                     target_args,
                     server_client=server_client,
                     conversation_id=conversation_id,
+                    terminal_line=judged_line,
                 )
                 if not allowed:
                     result = "[Result suppressed by policy: PHASE_TOOL_CALL denied]"
@@ -10951,6 +10971,7 @@ def _spawn_async_tool(
                 filesystem_registry=filesystem_registry,
                 effective_harness=effective_harness,
                 session_workspace=session_workspace,
+                judged_terminal_line=judged_line,
             )
             execution_task = asyncio.create_task(exec_coro)
             cancellation_task = asyncio.create_task(cancel_event.wait())

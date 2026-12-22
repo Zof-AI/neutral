@@ -865,13 +865,21 @@ class SysTerminalSendTool(Tool):
         # the lock, two concurrent sends interleave their commands
         # and corrupt the shell input.
         with resolved.lock:
+            if not resolved.instance.may_send(text, keys, ctx.judged_terminal_line):
+                return json.dumps(
+                    {
+                        "error": "nothing was sent: this wasn't checked together with what is on "
+                        "the terminal's line now. Send one thing at a time, then send this again."
+                    }
+                )
             try:
                 result = asyncio.run(resolved.instance.send(text, keys=keys))
             except (RuntimeError, OSError) as exc:
                 # tmux send-keys subprocess failures and stale-socket
                 # errors land here. Wrap so the LLM sees a structured
                 # error and can decide whether to relaunch the terminal.
-                _logger.exception("sys_terminal_send failed")
+                # The error quotes the typed text, which may be a password.
+                _logger.warning("sys_terminal_send failed: %s", type(exc).__name__)
                 return json.dumps({"error": f"send failed: {exc}"})
         return json.dumps(result)
 

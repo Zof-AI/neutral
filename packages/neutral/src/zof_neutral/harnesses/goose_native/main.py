@@ -246,7 +246,7 @@ def _run_with_remote_server(
     :param goose_args: Raw goose CLI args.
     :param auto_open_conversation: Whether to open the web conversation URL.
     """
-    from zof_neutral.chat import _bundle_agent, _remote_headers
+    from zof_neutral.chat import _bundle_agent, _remote_headers, echo_command_check_notice
     from zof_neutral.cli import _ensure_host_daemon
     from zof_neutral.host.identity import load_or_create_host_identity
 
@@ -284,6 +284,7 @@ def _run_with_remote_server(
                 enabled=auto_open_conversation,
                 warn=lambda message: click.echo(message, err=True),
             )
+            echo_command_check_notice(base_url=base_url, session_id=prepared.session_id)
             if prepared.cold_resumed:
                 echo_native_cold_resume_hint(agent_label="Goose")
             await _attach_terminal_resource(prepared)

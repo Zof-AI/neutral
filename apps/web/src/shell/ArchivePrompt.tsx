@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +13,7 @@ import {
 import type { Conversation } from "@/hooks/useConversations";
 import { isSessionWorking } from "@/hooks/useSessionState";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { hasUnfinishedWork } from "@/lib/unfinishedWork";
 import {
   readDeleteWorktreesOnArchive,
   writeDeleteWorktreesOnArchive,
@@ -44,6 +45,8 @@ export function useArchivePrompt(): {
   const [pendingRunning, setPendingRunning] = useState<PendingRunningPrompt | null>(null);
   const serverInfo = useServerInfo();
   const cleanupSupported = serverInfo !== "loading" && serverInfo.archive_worktree_cleanup === true;
+  const savesTimers = serverInfo !== "loading" && serverInfo.session_timers === true;
+  const checking = useRef(false);
 
   const requestWorktreeChoice = useCallback(
     (conversations: readonly Conversation[], proceed: ProceedFn) => {
@@ -67,9 +70,8 @@ export function useArchivePrompt(): {
     [cleanupSupported],
   );
 
-  const requestArchive = useCallback(
-    (conversations: readonly Conversation[], proceed: ProceedFn) => {
-      const runningCount = conversations.filter(isSessionWorking).length;
+  const askThenArchive = useCallback(
+    (conversations: readonly Conversation[], runningCount: number, proceed: ProceedFn) => {
       if (runningCount === 0) {
         requestWorktreeChoice(conversations, proceed);
         return;
@@ -81,6 +83,27 @@ export function useArchivePrompt(): {
       });
     },
     [requestWorktreeChoice],
+  );
+
+  const requestArchive = useCallback(
+    (conversations: readonly Conversation[], proceed: ProceedFn) => {
+      const working = conversations.filter(isSessionWorking).length;
+      // A row doesn't show a timer: one lives in the session's runner or on the server.
+      const unsure = conversations.filter(
+        (c) => !isSessionWorking(c) && (savesTimers || c.runner_online === true),
+      );
+      if (unsure.length === 0) {
+        askThenArchive(conversations, working, proceed);
+        return;
+      }
+      if (checking.current) return;
+      checking.current = true;
+      void Promise.all(unsure.map((c) => hasUnfinishedWork(c.id))).then((found) => {
+        checking.current = false;
+        askThenArchive(conversations, working + found.filter(Boolean).length, proceed);
+      });
+    },
+    [askThenArchive, savesTimers],
   );
 
   const dialog = (
@@ -117,7 +140,7 @@ function runningPromptCopy({ runningCount, sessionCount }: PendingRunningPrompt)
     return {
       title: "Archive running session?",
       description:
-        "This session's agent is still working. Archiving stops it. You can unarchive the session later.",
+        "This session's agent is still working or has a timer set. Archiving stops it and ends its timers and running commands. You can unarchive the session later.",
     };
   }
   const one = runningCount === 1;
@@ -125,7 +148,9 @@ function runningPromptCopy({ runningCount, sessionCount }: PendingRunningPrompt)
     title: one ? "Archive a running session?" : `Archive ${runningCount} running sessions?`,
     description: `${runningCount} of the ${sessionCount} sessions you're archiving ${
       one ? "has an agent" : "have agents"
-    } still working. Archiving stops ${one ? "it" : "them"}. You can unarchive sessions later.`,
+    } still working or with a timer set. Archiving stops ${
+      one ? "it and ends its" : "them and ends their"
+    } timers and running commands. You can unarchive sessions later.`,
   };
 }
 

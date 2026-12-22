@@ -106,6 +106,7 @@ from zof_neutral.runner.background_titles.service import BACKGROUND_TITLE_MAX_PR
 from zof_neutral.runner.background_work_reports import BackgroundWorkReporter
 from zof_neutral.runner.chrome_browser import register_chrome_browser_routes
 from zof_neutral.runner.codex.goal import CodexGoalRunner
+from zof_neutral.runner.command_check import report_hook_state, sdk_hook_state
 from zof_neutral.runner.journal_tools import (
     answer_arrives_as_message,
     cancel_session_questions,
@@ -1671,6 +1672,8 @@ def create_runner_app(
     _recovery_turn_ids: dict[str, set[str]] = {}
     _recovery_blocked_sessions: set[str] = set()
     _session_init_envelopes: dict[str, tuple[float, RunnerSessionInitEnvelope]] = {}
+    # session_id → harness whose policy hook state the server has
+    _reported_sdk_hooks: dict[str, str] = {}
     # session_id → canonical reasoning effort, seeded from the session-init
     # snapshot and updated by ``effort_change``. In-process harnesses learn the
     # effort only from the forwarded turn body, which is built field by field.
@@ -2147,7 +2150,12 @@ def create_runner_app(
                 )
         return held
 
+    # Commands people run through the environment shell route, while they run.
+    _user_commands: set[object] = set()
+
     def _has_active_work(*, include_pane_activity: bool = True) -> bool:
+        if _user_commands:
+            return True
         if _session_compact_dispatching:
             return True
         if _active_turns:
@@ -2217,6 +2225,21 @@ def create_runner_app(
     # input or output also comes from someone just viewing it. A prompt typed into
     # the pane still counts once the harness reports its turn in flight.
     app.state.has_sandbox_work = lambda: _has_active_work(include_pane_activity=False)
+
+    @app.get("/v1/runner/work")
+    async def get_runner_work(programs: bool = False) -> dict[str, bool | None]:
+        """Whether stopping this runner now would cut off work; the server asks first.
+
+        With *programs*, also whether its sandbox runs anything else; ``None`` when unreadable.
+        """
+        from zof_neutral.runner import left_running
+
+        # The entry point adds the events it has accepted but not dispatched yet.
+        entry_check = getattr(app.state, "has_runner_work", None)
+        answer: dict[str, bool | None] = {"working": bool((entry_check or _has_active_work)())}
+        if programs:
+            answer["other_programs"] = await asyncio.to_thread(left_running.other_programs_running)
+        return answer
 
     def _drain_session_streams() -> None:
         for queue in list(_session_event_queues.values()):
@@ -3679,6 +3702,7 @@ def create_runner_app(
             harness_name = "runner-test-default"
             spawn_env = None
 
+        await _report_sdk_hook(session_id, harness_name)
         try:
             await process_manager.get_client(
                 session_id,
@@ -4288,6 +4312,13 @@ def create_runner_app(
             },
         )
 
+    async def _report_sdk_hook(session_id: str, harness: str) -> None:
+        state = sdk_hook_state(harness)
+        if state is None or _reported_sdk_hooks.get(session_id) == harness:
+            return
+        if await report_hook_state(server_client, session_id, harness, state):
+            _reported_sdk_hooks[session_id] = harness
+
     @app.post("/v1/sessions")
     async def create_session(request: Request) -> JSONResponse:
         body = await request.json()
@@ -4615,6 +4646,7 @@ def create_runner_app(
 
         _session_spec_cache.pop(session_id, None)
         _session_spec_start_harness.pop(session_id, None)
+        _reported_sdk_hooks.pop(session_id, None)
         _session_root_spec_cache.pop(session_id, None)
         if spec_workdir_cleanup is not None:
             await spec_workdir_cleanup(session_id)
@@ -6525,6 +6557,7 @@ def create_runner_app(
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
                 runner_named_turn=_runner_names_turns,
+                terminal_registry=terminal_registry,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
@@ -7594,6 +7627,7 @@ def create_runner_app(
         # earlier stream; only exits observed from here on can end this one.
         _required_terminal_exit_errors.pop(conv_id, None)
         _clean_terminal_exit_responses.pop(conv_id, None)
+        await _report_sdk_hook(conv_id, harness_name)
         try:
             client = await manager.get_client(conv_id, harness_name, env=spawn_env)
         except ModelRelayLaunchRefused as refused:
@@ -8337,6 +8371,7 @@ def create_runner_app(
                                             zof_input_item_id=dispatch.zof_input_item_id
                                             if dispatch
                                             else None,
+                                            terminal_registry=terminal_registry,
                                             # A scaffold turn is one response; native turns
                                             # are tracked by their own hooks instead.
                                             turn_id=None
@@ -8402,6 +8437,7 @@ def create_runner_app(
                                                 evaluation_id=_eval_id,
                                                 phase=_eval_phase,
                                                 data=_eval_data,
+                                                terminal_registry=terminal_registry,
                                                 # A dead verdict-delivery channel
                                                 # parks the harness turn forever;
                                                 # route it to the recovery entry,
@@ -10253,11 +10289,16 @@ def create_runner_app(
                     }
                 },
             )
-        result = await _run_os_env_async(
-            env.shell,
-            command,
-            timeout,
-        )
+        running = object()
+        _user_commands.add(running)
+        try:
+            result = await _run_os_env_async(
+                env.shell,
+                command,
+                timeout,
+            )
+        finally:
+            _user_commands.discard(running)
         return JSONResponse(
             status_code=200,
             content={
@@ -10297,6 +10338,7 @@ def create_runner_app(
     def _clear_session_agent_caches(session_id: str) -> None:
         _session_spec_cache.pop(session_id, None)
         _session_spec_start_harness.pop(session_id, None)
+        _reported_sdk_hooks.pop(session_id, None)
         _session_root_spec_cache.pop(session_id, None)
         _session_agent_ids.pop(session_id, None)
         _session_agent_revisions.pop(session_id, None)

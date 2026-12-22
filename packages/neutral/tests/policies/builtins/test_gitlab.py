@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.policies.builtins.helpers import tool_call_event
+from tests.policies.builtins.helpers import shell_arguments, tool_call_event
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
 from zof_neutral.policies.builtins.gitlab import gitlab_policy
 from zof_neutral.policies.function import resolve_function_policy
@@ -197,9 +197,18 @@ def test_unmodelled_operands_and_interactive_writes_ask(command: str) -> None:
             f'bash -c -e "glab issue create -R {_URL} -t Fix -d Details"',
             "after the command-string flag",
         ),
-        (f'sh -c +x "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
-        (f'bash -c -o errexit "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
-        (f'bash -lc -- "glab mr delete 12 -R {_URL}"', "after the command-string flag"),
+        (
+            f'sh -c +x "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
+        (
+            f'bash -c -o errexit "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
+        (
+            f'bash -lc -- "glab issue create -R {_URL} -t Fix -d Details"',
+            "after the command-string flag",
+        ),
     ],
 )
 def test_approval_reason_identifies_the_unresolved_boundary(command: str, reason: str) -> None:
@@ -368,7 +377,9 @@ def test_shell_boundaries(command: str, expected: str) -> None:
 def test_all_harness_shell_tools_are_checked(tool: str) -> None:
     policy = gitlab_policy()
     response = policy(
-        tool_call_event(tool, {"command": f"glab issue create -R {_URL} -t Fix -d Details"})
+        tool_call_event(
+            tool, shell_arguments(tool, f"glab issue create -R {_URL} -t Fix -d Details")
+        )
     )
     assert response is not None and response["result"] == "DENY"
 
@@ -381,7 +392,8 @@ def test_event_selection_and_custom_denial_reason() -> None:
     assert response is not None and response["reason"].startswith("Project restricted.")
     assert policy(tool_call_event("gitlab_mcp_write", arguments)) is None
     assert policy({"type": "tool_result", "data": {}}) is None
-    assert policy(tool_call_event("custom_shell", {"command": None})) is None
+    unreadable = policy(tool_call_event("custom_shell", {"command": None}))
+    assert unreadable is not None and unreadable["result"] == "ASK"
 
 
 @pytest.mark.parametrize(

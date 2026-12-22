@@ -29,23 +29,36 @@ from typing import Any, Literal
 
 import pytest
 
-from zof_neutral.runtime import session_stream
+from zof_neutral.runtime import pending_elicitations, session_stream
 
 
-# Each test resets the global subscriber registry so cross-test leak
-# of a hung subscriber from another test can't mask a real failure.
+def _reset_published_state() -> None:
+    session_stream._subscribers.clear()
+    # Publishing an approval also records it here, and every session read walks this index:
+    # a made-up session id left in it makes later tests' reads answer 404.
+    pending_elicitations.reset_for_tests()
+
+
 @pytest.fixture(autouse=True)
-def _clean_session_stream_registry() -> None:
+def _clean_session_stream_registry() -> Iterator[None]:
     """
-    Reset the module-global subscriber map before and after each test.
+    Reset the process-global state that publishing writes, before and after each test.
 
-    The pub-sub registry is process-global; without this fixture, a
-    test that leaks a subscriber would silently change the behavior
-    of every later test by retaining the leak's slot.
+    Without this fixture, a test that leaks some would silently change the behavior
+    of every later test.
     """
-    session_stream._subscribers.clear()
+    _reset_published_state()
     yield
-    session_stream._subscribers.clear()
+    _reset_published_state()
+
+
+def test_no_approval_published_here_reaches_a_later_test() -> None:
+    session_stream.publish(
+        "conv_leak", {"type": "response.elicitation_request", "elicitation_id": "elicit_1"}
+    )
+    assert pending_elicitations.pending_session_ids() == ["conv_leak"]
+    _reset_published_state()
+    assert pending_elicitations.pending_session_ids() == []
 
 
 async def _collect(conv_id: str, expected: int) -> list[dict[str, Any]]:
@@ -450,9 +463,6 @@ def test_publishing_elicitation_event_updates_pending_index() -> None:
     that decouples them would silently break the sidebar for every
     session whose chat isn't currently open.
     """
-    from zof_neutral.runtime import pending_elicitations
-
-    pending_elicitations.reset_for_tests()
     session_stream.publish(
         "conv_p",
         {
@@ -478,9 +488,6 @@ def test_publishing_non_elicitation_event_leaves_pending_index_untouched() -> No
     immediately. Without this guard, every text delta would inflate
     the sidebar badge.
     """
-    from zof_neutral.runtime import pending_elicitations
-
-    pending_elicitations.reset_for_tests()
     session_stream.publish(
         "conv_q",
         {"type": "response.output_text.delta", "delta": "hello"},

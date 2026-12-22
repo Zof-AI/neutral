@@ -30,6 +30,7 @@ import { showToast } from "@/components/ui/toast";
 import {
   usePolicies,
   usePolicyRegistry,
+  useSessionCommandCheck,
   useAddPolicy,
   useDeletePolicy,
   type PolicyRegistryEntry,
@@ -48,6 +49,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CommandCheckNotice } from "@/components/CommandCheckNotice";
 import { ModelValueCombobox } from "@/components/ModelValueCombobox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capitalizeAgentName } from "@/lib/agentLabels";
@@ -265,6 +267,8 @@ function AddPolicyDialog({
   const addPolicy = useAddPolicy(sessionId);
   const codexModelOptions = useChatStore((s) => s.codexModelOptions);
 
+  const { data: commandCheck } = useSessionCommandCheck(sessionId);
+
   const entry = registry.find((r) => r.handler === selected);
   const rawSchema = entry?.params_schema as
     | {
@@ -439,6 +443,9 @@ function AddPolicyDialog({
                 <p className="text-sm text-muted-foreground">{entry.description}</p>
               )}
             </div>
+          )}
+          {entry && entry.judges_commands !== false && (
+            <CommandCheckNotice notice={commandCheck?.policy_notice} />
           )}
           {entry && (
             <div>

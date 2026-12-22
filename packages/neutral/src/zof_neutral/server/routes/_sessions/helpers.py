@@ -86,6 +86,10 @@ from zof_neutral.native.permission_modes import (
     inherited_permission_mode,
 )
 from zof_neutral.native.session_todos import validate_session_todos
+from zof_neutral.onboarding.sandboxes.types import (
+    CLAUDE_KEY_MISSING_MESSAGE,
+    SANDBOXES_BUSY_MESSAGE,
+)
 from zof_neutral.policies.types import EvaluationContext
 from zof_neutral.runner.identity import (
     token_bound_runner_id,
@@ -392,10 +396,8 @@ from zof_neutral.stores.host_store import Host, HostStore
 from zof_neutral.stores.mcp_selection import mcp_selection_revision
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
-from zof_neutral.util.cost_plan import (
-    COST_CONTROL_LABEL_NAMESPACE,
-    reserved_cost_control_keys,
-)
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY
+from zof_neutral.util.command_check import HOOK_LABEL_KEY, runner_written_keys
 from zof_neutral.util.reasoning_effort import (
     EFFORT_VALUES,
     validate_effort,
@@ -8319,7 +8321,9 @@ async def _await_settled_managed_launch(launch: ManagedLaunch) -> None:
         raise ZofNeutralError(message, code=ErrorCode.RUNNER_UNAVAILABLE) from None
     if launch.error is not None:
         raise ZofNeutralError(
-            f"The session's managed sandbox failed to launch: {launch.error}",
+            launch.error
+            if launch.error in (SANDBOXES_BUSY_MESSAGE, CLAUDE_KEY_MISSING_MESSAGE)
+            else f"The session's managed sandbox failed to launch: {launch.error}",
             code=ErrorCode.RUNNER_UNAVAILABLE,
         )
 
@@ -8822,6 +8826,12 @@ async def _persist_native_policy_notice(
         policies."``.
     :returns: None.
     """
+    recorded = await asyncio.to_thread(
+        conversation_store.get_labels, session_id, (HOOK_LABEL_KEY,)
+    )
+    if recorded.get(HOOK_LABEL_KEY):
+        # A runner that records this has the session say so already, for as long as it lasts.
+        return
     error = ErrorData(
         source="execution",
         code=_NATIVE_POLICY_NOT_ENFORCED_CODE,
@@ -11277,10 +11287,18 @@ def _build_evaluation_context(
         raw_tool_name = structured_data.get("name")
         tool_name = raw_tool_name if isinstance(raw_tool_name, str) else ""
         raw_args = structured_data.get("arguments")
-        args = raw_args if isinstance(raw_args, dict) else {}
+        # Arguments that aren't an object may still be a command, so policies see them.
+        kept = {"rawInput": raw_args} if raw_args else {}
+        args = raw_args if isinstance(raw_args, dict) else kept
+        content: dict[str, Any] = {"name": tool_name, "arguments": args}
+        # An ACP agent's tool name is free text; the kind it declares says what the call is.
+        if isinstance(kind := structured_data.get("kind"), str):
+            content["kind"] = kind
+        if TERMINAL_LINE_KEY in structured_data:
+            content[TERMINAL_LINE_KEY] = structured_data[TERMINAL_LINE_KEY]
         return EvaluationContext(
             phase=phase,
-            content={"name": tool_name, "arguments": args},
+            content=content,
             tool_name=tool_name or None,
             actor=actor,
             model=hook_model,
@@ -12818,9 +12836,9 @@ def _repl_terminal_ui_labels(
 
 def _reject_reserved_cost_control_label_seed(labels: dict[str, str]) -> None:
     """
-    Reject a session-create body that seeds policy-owned labels.
+    Reject a session-create body that seeds runner-written labels.
 
-    ``cost_control.*`` is the cost advisor's telemetry namespace and its
+    ``cost_control.*`` and the policy hook's state are the runner's, and their
     only legitimate writer is the session's bound runner — which cannot
     exist yet at create time, so a seed is always a forgery.
 
@@ -12829,12 +12847,12 @@ def _reject_reserved_cost_control_label_seed(labels: dict[str, str]) -> None:
     :raises ZofNeutralError: 400 when any ``cost_control.*`` key is
         present.
     """
-    reserved = reserved_cost_control_keys(labels)
+    reserved = runner_written_keys(labels)
     if reserved:
         raise ZofNeutralError(
             f"labels {', '.join(repr(key) for key in reserved)} "
-            f"are in the policy-owned {COST_CONTROL_LABEL_NAMESPACE}* "
-            "namespace and cannot be set at session creation",
+            "are written only by the session's runner and cannot be set at "
+            "session creation",
             code=ErrorCode.INVALID_INPUT,
         )
 
@@ -13104,9 +13122,9 @@ def _require_cost_control_label_authority(
     multi_user: bool,
 ) -> None:
     """
-    Authorize a label write touching the policy-owned ``cost_control.*`` keys.
+    Authorize a label write touching the keys only the runner may write.
 
-    These are the cost advisor's telemetry labels, so ordinary session
+    These are the cost advisor's telemetry and the policy hook's state, so ordinary session
     editors must not set them via PATCH; the advisor's persist proves
     itself with the runner tunnel binding token (allow-listed, or bound
     to this session's runner id — the tunnel route's trust model).
@@ -13137,9 +13155,7 @@ def _require_cost_control_label_authority(
         if bound_runner_id is not None and token_bound_runner_id(token) == bound_runner_id:
             return
     raise ZofNeutralError(
-        f"labels {keys} are in the policy-owned "
-        f"{COST_CONTROL_LABEL_NAMESPACE}* namespace; only the session's "
-        "bound runner may write them",
+        f"only the session's bound runner may write the labels {keys}",
         code=ErrorCode.FORBIDDEN,
     )
 

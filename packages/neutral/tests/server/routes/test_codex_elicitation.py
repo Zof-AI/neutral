@@ -170,6 +170,10 @@ class TestCodexCommandPreview:
     def test_list_command(self) -> None:
         assert _codex_command_preview({"command": ["npm", "test"]}) == "npm test"
 
+    def test_list_command_keeps_argument_boundaries(self) -> None:
+        command = ["bash", "-lc", "ls && rm x"]
+        assert _codex_command_preview({"command": command}) == "bash -lc 'ls && rm x'"
+
     def test_empty_command(self) -> None:
         assert _codex_command_preview({"command": ""}) is None
 

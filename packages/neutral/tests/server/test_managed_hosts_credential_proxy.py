@@ -303,3 +303,34 @@ async def test_start_passes_the_claude_key_only_when_there_is_one() -> None:
         )
     assert await with_key.calls[0]["claude_key"]() == "sk-ant-x"
     assert "claude_key" not in without.calls[0]
+
+
+@pytest.mark.parametrize(
+    ("provider", "env", "host_config", "key", "lacks"),
+    [
+        ("docker", [], None, None, True),
+        ("docker", [], None, "sk-ant-fake", False),
+        ("docker", ["ANTHROPIC_BASE_URL"], None, None, False),
+        ("docker", [], {"providers": {"gw": {"anthropic": {}}}}, None, False),
+        # Boxes that hold their own credentials aren't ours to judge.
+        ("other", [], None, None, False),
+    ],
+    ids=["nothing", "own-or-server-key", "env-setup", "config-setup", "unproxied"],
+)
+async def test_a_box_without_any_claude_setup_is_known_before_it_exists(
+    provider: str, env: list[str], host_config: dict[str, Any] | None, key: str | None, lacks: bool
+) -> None:
+    launcher = _Launcher(proxied=True)
+    launcher.passthrough_env_names = lambda: env  # type: ignore[attr-defined]
+    entry = managed_hosts.ManagedSandboxConfig(
+        server_url="https://test.example.com",
+        launcher_factory=lambda: launcher,  # type: ignore[arg-type,return-value]
+        token_ttl_s=3600,
+        host_config=host_config,
+        provider=provider,
+    )
+    deployment = managed_hosts.ManagedSandboxDeployment.single(entry)
+    deployment.owner_credentials = {
+        "anthropic": lambda _owner: {"api_key": key} if key else None,
+    }
+    assert await managed_hosts.box_lacks_claude(entry, deployment, "alice@example.com") is lacks

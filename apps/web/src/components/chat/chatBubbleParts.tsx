@@ -370,7 +370,13 @@ export function buildUndeliveredBubbles(
 function isStartupFailureBubble(bubble: Bubble): boolean {
   return (
     bubble.kind === "assistant" &&
-    bubble.items.some((item) => item.kind === "error" && item.code === "startup_input_failed")
+    bubble.items.some(
+      (item) =>
+        item.kind === "error" &&
+        (item.code === "startup_input_failed" ||
+          item.code === "sandbox_at_capacity" ||
+          item.code === "claude_key_missing"),
+    )
   );
 }
 
@@ -1050,7 +1056,15 @@ export const BubbleView = memo(
     if (bubble.kind === "private_workspace_answer")
       return <PrivateWorkspaceAnswer roomId={bubble.roomId} reference={bubble.reference} />;
     if (bubble.kind === "zof_receipt") return <ZofResultMessage check={bubble.receipt} />;
-    if (bubble.kind === "zof_test_run") return <ZofRoomRunCard run={bubble.run} roomId={bubble.roomId} />;
+    if (bubble.kind === "zof_test_run")
+      return (
+        <ZofRoomRunCard
+          run={bubble.run}
+          roomId={bubble.roomId}
+          posted={bubble.posted}
+          plan={bubble.plan}
+        />
+      );
     if (bubble.kind === "zof_third_eye")
       return <ThirdEyeInviteBubble sessionId={bubble.sessionId} inviteId={bubble.inviteId} />;
     if (bubble.kind === "room_agent_changes")

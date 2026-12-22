@@ -141,7 +141,8 @@ def parse_hermes_approval_prompt(pane: str) -> HermesApprovalPrompt | None:
         text = _strip_border(line)
         if text and not _TITLE_RE.search(text):
             preview_parts.append(text)
-    preview = " ".join(preview_parts)
+    # Line breaks stay: in a multi-line command they separate commands.
+    preview = "\n".join(preview_parts)
     block_hash = hashlib.sha256(preview.encode("utf-8")).hexdigest()[:16]
     return HermesApprovalPrompt(
         command=preview,

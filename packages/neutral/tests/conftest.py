@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
+import logging
 import os
 import shutil
 import sys
@@ -411,6 +413,22 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture(autouse=True)
+def _restore_package_loggers() -> Generator[None, None, None]:
+    """Undo CLI logging setup, which stops package records reaching caplog in later tests."""
+    saved = []
+    for name in ("zof_neutral", "zof_neutral_ui_sdk"):
+        logger = logging.getLogger(name)
+        saved.append((logger, logger.level, logger.propagate, list(logger.handlers)))
+    yield
+    for logger, level, propagate, handlers in saved:
+        logger.setLevel(level)
+        logger.propagate = propagate
+        for handler in [h for h in logger.handlers if h not in handlers]:
+            logger.removeHandler(handler)
+            handler.close()
+
+
+@pytest.fixture(autouse=True)
 def _forget_cached_gh_accounts() -> Generator[None, None, None]:
     """Start and end each test without the PR panel's cached ``gh`` accounts and sign-ins."""
     _forget_gh_accounts_if_loaded()
@@ -420,9 +438,10 @@ def _forget_cached_gh_accounts() -> Generator[None, None, None]:
 
 def _forget_gh_accounts_if_loaded() -> None:
     # Only once a test has loaded it: importing the PR panel here would slow every test.
-    github_resource = sys.modules.get("zof_neutral.runner.github_resource")
-    if github_resource is not None:
-        github_resource._forget_gh_accounts()
+    name = "zof_neutral.runner.github_resource"
+    if name in sys.modules:
+        # A thread the test left behind may still be importing it; this waits for that.
+        importlib.import_module(name)._forget_gh_accounts()
 
 
 @pytest.fixture(autouse=True)

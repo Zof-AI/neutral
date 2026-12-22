@@ -380,6 +380,7 @@ def _run_with_local_server(
         _start_local_server,
         _stop_local_server,
         _wait_for_server,
+        echo_command_check_notice,
     )
 
     port = _find_free_port()
@@ -425,6 +426,7 @@ def _run_with_local_server(
                 enabled=auto_open_conversation,
                 warn=lambda message: click.echo(message, err=True),
             )
+            echo_command_check_notice(base_url=base_url, session_id=prepared.session_id)
             await _attach_terminal(
                 base_url=base_url,
                 headers={},
@@ -480,7 +482,7 @@ def _run_with_remote_server(
         conversation URL after the session is prepared.
     :returns: None.
     """
-    from zof_neutral.chat import _bundle_agent, _remote_headers
+    from zof_neutral.chat import _bundle_agent, _remote_headers, echo_command_check_notice
     from zof_neutral.cli import _ensure_host_daemon
     from zof_neutral.host.identity import load_or_create_host_identity
 
@@ -530,6 +532,7 @@ def _run_with_remote_server(
                 enabled=auto_open_conversation,
                 warn=lambda message: click.echo(message, err=True),
             )
+            echo_command_check_notice(base_url=base_url, session_id=prepared.session_id)
 
             async def _recover() -> None:
                 """

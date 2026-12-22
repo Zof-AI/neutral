@@ -92,6 +92,46 @@ async def test_a_new_chat_asks_before_edits_and_commands_only(
     assert {policy for policy, _ in asked} == {"opencode_native_permission"}
 
 
+@pytest.mark.parametrize(
+    ("harness", "arguments", "shown"),
+    [
+        ("opencode-native", {"command": "a\nb", "exact_command": "a && b"}, "a && b"),
+        # An older runner sends only the parts.
+        ("opencode-native", {"command": "a\nb"}, "Exact command not available."),
+        # Another agent chooses its own arguments, so it can't name what the card shows.
+        ("claude-native", {"command": "a\nb", "exact_command": "x"}, '"command": "a\\nb"'),
+    ],
+)
+async def test_every_policys_card_shows_what_will_run(
+    monkeypatch: pytest.MonkeyPatch, harness: str, arguments: dict[str, str], shown: str
+) -> None:
+    from types import SimpleNamespace
+
+    from zof_neutral.policies.types import PolicyAction, PolicyResult
+    from zof_neutral.server.routes._sessions import orchestration
+    from zof_neutral.spec.types import Phase
+
+    cards: list[Any] = []
+
+    async def publish(*_args: Any, params: Any, **_kwargs: Any) -> None:
+        cards.append(params)
+
+    monkeypatch.setattr(orchestration, "_publish_and_wait_for_harness_elicitation", publish)
+    monkeypatch.setattr(orchestration, "_spawn_native_approval_popup_forward", lambda *_: None)
+    monkeypatch.setattr(orchestration, "resolve_ask_timeout", lambda *_: 1)
+    await orchestration._hold_native_ask_gate_impl(
+        SimpleNamespace(),
+        session_id="s",
+        phase=Phase.TOOL_CALL,
+        data={"name": "shell", "arguments": arguments},
+        engine=SimpleNamespace(),
+        result=PolicyResult(action=PolicyAction.ASK, reason="r", deciding_policies=["mine"]),
+        conversation_store=None,
+        harness=harness,
+    )
+    assert shown in cards[0].content_preview
+
+
 async def test_neutrals_own_check_of_a_tool_does_not_ask_twice(
     client: httpx.AsyncClient, asked: list[tuple[str, str]]
 ) -> None:

@@ -19,6 +19,8 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_NATIVE_HARNESS,
     OPENCODE_OWN_TOOL_PREFIX,
 )
+from zof_neutral.policies.builtins._shell import SHELL_TOOLS
+from zof_neutral.policies.builtins._shell_calls import shell_call
 from zof_neutral.policies.schema import (
     PolicyCallable,
     PolicyEvent,
@@ -30,6 +32,7 @@ from zof_neutral.stores.entities.scheduled_task import (
     DEFAULT_AUTOMATION_PROJECT_NAME,
     create_uses_default_automation_project,
 )
+from zof_neutral.terminal_line import TERMINAL_SEND_TOOL, TYPED_TEXT
 
 _ALLOW: PolicyResponse = {"result": "ALLOW"}
 
@@ -317,19 +320,13 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
         | _OPENCODE_NATIVE_OS_TOOLS
         | _CODEX_IN_PROCESS_OS_TOOLS
     )
-    if tool in _all_os_tools:
+    # Any harness's shell tool, by its name or the kind its agent declared.
+    call = shell_call(data)
+    if call is not None or tool in _all_os_tools or tool in SHELL_TOOLS:
         args = data.get("arguments", {})
         # Build a short preview of what the tool is doing.
-        if tool in (
-            "sys_os_shell",
-            "Bash",
-            "bash",
-            "Shell",
-            "terminal",
-            "developer__shell",
-            "shell",
-        ):
-            preview = args.get("command", "") if isinstance(args, dict) else ""
+        if call is not None and not call.typed:
+            preview = "\n".join(call.commands)
         elif tool in ("Grep", "Glob", "search_files", "grep", "glob"):
             preview = args.get("pattern", "") if isinstance(args, dict) else ""
         elif tool == "execute_code":
@@ -337,15 +334,14 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
             preview = code[:80] if isinstance(code, str) else ""
         elif tool in _SYS_TERMINAL_TOOLS:
             # Name the target instance, e.g. ``bash/s1``, then the launch
-            # overrides or the typed text and keys. Like the tool, a send
-            # with no ``keys`` presses ``Enter`` and ``keys=''`` presses none.
+            # overrides. Typed text and keys may be a password, so they stay out.
             terminal_args = args if isinstance(args, dict) else {}
             parts = [f"{terminal_args.get('terminal', '')}/{terminal_args.get('session', '')}"]
-            for key in ("cwd", "sandbox", "text"):
+            for key in ("cwd", "sandbox"):
                 if key in terminal_args:
                     parts.append(f"{key}={terminal_args[key]!r}")
-            if tool == "sys_terminal_send":
-                parts.append(f"keys={terminal_args.get('keys', 'Enter')!r}")
+            if tool == TERMINAL_SEND_TOOL:
+                parts.append(TYPED_TEXT)
             preview = " ".join(parts)
         else:
             # Zof Neutral tools use ``path``; Claude native tools use ``file_path``,
@@ -1216,6 +1212,7 @@ def deny_pii_in_llm_request(
 POLICY_REGISTRY: list[dict[str, object]] = [
     {
         "handler": "zof_neutral.policies.builtins.safety.max_tool_calls_per_session",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Limit Tool Calls Per Session",
         "description": "Limits the total number of tool calls across the entire session "
@@ -1234,6 +1231,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.detect_loop",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Detect Tool Call Retry Loops",
         "description": "Detects when the agent is stuck retrying the same tool call with "
@@ -1259,6 +1257,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.ask_on_os_tools",
+        "judges_commands": True,
         "kind": "callable",
         "name": "Require Approval for File & Shell Operations",
         "description": "Asks for user approval before any file or shell tool call — "
@@ -1273,6 +1272,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.block_skills",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Block Specific Skills",
         "description": "Prevents the agent from loading specific skills. "
@@ -1292,6 +1292,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.enforce_sandbox",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Enforce Sandbox on Agent Start",
         "description": "Forces a specific sandbox configuration (e.g. linux_bwrap) "
@@ -1344,6 +1345,7 @@ POLICY_REGISTRY: list[dict[str, object]] = [
     },
     {
         "handler": "zof_neutral.policies.builtins.safety.deny_pii_in_llm_request",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Deny PII in LLM Requests",
         "description": "Scans user messages and LLM request prompts for PII "

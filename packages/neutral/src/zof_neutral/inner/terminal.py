@@ -36,6 +36,13 @@ from zof_neutral.native import owner_claim
 from zof_neutral.runner.identity import strip_runner_auth_secrets
 from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.telemetry.process_logging import redact_log_text
+from zof_neutral.terminal_line import (
+    ANY_LINE,
+    EMPTY_LINE,
+    TerminalLine,
+    read_send,
+    typed_by_person,
+)
 from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
@@ -350,6 +357,9 @@ _TMUX_PROBE_START_FAILURE_BACKOFF_SECONDS = 1.0
 # A watcher whose last capture is older than this has stalled or stopped, so its
 # view of the screen no longer says whether the pane is producing output.
 _SCREEN_WATCH_STALE_SECONDS = 10.0
+
+# Focus and mouse reports, which a browser sends without anyone typing.
+_TERMINAL_REPORT_RE = re.compile(rb"\x1b\[(?:[IO]|<[\d;]+[Mm])")
 
 # Process creation can fail temporarily while the host is under resource
 # pressure. Only those errno values leave terminal liveness unknown; permanent
@@ -1286,6 +1296,13 @@ class TerminalInstance:
     # the runner's own; see :mod:`zof_neutral.inner.session_user`.
     session_user: SessionUser | None = None
     running: bool = False
+    # What the next send adds to, so a command typed in pieces is judged whole.
+    line: TerminalLine = field(default=EMPTY_LINE, init=False, repr=False)
+    _last_line_mark: int = field(default=0, init=False, repr=False)
+    # The unknown line a person is typing on, and what it holds; that never leaves the host.
+    _person_line: tuple[TerminalLine, TerminalLine] | None = field(
+        default=None, init=False, repr=False
+    )
     launch_cwd: str | None = None
     # Runtime-owned observation; never part of the portable terminal spec.
     program_status_app: str | None = None
@@ -1361,6 +1378,29 @@ class TerminalInstance:
     def tmux_target(self) -> str:
         """The tmux target for send-keys/capture-pane (always 'main')."""
         return "main"
+
+    def may_send(self, text: str | None, keys: str, judged: TerminalLine | None) -> bool:
+        """
+        Whether a send may be typed now. Call it with the terminal's lock held until it is.
+
+        :param judged: The line this very call was allowed with, or ``None`` when nobody
+            judged it. ``ANY_LINE`` when the server is too old to say.
+        """
+        send = read_send(self.line, text, keys)
+        return judged in (self.line, ANY_LINE) or (send.complete and not send.submitted)
+
+    def _unknown_line(self, *, escaped: bool = False) -> TerminalLine:
+        self._last_line_mark += 1
+        return TerminalLine(None, escaped, self._last_line_mark)
+
+    def note_typed_by_person(self, data: bytes) -> None:
+        """Take the line as unknown once a person types on it, until it is surely empty."""
+        if not (typed := _TERMINAL_REPORT_RE.sub(b"", data)):
+            return
+        issued, held = self._person_line or (None, self.line)
+        after = typed_by_person(held if issued == self.line else self.line, typed)
+        self.line = EMPTY_LINE if after == EMPTY_LINE else self._unknown_line()
+        self._person_line = None if after == EMPTY_LINE else (self.line, after)
 
     def note_client_interaction(self) -> None:
         """Record that a web client just interacted with this terminal.
@@ -1910,6 +1950,7 @@ class TerminalInstance:
 
         if self.running:
             return
+        self.line = EMPTY_LINE
         self._release_exec_launcher()
         self._last_exit_snapshot = None
         self._last_exit_status = None
@@ -2137,9 +2178,14 @@ class TerminalInstance:
         # The pane is about to repaint, so pull a quiesced watcher back to its
         # base interval before the output arrives rather than after.
         self.wake_idle_watcher()
+        after = read_send(self.line, text, keys).line
+        # Until all of it is delivered, nobody knows what the line holds.
+        typing = self.line = self._unknown_line()
         try:
             if text:
                 for start in range(0, len(text), _SEND_KEYS_LITERAL_CHARS_PER_CALL):
+                    if self.line != typing:
+                        return {"error": "a person typed here, so not all of the text was sent"}
                     await self._tmux(
                         "send-keys",
                         "-l",
@@ -2152,6 +2198,9 @@ class TerminalInstance:
                 if text:
                     await asyncio.sleep(0.05)
                 for key in keys.split():
+                    if self.line != typing:
+                        # What is on the line is no longer what was checked.
+                        return {"error": f"a person typed here, so {key!r} was not sent"}
                     await self._tmux("send-keys", "-t", self.tmux_target, key)
         except (_TmuxProcessStartError, _TmuxCommandFailedError) as exc:
             return {"error": str(exc)}
@@ -2164,6 +2213,16 @@ class TerminalInstance:
                 )
             }
 
+        if self.line == typing:
+            unknown = after.parts is None
+            self.line = self._unknown_line(escaped=after.escaped) if unknown else after
+            if unknown and "enter" in keys.lower().split():
+                return {
+                    "status": "sent",
+                    "note": "Neutral can't tell whether the terminal's line is empty now, so a "
+                    "policy may ask about each send. If no program is running there, send the "
+                    "key C-c to clear the line.",
+                }
         return {"status": "sent"}
 
     async def read(self, scrollback: int = 0, *, join_wrapped: bool = False) -> TerminalResult:

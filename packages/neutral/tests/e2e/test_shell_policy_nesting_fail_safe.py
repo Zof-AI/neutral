@@ -9,8 +9,8 @@ parser's bound must fail safe instead: the GitHub policy ASKs for approval when
 it cannot complete parsing, and the working-directory policy returns its
 configured action.
 
-The matrix covers one depth at the bound (already correct today) and two past
-it (the abstain regression), across the GitHub gate and both working-directory
+The matrix covers one depth at the bound, two past it (the abstain regression)
+and one too deep to read at all, across the GitHub gate and both working-directory
 actions.
 """
 
@@ -19,6 +19,7 @@ from __future__ import annotations
 import pytest
 
 from zof_neutral.policies.builtins._shell import MAX_SHELL_NESTING
+from zof_neutral.policies.builtins._shell_nesting import MAX_NESTING
 from zof_neutral.policies.builtins.github import github_policy
 from zof_neutral.policies.builtins.working_dir import block_working_dir_changes
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
@@ -27,7 +28,9 @@ from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 # layers past it are where the abstain regression bites.
 _AT_LIMIT = MAX_SHELL_NESTING
 _PAST_LIMIT = (MAX_SHELL_NESTING + 1, MAX_SHELL_NESTING * 2)
-_ALL_DEPTHS = (_AT_LIMIT, *_PAST_LIMIT)
+# Deeper than every nested command that is read and then judged on its own.
+_UNREADABLE = MAX_NESTING + MAX_SHELL_NESTING + 1
+_ALL_DEPTHS = (_AT_LIMIT, *_PAST_LIMIT, _UNREADABLE)
 
 
 def _shell_event(command: str) -> PolicyEvent:
@@ -54,7 +57,8 @@ def _result(response: PolicyResponse | None) -> str | None:
     ("depth", "expected"),
     [
         (_AT_LIMIT, "DENY"),
-        *[(depth, "ASK") for depth in _PAST_LIMIT],
+        *[(depth, "DENY") for depth in _PAST_LIMIT],
+        (_UNREADABLE, "ASK"),
     ],
 )
 def test_github_policy_never_abstains_on_nested_eval(depth: int, expected: str) -> None:

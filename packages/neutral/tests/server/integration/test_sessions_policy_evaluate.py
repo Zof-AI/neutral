@@ -25,9 +25,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -45,6 +47,8 @@ from tests.server.helpers import (
 from tests.server.helpers import create_session_for_agent as _create_session
 from tests.server.helpers import policy_tool_call_request as _tool_call_request
 from zof_neutral.native.permission_modes import PERMISSION_LAUNCH_ARGS
+from zof_neutral.policies.builtins._shell_calls import shell_call
+from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime import get_caps, session_stream
 from zof_neutral.runtime.caps import RuntimeCaps
 from zof_neutral.server.room_direct_writes import (
@@ -54,9 +58,8 @@ from zof_neutral.server.room_direct_writes import (
 )
 from zof_neutral.server.routes import sessions as sessions_routes
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
-from zof_neutral.stores.conversation_store.sqlalchemy_store import (
-    SqlAlchemyConversationStore,
-)
+from zof_neutral.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY, TERMINAL_LINE_PARAM, TerminalLine
 
 pytestmark = pytest.mark.asyncio
 
@@ -1168,6 +1171,7 @@ async def test_concurrent_cost_asks_serialize_and_collapse_sibling(
         result: Any,
         conversation_store: Any,
         elicitation_id: str | None = None,
+        harness: str | None = None,
     ) -> bool:
         """
         Stand-in for ``_hold_native_ask_gate`` that simulates accept.
@@ -1797,3 +1801,232 @@ async def test_with_rooms_on_no_answer_opens_the_allow_cache(
         resp = await client.post(f"/v1/sessions/{session_id}/policies/evaluate", json=request)
         assert resp.json()["result"] == "POLICY_ACTION_ALLOW"
         assert ("allow_cache_seconds" in resp.json()) is (state == "flag_off")
+
+
+def _deny_split_command(event: dict[str, Any]) -> dict[str, Any]:
+    """Deny a send once the runner says what is already on the terminal's line."""
+    call = shell_call(event["data"])
+    whole = call is not None and "rm -rf /" in call.commands
+    return {"result": "DENY" if whole else "ALLOW", "reason": "whole"}
+
+
+@pytest.mark.parametrize("route", ["evaluate", "mcp"])
+@pytest.mark.parametrize("from_runner", [True, False])
+async def test_only_the_sessions_runner_reports_a_terminals_line(
+    client: httpx.AsyncClient,
+    db_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+    from_runner: bool,
+) -> None:
+    _patch_default_policies(monkeypatch, f"{__name__}._deny_split_command")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    token = "made-up-tunnel-token"
+    SqlAlchemyConversationStore(db_uri).replace_runner_id(session_id, token_bound_runner_id(token))
+    call = {
+        "name": "sys_terminal_send",
+        "arguments": {"terminal": "bash", "session": "s1", "text": "f /"},
+    }
+    line = TerminalLine(("rm -r",)).to_wire()
+    headers = {RUNNER_TUNNEL_TOKEN_HEADER: token} if from_runner else {}
+    if route == "evaluate":
+        body = {"event": {"type": "PHASE_TOOL_CALL", "data": {**call, TERMINAL_LINE_KEY: line}}}
+        url = f"/v1/sessions/{session_id}/policies/evaluate"
+    else:
+        params = {**call, TERMINAL_LINE_PARAM: line}
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+        url = f"/v1/sessions/{session_id}/mcp"
+    response = await client.post(url, json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    assert ("whole" in response.text) is from_runner
+
+
+@pytest.mark.parametrize(
+    ("from_runner", "answer", "judged"),
+    [
+        (True, {}, TerminalLine(("ec",))),
+        # Pi without its relay calls the server itself, so the server asks the runner.
+        (False, {"result": TerminalLine(("asked",)).to_wire()}, TerminalLine(("asked",))),
+        # An older runner doesn't know the question.
+        (False, {"error": {"code": -32601, "message": "Method not found"}}, TerminalLine()),
+    ],
+)
+async def test_runner_gets_back_the_line_a_send_was_judged_with(
+    client: httpx.AsyncClient,
+    db_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+    from_runner: bool,
+    answer: dict[str, Any],
+    judged: TerminalLine,
+) -> None:
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    token = "made-up-tunnel-token"
+    SqlAlchemyConversationStore(db_uri).replace_runner_id(session_id, token_bound_runner_id(token))
+    executed: list[dict[str, Any]] = []
+
+    def runner(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "terminal/line":
+            assert not from_runner
+            return httpx.Response(200, json=answer)
+        executed.append(body["params"])
+        return httpx.Response(200, json={"result": {"output": "ok"}})
+
+    transport = httpx.MockTransport(runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        line = TerminalLine(("ec",)).to_wire()
+        for name in ("sys_terminal_send", "sys_terminal_read"):
+            params = {"name": name, "arguments": {}, TERMINAL_LINE_PARAM: line}
+            await client.post(
+                f"/v1/sessions/{session_id}/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params},
+                headers={RUNNER_TUNNEL_TOKEN_HEADER: token} if from_runner else {},
+            )
+    send, read = executed
+    assert send[TERMINAL_LINE_PARAM] == judged.to_wire()
+    assert TERMINAL_LINE_PARAM not in read
+
+
+@pytest.mark.parametrize("route", ["evaluate", "mcp"])
+async def test_approval_card_leaves_out_typed_text(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    _patch_default_policies(monkeypatch, "zof_neutral.policies.builtins.safety.ask_on_os_tools")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    call = {
+        "name": "sys_terminal_send",
+        "arguments": {"terminal": "bash", "session": "s1", "text": "hunter2", "keys": "h u"},
+    }
+
+    async def card() -> dict[str, Any]:
+        async for event in session_stream.subscribe(session_id):
+            if event.get("type") == "response.elicitation_request":
+                return event
+        raise AssertionError("no card")
+
+    waiting = asyncio.create_task(card())
+    await asyncio.sleep(0.05)
+    if route == "evaluate":
+        data = {**call, TERMINAL_LINE_KEY: TerminalLine(("hunter2",)).to_wire()}
+        body: dict[str, Any] = {"event": {"type": "PHASE_TOOL_CALL", "data": data}}
+        url = f"/v1/sessions/{session_id}/policies/evaluate"
+    else:
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+        url = f"/v1/sessions/{session_id}/mcp"
+    asked = asyncio.create_task(client.post(url, json=body))
+    async with asyncio.timeout(5):
+        event = await waiting
+    shown = json.dumps(event)
+    assert "hunter2" not in shown
+    assert "text typed in the terminal" in shown
+    assert "s1" in shown
+    if route == "evaluate":
+        resolve = f"/v1/sessions/{session_id}/elicitations/{event['elicitation_id']}/resolve"
+        assert (await client.post(resolve, json={"action": "decline"})).status_code == 202
+    assert "hunter2" not in (await asked).text
+
+
+@pytest.mark.parametrize("route", ["evaluate", "mcp"])
+@pytest.mark.parametrize("text", ["make install", None])
+async def test_older_hosts_card_shows_the_text_or_says_why_not(
+    client: httpx.AsyncClient,
+    db_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+    text: str | None,
+) -> None:
+    _patch_default_policies(monkeypatch, "zof_neutral.policies.builtins.safety.ask_on_os_tools")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    token = "runner-token-for-this-test"
+    SqlAlchemyConversationStore(db_uri).replace_runner_id(session_id, token_bound_runner_id(token))
+    arguments = {"terminal": "bash", "session": "s1", "keys": "Enter"}
+    call = {"name": "sys_terminal_send", "arguments": arguments | ({"text": text} if text else {})}
+
+    def old_runner(request: httpx.Request) -> httpx.Response:
+        error = {"code": -32601, "message": "Method not found: 'terminal/line'"}
+        return httpx.Response(200, json={"error": error})
+
+    async def card() -> dict[str, Any]:
+        async for event in session_stream.subscribe(session_id):
+            if event.get("type") == "response.elicitation_request":
+                return event
+        raise AssertionError("no card")
+
+    waiting = asyncio.create_task(card())
+    await asyncio.sleep(0.05)
+    headers = {}
+    if route == "evaluate":
+        body: dict[str, Any] = {"event": {"type": "PHASE_TOOL_CALL", "data": call}}
+        url = f"/v1/sessions/{session_id}/policies/evaluate"
+        headers = {RUNNER_TUNNEL_TOKEN_HEADER: token}
+    else:
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+        url = f"/v1/sessions/{session_id}/mcp"
+    transport = httpx.MockTransport(old_runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        asked = asyncio.create_task(client.post(url, json=body, headers=headers))
+        async with asyncio.timeout(5):
+            event = await waiting
+        shown = json.dumps(event)
+        assert (text or "the command can't be shown. Update it to check commands") in shown
+        assert "older_host" not in shown
+        if route == "evaluate":
+            resolve = f"/v1/sessions/{session_id}/elicitations/{event['elicitation_id']}/resolve"
+            await client.post(resolve, json={"action": "decline"})
+        await asked
+
+
+async def test_approved_send_runs_on_the_line_it_was_asked_about(
+    client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line that changes while the card waits is not the one the person approved."""
+    _patch_default_policies(monkeypatch, "zof_neutral.policies.builtins.safety.ask_on_os_tools")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    lines = iter([TerminalLine(("first",)), TerminalLine(("second",))])
+    executed: list[dict[str, Any]] = []
+
+    def runner(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body.get("method") == "terminal/line":
+            return httpx.Response(200, json={"result": next(lines).to_wire()})
+        if request.url.path.endswith("/mcp/execute"):
+            executed.append(body["params"])
+        return httpx.Response(200, json={"result": {"output": "ok"}})
+
+    transport = httpx.MockTransport(runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        params: dict[str, Any] = {
+            "name": "sys_terminal_send",
+            "arguments": {"terminal": "bash", "session": "s1", "text": "ls"},
+        }
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+        asked = (await client.post(f"/v1/sessions/{session_id}/mcp", json=body)).json()["result"]
+        (elicitation_id,) = asked["inputRequests"]
+        resolve = f"/v1/sessions/{session_id}/elicitations/{elicitation_id}/resolve"
+        assert (await client.post(resolve, json={"action": "accept"})).status_code == 202
+        params |= {
+            "requestState": asked["requestState"],
+            "inputResponses": {elicitation_id: {"action": "accept"}},
+        }
+        done = await client.post(f"/v1/sessions/{session_id}/mcp", json=body)
+    assert "error" not in done.json(), done.text
+    assert [params[TERMINAL_LINE_PARAM] for params in executed] == [
+        TerminalLine(("first",)).to_wire()
+    ]

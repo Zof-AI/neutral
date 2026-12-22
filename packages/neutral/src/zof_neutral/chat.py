@@ -320,6 +320,23 @@ def _on_session_known(
         enabled=auto_open_conversation,
         warn=lambda message: click.echo(message, err=True),
     )
+    echo_command_check_notice(base_url=base_url, session_id=session_id)
+
+
+def echo_command_check_notice(*, base_url: str, session_id: str) -> None:
+    """Say at session start when policies on it can't check every command its agent runs."""
+    try:
+        response = _server_get(
+            f"{base_url}/v1/sessions/{urllib.parse.quote(session_id, safe='')}/policies",
+            headers=_remote_headers(server_url=base_url, host_id=None),
+            timeout=3.0,
+        )
+        notice = response.raise_for_status().json()["command_check"]["session_notice"]
+    except Exception as exc:  # A notice must never stop the session it is about.
+        logger.debug("No command check notice for session %s: %s", session_id, exc)
+        return
+    if isinstance(notice, str):
+        click.echo(notice, err=True)
 
 
 def run_chat(

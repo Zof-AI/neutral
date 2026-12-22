@@ -895,6 +895,8 @@ class _PendingPolicyAskWrites:
     reviewed_arguments: dict[str, Any] | None = None
     transformed_arguments: dict[str, Any] | None = None
     mcp_call_identity: tuple[str, str, str | None, str | None] | None = None
+    # What the terminal's line held when this was asked, for a caller that can't say so itself.
+    terminal_line: dict[str, object] | None = None
     # Set once, by the route a person answers on; the caller's own word never counts.
     answer: ApprovalAnswer | None = None
 

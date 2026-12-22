@@ -6,6 +6,7 @@ import pytest
 
 from zof_neutral.errors import ErrorCategory
 from zof_neutral.models.llms.errors import REQUEST_SIZE_OVERFLOW_GUIDANCE
+from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
 from zof_neutral.runner.launch_failure import (
     FailureDiagnosis,
     classify_native_turn_error,
@@ -1095,6 +1096,8 @@ def test_compaction_model_failure_code_survives_its_budget_text() -> None:
         ("codex_compaction_model_failed", "previous model"),
         ("codex_provider_auth_failed", "model provider's sign-in command"),
         ("harness_not_configured", "isn't set up on the host"),
+        ("sandbox_at_capacity", SANDBOXES_BUSY_MESSAGE),
+        ("claude_key_missing", "needs a Claude key"),
     ],
 )
 def test_describe_failure_code_known(code: str, expected_substring: str) -> None:

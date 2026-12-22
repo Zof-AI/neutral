@@ -993,7 +993,11 @@ async def test_a_policy_answer_runs_one_call_once(person, monkeypatch, second_ta
         )
 
     first = gate("good")
-    await _until_shown(person, session_id, elicitation_id, "pending")
+    card = await _until_shown(person, session_id, elicitation_id, "pending")
+    # A long command says it was shortened, and opens whole.
+    assert card["request_shortened"] is True
+    whole = await _card(person, session_id, elicitation_id, full="true")
+    assert "a" * 1100 + "good" in whole["full_request"]
     asked = {"inputRequests": {elicitation_id: {}}}
     assert (await _answer(person, session_id, asked, "accept")).status_code == 202
     assert await asyncio.wait_for(first, 5) is True
@@ -1001,6 +1005,17 @@ async def test_a_policy_answer_runs_one_call_once(person, monkeypatch, second_ta
     await _until_shown(person, session_id, elicitation_id, "pending")
     assert not second.done()
     await _stop(second)
+
+
+async def test_a_card_shows_characters_that_would_hide_text():
+    from zof_neutral.server.shown_requests import seal_request
+
+    hidden = "ls \u202e\u2066#\x1b[2K\r\U000e0041\n\tok"
+    event = {"elicitation_id": "e", "params": {"message": hidden, "content_preview": hidden}}
+    params = seal_request("s", event, source="policy", agent_id=None)["params"]
+    shown = "ls \\u202e\\u2066#\\u001b[2K\\u000d\\udb40\\udc41\n\tok"
+    assert params["content_preview"] == shown
+    assert params["message"] == shown
 
 
 async def test_a_child_session_cannot_redraw_its_parents_card(person, bearer):

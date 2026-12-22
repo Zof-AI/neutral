@@ -16,7 +16,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from starlette.datastructures import Headers
 
 from tests._helpers.polling import poll_until_async
@@ -40,11 +40,15 @@ from tests.server.integration.test_sessions_web_send_stable_id import _stub_runn
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.harness_plugins import CLAUDE_NATIVE_CODING_AGENT, CODEX_NATIVE_CODING_AGENT
 from zof_neutral.host.frames import HostHelloFrame
+from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
 from zof_neutral.runtime import pending_inputs
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
 from zof_neutral.server.feature_flags import resolve_feature_flags
-from zof_neutral.server.managed_hosts import parse_sandbox_config
+from zof_neutral.server.managed_hosts import (
+    SANDBOX_REFUSED_BUSY_LABEL_KEY,
+    parse_sandbox_config,
+)
 from zof_neutral.server.routes._sessions.helpers import _HostLaunchAttempt
 from zof_neutral.server.routes.sessions import routes_core
 from zof_neutral.server.scheduled.telemetry import scheduled_run_scope
@@ -1941,6 +1945,134 @@ async def test_failed_create_launch_is_visible_to_every_replica(
     )
 
 
+async def _refuse_for_want_of_a_sandbox(env: _Env, session_id: str) -> None:
+    """Settle the session's launch the way a full provider does."""
+    env.app.state.managed_launches.fail(session_id, SANDBOXES_BUSY_MESSAGE)
+    await env.app.state.startup_inputs.record_launch_failure(session_id, SANDBOXES_BUSY_MESSAGE)
+
+
+def _record_launches(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    launches: list[dict[str, Any]] = []
+    never_ready = routes_core._run_managed_launch
+
+    async def launch(**kwargs: Any) -> None:
+        launches.append(kwargs)
+        await never_ready(**kwargs)
+
+    monkeypatch.setattr(routes_core, "_run_managed_launch", launch)
+    return launches
+
+
+async def test_a_session_refused_for_want_of_a_sandbox_says_so_once_in_plain_words(
+    startup_env: _Env,
+) -> None:
+    env = startup_env
+    session_id = await _create(env)
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+    [error] = env.conv_store.list_items(session_id).data
+    assert isinstance(error.data, ErrorData)
+    assert (error.data.code, error.data.message) == (
+        "sandbox_at_capacity",
+        "All sandboxes are busy. Try again when one frees up.",
+    )
+    snapshot = (await env.client.get(f"/v1/sessions/{session_id}")).json()
+    assert snapshot["sandbox_status"]["error"] == error.data.message
+
+
+@pytest.mark.parametrize("server_restarted", [False, True])
+async def test_a_message_after_a_refusal_launches_again_in_the_same_session(
+    startup_env: _Env, monkeypatch: pytest.MonkeyPatch, server_restarted: bool
+) -> None:
+    env = startup_env
+    launches = _record_launches(monkeypatch)
+    repo = "https://github.com/example/project#main"
+    session_id = await _create(env, workspace=repo)
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+    if server_restarted:
+        env.app.state.managed_launches = type(env.app.state.managed_launches)()
+
+    sent = await asyncio.gather(
+        *(env.client.post(f"/v1/sessions/{session_id}/events", json=_INPUT) for _ in range(2))
+    )
+
+    assert [response.status_code for response in sent] == [202, 202]
+    assert all(response.json()["queued"] for response in sent)
+    await poll_until_async(lambda: len(launches) == 2)
+    first, again = launches
+    for key in ("session_id", "owner", "repos", "provider", "agent_id"):
+        assert again[key] == first[key]
+    assert again["repos"]
+    # The refused message stays with the user; only what was sent now waits for the sandbox.
+    statuses = [item.status for item in env.conv_store.list_pending_inputs(session_id)]
+    assert sorted(statuses) == ["failed", "in_progress", "in_progress"]
+    conv = env.conv_store.get_conversation(session_id)
+    assert conv is not None and conv.labels[STARTUP_LABEL] == "pending"
+
+
+async def test_a_message_waits_until_its_sandbox_has_stopped(startup_env: _Env) -> None:
+    env = startup_env
+    session_id = await _create(env)
+    with env.app.state.idle_sandboxes._hold(uuid4().hex, [session_id]):
+        sending = asyncio.create_task(
+            env.client.post(f"/v1/sessions/{session_id}/events", json=_INPUT)
+        )
+        done, _ = await asyncio.wait({sending}, timeout=0.3)
+        assert not done
+    response = await sending
+    assert response.status_code == 202, response.text
+
+
+async def test_resume_after_a_refusal_launches_again_and_sends_the_message(
+    startup_env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = startup_env
+    launches = _record_launches(monkeypatch)
+    session_id = await _create(env)
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+
+    resumed = await env.client.post(
+        f"/v1/sessions/{session_id}/events", json={"type": "retry_session"}
+    )
+
+    assert resumed.status_code == 202, resumed.text
+    assert resumed.json()["queued"] is True
+    await poll_until_async(lambda: len(launches) == 2)
+    [waiting] = env.conv_store.list_pending_inputs(session_id)
+    assert waiting.status == "in_progress"
+
+    # Refused again, the session can be resumed again.
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+    resumed = await env.client.post(
+        f"/v1/sessions/{session_id}/events", json={"type": "retry_session"}
+    )
+    assert resumed.status_code == 202, resumed.text
+    await poll_until_async(lambda: len(launches) == 3)
+
+
+async def test_a_retry_that_could_not_start_can_be_tried_again(
+    startup_env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = startup_env
+    launches = _record_launches(monkeypatch)
+    session_id = await _create(env)
+    await _refuse_for_want_of_a_sandbox(env, session_id)
+    config = env.app.state.sandbox_config
+    retry = {"type": "retry_session"}
+
+    env.app.state.sandbox_config = None
+    failed = await env.client.post(f"/v1/sessions/{session_id}/events", json=retry)
+    assert failed.status_code >= 400
+    assert len(launches) == 1
+
+    env.app.state.sandbox_config = config
+    for _ in range(2):  # the second joins the launch the first one started
+        resumed = await env.client.post(f"/v1/sessions/{session_id}/events", json=retry)
+        assert resumed.status_code == 202, resumed.text
+    await poll_until_async(lambda: len(launches) == 2)
+    conv = env.conv_store.get_conversation(session_id)
+    assert conv is not None and SANDBOX_REFUSED_BUSY_LABEL_KEY not in conv.labels
+
+
 async def test_undelivered_inputs_name_the_transcript_items_around_them(
     startup_env: _Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2923,3 +3055,41 @@ async def test_cancelled_receipt_wait_uses_a_five_second_off_budget(
         assert not inputs._drains
     finally:
         await inputs.shutdown()
+
+
+@pytest.mark.parametrize("harness", ["claude-sdk", "codex"])
+async def test_claude_without_a_credential_is_refused_before_a_sandbox_exists(
+    teardown_env: _Env, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    from zof_neutral.onboarding.sandboxes.types import CLAUDE_KEY_MISSING_MESSAGE
+    from zof_neutral.server import managed_hosts
+
+    env = teardown_env
+    provisioned = asyncio.Event()
+
+    async def launch(**_: Any) -> None:
+        provisioned.set()
+        raise HTTPException(status_code=502, detail="no engine in this test")
+
+    monkeypatch.setattr(managed_hosts, "launch_managed_host", launch)
+    executor = {"type": "zof-neutral", "config": {"harness": harness}}
+    agent = await create_test_agent(env.client, name="startup-probe", executor=executor)
+    response = await env.client.post(
+        "/v1/sessions",
+        json={"agent_id": agent["id"], "host_type": "managed", "initial_input": _INPUT},
+    )
+    assert response.status_code == 201, response.text
+    session_id = response.json()["id"]
+    async with asyncio.timeout(10):
+        while not env.conv_store.list_items(session_id).data:
+            await asyncio.sleep(0.02)
+    [error] = env.conv_store.list_items(session_id).data
+    assert isinstance(error.data, ErrorData)
+    if harness == "codex":
+        assert provisioned.is_set()
+        assert error.data.code == "startup_input_failed"
+        assert error.data.title == "Sandbox launch failed"
+    else:
+        assert not provisioned.is_set()
+        assert error.data.code == "claude_key_missing"
+        assert error.data.message == CLAUDE_KEY_MISSING_MESSAGE

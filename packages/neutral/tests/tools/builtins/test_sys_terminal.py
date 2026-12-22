@@ -14,6 +14,7 @@ spawn → send → read → close round-trip.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import shutil
 from collections.abc import AsyncIterator
@@ -23,12 +24,15 @@ from typing import Any
 import pytest
 
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
+from zof_neutral.inner.terminal import TerminalInstance
+from zof_neutral.runner.terminal_lines import terminal_line_for
 from zof_neutral.runtime import _globals
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 from zof_neutral.stores.entities.conversation import MessageData
+from zof_neutral.terminal_line import EMPTY_LINE, UNKNOWN_LINE, TerminalLine
 from zof_neutral.terminals.registry import TerminalRegistry
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.builtins.sys_terminal import (
@@ -290,6 +294,7 @@ async def test_launch_send_read_close_round_trip(
     )
     launch_tool = SysTerminalLaunchTool(spec=spec, registry=registry)
     send_tool = SysTerminalSendTool(registry=registry)
+    ctx = dataclasses.replace(ctx, judged_terminal_line=EMPTY_LINE)
     read_tool = SysTerminalReadTool(registry=registry)
     close_tool = SysTerminalCloseTool(registry=registry)
 
@@ -647,6 +652,7 @@ async def test_concurrent_sends_serialize_via_per_instance_lock(
     )
     launch_tool = SysTerminalLaunchTool(spec=spec, registry=registry)
     send_tool = SysTerminalSendTool(registry=registry)
+    ctx = dataclasses.replace(ctx, judged_terminal_line=EMPTY_LINE)
 
     launch = await _invoke(launch_tool, {"terminal": "bash", "session": "s1"}, ctx)
     assert launch["status"] == "launched"
@@ -797,3 +803,241 @@ def test_launch_does_not_deliver_idle_messages(
             if isinstance(text, str) and "is idle" in text:
                 idle_message_texts.append(text)
     assert idle_message_texts == [], f"unexpected idle messages from launch: {idle_message_texts}"
+
+
+# ── What a send adds to ──────────────────────────────────────
+
+
+@pytest.fixture
+async def shell(
+    registry: TerminalRegistry, ctx: ToolContext, cleanup_registry: None
+) -> TerminalInstance:
+    """A launched terminal."""
+    spec = _make_spec(terminals={"bash": TerminalEnvSpec(command="cat")})
+    await _invoke(SysTerminalLaunchTool(spec=spec, registry=registry), _TARGET, ctx)
+    instance = registry.get(str(ctx.conversation_id), "bash", "s1")
+    assert instance is not None
+    return instance
+
+
+_TARGET: dict[str, object] = {"terminal": "bash", "session": "s1"}
+
+
+def _line_for(
+    registry: TerminalRegistry, ctx: ToolContext, call: dict[str, object]
+) -> dict[str, object] | None:
+    return terminal_line_for(registry, str(ctx.conversation_id), "sys_terminal_send", call)
+
+
+def _allowed(registry: TerminalRegistry, ctx: ToolContext, call: dict[str, object]) -> ToolContext:
+    """The context of a call that was just allowed with what is on its line now."""
+    line = TerminalLine.from_wire(_line_for(registry, ctx, call))
+    return dataclasses.replace(ctx, judged_terminal_line=line)
+
+
+async def _send(
+    registry: TerminalRegistry, call: dict[str, object], ctx: ToolContext
+) -> dict[str, Any]:  # type: ignore[explicit-any]
+    return await _invoke(SysTerminalSendTool(registry=registry), call, ctx)
+
+
+async def test_line_is_kept_between_sends(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    assert shell.line == EMPTY_LINE
+    await _send(registry, {**_TARGET, "text": "echo a", "keys": "Space"}, ctx)
+    assert shell.line == TerminalLine(("echo a", " "))
+    call = {**_TARGET, "text": "b"}
+    assert await _send(registry, call, _allowed(registry, ctx, call)) == {"status": "sent"}
+    assert shell.line == EMPTY_LINE
+
+
+_HEAD: dict[str, object] = {**_TARGET, "text": "ec", "keys": ""}
+_TAIL: dict[str, object] = {**_TARGET, "text": "ho hi"}
+_TAIL_TYPED: dict[str, object] = {**_TAIL, "keys": ""}
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        [_HEAD, _TAIL],
+        [_TAIL, _HEAD, _TAIL],
+        [_TAIL, _TAIL, _HEAD, _TAIL],
+        [_HEAD, _TAIL, _TAIL],
+        [_TAIL_TYPED, {**_TARGET, "keys": "C-u"}, _HEAD, _TAIL],
+        [_HEAD, _TAIL_TYPED, {**_TARGET, "keys": "Enter"}],
+    ],
+)
+async def test_calls_judged_up_front_never_submit_another_line(
+    registry: TerminalRegistry,
+    ctx: ToolContext,
+    shell: TerminalInstance,
+    order: list[dict[str, object]],
+) -> None:
+    # One turn's calls are all judged before the first runs, then run in any order.
+    judged = [(call, _allowed(registry, ctx, call)) for call in order]
+    results = [await _send(registry, call, allowed) for call, allowed in judged]
+    assert "nothing was sent" in results[-1]["error"]
+    assert "ec" in "".join(shell.line.parts or ())
+    # Judged again with the real line, it may run.
+    last = order[-1]
+    assert await _send(registry, last, _allowed(registry, ctx, last)) == {"status": "sent"}
+
+
+async def test_send_nobody_judged_submits_nothing(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    for call in ({"text": "ls"}, {"text": "ls\n", "keys": ""}):
+        assert "nothing was sent" in (await _send(registry, {**_TARGET, **call}, ctx))["error"]
+        assert shell.line == EMPTY_LINE
+    # What submits nothing needs no verdict.
+    assert await _send(registry, _HEAD, ctx) == {"status": "sent"}
+
+
+async def test_the_same_send_may_be_allowed_twice(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    call = {**_TARGET, "text": "ls"}
+    first, second = _allowed(registry, ctx, call), _allowed(registry, ctx, call)
+    assert await _send(registry, call, first) == {"status": "sent"}
+    assert await _send(registry, call, second) == {"status": "sent"}
+
+
+async def test_concurrent_sends_never_submit_a_line_nobody_judged(
+    registry: TerminalRegistry,
+    ctx: ToolContext,
+    shell: TerminalInstance,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    submitted: list[str] = []
+    typed = ""
+
+    async def tmux(*args: str) -> None:
+        nonlocal typed
+        await asyncio.sleep(0)
+        typed += "" if args[-1] == "Enter" else args[-1]
+        if args[-1] == "Enter":
+            submitted.append(typed)
+            typed = ""
+
+    monkeypatch.setattr(shell, "_tmux", tmux)
+    calls = [_HEAD, _TAIL, _TAIL, _HEAD, _TAIL] * 3
+    judged = [(call, _allowed(registry, ctx, call)) for call in calls]
+    await asyncio.gather(*(_send(registry, call, allowed) for call, allowed in judged))
+    assert set(submitted) <= {"ho hi"}
+
+
+async def test_unknown_line_is_allowed_only_as_it_was(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    await _send(registry, {**_TARGET, "keys": "Up"}, ctx)
+    enter = {**_TARGET, "keys": "Enter"}
+    before = _allowed(registry, ctx, enter)
+    await _send(registry, _HEAD, ctx)
+    assert "nothing was sent" in (await _send(registry, enter, before))["error"]
+    nobody = dataclasses.replace(ctx, judged_terminal_line=UNKNOWN_LINE)
+    assert "nothing was sent" in (await _send(registry, enter, nobody))["error"]
+    now = _allowed(registry, ctx, enter)
+    assert (await _send(registry, enter, now))["status"] == "sent"
+
+
+@pytest.mark.parametrize("text", ["ls", "a" * 9000 + "\nls"])
+async def test_person_typing_during_a_send_stops_the_rest(
+    registry: TerminalRegistry,
+    ctx: ToolContext,
+    shell: TerminalInstance,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+) -> None:
+    sent: list[str] = []
+
+    async def tmux(*args: str) -> None:
+        sent.append(args[-1])
+        shell.note_typed_by_person(b"x")
+
+    monkeypatch.setattr(shell, "_tmux", tmux)
+    call = {**_TARGET, "text": text}
+    result = await _send(registry, call, _allowed(registry, ctx, call))
+    assert "a person typed here" in result["error"]
+    assert len(sent) == 1 and text.startswith(sent[0])
+    assert shell.line.parts is None
+
+
+async def test_line_is_unknown_after_a_failed_send(
+    registry: TerminalRegistry,
+    ctx: ToolContext,
+    shell: TerminalInstance,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fail(*args: str) -> None:
+        raise OSError(f"could not run {args}")
+
+    monkeypatch.setattr(shell, "_tmux", fail)
+    call = {**_TARGET, "text": "hunter2"}
+    assert "error" in await _send(registry, call, _allowed(registry, ctx, call))
+    assert shell.line.parts is None
+    assert "hunter2" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("typed", "line"),
+    [
+        (b"l", TerminalLine(None, mark=1)),
+        (b"\r", EMPTY_LINE),
+        (b" -l\r", EMPTY_LINE),
+        (b" -x\x7fl\r", EMPTY_LINE),
+        (b"\x03", EMPTY_LINE),
+        (b" 'a\r", TerminalLine(None, mark=1)),
+        (b" \\\r", TerminalLine(None, mark=1)),
+        (b" 'a\rb'\r", TerminalLine(None, mark=1)),
+        (b" 'a\rb'\r\x03", EMPTY_LINE),
+        (b"\t\r", TerminalLine(None, mark=1)),
+        (b"\x1b[A\r", TerminalLine(None, mark=1)),
+        (b"\x1b[200~echo '\r", TerminalLine(None, mark=1)),
+        (b"\xff\r", TerminalLine(None, mark=1)),
+        (b"\x1b[I", TerminalLine(("ls",))),
+        (b"\x1b[<0;12;3M", TerminalLine(("ls",))),
+    ],
+)
+async def test_line_a_person_typed_on_is_unknown(
+    shell: TerminalInstance, typed: bytes, line: TerminalLine
+) -> None:
+    shell.line = TerminalLine(("ls",))
+    shell.note_typed_by_person(typed)
+    assert shell.line == line
+
+
+async def test_person_typing_key_by_key_is_followed_without_keeping_the_text(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    for key in "echo 'hunter2":
+        shell.note_typed_by_person(key.encode())
+    assert "hunter2" not in repr(shell)
+    assert "hunter2" not in str(_line_for(registry, ctx, {**_TARGET, "text": "ls"}))
+    shell.note_typed_by_person(b"\r")
+    assert shell.line.parts is None
+    shell.note_typed_by_person(b"\x03")
+    for key in (b"l", b"s", b"\r"):
+        shell.note_typed_by_person(key)
+    assert shell.line == EMPTY_LINE
+
+
+async def test_enter_does_not_empty_an_unknown_line_but_interrupt_does(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    shell.note_typed_by_person(b"\x1b[A")
+    call = {**_TARGET, "text": "ls"}
+    result = await _send(registry, call, _allowed(registry, ctx, call))
+    assert result["status"] == "sent"
+    assert "C-c" in result["note"]
+    assert shell.line.parts is None
+    await _send(registry, {**_TARGET, "keys": "C-c"}, ctx)
+    assert shell.line == EMPTY_LINE
+
+
+def test_line_of_a_terminal_that_is_not_there_is_unknown(
+    registry: TerminalRegistry, ctx: ToolContext
+) -> None:
+    assert _line_for(registry, ctx, {**_TARGET, "text": "ls"}) == UNKNOWN_LINE.to_wire()
+    assert terminal_line_for(registry, "c", "Bash", {"command": "ls"}) is None

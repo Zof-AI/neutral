@@ -48,6 +48,7 @@ beforeEach(() => identityUpdates.clear());
 vi.mock("@/hooks/useDefaultPolicies", async (importOriginal) => ({
   ...(await importOriginal<typeof defaultPolicies>()),
   useDefaultPolicies: vi.fn(),
+  useDefaultPolicyNotice: vi.fn(),
   useAddDefaultPolicy: vi.fn(),
   useUpdateDefaultPolicy: vi.fn(),
   useDeleteDefaultPolicy: vi.fn(),
@@ -110,6 +111,7 @@ beforeEach(() => {
   vi.mocked(identity.resolveIdentity).mockResolvedValue("admin");
   vi.mocked(identity.getCurrentIsAdmin).mockReturnValue(true);
   setPolicies([]);
+  vi.mocked(defaultPolicies.useDefaultPolicyNotice).mockReturnValue({ data: null } as never);
   vi.mocked(policies.usePolicyRegistry).mockReturnValue({ data: [] } as never);
   vi.mocked(defaultPolicies.useAddDefaultPolicy).mockReturnValue(mutationStub(addMutate) as never);
   vi.mocked(defaultPolicies.useUpdateDefaultPolicy).mockReturnValue(
@@ -152,7 +154,9 @@ describe("PoliciesPage gating", () => {
       vi.mocked(identity.getCurrentUserId).mockReturnValue(null);
       vi.mocked(identity.getCurrentIsAdmin).mockReturnValue(false);
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      client.setQueryData(actual.DEFAULT_POLICIES_QUERY_KEY, [policy({ name: "previous_policy" })]);
+      client.setQueryData(actual.DEFAULT_POLICIES_QUERY_KEY, {
+        data: [policy({ name: "previous_policy" })],
+      });
       const denied = new actual.PoliciesForbiddenError("Not permitted to list default policies");
       await expect(
         client.fetchQuery({
@@ -315,6 +319,28 @@ describe("PoliciesPage Settings rows", () => {
     expect(
       within(dialog).getByRole("button", { name: "Add" }).getAttribute("data-settings-control"),
     ).toBe("policies-add:submit");
+  });
+
+  it("says what a command policy can't do, and nothing on other policies", async () => {
+    vi.mocked(defaultPolicies.useDefaultPolicyNotice).mockReturnValue({
+      data: "This policy can only warn.",
+    } as never);
+    vi.mocked(policies.usePolicyRegistry).mockReturnValue({
+      data: [
+        { handler: "h.custom", kind: "callable", name: "Custom Guard", judges_commands: null },
+        { handler: "h.skills", kind: "callable", name: "Skill Guard", judges_commands: false },
+      ],
+    } as never);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Add policy/ }));
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent.click(within(dialog).getByText("Custom Guard"));
+    expect(within(dialog).getByRole("note")).toHaveTextContent("This policy can only warn.");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(within(dialog).getByText("Skill Guard"));
+    expect(within(dialog).queryByRole("note")).toBeNull();
   });
 });
 

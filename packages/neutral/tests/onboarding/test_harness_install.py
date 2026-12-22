@@ -62,6 +62,8 @@ def _stub_cli_fallback_dirs(monkeypatch: pytest.MonkeyPatch) -> None:
     care about the version can override the stub explicitly.
     """
     monkeypatch.setattr(_platform, "_cli_fallback_dirs", lambda: ())
+    # A successful install prepends its folder to PATH; put PATH back afterwards.
+    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
     monkeypatch.delenv("ZOF_NEUTRAL_PI_PATH", raising=False)
     monkeypatch.delenv("HARNESS_PI_PATH", raising=False)
 
