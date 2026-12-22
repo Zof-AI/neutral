@@ -202,7 +202,17 @@ class _Boxes:
             raise AssertionError(f"waited {timeout_s:g}s for {what}\n{self.logs()}") from None
 
     def logs(self) -> str:
-        return self.stack.log_path("server").read_text(errors="replace")[-6000:]
+        """The end of the server's log and of each box's, for a failure message."""
+        parts = [self.stack.log_path("server").read_text(errors="replace")[-6000:]]
+        for name in _docker("ps", "-a", "--format", "{{.Names}} {{.Status}}").splitlines():
+            done = subprocess.run(
+                ["docker", "logs", "--tail", "30", name.split()[0]],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            parts.append(f"--- {name}\n{done.stdout[-3000:]}")
+        return "\n".join(parts)
 
     @contextmanager
     def held(self, step: str) -> Iterator[None]:
