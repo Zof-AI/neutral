@@ -406,6 +406,7 @@ from zof_neutral.util.session_lifecycle import (
     labels_with_closed_status,
     title_without_closed_marker,
 )
+from zof_neutral.util.uuid import InvalidUuidError, uuid_to_bytes
 from zof_neutral.version import VERSION
 from zof_neutral.zof import reject_direct_response_id, reject_server_event
 
@@ -2161,6 +2162,16 @@ def _publish_elicitation_resolved_to_ancestors(
             )
 
 
+def _is_stored_session_id(session_id: str) -> bool:
+    """False, and logged, for an id the store can't read: one would fail every snapshot."""
+    try:
+        uuid_to_bytes(session_id)
+    except InvalidUuidError:
+        _logger.warning("Skipped a pending approval with a malformed session id %r", session_id)
+        return False
+    return True
+
+
 def _pending_elicitation_snapshot_for_session(
     conv_store: ConversationStore,
     conv: Conversation,
@@ -2189,7 +2200,7 @@ def _pending_elicitation_snapshot_for_session(
     other_pending = [
         session_id
         for session_id in pending_elicitations.pending_session_ids()
-        if session_id != conv.id
+        if session_id != conv.id and _is_stored_session_id(session_id)
     ]
     # A room's agents run in sessions of their own, outside its tree.
     agent_sessions = _agent_sessions_of_room(conv)

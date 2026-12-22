@@ -471,6 +471,26 @@ async def test_parent_session_snapshot_replays_child_pending_elicitation(
     assert prompts[0]["params"]["target_session_id"] == child.id
 
 
+async def test_a_malformed_pending_session_id_is_skipped_and_logged(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    from zof_neutral.runtime import pending_elicitations
+
+    pending_elicitations.record_publish(
+        "not-a-session-id",
+        {
+            "type": "response.elicitation_request",
+            "elicitation_id": "elicit_malformed",
+            "params": {"mode": "form", "message": "ok?"},
+        },
+    )
+    session = await _create_parent_session(client, agent_name="malformed-pending")
+    snapshot = await client.get(f"/v1/sessions/{session['id']}")
+    assert snapshot.status_code == 200, snapshot.text
+    assert snapshot.json()["pending_elicitations"] == []
+    assert "not-a-session-id" in caplog.text
+
+
 async def test_session_snapshot_replays_only_visible_descendant_pending_elicitations(
     client: httpx.AsyncClient,
     db_uri: str,
