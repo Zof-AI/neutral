@@ -3477,6 +3477,31 @@ describe("ApprovalCard — naming the request it shows", () => {
     fetched.mockRestore();
   });
 
+  it("opens a cut command as the whole command, with its own line breaks and quotes", async () => {
+    const command = `ls; echo "${"x".repeat(1100)}" &&\n  rm -rf out || echo blocked`;
+    const whole = `Bash(${JSON.stringify({ command })})`;
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ full_request: whole, request_digest: "full" }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    render(
+      <ApprovalCard
+        {...shown}
+        contentPreview={`${whole.slice(0, 1024)} … 99 more characters not shown`}
+        requestDigest="cut"
+        requestShortened
+      />,
+    );
+    expect(screen.getByTestId("approval-card-command-truncated")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show full request" }));
+    await screen.findByRole("button", { name: /approve/i });
+    expect(screen.getByTestId("approval-card-command").textContent).toBe(command);
+    expect(screen.queryByTestId("approval-card-command-truncated")).toBeNull();
+    fetched.mockRestore();
+  });
+
   it("approves a cut request from the card only when the card draws all of it", () => {
     const onSubmit = vi.fn();
     const cut = {

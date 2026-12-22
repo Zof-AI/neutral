@@ -795,10 +795,12 @@ export function ApprovalCard({
   // approvals get a dedicated command render below, so showing the
   // transport JSON would expose unrelated ids and duplicate details.
   // A Bash prompt shows its command as text with real line breaks, not as the JSON preview.
-  const shellCommand = useMemo(
-    () => (fullRequest ? null : bashCommandOf(contentPreview)),
-    [contentPreview, fullRequest],
-  );
+  const shellCommand = useMemo(() => {
+    if (!fullRequest) return bashCommandOf(contentPreview);
+    // Text after the call, such as its folder, can't be split off, so that stays as it came.
+    const whole = bashCommandOf(fullRequest.text);
+    return whole?.requestTruncated ? null : whole;
+  }, [contentPreview, fullRequest]);
   const formattedPreview =
     isAskUserQuestion ||
     isExitPlanMode ||

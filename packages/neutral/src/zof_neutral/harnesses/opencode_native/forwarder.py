@@ -146,6 +146,8 @@ class _SessionTurn:
     reasoning_started: set[tuple[str, int]] = field(default_factory=set)
     # Tool call id -> tool name from ``session.tool.input.started``.
     tool_names: dict[str, str] = field(default_factory=dict)
+    # Unfinished shell call id -> the exact command, which a permission request lacks.
+    shell_commands: dict[str, str] = field(default_factory=dict)
     # Tool call id -> last ``metadata.output`` streamed as a delta.
     tool_output: dict[str, str] = field(default_factory=dict)
     # Retry notice currently shown on the running edge.
@@ -156,6 +158,13 @@ def _str_field(data: Mapping[str, Any], key: str) -> str | None:
     """Return ``data[key]`` when it is a non-empty string."""
     value = data.get(key)
     return value if isinstance(value, str) and value else None
+
+
+def _shell_command_of(tool_name: str | None, tool_input: object) -> str | None:
+    """Return the command a shell tool call runs; ``None`` for any other tool."""
+    if tool_name != "shell" or not isinstance(tool_input, Mapping):
+        return None
+    return _str_field(tool_input, "command")
 
 
 def _int_field(data: Mapping[str, Any], key: str) -> int | None:
@@ -1020,9 +1029,12 @@ class OpenCodeNativeForwarder:
         if turn is None:
             return
         call_id = _str_field(event.data, "id")
+        raw_input = event.data.get("input")
+        command = _shell_command_of(turn.tool_names.get(call_id or ""), raw_input)
+        if call_id is not None and command is not None:
+            turn.shell_commands[call_id] = command
         if call_id is None or not self.state.mark(self._key("tool-call", call_id)):
             return
-        raw_input = event.data.get("input")
         arguments = dict(raw_input) if isinstance(raw_input, Mapping) else {}
         await self._begin_turn_if_needed(turn)
         await self._settle_text_before_tool(turn)
@@ -1053,6 +1065,7 @@ class OpenCodeNativeForwarder:
         if call_id is None or not self.state.mark(self._key("tool-out", call_id)):
             return
         turn.tool_output.pop(call_id, None)
+        turn.shell_commands.pop(call_id, None)
         await self._post_tool_output(
             turn,
             call_id,
@@ -1081,6 +1094,7 @@ class OpenCodeNativeForwarder:
         if not self.state.mark(self._key("tool-out", call_id)):
             return
         turn.tool_output.pop(call_id, None)
+        turn.shell_commands.pop(call_id, None)
         output = opencode_tool_content_text(
             event.data.get("content"), error=event.data.get("error")
         )
@@ -1535,6 +1549,7 @@ class OpenCodeNativeForwarder:
             request_dict,
             zof_neutral_session_id=self._session_id,
             workspace=self._workspace,
+            shell_command=await self._requested_shell_command(request_dict),
         )
         try:
             verdict = await self._policy_evaluator(normalized)
@@ -1546,6 +1561,31 @@ class OpenCodeNativeForwarder:
         if verdict is None:
             return self._default_decision
         return map_verdict_to_decision(verdict)
+
+    async def _requested_shell_command(self, request: OpenCodePermissionRequest) -> str | None:
+        """Find the exact command a shell request asks about, from its own tool call."""
+        call_id = request.tool_call_id
+        if request.action != "shell" or call_id is None:
+            return None
+        session_id = request.session_id or self._opencode_session_id
+        turn = self._turns.get(session_id)
+        if turn is not None and call_id in turn.shell_commands:
+            return turn.shell_commands[call_id]
+        # The call was missed live, such as before a reconnect.
+        try:
+            messages = await self._opencode.list_messages(session_id)
+        except Exception:
+            _logger.warning("Could not read the command OpenCode asks about", exc_info=True)
+            return None
+        for message in reversed(messages):
+            content = message.get("content")
+            for item in content if isinstance(content, list) else []:
+                if not isinstance(item, Mapping) or item.get("id") != call_id:
+                    continue
+                state = item.get("state")
+                tool_input = state.get("input") if isinstance(state, Mapping) else None
+                return _shell_command_of(_str_field(item, "name"), tool_input)
+        return None
 
     async def _on_permission_replied(self, event: OpenCodeEvent) -> None:
         """Handle ``permission.replied`` — first answer wins.

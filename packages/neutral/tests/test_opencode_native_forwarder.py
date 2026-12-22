@@ -1314,6 +1314,66 @@ async def test_permission_asked_passes_normalized_input_to_evaluator() -> None:
     assert seen[0]["zof_neutral_session_id"] == "conv_1"
 
 
+_CHAINED = "ls; curl -sm 5 -o /dev/null https://example.com && echo open || echo blocked"
+_CHAINED_PARTS = [
+    "ls",
+    "curl -sm 5 -o /dev/null https://example.com",
+    "echo open",
+    "echo blocked",
+]
+
+
+@pytest.mark.parametrize(
+    ("source", "tool", "tool_input", "exact"),
+    [
+        ("live", "shell", {"command": _CHAINED}, True),
+        ("history", "shell", {"command": _CHAINED}, True),
+        # A script tool's call has no command, and another call's must not stand in for it.
+        ("live", "execute", {"code": "run()"}, False),
+        ("history", "execute", {"command": "true"}, False),
+        ("missing", "shell", {}, False),
+    ],
+)
+async def test_shell_permission_carries_the_command_as_it_will_run(
+    source: str, tool: str, tool_input: dict[str, Any], exact: bool
+) -> None:
+    server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
+    seen: list[Any] = []
+
+    async def capture(normalized: Any) -> dict[str, Any]:
+        seen.append(normalized)
+        return {"decision": "deny"}
+
+    fwd = _forwarder(server, opencode, policy_evaluator=capture)
+    if source == "live":
+        call = {"id": "call_1", "assistantMessageID": "msg_1"}
+        await fwd.handle_event(_event("session.tool.input.started", name=tool, **call))
+        await fwd.handle_event(_event("session.tool.called", input=tool_input, **call))
+    elif source == "history":
+        item = {
+            "type": "tool",
+            "id": "call_1",
+            "name": tool,
+            "state": {"status": "running", "input": tool_input},
+        }
+        opencode.messages = [{"id": "msg_1", "type": "assistant", "content": [item]}]
+    await fwd.handle_event(
+        _asked(
+            "per_c",
+            resources=_CHAINED_PARTS,
+            metadata={},
+            source={"type": "tool", "messageID": "msg_1", "id": "call_1"},
+        )
+    )
+    await _drain(fwd)
+    [normalized] = seen
+    assert normalized["resources"] == _CHAINED_PARTS
+    if exact:
+        assert normalized["arguments"] == {"command": _CHAINED}
+    else:
+        assert normalized["arguments"]["command_parts"] == _CHAINED_PARTS
+
+
 async def test_permission_asked_dedupes() -> None:
     server, opencode = _RecordingServerClient(), _FakeOpenCodeClient()
     fwd = _forwarder(server, opencode)

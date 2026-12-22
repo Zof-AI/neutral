@@ -112,7 +112,12 @@ def test_v1_reply_body_is_gone() -> None:
 @pytest.mark.parametrize(
     ("action", "resources", "metadata", "expected"),
     [
-        ("shell", ["git status", "rm -rf x"], {}, {"command": "git status\nrm -rf x"}),
+        (
+            "shell",
+            ["git status", "rm -rf x"],
+            {},
+            {"command": "git status\nrm -rf x", "command_parts": ["git status", "rm -rf x"]},
+        ),
         ("read", ["src/a.py"], {}, {"path": "src/a.py"}),
         (
             "edit",
@@ -221,6 +226,13 @@ def test_card_shows_the_command_and_the_whole_diff() -> None:
     assert approval_card("shell", {"command": "ls"}) == {
         "content_preview": 'Bash({"command": "ls"})'
     }
+    # Only the parts are known: they must not pass for the command.
+    parts = approval_card("shell", {"command": "ls\nrm x", "command_parts": ["ls", "rm x"]})
+    assert parts is not None
+    preview = str(parts["content_preview"])
+    assert "Bash(" not in preview
+    assert preview.startswith("OpenCode didn't send the full command")
+    assert preview.endswith("\n\nls\nrm x")
     patch = "--- a.txt\n+++ a.txt\n@@ -0,0 +1,1 @@\n+hi\n\\ No newline at end of file\n"
     change = {
         "path": "a.txt",

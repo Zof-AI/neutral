@@ -3374,20 +3374,23 @@ async def _hold_native_ask_gate_impl(
         declines (``action == "decline"``). Callers should abort the
         turn rather than continuing with a DENY.
     """
+    from zof_neutral.harnesses.opencode_native.permissions import (
+        COMMAND_PARTS_ARGUMENT,
+        approval_card,
+    )
+
     tool_name = data.get("name")
     tool_input = data.get("arguments")
     message = result.reason or "Approval required"
     card: dict[str, Any] = {"content_preview": json.dumps(data)}
     asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
+    arguments = tool_input if isinstance(tool_input, dict) else {}
+    # The card already names OpenCode, so the policy's own name would only be noise.
     if asks_for_opencode:
-        from zof_neutral.harnesses.opencode_native.permissions import approval_card
-
-        # The card already names OpenCode, so the policy's own name would only be noise.
         message = message.removeprefix(f"{OPENCODE_MODE_POLICY_NAME}: ")
-        card |= (
-            approval_card(str(tool_name), tool_input if isinstance(tool_input, dict) else {}) or {}
-        )
-    card["content_preview"] = card["content_preview"][:1024]
+    # Any policy's card must say when it only knows a command's parts.
+    if asks_for_opencode or COMMAND_PARTS_ARGUMENT in arguments:
+        card |= approval_card(str(tool_name), arguments) or {}
     params = ElicitationRequestParams(
         mode="form",
         message=message,
