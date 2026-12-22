@@ -195,6 +195,58 @@ async def test_the_console_saying_link_required_is_link_your_account() -> None:
     assert json.loads(answer.body)["error"] == "link_zof_account"
 
 
+@pytest.mark.parametrize(
+    ("reason", "code", "message"),
+    [
+        (
+            "link_too_old",
+            "link_zof_account",
+            "Zof needs a fresher sign-in for your company. Link your Zof account again.",
+        ),
+        (
+            "two_factor_required",
+            "forbidden",
+            "Your company requires two-step sign-in. Turn it on in Zof, then try again.",
+        ),
+        (
+            "ip_allowlist",
+            "forbidden",
+            "Your company only allows Zof from approved networks. Ask your Zof admin.",
+        ),
+        (
+            "suspended",
+            "forbidden",
+            "Your Zof account isn't an active member of this company. Ask your Zof admin.",
+        ),
+        (
+            "no_membership",
+            "forbidden",
+            "Your Zof account isn't an active member of this company. Ask your Zof admin.",
+        ),
+    ],
+)
+async def test_a_not_member_answer_says_why_and_stops(
+    reason: str, code: str, message: str
+) -> None:
+    response = httpx.Response(403, json={"error": "actor_not_member", "reason": reason})
+    answer = await _relay(Recorder(console=lambda _r: response), "GET")
+    assert answer.status == 403
+    assert json.loads(answer.body) == {"error": code, "message": message, "reason": reason}
+
+
+@pytest.mark.parametrize(
+    "body", [{"error": "actor_not_member"}, {"error": "actor_not_member", "reason": "new"}]
+)
+async def test_a_not_member_answer_without_a_known_reason_is_denied(body: dict[str, str]) -> None:
+    response = httpx.Response(403, json=body)
+    answer = await _relay(Recorder(console=lambda _r: response), "GET")
+    assert answer.status == 403
+    assert json.loads(answer.body) == {
+        "error": "forbidden",
+        "message": "You can't watch this run.",
+    }
+
+
 async def test_not_connected_never_mints_or_calls_the_console() -> None:
     recorder = Recorder(status=(404, {"code": "workspace_not_bound"}))
     answer = await _relay(recorder, "GET")

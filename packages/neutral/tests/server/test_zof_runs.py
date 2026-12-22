@@ -211,6 +211,68 @@ async def test_the_console_saying_link_required_is_link_your_account() -> None:
     assert (await _start(linked, RunRequest(kind="routine"))).outcome == "link_zof_account"
 
 
+RELINK = "Zof needs a fresher sign-in for your company. Link your Zof account again."
+NOT_A_MEMBER = "Your Zof account isn't an active member of this company. Ask your Zof admin."
+
+
+def not_member(reason: object = None) -> httpx.Response:
+    body = {"error": "actor_not_member", "message": "x"}
+    return httpx.Response(403, json=body if reason is None else {**body, "reason": reason})
+
+
+@pytest.mark.parametrize(
+    ("reason", "outcome", "message"),
+    [
+        ("link_too_old", "link_zof_account", RELINK),
+        (
+            "two_factor_required",
+            "refused",
+            "Your company requires two-step sign-in. Turn it on in Zof, then try again.",
+        ),
+        (
+            "ip_allowlist",
+            "refused",
+            "Your company only allows Zof from approved networks. Ask your Zof admin.",
+        ),
+        ("suspended", "refused", NOT_A_MEMBER),
+        ("no_membership", "refused", NOT_A_MEMBER),
+        ("something_new", "refused", "Your Zof account can't run tests here."),
+        (None, "refused", "Your Zof account can't run tests here."),
+        (7, "refused", "Your Zof account can't run tests here."),
+    ],
+)
+async def test_a_not_member_answer_says_why_and_what_to_do(
+    reason: object, outcome: str, message: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    recorder = Recorder(console_for(not_member(reason)))
+    with caplog.at_level("INFO", logger="zof_neutral.server.zof_runs"):
+        answer = await _start(recorder, RunRequest(kind="routine"))
+    assert (answer.outcome, answer.message) == (outcome, message)
+    logged = [r.getMessage() for r in caplog.records if r.name == "zof_neutral.server.zof_runs"]
+    assert any("actor_not_member" in line for line in logged)
+    assert all(WORKSPACE_TOKEN not in line for line in logged)
+
+
+async def test_reading_a_run_as_a_lapsed_member_says_why() -> None:
+    answer = await _read(Recorder(console_for(not_member("link_too_old"))))
+    assert isinstance(answer, zof_runs.RunAnswer)
+    assert (answer.outcome, answer.message) == ("link_zof_account", RELINK)
+
+
+async def test_a_not_member_answer_mints_a_fresh_token_next_time() -> None:
+    recorder = Recorder(console_for(not_member("link_too_old"), preview(0), STARTED))
+    await _start(recorder, RunRequest(kind="routine"))
+    await _start(recorder, RunRequest(kind="routine"))
+    assert sum(r.url.path.endswith("/tokens") for r in recorder.seen) == 2
+
+
+async def test_a_lapsed_member_in_a_room_is_told_to_link_again() -> None:
+    answer = await _start(
+        Recorder(console_for(not_member("link_too_old"))), RunRequest(kind="routine")
+    )
+    assert chat_reply(answer) == RELINK
+
+
 async def test_not_connected_never_mints() -> None:
     recorder = Recorder(console_for(), workspace="99")
     answer = await _start(recorder, RunRequest(kind="routine"))

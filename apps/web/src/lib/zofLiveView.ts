@@ -20,6 +20,8 @@ export type ZofLiveKind =
 export interface ZofLiveState {
   kind: ZofLiveKind;
   frameUrl: string | null;
+  /** The server's words for a refusal it gave a reason for; null shows the kind's own words. */
+  note?: string | null;
 }
 
 export interface ZofLiveDeps {
@@ -65,20 +67,32 @@ export function zofLiveUrls(runId: string, sessionId: string | null) {
   return { lease: base + query, frame: `${base}/frame${query}` };
 }
 
-async function errorKind(res: Response): Promise<{ kind: ZofLiveKind | "lease"; retryMs: number }> {
+async function errorKind(
+  res: Response,
+): Promise<{ kind: ZofLiveKind | "lease"; retryMs: number; note: string | null }> {
   const seconds = Number(res.headers.get("retry-after"));
-  const retryMs = Number.isInteger(seconds) && seconds > 0 && seconds <= 60 ? seconds * 1000 : DEFAULT_RETRY_MS;
+  const retryMs =
+    Number.isInteger(seconds) && seconds > 0 && seconds <= 60 ? seconds * 1000 : DEFAULT_RETRY_MS;
   let code = "";
+  let note: string | null = null;
   try {
     const body: unknown = await res.json();
-    if (body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string") {
-      code = (body as { error: string }).error;
+    if (body && typeof body === "object") {
+      const { error, message, reason } = body as {
+        error?: unknown;
+        message?: unknown;
+        reason?: unknown;
+      };
+      if (typeof error === "string") code = error;
+      // Only Neutral's own membership answers carry a reason; their words say what to do.
+      if (typeof reason === "string" && typeof message === "string") note = message;
     }
   } catch {
     // No body we can read: paused.
   }
-  if (code === "lease_required") return { kind: "lease", retryMs: 0 };
-  return { kind: CODES[code] ?? "paused", retryMs };
+  if (code === "lease_required") return { kind: "lease", retryMs: 0, note: null };
+  const kind = CODES[code] ?? "paused";
+  return { kind, retryMs, note: kind === "denied" || kind === "link" ? note : null };
 }
 
 export class ZofLiveSession {
@@ -117,7 +131,9 @@ export class ZofLiveSession {
     this.generation++;
     this.clearTimers();
     // The lease lapses by itself in seconds; this only frees it sooner.
-    void this.deps.fetch(this.urls.lease, { method: "DELETE", keepalive: true }).catch(() => undefined);
+    void this.deps
+      .fetch(this.urls.lease, { method: "DELETE", keepalive: true })
+      .catch(() => undefined);
   }
 
   dispose(): void {
@@ -132,14 +148,15 @@ export class ZofLiveSession {
     this.renewTimer = null;
   }
 
-  private emit(kind: ZofLiveKind): void {
+  private emit(kind: ZofLiveKind, note: string | null = null): void {
     if (CLEARS.has(kind)) this.setFrame(null);
-    this.state = { ...this.state, kind };
+    this.state = { ...this.state, kind, note };
     this.onState(this.state);
   }
 
   private setFrame(url: string | null): void {
-    if (this.state.frameUrl && this.state.frameUrl !== url) this.deps.revokeUrl(this.state.frameUrl);
+    if (this.state.frameUrl && this.state.frameUrl !== url)
+      this.deps.revokeUrl(this.state.frameUrl);
     this.state = { ...this.state, frameUrl: url };
   }
 
@@ -155,14 +172,18 @@ export class ZofLiveSession {
     this.timer = setTimeout(() => void next(), ms);
   }
 
-  private async answerError(generation: number, res: Response, retry: () => Promise<void>): Promise<void> {
-    const { kind, retryMs } = await errorKind(res);
+  private async answerError(
+    generation: number,
+    res: Response,
+    retry: () => Promise<void>,
+  ): Promise<void> {
+    const { kind, retryMs, note } = await errorKind(res);
     if (generation !== this.generation) return;
     if (kind === "lease") {
       this.later(generation, 1_000, () => this.lease(generation));
       return;
     }
-    this.emit(kind);
+    this.emit(kind, note);
     if (FINAL.has(kind)) {
       this.running = false;
       this.clearTimers();
@@ -192,7 +213,8 @@ export class ZofLiveSession {
     let fps = 1;
     try {
       const body = (await res.json()) as { renewEveryS?: unknown; fps?: unknown };
-      if (typeof body.renewEveryS === "number" && body.renewEveryS > 0) renewEveryS = body.renewEveryS;
+      if (typeof body.renewEveryS === "number" && body.renewEveryS > 0)
+        renewEveryS = body.renewEveryS;
       if (typeof body.fps === "number" && body.fps > 0 && body.fps <= 10) fps = body.fps;
     } catch {
       // The defaults stand.
