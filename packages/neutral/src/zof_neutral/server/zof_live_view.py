@@ -296,6 +296,10 @@ async def relay(
                 if response.status_code == 401:
                     _forget(lookup, workspace_id, user_id)
                     return _paused()
-                return await _answer(response, frame=frame)
+                answer = await _answer(response, frame=frame)
     except (TimeoutError, httpx.HTTPError):
         return _paused()
+    if answer.status == 403:
+        # A relink or a membership change mints a different token, so drop the cached one.
+        _forget(lookup, workspace_id, user_id)
+    return answer

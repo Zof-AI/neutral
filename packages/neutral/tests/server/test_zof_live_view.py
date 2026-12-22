@@ -247,6 +247,14 @@ async def test_a_not_member_answer_without_a_known_reason_is_denied(body: dict[s
     }
 
 
+async def test_a_not_member_answer_mints_a_fresh_token_next_time() -> None:
+    answers = [httpx.Response(403, json={"error": "actor_not_member", "reason": "link_too_old"})]
+    recorder = Recorder(console=lambda r: answers.pop(0) if answers else _frame(r))
+    assert (await _relay(recorder, "GET")).status == 403
+    assert (await _relay(recorder, "GET")).status == 200
+    assert len(recorder.mints()) == 2
+
+
 async def test_not_connected_never_mints_or_calls_the_console() -> None:
     recorder = Recorder(status=(404, {"code": "workspace_not_bound"}))
     answer = await _relay(recorder, "GET")
