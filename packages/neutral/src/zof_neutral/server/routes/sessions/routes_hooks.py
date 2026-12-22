@@ -123,7 +123,12 @@ from zof_neutral.stores.entities import Conversation
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.stores.policy_store import PolicyStore
 from zof_neutral.telemetry.debug_logging import add_audit_attrs
-from zof_neutral.terminal_line import TERMINAL_LINE_KEY, without_typed_text
+from zof_neutral.terminal_line import (
+    OLDER_HOST_LINE,
+    TERMINAL_LINE_KEY,
+    TERMINAL_SEND_TOOL,
+    without_typed_text,
+)
 
 #: Policy-name vendor for a native agent key, where the two differ. Mirrors
 #: ``POLICY_NAME_VENDORS`` in ``web/src/lib/nativeCodingAgents.ts``, which resolves
@@ -1107,6 +1112,14 @@ def register_hooks_routes(
         if isinstance(data, dict) and TERMINAL_LINE_KEY in data:
             if not runner_authorized(request, conv):
                 data = {key: value for key, value in data.items() if key != TERMINAL_LINE_KEY}
+        elif (
+            isinstance(data, dict)
+            and phase == Phase.TOOL_CALL
+            and resolved_name == TERMINAL_SEND_TOOL
+            and runner_authorized(request, conv)
+        ):
+            # Every runner that knows of lines sends one with a terminal send.
+            data[TERMINAL_LINE_KEY] = dict(OLDER_HOST_LINE)
 
         async def _mark_untrusted(
             server_names: Iterable[str] = (), *, broad: bool = False, harness: str | None = None
