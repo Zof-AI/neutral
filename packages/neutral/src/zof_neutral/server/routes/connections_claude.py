@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable, Coroutine
 from typing import Any, Final
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
 from zof_neutral.server.claude_key import ClaudeKeyRejectedError, ClaudeKeys
+from zof_neutral.server.managed_hosts import box_lacks_claude
 from zof_neutral.server.routes._agent_origin import is_agent_connection
 from zof_neutral.server.routes._auth_helpers import require_user
 from zof_neutral.server.routes._content_type import require_json_content_type
@@ -90,6 +92,13 @@ def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
         sandbox = getattr(request.app.state, "sandbox_config", None)
         server = getattr(sandbox, "server_claude", None)
         server_credential = server.kind if server is not None else None
+        # So New session can say so before a sandbox is asked for.
+        without_claude: list[str | None] = []
+        for config in getattr(sandbox, "configs", ()) if sandbox is not None else ():
+            # A sandbox setting that can't be read is reported at launch, not here.
+            with contextlib.suppress(Exception):
+                if await box_lacks_claude(config, sandbox, user_id):
+                    without_claude.append(config.provider)
         found: ClaudeKeys | None = getattr(request.app.state, "claude_keys", None)
         if found is None or not found.enabled(user_id):
             return {
@@ -97,6 +106,7 @@ def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
                 "connected": False,
                 "connected_at": None,
                 "server_credential": server_credential,
+                "sandboxes_without_claude": without_claude,
             }
         row = await asyncio.to_thread(found.status, user_id)
         return {
@@ -104,6 +114,7 @@ def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
             "connected": row is not None,
             "connected_at": row.updated_at if row is not None else None,
             "server_credential": server_credential,
+            "sandboxes_without_claude": without_claude,
         }
 
     @router.put("", dependencies=[Depends(_write_checks)])

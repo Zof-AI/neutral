@@ -373,7 +373,9 @@ function isStartupFailureBubble(bubble: Bubble): boolean {
     bubble.items.some(
       (item) =>
         item.kind === "error" &&
-        (item.code === "startup_input_failed" || item.code === "sandbox_at_capacity"),
+        (item.code === "startup_input_failed" ||
+          item.code === "sandbox_at_capacity" ||
+          item.code === "claude_key_missing"),
     )
   );
 }

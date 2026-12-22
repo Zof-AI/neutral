@@ -1633,6 +1633,13 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
             or _DEFAULT_SERVICE_ACCOUNT
         )
 
+    def passthrough_env_names(self) -> Sequence[str]:
+        """The server env names a box gets, unchecked; a launch still validates them."""
+        if self._env_names is not None:
+            return self._env_names
+        raw = os.environ.get(SANDBOX_ENV_PASSTHROUGH_ENV_VAR, "")
+        return [name.strip() for name in raw.split(",") if name.strip()]
+
     def _resolve_sandbox_env(self) -> dict[str, str]:
         """
         Resolve the literal env vars to inject into created Pods.
@@ -1648,14 +1655,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
             server environment, names a reserved variable, or looks like a
             credential (use ``sandbox.kubernetes.secret_name`` for those).
         """
-        if self._env_names is not None:
-            names: Sequence[str] = self._env_names
-        else:
-            names = [
-                name.strip()
-                for name in os.environ.get(SANDBOX_ENV_PASSTHROUGH_ENV_VAR, "").split(",")
-                if name.strip()
-            ]
+        names = self.passthrough_env_names()
         resolved: dict[str, str] = {}
         for name in names:
             if name in _RESERVED_ENV_NAMES:

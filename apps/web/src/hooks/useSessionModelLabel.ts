@@ -23,6 +23,8 @@ export function useSessionModelLabel(
   expectsCatalog: boolean,
   confirmed: boolean,
   hostOptions: readonly NativeModelOption[] = [],
+  /** The session's sandbox failed to launch, so no catalog will ever arrive. */
+  launchFailed = false,
 ) {
   const user = getCurrentUserId();
   const [, identityChanged] = useReducer((revision: number) => revision + 1, 0);
@@ -72,7 +74,7 @@ export function useSessionModelLabel(
     return () => clearTimeout(timer);
   }, [target, waiting]);
 
-  const unavailable = waiting && timedOutTarget === target;
+  const unavailable = waiting && (launchFailed || timedOutTarget === target);
   return {
     label:
       !expectsCatalog || catalogReady

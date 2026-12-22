@@ -750,6 +750,7 @@ function useResolvedComposerModel(
   const sessionModelSeeded = useSessionField(targetSessionId, (s) => s.sessionModelSeeded);
   const llmModel = useSessionField(targetSessionId, (s) => s.llmModel);
   const nativeVendorOwnsModel = useSessionField(targetSessionId, (s) => s.nativeVendorOwnsModel);
+  const launchFailed = useSessionField(targetSessionId, (s) => s.sandboxStatus?.stage === "failed");
 
   // Native model pickers populate from the snapshot's runner-backed
   // ``model_options`` field. Claude's rows are the aliases pinned to the
@@ -811,6 +812,7 @@ function useResolvedComposerModel(
       !sessionModelSeeded &&
       (!isReportedModelPicker || effectiveModel === llmModel),
     codexModelOptions,
+    launchFailed,
   );
   return {
     llmModel,

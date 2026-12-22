@@ -38,7 +38,7 @@ import { DisabledActionTooltip } from "@/components/DisabledActionTooltip";
 import { useScopedConversationId } from "@/components/chat/conversationScope";
 import { copyText } from "@/lib/clipboard";
 import { getSessionSignInLink, SIGN_IN_EXPIRED_CODE } from "@/lib/sessionsApi";
-import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
+import { isClaudeKeyMissing, SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { useChatStore } from "@/store/chatStore";
 import { useForkDialog } from "@/shell/ForkDialogContext";
 import type { RelatedRenderError, RenderErrorDetails } from "@/lib/renderItems";
@@ -48,6 +48,7 @@ import {
   subagentScopeLabel,
 } from "@/lib/routingDecision";
 import { cn } from "@/lib/utils";
+import { ClaudeKeyAdvice } from "./ClaudeKeyAdvice";
 import { TOOL_SURFACE_WIDTH_CLASS } from "./toolSurface";
 
 interface ErrorBannerProps {
@@ -67,7 +68,11 @@ interface ErrorBannerProps {
   onRetry?: (error: RelatedRenderError) => Promise<void>;
   /** Later failures emitted by the same response, turn, and agent. */
   relatedErrors?: RelatedRenderError[];
+  /** Show the message without a click, for a failure whose headline alone says too little. */
+  defaultExpanded?: boolean;
 }
+
+const CLAUDE_KEY_HEADLINE = "Claude Code needs a Claude key";
 
 /**
  * One-line English descriptions for known failure `code`s, so an
@@ -78,6 +83,7 @@ interface ErrorBannerProps {
  */
 const FAILURE_CODE_DESCRIPTIONS: Record<string, string> = {
   sandbox_at_capacity: SANDBOXES_BUSY_MESSAGE,
+  claude_key_missing: CLAUDE_KEY_HEADLINE,
   required_terminal_exited:
     "The agent's terminal exited unexpectedly, so the session can't continue.",
   terminal_launch_failed: "The agent's terminal couldn't be started on the host.",
@@ -169,6 +175,7 @@ function isOneLine(error: { code: string; message: string }): boolean {
 
 function errorHeadline(error: RenderErrorDetails): string {
   if (isOneLine(error)) return error.message;
+  if (isClaudeKeyMissing(error)) return CLAUDE_KEY_HEADLINE;
   return (
     error.title ||
     FAILURE_CODE_DESCRIPTIONS[error.code] ||
@@ -337,6 +344,7 @@ export function ErrorBanner({
   level,
   onRetry,
   relatedErrors = EMPTY_RELATED_ERRORS,
+  defaultExpanded = code === "startup_input_failed",
 }: ErrorBannerProps) {
   const workspaceMissing =
     code === "workspace_missing" ||
@@ -381,11 +389,14 @@ export function ErrorBanner({
       ].filter((item): item is { id: string; label: string; content: string } => item !== null),
     [parsed.lastOutput, parsed.terminal],
   );
+  const claudeKeyMissing = isClaudeKeyMissing({ code, message });
   // The hint already shows this card's error and cause, so its Message section would repeat them.
   const inlineMessage =
-    (code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause)) || isOneLine({ code, message });
+    claudeKeyMissing ||
+    (code === COMPACTION_MODEL_FAILED_CODE && Boolean(cause)) ||
+    isOneLine({ code, message });
   const expandable = !inlineMessage || relatedDetails.length > 0 || diagnostics.length > 0;
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [activeDiagnostics, setActiveDiagnostics] = useState(diagnostics[0]?.id ?? "terminal");
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
@@ -608,6 +619,15 @@ export function ErrorBanner({
             <XIcon className="size-4" aria-hidden="true" />
           </Button>
         </div>
+        {claudeKeyMissing ? (
+          <p
+            data-testid="error-claude-key"
+            onClick={(event) => event.stopPropagation()}
+            className="mt-[2px] ml-[22px] cursor-auto text-sm leading-6 text-muted-foreground"
+          >
+            <ClaudeKeyAdvice then=", then start a new session" />
+          </p>
+        ) : null}
         {code === SIGN_IN_EXPIRED_CODE ? (
           <div className="mx-[4px] mt-[8px] flex">
             <Button

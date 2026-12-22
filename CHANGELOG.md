@@ -18,6 +18,12 @@ Unreleased until it ships to `main`.
   it no longer ends silently after 1,024 characters.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
+- Claude Code with no Claude key is refused before a Docker or Kubernetes
+  sandbox is made. New session says so before you send, with a link to add one.
+- A failed sandbox launch shows one open message, and the files panel and the
+  composer stop loading.
+- When New session skips your usual agent, it names the agent, the machine and
+  the reason.
 
 ## [2026-12-22] — 0.28.0: Claude Code in sandboxes, and clearer Zof refusals
 

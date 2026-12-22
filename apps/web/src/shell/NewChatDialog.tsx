@@ -169,10 +169,13 @@ export {
 } from "@/lib/sandboxRepositories";
 import { SandboxRepositoryPicker } from "./SandboxRepositoryPicker";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { ClaudeKeyAdvice } from "@/components/blocks/ClaudeKeyAdvice";
+import { fetchClaudeKeyStatus } from "@/lib/claudeKey";
 import { HarnessFixDialog } from "@/pages/settings/HarnessFixDialog";
 import { applyHarnessFixResult, harnessFixMode, harnessStatus } from "@/lib/harnessFix";
 import { HarnessSetupDialog } from "@/shell/HarnessSetupDialog";
 import {
+  harnessFallbackReason,
   harnessReadinessOnHost,
   harnessUnavailableReasonOnHost,
   harnessUnconfiguredOnHost,
@@ -6124,6 +6127,23 @@ function NewChatLandingContent({
     }
   }
 
+  // The server refuses this launch, so say why before the message is sent.
+  const launchHarness = pickedHarness ?? selectedNativeHarness ?? selectedAgent?.harness ?? null;
+  const claudeKeyNeeded =
+    sandboxSelected &&
+    (effectiveSandboxProvider === "docker" || effectiveSandboxProvider === "kubernetes") &&
+    ["claude", "claude-native", "claude-sdk"].includes(launchHarness ?? "");
+  const { data: claudeKeyStatus } = useQuery({
+    queryKey: ["claude-key-status"],
+    queryFn: fetchClaudeKeyStatus,
+    enabled: claudeKeyNeeded,
+    // A key saved in Settings a moment ago must clear the notice.
+    staleTime: 0,
+  });
+  const claudeKeyMissing =
+    claudeKeyNeeded &&
+    claudeKeyStatus?.sandboxes_without_claude?.includes(effectiveSandboxProvider ?? "") === true;
+
   // Names the picked provider, else the server's default label.
   const selectedSandboxLabel =
     sandboxProvider !== null ? sandboxOptionLabel(sandboxProvider) : sandboxLabel;
@@ -8798,10 +8818,26 @@ function NewChatLandingContent({
             >
               <TriangleAlertIcon className="size-3.5 shrink-0" />
               <span>
-                {automaticHarnessFallback.rejectedPreference.readiness.explanation?.label ??
-                  "Preferred agent unavailable"}
-                . Using {automaticHarnessFallback.candidate.value.display_name} instead. You can
-                choose another agent from the picker.
+                {harnessFallbackReason(
+                  automaticHarnessFallback.rejectedPreference.value.display_name,
+                  harnessWarningHost?.name ?? "this machine",
+                  automaticHarnessFallback.rejectedPreference.readiness.reason,
+                )}
+                . Using {automaticHarnessFallback.candidate.value.display_name} instead.
+              </span>
+            </p>
+          )}
+
+          {claudeKeyMissing && !sandboxCatalogError && (
+            <p
+              className="flex items-start gap-2 pl-2 text-sm text-amber-600 dark:text-amber-500"
+              role="status"
+              data-testid="new-chat-landing-claude-key"
+            >
+              <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                Claude Code needs a Claude key to run in this sandbox.{" "}
+                <ClaudeKeyAdvice onOpenSettings={() => openAppPage("/settings/integrations")} />
               </span>
             </p>
           )}
