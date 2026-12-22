@@ -12,8 +12,13 @@ TERMINAL_SEND_TOOL = "sys_terminal_send"
 TERMINAL_LINE_KEY = "terminal_line"
 TERMINAL_LINE_PARAM = "_zof_neutral_terminal_line"
 TYPED_TEXT = "text typed in the terminal"
+# What a server that returns that line names it among its ``/api/version`` capabilities, and how
+# it asks a runner for the line of a call the runner didn't send.
+TERMINAL_LINE_CAPABILITY = "terminal_line"
+TERMINAL_LINE_METHOD = "terminal/line"
 
 _MAX_PARTS = 32
+_MAX_PERSON_TEXT = 10_000
 _SUBMIT_KEYS = frozenset({"enter", "kpenter", "c-m", "c-j"})
 _ESCAPE_KEYS = frozenset({"escape", "c-["})
 # Keys that submit nothing but may move in, recall or complete the line.
@@ -59,12 +64,14 @@ class TerminalLine:
         parts, escaped = value.get("parts"), value.get("escaped") is True
         if not isinstance(parts, list) or not all(isinstance(part, str) for part in parts):
             mark = value.get("mark")
-            return cls(None, escaped, mark if type(mark) is int else 0)
+            return cls(None, escaped, mark if type(mark) is int and mark > 0 else 0)
         return cls(tuple(parts), escaped)
 
 
 EMPTY_LINE = TerminalLine(())
 UNKNOWN_LINE = TerminalLine(None)
+# Stands for any line, for a server that never says which one it judged.
+ANY_LINE = TerminalLine(None, mark=-1)
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,33 @@ def read_send(line: TerminalLine, text: object, keys: object) -> TerminalSend:
         typing.complete,
         TerminalLine(typing.parts, typing.escaped),
     )
+
+
+def typed_by_person(line: TerminalLine, data: bytes) -> TerminalLine:
+    """Return what *line* holds after a person's keystrokes, e.g. ``b"ls\\r"``."""
+    typing = _Typing(line)
+    try:
+        text = data.decode()
+    except UnicodeDecodeError:
+        return UNKNOWN_LINE
+    for piece in re.split(r"([\x00-\x1f\x7f])", text):
+        if piece == "\r":
+            typing.press("Enter")
+        elif piece == "\x03":
+            typing.press("C-c")
+        elif piece == "\t":
+            typing.press("Tab")
+        elif piece == "\x7f" and typing.parts is not None:
+            typing.parts = ("".join(typing.parts)[:-1],)
+        elif piece:
+            typing.type(piece)
+        # One part, since keys come one at a time and only whether it is empty is used.
+        if typing.parts:
+            whole = "".join(typing.parts)
+            typing.parts = (whole,) if whole else ()
+            if len(whole) > _MAX_PERSON_TEXT:
+                typing.parts = None
+    return TerminalLine(typing.parts, typing.escaped)
 
 
 class _Typing:
@@ -165,7 +199,9 @@ class _Typing:
         if self.parts is None or continued or any(map(_REWRITTEN_RE.search, found)):
             self.complete = False
         self.submitted += [command for command in found if command.strip()]
-        self.parts, self.escaped = (None if continued else ()), False
+        # Enter doesn't show that an unknown line had no open quote; only C-c surely clears it.
+        self.parts = None if continued or self.parts is None else ()
+        self.escaped = False
 
 
 def is_terminal_send(tool: object) -> bool:
