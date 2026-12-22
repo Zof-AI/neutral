@@ -13,6 +13,7 @@ import {
   promoteSessionDraft,
   setSessionDraft,
 } from "@/lib/sessionDrafts";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { getSessionSlim } from "@/lib/sessionsApi";
 import {
   clearUnsentSends,
@@ -3555,6 +3556,21 @@ describe("chatStore — first message during native model startup", () => {
       );
     },
   );
+
+  it("says only that every sandbox is busy when a native launch is refused for that", async () => {
+    sandboxStage = "provisioning";
+    begin();
+    await settle();
+    reportSandbox("failed", SANDBOXES_BUSY_MESSAGE);
+    await settle();
+
+    expect(useChatStore.getState().failedSendDraft).toMatchObject({ text: original });
+    expect(useChatStore.getState().blocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "error", message: SANDBOXES_BUSY_MESSAGE }),
+      ]),
+    );
+  });
 
   it("sends the held message when a reconnect shows the launch ended while the stream was down", async () => {
     sandboxStage = "connecting";

@@ -169,11 +169,6 @@ def create_terminal_attach_router(
         :param await_launch: Wait briefly for a terminal whose create request
             is still in flight instead of closing as not found.
         """
-        from zof_neutral.stores.entities.session_resources import (
-            resolve_terminal_entry_by_resource_id,
-            wait_for_terminal_entry_by_resource_id,
-        )
-
         user_id = await _authorize_terminal_attach(
             websocket,
             session_id=session_id,
@@ -211,6 +206,42 @@ def create_terminal_attach_router(
                 terminal_id=terminal_id,
                 read_only=read_only,
             ),
+        )
+
+        idle = getattr(websocket.app.state, "idle_sandboxes", None)
+        conv = (
+            await asyncio.to_thread(conversation_store.get_conversation, session_id)
+            if idle is not None and conversation_store is not None
+            else None
+        )
+        # An open terminal keeps the session's sandbox from being stopped as idle.
+        async with idle.using(conv) if conv is not None else contextlib.nullcontext():
+            await _attach(
+                websocket,
+                session_id,
+                terminal_id,
+                read_only=read_only,
+                await_launch=await_launch,
+                typing_gate=typing_gate,
+                keystrokes=keystrokes,
+                attach_started_at=attach_started_at,
+            )
+
+    async def _attach(
+        websocket: WebSocket,
+        session_id: str,
+        terminal_id: str,
+        *,
+        read_only: bool,
+        await_launch: bool,
+        typing_gate: Callable[[], Awaitable[str | None]] | None,
+        keystrokes: Callable[[bytes], bytes] | None,
+        attach_started_at: float,
+    ) -> None:
+        """Bridge an accepted, authorized attach to its terminal until either side ends."""
+        from zof_neutral.stores.entities.session_resources import (
+            resolve_terminal_entry_by_resource_id,
+            wait_for_terminal_entry_by_resource_id,
         )
 
         ws_factory = get_runner_ws_factory()

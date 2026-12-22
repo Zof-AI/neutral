@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from zof_neutral.harnesses.codex_native.bridge import CODEX_NATIVE_KEY_BRIDGE_ROOT_ENV_VAR
 from zof_neutral.onboarding.sandboxes import docker as docker_sbx
+from zof_neutral.onboarding.sandboxes.base import SandboxGoneError
 from zof_neutral.onboarding.sandboxes.docker import (
     DockerApiError,
     DockerSandboxError,
@@ -19,7 +21,11 @@ from zof_neutral.onboarding.sandboxes.docker import (
     build_container_spec,
     parse_image_reference,
 )
-from zof_neutral.onboarding.sandboxes.types import SandboxError
+from zof_neutral.onboarding.sandboxes.types import (
+    RepoWorkspace,
+    SandboxCapacityError,
+    SandboxError,
+)
 
 SERVER_URL = "http://zof-neutral:8000"
 
@@ -69,6 +75,9 @@ class FakeEngine:
 
     def create_volume(self, name: str, labels: dict[str, str]) -> None:
         self._maybe_fail("create_volume")
+        # Docker keeps an existing volume, labels included.
+        if name in self.volumes:
+            return
         self.volumes[name] = {"Name": name, "Labels": labels, "CreatedAt": "2020-01-01T00:00:00Z"}
 
     def remove_volume(self, name: str) -> bool:
@@ -145,6 +154,15 @@ class FakeEngine:
             container["State"] = "running"
             if name.endswith("-gw"):
                 container["Logs"] = self.gateway_logs
+
+    def stop_container(self, name: str, grace_s: int) -> bool:
+        self._maybe_fail("stop_container")
+        container = self.containers.get(name)
+        if container is None:
+            return False
+        if container["State"] == "running":
+            container["State"] = "exited"
+        return True
 
     def _network_settings(self, name: str) -> dict[str, Any]:
         mode = (self.containers.get(name) or {}).get("Spec", {}).get("HostConfig", {})
@@ -953,6 +971,256 @@ def test_capabilities_are_managed_only() -> None:
     assert caps.managed_launch is True
     assert caps.cli_bootstrap is False
     assert caps.programmatic_terminate is True
+    assert caps.resume_stopped is True
+    assert caps.pauses_only_on_stop is True
+
+
+# ── stop and resume ────────────────────────────────────
+
+
+def _stopped(launcher: DockerSandboxLauncher, **kwargs: Any) -> str:
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id, **kwargs)
+    launcher.stop(sandbox_id)
+    return sandbox_id
+
+
+def test_stopping_a_box_frees_its_slot_and_keeps_its_files() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _stopped(launcher)
+    assert launcher.is_running(sandbox_id) is False
+    assert f"{sandbox_id}-gw" not in engine.containers
+    assert f"{sandbox_id}-net" not in engine.networks
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    launcher.stop(sandbox_id)  # an already stopped box counts as success
+    _start(launcher, launcher.provision("next"))
+
+
+def test_a_resumed_box_starts_on_the_same_files_with_its_remaining_lifetime() -> None:
+    engine = FakeEngine()
+    now = [1_000.0]
+    launcher = _launcher(engine, max_lifetime_s=500, clock=lambda: now[0])
+    sandbox_id = _stopped(launcher)
+    home = engine.volumes[f"{sandbox_id}-home"]
+    now[0] = 1_200.0
+    launcher.resume(sandbox_id)
+    repo = RepoWorkspace(url="https://example.com/o/app.git", branch=None, repo_name="app")
+    assert _start(launcher, sandbox_id, repos=[repo]) == "/sandbox/workspace/app"
+    box = engine.containers[sandbox_id]
+    assert box["State"] == "running"
+    assert engine.volumes[f"{sandbox_id}-home"] is home
+    assert box["Labels"]["neutral.zof.ai/expires-at"] == "1500"
+    assert "-k 30 300 zof-neutral host" in box["Spec"]["Cmd"][-1]
+    # The checkout may hold unsaved work, or be gone on purpose: never clone over it.
+    assert "git clone" not in box["Spec"]["Cmd"][-1]
+
+
+def test_a_box_without_its_files_or_past_its_lifetime_is_gone() -> None:
+    engine = FakeEngine()
+    now = [1_000.0]
+    launcher = _launcher(engine, max_lifetime_s=500, clock=lambda: now[0])
+    sandbox_id = _stopped(launcher)
+    now[0] = 1_500.0
+    with pytest.raises(SandboxGoneError):
+        launcher.resume(sandbox_id)
+    now[0] = 1_100.0
+    del engine.volumes[f"{sandbox_id}-home"]
+    for call in (launcher.resume, launcher.stop):
+        with pytest.raises(SandboxGoneError):
+            call(sandbox_id)
+
+
+@pytest.mark.parametrize("step", ["create_container", "start_container", "create_network"])
+def test_a_failed_restart_keeps_the_files(step: str) -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = _stopped(launcher)
+    launcher.resume(sandbox_id)
+    engine.fail[step] = DockerApiError(500, "boom")
+    with pytest.raises(DockerSandboxError):
+        _start(launcher, sandbox_id)
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    engine.fail.clear()
+    assert _launcher(engine).sweep_orphans(now=time.time() + 3_600) == []
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+    assert launcher.is_running(sandbox_id) is True
+
+
+@pytest.mark.parametrize("step", ["start_container", "create_container"])
+def test_a_failed_restart_frees_its_slot(step: str) -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _stopped(launcher)
+    launcher.resume(sandbox_id)
+    original = getattr(engine, step)
+
+    def fail(name: str, *args: Any) -> Any:
+        if name == sandbox_id:
+            raise DockerApiError(500, "boom")
+        return original(name, *args)
+
+    setattr(engine, step, fail)
+    with pytest.raises(DockerSandboxError):
+        _start(launcher, sandbox_id)
+    setattr(engine, step, original)
+    assert engine.containers == {}
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    # Known to be stopped, so the session's next message wakes it.
+    assert launcher.is_running(sandbox_id) is False
+    _start(launcher, launcher.provision("next"))
+
+
+def _cut_short(engine: FakeEngine, launcher: DockerSandboxLauncher) -> str:
+    """A server that died between creating a waking box's container and starting it."""
+    sandbox_id = _stopped(launcher)
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+    engine.containers[sandbox_id]["State"] = "created"
+    return sandbox_id
+
+
+def test_a_box_created_but_never_started_stops_holding_its_slot() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _cut_short(engine, launcher)
+    engine.containers[sandbox_id]["Created"] = time.time()  # another server may start it still
+    with pytest.raises(SandboxCapacityError):
+        _start(launcher, launcher.provision("early"))
+    engine.containers[sandbox_id]["Created"] = time.time() - 600
+    _start(launcher, launcher.provision("next"))
+
+
+def test_the_sweep_clears_a_restart_cut_short_but_keeps_its_files() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = _cut_short(engine, launcher)
+    now = time.time()
+    with docker_sbx._changing_box(sandbox_id):
+        launcher.sweep_orphans(now=now + 3_600)
+    assert sandbox_id in engine.containers
+    assert launcher.sweep_orphans(now=now + 3_600) == []
+    assert engine.containers == {}
+    assert f"{sandbox_id}-net" not in engine.networks
+    assert {f"{sandbox_id}-home", f"{sandbox_id}-state"} <= set(engine.volumes)
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+
+
+def test_a_box_that_died_on_its_own_keeps_its_files_until_its_lifetime_ends() -> None:
+    # As when the Docker daemon or the machine restarts.
+    engine = FakeEngine()
+    now = time.time()
+    launcher = _launcher(engine, max_lifetime_s=10_000, clock=lambda: now)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    for container in engine.containers.values():
+        container["State"] = "exited"
+    assert launcher.sweep_orphans(now=now + 3_600) == []
+    assert f"{sandbox_id}-gw" not in engine.containers
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+    engine.containers[sandbox_id]["State"] = "exited"
+    assert launcher.sweep_orphans(now=now + 10_001) == [sandbox_id]
+    assert _no_session_objects(engine)
+
+
+def test_the_host_starts_without_reading_the_boxs_own_shell_profile() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = _stopped(launcher)
+    _start(launcher, sandbox_id)
+    shell, flag, script = engine.containers[sandbox_id]["Spec"]["Cmd"]
+    assert (shell, flag) == ("bash", "-c")
+    # The image's own profile puts zof-neutral on PATH.
+    assert script.startswith("[ -r /etc/profile ] && . /etc/profile\n")
+
+
+def test_waking_survives_a_broken_git_config(tmp_path: Any) -> None:
+    import subprocess
+
+    (tmp_path / ".gitconfig").write_text("[user\nname = broken")
+    script = docker_sbx._reset_git_proxy_command("server") + (
+        "git config --global --add credential.helper test"
+    )
+    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}
+    subprocess.run(["bash", "-ec", script], check=True, env=env)
+    assert (tmp_path / ".gitconfig.unreadable").read_text() == "[user\nname = broken"
+
+
+def test_a_box_that_cannot_be_stopped_is_left_working() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    engine.fail["stop_container"] = DockerApiError(500, "boom")
+    with pytest.raises(DockerSandboxError):
+        launcher.stop(sandbox_id)
+    assert launcher.is_running(sandbox_id) is True
+    assert f"{sandbox_id}-gw" in engine.containers
+
+
+def test_a_restart_needs_a_free_slot_but_does_not_count_its_own() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    sandbox_id = _stopped(launcher)
+    other = launcher.provision("other")
+    _start(launcher, other)
+    launcher.resume(sandbox_id)
+    with pytest.raises(SandboxCapacityError):
+        _start(launcher, sandbox_id)
+    assert f"{sandbox_id}-home" in engine.volumes
+    launcher.stop(other)
+    _start(launcher, sandbox_id)
+    # The server lost its connection to a box that still runs: it may replace itself.
+    launcher.resume(sandbox_id)
+    _start(launcher, sandbox_id)
+
+
+def test_sweep_keeps_a_stopped_box_until_its_lifetime_ends() -> None:
+    engine = FakeEngine()
+    now = time.time()
+    launcher = _launcher(engine, max_lifetime_s=10_000, clock=lambda: now)
+    sandbox_id = _stopped(launcher)
+    assert launcher.sweep_orphans(now=now + 9_000) == []
+    # A restart cut short can leave only the files; those are kept too.
+    del engine.containers[sandbox_id]
+    assert launcher.sweep_orphans(now=now + 9_000) == []
+    assert launcher.sweep_orphans(now=now + 10_001) == [sandbox_id]
+    assert _no_session_objects(engine)
+
+
+def test_removing_a_stopped_box_leaves_nothing_behind() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    launcher.terminate(_stopped(launcher))
+    assert _no_session_objects(engine)
+
+
+def test_sweep_leaves_a_box_alone_while_it_is_being_started_or_stopped() -> None:
+    engine = FakeEngine()
+    _orphan(engine, "zof-neutral-busy-1", state="exited")
+    launcher = _launcher(engine)
+    with docker_sbx._changing_box("zof-neutral-busy-1"):
+        assert launcher.sweep_orphans(now=time.time()) == []
+    assert launcher.sweep_orphans(now=time.time()) == ["zof-neutral-busy-1"]
+
+
+def test_a_stop_waits_for_a_start_in_progress() -> None:
+    import threading
+
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    with docker_sbx._changing_box(sandbox_id):
+        stopping = threading.Thread(target=launcher.stop, args=(sandbox_id,))
+        stopping.start()
+        stopping.join(timeout=0.2)
+        assert stopping.is_alive() and launcher.is_running(sandbox_id) is True
+    stopping.join(timeout=5)
+    assert launcher.is_running(sandbox_id) is False
 
 
 # ── instance id and Docker host ────────────────────────
@@ -1524,6 +1792,8 @@ def test_cap_zero_refuses_every_launch() -> None:
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "sandbox_at_capacity"
+    # No slot will ever free up, so idle sandboxes must not be stopped for one.
+    assert not isinstance(excinfo.value, SandboxCapacityError)
     assert not engine.containers
 
 

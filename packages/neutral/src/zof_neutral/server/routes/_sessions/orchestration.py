@@ -167,6 +167,7 @@ from zof_neutral.server.managed_hosts import (
     ManagedLaunchTracker,
     ManagedSandboxDeployment,
     RepoWorkspace,
+    host_only_reconnects,
     host_resume_supported,
     host_sandbox_is_running,
     parse_repo_workspace,
@@ -6269,6 +6270,7 @@ async def _maybe_relaunch_managed_sandbox(
         host = await asyncio.to_thread(host_store.get_host, conv.host_id)
         if host is None or host.sandbox_provider is None:
             return False
+        known_stopped = False
         if host_is_live(host):
             host_registry = getattr(app_state, "host_registry", None)
             host_conn = host_registry.get(conv.host_id) if host_registry is not None else None
@@ -6281,12 +6283,21 @@ async def _maybe_relaunch_managed_sandbox(
                 # process has no usable tunnel, so the first post-idle message must
                 # attempt a wake immediately.
                 return False
+            if host_only_reconnects(host, sandbox_config):
+                running = await asyncio.to_thread(host_sandbox_is_running, host, sandbox_config)
+                if running is not False:
+                    return False
+                known_stopped = True
         launch = watch.joinable()
         if launch is None:
             if unattended:
                 _raise_if_unattended_relaunch_backing_off(tracker, session_id)
             await _raise_if_managed_wake_misses_host_tunnel(
-                conv=conv, host=host, request=request, app_state=app_state
+                conv=conv,
+                host=host,
+                request=request,
+                app_state=app_state,
+                known_stopped=known_stopped,
             )
             if keyed_wake is None:
                 keyed_wake = _managed_wake_is_keyed(conv, request)
@@ -6461,6 +6472,7 @@ async def _raise_if_managed_wake_misses_host_tunnel(
     host: Host,
     request: Any,
     app_state: Any,
+    known_stopped: bool = False,
 ) -> None:
     """
     Re-address a client request that would wake a managed host off its tunnel's replica.
@@ -6480,6 +6492,7 @@ async def _raise_if_managed_wake_misses_host_tunnel(
     :param host: The session's managed host row, already loaded by the caller.
     :param request: The inbound request, or ``None``/a non-HTTP context to skip.
     :param app_state: ``request.app.state`` — supplies the host registry.
+    :param known_stopped: The caller just read the sandbox as stopped, so it is not asked again.
     :raises WrongReplicaError: Naming the host's id, for a request that must be
         resent keyed by it.
     :raises ZofNeutralError: ``WRONG_REPLICA`` (no key to resend) for a request to
@@ -6498,9 +6511,9 @@ async def _raise_if_managed_wake_misses_host_tunnel(
         return
     keyed = _managed_wake_is_keyed(conv, request)
     routed_key = routed_slice_key(request)
-    if routed_key == (
-        conv.host_id if keyed else None
-    ) and not await _managed_host_connected_elsewhere(conv, host, app_state):
+    if routed_key == (conv.host_id if keyed else None) and (
+        known_stopped or not await _managed_host_connected_elsewhere(conv, host, app_state)
+    ):
         return
     if routed_key != conv.host_id and (keyed or routed_key is None):
         raise WrongReplicaError(
@@ -6581,6 +6594,12 @@ async def _maybe_wake_stale_resumable_managed_sandbox(
         and not runner_tunnel_stale
     ):
         return False
+    if (
+        host_row_online
+        and sandbox_running is not False
+        and host_only_reconnects(host, sandbox_config)
+    ):
+        return False
 
     if host_registry is not None:
         host_registry.deregister(conv.host_id)
@@ -6622,6 +6641,38 @@ async def ensure_runner_connected(
     raise_host_refusal: bool = False,
     request: Any = None,
     unattended: bool = False,
+) -> tuple[httpx.AsyncClient | None, Conversation]:
+    """
+    Bring a session's runner online, keeping its sandbox from being stopped meanwhile.
+
+    See :func:`_ensure_runner_connected` for the parameters and the recovery it runs.
+    """
+    idle = getattr(app_state, "idle_sandboxes", None)
+    async with contextlib.AsyncExitStack() as in_use:
+        if idle is not None and await in_use.enter_async_context(idle.using(conv)):
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
+        return await _ensure_runner_connected(
+            session_id=session_id,
+            conv=conv,
+            app_state=app_state,
+            conversation_store=conversation_store,
+            runner_router=runner_router,
+            raise_host_refusal=raise_host_refusal,
+            request=request,
+            unattended=unattended,
+        )
+
+
+async def _ensure_runner_connected(
+    *,
+    session_id: str,
+    conv: Conversation,
+    app_state: Any,
+    conversation_store: ConversationStore,
+    runner_router: RunnerRouter | None,
+    raise_host_refusal: bool,
+    request: Any,
+    unattended: bool,
 ) -> tuple[httpx.AsyncClient | None, Conversation]:
     """
     Bring a wakeable session's runner online for out-of-band resource access.

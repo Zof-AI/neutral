@@ -397,7 +397,8 @@ The sandbox is stopped, not deleted, so unarchiving the session and sending a
 message resumes the same sandbox. It applies only to providers that can resume
 a stopped sandbox (`capabilities.resume_stopped`) and implement `stop()`; on a
 provider whose `stop()` raises `SandboxCapabilityError`, the option has no
-effect (the server logs that at debug level). Only a sandbox no other session
+effect (the server logs that at debug level). Docker sandboxes stop on archive
+whatever this is set to. Only a sandbox no other session
 uses is stopped: another session on the same host, or a side chat or sub-agent
 of the session, keeps it running even when archived, and so does a scheduled
 task run's sandbox. Deleting the session still terminates the sandbox, and so does

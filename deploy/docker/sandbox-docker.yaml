@@ -31,8 +31,9 @@ sandbox:
     # Seconds a sandbox may live before it ends and is removed.
     # Default 86400 (24 h), at most 30 days.
     # max_lifetime_s: 86400
-    # Sandboxes running at once on this Docker host, all servers included;
-    # 0 refuses new launches.
+    # Sandboxes running at once on this Docker host, all servers included. A
+    # launch over it stops the longest-idle one, keeping its files; 0 refuses
+    # new launches.
     # max_concurrent: 4
     # Server env var NAMES whose values each sandbox receives. Plain settings
     # only: names that look like keys or tokens are refused.

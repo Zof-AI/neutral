@@ -2082,6 +2082,34 @@ def register_resources_routes(
             raise HTTPException(status_code=502, detail="Couldn't inspect the terminal.") from None
         return ShellInspection.from_untrusted(payload).to_dict()
 
+    @router.get(
+        "/sessions/{session_id}/unfinished-work", include_in_schema=False, response_model=None
+    )
+    async def get_session_unfinished_work(request: Request, session_id: str) -> dict[str, bool]:
+        """Whether archiving the session would end a timer or other work its status can't show."""
+        conv = await _validate_session(session_id, request, LEVEL_READ)
+        store = getattr(request.app.state, "scheduled_task_store", None)
+        if store is not None:
+            tasks = await asyncio.to_thread(store.list_active)
+            if any(task.kind == "timer" and task.session_id == conv.id for task in tasks):
+                return {"working": True}
+        try:
+            runner = await _get_runner_client_for_resource_access(
+                session_id, conversation=conv, for_control=True
+            )
+        except ZofNeutralError:
+            runner = None
+        if runner is None:
+            return {"working": False}
+        try:
+            answer = await runner.get("/v1/runner/work", timeout=5.0)
+            if answer.status_code == 404:
+                return {"working": False}
+            answer.raise_for_status()
+            return {"working": answer.json()["working"] is not False}
+        except (httpx.HTTPError, ConnectionError, ValueError, KeyError):
+            return {"working": True}
+
     @router.get("/sessions/{session_id}/sign-in-link", response_model=None)
     async def get_session_sign_in_link(request: Request, session_id: str) -> dict[str, Any]:
         """
@@ -2946,6 +2974,26 @@ def register_resources_routes(
         if method == "GET":
             return await _proxy_get_to_runner(session_id, path, conv)
         _refuse_room_folder_write(request, conv)
+        idle = getattr(request.app.state, "idle_sandboxes", None) if request is not None else None
+        async with contextlib.AsyncExitStack() as in_use:
+            if idle is not None:
+                # A long command keeps its sandbox from being stopped as idle.
+                await in_use.enter_async_context(idle.using(conv))
+            return await _proxy_fs_change(
+                session_id, method, path, body, conv, request, environment_id, publish_invalidation
+            )
+
+    async def _proxy_fs_change(
+        session_id: str,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        conv: Conversation,
+        request: Request | None,
+        environment_id: str,
+        publish_invalidation: bool,
+    ) -> Any:
+        """Send a write or a command to the runner; see :func:`_proxy_fs_response`."""
         if method == "PUT":
             # Reads can use the host tunnel, but saving needs a runner to
             # enforce the environment's write policy. Reconnect before saving

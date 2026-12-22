@@ -37,6 +37,7 @@ workspace: only the owner's workspace-relative reads reach the runner marked
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -367,6 +368,38 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://server") as c:
         yield c
+
+
+@pytest.mark.asyncio
+async def test_a_running_command_keeps_its_sandbox_from_being_stopped(
+    app: FastAPI, client: httpx.AsyncClient, runner_client: _RecordingRunnerClient
+) -> None:
+    """The command is counted as a use of the sandbox until the runner answers."""
+    in_use: list[str] = []
+    seen: list[list[str]] = []
+
+    class Idle:
+        @contextlib.asynccontextmanager
+        async def using(self, conv: Conversation) -> AsyncIterator[bool]:
+            in_use.append(conv.id)
+            yield False
+            in_use.clear()
+
+    app.state.idle_sandboxes = Idle()
+    post = runner_client.post
+
+    async def record(*args: Any, **kwargs: Any) -> httpx.Response:
+        seen.append(list(in_use))
+        return await post(*args, **kwargs)
+
+    runner_client.post = record  # type: ignore[method-assign]
+    resp = await client.post(
+        _SHELL_PATH,
+        json={"command": "make"},
+        headers={"X-Forwarded-Email": "real-owner@example.com"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert seen == [["conv_share"]] and in_use == []
 
 
 @pytest.mark.asyncio

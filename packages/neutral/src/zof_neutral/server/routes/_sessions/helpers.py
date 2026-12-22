@@ -86,6 +86,7 @@ from zof_neutral.native.permission_modes import (
     inherited_permission_mode,
 )
 from zof_neutral.native.session_todos import validate_session_todos
+from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
 from zof_neutral.policies.types import EvaluationContext
 from zof_neutral.runner.identity import (
     token_bound_runner_id,
@@ -8319,7 +8320,9 @@ async def _await_settled_managed_launch(launch: ManagedLaunch) -> None:
         raise ZofNeutralError(message, code=ErrorCode.RUNNER_UNAVAILABLE) from None
     if launch.error is not None:
         raise ZofNeutralError(
-            f"The session's managed sandbox failed to launch: {launch.error}",
+            launch.error
+            if launch.error == SANDBOXES_BUSY_MESSAGE
+            else f"The session's managed sandbox failed to launch: {launch.error}",
             code=ErrorCode.RUNNER_UNAVAILABLE,
         )
 

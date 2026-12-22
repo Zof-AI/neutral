@@ -19,6 +19,7 @@ import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useZofTranscriptBlocks, ZofCheckScope } from "./ZofCheckAction";
 import { startZofCheck, zofCommandTarget } from "@/lib/zofVerification";
 import { orderedTranscriptItemIds } from "@/lib/blocks";
+import { transcriptShowsSandboxFailure } from "@/lib/sandboxStatus";
 import { getCurrentAuthorId } from "@/lib/identity";
 import type {
   ComposerKeyboardEvent,
@@ -728,9 +729,11 @@ export function SideChatPane({
                 ))}
               </EditSentMessageContext.Provider>
               <WorkingIndicatorRow key={childId} show={showsWorkingRow} />
-              {!showsWorkingRow && launch !== null && (
-                <RunnerStartingIndicator variant="row" status={launch} />
-              )}
+              {!showsWorkingRow &&
+                launch !== null &&
+                !transcriptShowsSandboxFailure(blocks, launch) && (
+                  <RunnerStartingIndicator variant="row" status={launch} />
+                )}
               <div ref={bottomRef} />
             </div>
           )}

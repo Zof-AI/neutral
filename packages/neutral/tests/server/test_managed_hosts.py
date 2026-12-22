@@ -1639,7 +1639,8 @@ async def test_lifespan_gates_one_deployment_wide_managed_sandbox_reaper(
     async with app.router.lifespan_context(app):
         reaper = getattr(app.state, "managed_sandbox_reaper", None)
         assert isinstance(reaper, ManagedSandboxReaper)
-        assert reaper._sandbox_config is config
+        assert reaper._sandbox_config is app.state.sandbox_config
+        assert reaper._sandbox_config.configs is config.configs
         assert reaper._reap_offline is enabled
         assert reaper._task is not None
         assert not reaper._task.done()

@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunnerStartingIndicator } from "./ChatIndicators";
+import type { AnyBlock } from "@/lib/blocks";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { useChatStore } from "@/store/chatStore";
 import {
   TerminalFirstContextProvider,
@@ -47,7 +49,7 @@ afterEach(() => {
   cleanup();
   // The component reads sandboxStatus from the module-scoped store —
   // reset it so a stage set in one test can't leak into the next.
-  useChatStore.setState({ sandboxStatus: null });
+  useChatStore.setState({ sandboxStatus: null, blocks: [] });
 });
 
 describe("RunnerStartingIndicator", () => {
@@ -157,4 +159,26 @@ describe("RunnerStartingIndicator", () => {
       );
     },
   );
+
+  it("leaves a failure the transcript already shows to its one card", () => {
+    const error: AnyBlock = {
+      type: "error",
+      ctx: { agent: null, depth: 0, turn: 0, timestamp: 0, responseId: "startup", itemId: "e1" },
+      message: SANDBOXES_BUSY_MESSAGE,
+      source: "execution",
+      code: "sandbox_at_capacity",
+    };
+    useChatStore.setState({
+      sandboxStatus: { stage: "failed", error: SANDBOXES_BUSY_MESSAGE },
+      blocks: [error],
+    });
+    const { container, unmount } = renderWithContext("row", null);
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+
+    // A later failure for another reason is news.
+    useChatStore.setState({ sandboxStatus: { stage: "failed", error: "Spend limit reached" } });
+    renderWithContext("row", null);
+    expect(screen.getByTestId("sandbox-failed-indicator")).toBeInTheDocument();
+  });
 });

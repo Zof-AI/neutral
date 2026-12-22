@@ -637,11 +637,30 @@ tcp://docker-proxy:2375` with `allow_insecure_tcp: true`. The server refuses a
 
 **Capacity.** `max_concurrent` (default 4) caps the sandboxes running on one
 Docker host, counted across every session and every server instance on that
-daemon. A launch over the cap stops with `sandbox_at_capacity` ("try again
-shortly"); the session shows that message and can be retried when another
-session ends. `0` refuses every launch. Two server processes sharing a daemon
+daemon. Archiving a session stops its sandbox and frees the slot. A launch over
+the cap first stops the longest-idle sandbox: one unused for at least five
+minutes, with no turn, timer, command or background work running, no approval
+waiting and no open terminal. The server asks the sandbox's runner, and one that
+does not answer, or is too old to say, counts as working. When other programs
+run in the sandbox, such as a job or a dev server the agent left behind or a
+third-party local MCP server, or the server can't tell, it takes an hour without
+use, and sandboxes with none go first. The paused session says what was lost. A
+stopped sandbox keeps its files (its home, with the workspace) until its
+`max_lifetime_s` ends, and the session's next message starts it again with a new
+credential proxy. `/tmp`, `/var/tmp` and any program still running in it are
+lost. A sandbox that exits by itself, or with the Docker daemon, keeps its files
+the same way.
+If no sandbox
+can be stopped, the session says "All sandboxes are busy. Try again
+when one frees up." and can be retried in place; the server log names the limit
+(`sandbox_at_capacity`). `0` refuses every launch. Two server processes sharing a daemon
 can each pass the check at the same instant, so the cap can be exceeded by one
 per extra process.
+
+**Rolling back.** Server versions from before sandboxes could be stopped treat a
+stopped one as abandoned: their cleanup deletes it, files included, within
+minutes of starting. Before you roll back to one, send a message to each session
+whose files matter so its sandbox runs, or have the work pushed.
 
 **Isolation** (`sandbox.docker.runtime`). A container shares the host's
 kernel, and the server next to it holds the Docker socket, so the server
@@ -796,7 +815,7 @@ docker ps -a --filter label=neutral.zof.ai/instance=$(docker compose exec zof-ne
 | `runtime_unavailable` | `runtime: runsc` is set but gVisor isn't installed. |
 | `isolation_unavailable` | The daemon is plain rootful Docker without gVisor; install gVisor, use rootless Docker or `userns-remap`, or set `allow_shared_kernel`. |
 | `credential_env_refused` | `sandbox.docker.env` names a key or token, or a value holds URL credentials; remove it. |
-| `sandbox_at_capacity` | This Docker host already runs `max_concurrent` sandboxes; try again shortly. |
+| `sandbox_at_capacity` | This Docker host already runs `max_concurrent` sandboxes and none is idle; try again when one frees up. |
 | `server_container_not_found` | The configured or detected server container isn't on this daemon; set `server_container`. |
 | `server_url_unreachable` | `server_url` points at loopback, which inside a sandbox is the sandbox itself. |
 | `config_invalid` | A setting is wrong, e.g. an `env` name that isn't set on the server. |
