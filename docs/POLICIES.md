@@ -291,7 +291,7 @@ event.type != "tool_call" ? null
 
 Use a [sandbox](#enforce_sandbox) to limit what an agent can do.
 
-**Text typed into a terminal** with `sys_terminal_send` is judged as a command. Text left on the line, and keys that can change it (such as Tab or Up), ask for approval.
+**Text typed into a terminal** with `sys_terminal_send` is judged when it is submitted, together with what earlier sends left on the line. If the line isn't known, for example after Tab, Up or a person's typing, submitting it asks for approval. Keys that submit nothing don't ask. Typed text may be a password, so approval cards and reasons never show it.
 
 #### Which agents are checked before a command runs
 
@@ -299,8 +299,8 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 
 | Agent | Checked before a command runs? |
 |-------|--------------------------------|
-| Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes |
-| `claude-sdk`, `cursor`, `hermes`, `pi` | Yes |
+| Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes, except as noted below |
+| `claude-sdk`, `cursor`, `hermes`, `pi` | Yes, except as noted below |
 | `antigravity`, `openai-agents`, `open-responses` | Yes. They run commands only with Neutral's own tools |
 | `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
 | `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
@@ -308,6 +308,12 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 | Cursor, Goose, Kiro and Qwen Code in the terminal (`cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
 | `codex`, `kimi` | No |
 | `zof` | It has no shell |
+
+These agents aren't checked in some states:
+
+- **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted. The chat says so.
+- **`hermes` and `cursor`**: when they run without a Neutral server URL or a session ID.
+- **`cursor`**: on anything other than Linux and macOS.
 
 ### Safety
 

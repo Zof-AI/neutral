@@ -16529,3 +16529,31 @@ async def test_eager_mcp_cache_keeps_named_child_scope_after_revision_change(mon
             assert response.status_code == 200, response.text
             assert "Worker instructions." in recording.posted_bodies[-1]["instructions"]
             assert "Root instructions." not in recording.posted_bodies[-1]["instructions"]
+
+
+async def test_only_the_runner_says_what_a_terminal_send_adds_to() -> None:
+    sent: list[dict[str, Any]] = []
+
+    class _Server:
+        async def post(self, _url: str, *, json: dict[str, Any], timeout: Any) -> httpx.Response:
+            sent.append(json["event"]["data"])
+            return httpx.Response(200, json={"result": "POLICY_ACTION_ALLOW"})
+
+    class _Harness:
+        async def post(self, _url: str, *, json: dict[str, Any], timeout: Any) -> httpx.Response:
+            return httpx.Response(200)
+
+    claimed = {"parts": [], "escaped": False}
+    call = {"terminal": "bash", "session": "s1", "text": "f /"}
+    for name in ("sys_terminal_send", "Bash"):
+        await _evaluate_policy_via_zof_neutral(
+            server_client=_Server(),
+            harness_client=_Harness(),
+            conversation_id="conv_xyz",
+            evaluation_id="poleval_1",
+            phase="PHASE_TOOL_CALL",
+            data={"name": name, "arguments": call, "terminal_line": claimed},
+            terminal_registry=None,
+        )
+    assert sent[0]["terminal_line"] == {"parts": None, "escaped": False}
+    assert "terminal_line" not in sent[1]

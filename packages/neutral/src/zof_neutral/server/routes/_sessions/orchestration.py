@@ -527,6 +527,12 @@ from zof_neutral.telemetry.events import SessionCreatedEvent as _TelSessionCreat
 from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
+from zof_neutral.terminal_line import (
+    TERMINAL_LINE_KEY,
+    TERMINAL_LINE_PARAM,
+    is_terminal_send,
+    without_typed_text,
+)
 from zof_neutral.util.session_lifecycle import (
     CLOSED_LABEL_KEY,
     CLOSED_LABEL_VALUE,
@@ -3384,7 +3390,11 @@ async def _hold_native_ask_gate_impl(
     tool_name = data.get("name")
     tool_input = data.get("arguments")
     message = result.reason or "Approval required"
-    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    shown = {**data, "arguments": without_typed_text(tool_name, tool_input)}
+    shown.pop(TERMINAL_LINE_KEY, None)
+    card: dict[str, Any] = {
+        "content_preview": json.dumps(shown if is_terminal_send(tool_name) else data)
+    }
     asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
     arguments = tool_input if isinstance(tool_input, dict) else {}
     # The card already names OpenCode, so the policy's own name would only be noise.
@@ -12416,12 +12426,13 @@ async def _register_policy_elicitation(
         e.g. ``"elicit_a1b2c3..."``.
     """
     elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    shown = without_typed_text(tool_name, arguments)
     elicitation = ElicitationRequest(
         message=result.reason or "Approval required",
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=f"{tool_name}({json.dumps(arguments, ensure_ascii=False)})",
+        content_preview=f"{tool_name}({json.dumps(shown, ensure_ascii=False)})",
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -15776,7 +15787,12 @@ async def _handle_mcp_tools_call(
 
     raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
+    raw_line = params.get(TERMINAL_LINE_PARAM)
+    params = {
+        key: value
+        for key, value in params.items()
+        if key not in TURN_PARAMS and key != TERMINAL_LINE_PARAM
+    }
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")
@@ -15820,7 +15836,11 @@ async def _handle_mcp_tools_call(
         return _mcp_error_response(
             rpc_id, -32000, f"Session not found or has no agent: {session_id!r}"
         )
-    from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
+    from zof_neutral.server.mcp_identity import (
+        request_carried_turn_ids,
+        request_turn_id,
+        runner_authorized,
+    )
 
     # Only the session's runner may name the turn; any other caller's call is from no known turn.
     turn_id = request_turn_id(request, conv, raw_turn_id) if request is not None else None
@@ -15829,6 +15849,10 @@ async def _handle_mcp_tools_call(
         if request is not None
         else ()
     )
+
+    line_content: dict[str, Any] = {}
+    if raw_line is not None and request is not None and runner_authorized(request, conv):
+        line_content[TERMINAL_LINE_KEY] = raw_line
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
     if spec is None:
@@ -15953,7 +15977,7 @@ async def _handle_mcp_tools_call(
         # Re-evaluate policy on every retry; approval cannot override a denial.
         retry_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )
@@ -16015,7 +16039,7 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(rpc_id, -32000, connector_reason)
         call_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )

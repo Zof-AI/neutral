@@ -9,13 +9,18 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpcore
 import httpx
 
 from zof_neutral.policies.types import FAIL_CLOSED_PHASES
+from zof_neutral.runner.terminal_lines import terminal_line_for
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+
+if TYPE_CHECKING:
+    from zof_neutral.terminals.registry import TerminalRegistry
 
 _logger = logging.getLogger("zof_neutral.runner.app")
 
@@ -58,6 +63,7 @@ async def _evaluate_policy_via_zof_neutral(
     phase: str,
     data: dict[str, Any],
     on_delivery_failure: Callable[[str], Awaitable[None]] | None = None,
+    terminal_registry: TerminalRegistry | None = None,
 ) -> None:
     """
     Proxy a policy evaluation request from the harness to the Zof Neutral server.
@@ -95,6 +101,7 @@ async def _evaluate_policy_via_zof_neutral(
     :param data: Event data dict for the policy engine.
     :param on_delivery_failure: Called with *conversation_id* when the verdict
         cannot be delivered after retry; wired by callers to cancel the wedged turn.
+    :param terminal_registry: The runner's terminals, to say what a terminal send adds to.
     """
     # Default verdict on error / non-200 / timeout. Phase-aware: TOOL_CALL
     # fails CLOSED (this round-trip is the authoritative gate for
@@ -111,7 +118,15 @@ async def _evaluate_policy_via_zof_neutral(
     )
     verdict_data: _JsonObject | None = None
 
+    # Only the runner's own word on the line counts, not the harness's.
+    data = {key: value for key, value in data.items() if key != TERMINAL_LINE_KEY}
     try:
+        if phase == "PHASE_TOOL_CALL" and (
+            line := terminal_line_for(
+                terminal_registry, conversation_id, data.get("name"), data.get("arguments")
+            )
+        ):
+            data[TERMINAL_LINE_KEY] = line
         ap_resp = await server_client.post(
             f"/v1/sessions/{conversation_id}/policies/evaluate",
             json={

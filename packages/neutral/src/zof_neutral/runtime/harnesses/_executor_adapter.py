@@ -75,6 +75,7 @@ from zof_neutral.server.schemas import (
 )
 from zof_neutral.server.shown_requests import plan_asks_for_more
 from zof_neutral.telemetry.debug_logging import phase_scope
+from zof_neutral.terminal_line import without_typed_text
 
 _logger = logging.getLogger(__name__)
 
@@ -1046,7 +1047,7 @@ class ExecutorAdapter(HarnessApp):
         """
         # Sent whole: the server shortens what the card shows and keeps the rest to open.
         try:
-            preview = json.dumps(tool_input, ensure_ascii=False)
+            preview = json.dumps(without_typed_text(tool_name, tool_input), ensure_ascii=False)
         except (TypeError, ValueError):
             preview = repr(tool_input)
 

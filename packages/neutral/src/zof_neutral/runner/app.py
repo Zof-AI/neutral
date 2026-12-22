@@ -6525,6 +6525,7 @@ def create_runner_app(
                 turn_id=relay_turn,
                 carried_turn_ids=relay_carried,
                 runner_named_turn=_runner_names_turns,
+                terminal_registry=terminal_registry,
             ).call_tool(relay_spec, name, arguments)
             try:
                 return cast(_JsonObject, _json.loads(result_str))
@@ -8402,6 +8403,7 @@ def create_runner_app(
                                                 evaluation_id=_eval_id,
                                                 phase=_eval_phase,
                                                 data=_eval_data,
+                                                terminal_registry=terminal_registry,
                                                 # A dead verdict-delivery channel
                                                 # parks the harness turn forever;
                                                 # route it to the recovery entry,

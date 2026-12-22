@@ -36,6 +36,7 @@ from zof_neutral.native import owner_claim
 from zof_neutral.runner.identity import strip_runner_auth_secrets
 from zof_neutral.telemetry.debug_logging import debug_event
 from zof_neutral.telemetry.process_logging import redact_log_text
+from zof_neutral.terminal_line import EMPTY_LINE, UNKNOWN_LINE, TerminalLine, read_send
 from zof_neutral.util.platform import IS_WINDOWS
 from zof_neutral.util.tmux_compat import tmux_unavailable_reason
 
@@ -350,6 +351,9 @@ _TMUX_PROBE_START_FAILURE_BACKOFF_SECONDS = 1.0
 # A watcher whose last capture is older than this has stalled or stopped, so its
 # view of the screen no longer says whether the pane is producing output.
 _SCREEN_WATCH_STALE_SECONDS = 10.0
+
+# Focus and mouse reports, which a browser sends without anyone typing.
+_TERMINAL_REPORT_RE = re.compile(rb"\x1b\[(?:[IO]|<[\d;]+[Mm])")
 
 # Process creation can fail temporarily while the host is under resource
 # pressure. Only those errno values leave terminal liveness unknown; permanent
@@ -1286,6 +1290,12 @@ class TerminalInstance:
     # the runner's own; see :mod:`zof_neutral.inner.session_user`.
     session_user: SessionUser | None = None
     running: bool = False
+    # What the next send adds to, so a command typed in pieces is judged whole.
+    line: TerminalLine = field(default=EMPTY_LINE, init=False, repr=False)
+    # The line each send was judged with, until that send runs; ``None`` when they differ.
+    _judged_lines: dict[int, TerminalLine | None] = field(
+        default_factory=dict, init=False, repr=False
+    )
     launch_cwd: str | None = None
     # Runtime-owned observation; never part of the portable terminal spec.
     program_status_app: str | None = None
@@ -1361,6 +1371,25 @@ class TerminalInstance:
     def tmux_target(self) -> str:
         """The tmux target for send-keys/capture-pane (always 'main')."""
         return "main"
+
+    def line_to_judge(self, text: str | None, keys: str) -> TerminalLine:
+        """Return the line a send adds to, and remember it was judged with that line."""
+        line, call = self.line, hash((text, keys))
+        self._judged_lines[call] = line if self._judged_lines.get(call, line) == line else None
+        return line
+
+    def changed_since_judged(self, text: str | None, keys: str) -> bool:
+        """Whether a send would submit something other than what was judged."""
+        judged = self._judged_lines.pop(hash((text, keys)), self.line)
+        if judged == self.line:
+            return False
+        send = read_send(self.line, text, keys)
+        return bool(send.submitted) or not send.complete
+
+    def note_typed_by_person(self, data: bytes) -> None:
+        """Forget the line once a person types on it; Enter leaves it empty."""
+        if typed := _TERMINAL_REPORT_RE.sub(b"", data):
+            self.line = EMPTY_LINE if typed.endswith(b"\r") else UNKNOWN_LINE
 
     def note_client_interaction(self) -> None:
         """Record that a web client just interacted with this terminal.
@@ -1910,6 +1939,8 @@ class TerminalInstance:
 
         if self.running:
             return
+        self.line = EMPTY_LINE
+        self._judged_lines.clear()
         self._release_exec_launcher()
         self._last_exit_snapshot = None
         self._last_exit_status = None
@@ -2137,6 +2168,9 @@ class TerminalInstance:
         # The pane is about to repaint, so pull a quiesced watcher back to its
         # base interval before the output arrives rather than after.
         self.wake_idle_watcher()
+        after = read_send(self.line, text, keys).line
+        # Until all of it is delivered, nobody knows what the line holds.
+        self.line = UNKNOWN_LINE
         try:
             if text:
                 for start in range(0, len(text), _SEND_KEYS_LITERAL_CHARS_PER_CALL):
@@ -2164,6 +2198,7 @@ class TerminalInstance:
                 )
             }
 
+        self.line = after
         return {"status": "sent"}
 
     async def read(self, scrollback: int = 0, *, join_wrapped: bool = False) -> TerminalResult:

@@ -13,12 +13,13 @@ import posixpath
 import re
 import shlex
 from collections.abc import Callable, Collection
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
-from zof_neutral.policies.builtins._shell_calls import shell_call
-from zof_neutral.policies.builtins._shell_nesting import nested_commands
+from zof_neutral.policies.builtins._shell_calls import shell_call, without_typed_reason
+from zof_neutral.policies.builtins._shell_nesting import nested_commands, stricter
 from zof_neutral.policies.builtins.safety import NATIVE_WRITE_TOOLS
+from zof_neutral.policies.schema import PolicyResponse
 
 # Heterogeneous JSON-shaped maps — the V0 policy event + decision payloads.
 _Json: TypeAlias = dict[str, Any]  # type: ignore[explicit-any]
@@ -411,6 +412,8 @@ def blast_radius(
             f"blast_radius: risky_action must be 'ASK' or 'DENY', got {risky_action!r}"
         )
 
+    risky: Literal["ASK", "DENY"] = "ASK" if normalized_risky_action == "ASK" else "DENY"
+
     def _evaluate(event: _Json, config: _Json) -> _Json:  # noqa: ARG001
         """
         Classify a ``sys_os_shell`` command by blast radius.
@@ -424,7 +427,19 @@ def blast_radius(
         call = shell_call(data, _SHELL_TOOLS) if isinstance(data, dict) else None
         if call is None:
             return _ALLOW
-        command = call.command
+        verdict: PolicyResponse | None = None
+        for command in call.commands:
+            verdict = stricter(verdict, _judge(command))
+        if not call.complete:
+            verdict = stricter(verdict, _unread("\n".join(call.commands)))
+        verdict = without_typed_reason(call, verdict)
+        return dict(verdict) if verdict else _ALLOW
+
+    def _unread(command: str) -> PolicyResponse:
+        reason = "Part of this command could not be read, so it needs approval"
+        return {"result": risky, "reason": f"{reason}: {command!r}"}
+
+    def _judge(command: str) -> PolicyResponse | None:
         # rm + git push are classified by flag/refspec-robust helpers (a regex
         # missed split/long rm flags, root children, and force/delete refspecs);
         # the remaining regex patterns cover git-reset / gh / infra tools.
@@ -438,20 +453,15 @@ def blast_radius(
             sev for stmt in statements for sev in (_rm_severity(stmt), _push_severity(stmt))
         }
         if "DENY" in severities or _any_match(_DENY_PATTERNS, texts):
-            return _decision("DENY", f"{deny_reason} (irreversible: {command!r})")
+            return {"result": "DENY", "reason": f"{deny_reason} (irreversible: {command!r})"}
         if gate_pushes and ("ASK" in severities or _any_match(_ASK_PATTERNS, texts)):
             reason = (
                 "High-blast-radius command needs approval"
                 if normalized_risky_action == "ASK"
                 else deny_reason
             )
-            return _decision(normalized_risky_action, f"{reason}: {command!r}")
-        if not (nested.complete and call.complete):
-            return _decision(
-                normalized_risky_action,
-                f"Part of this command could not be read, so it needs approval: {command!r}",
-            )
-        return _ALLOW
+            return {"result": risky, "reason": f"{reason}: {command!r}"}
+        return None if nested.complete else _unread(command)
 
     return _evaluate
 

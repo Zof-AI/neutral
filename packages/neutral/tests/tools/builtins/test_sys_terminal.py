@@ -23,12 +23,15 @@ from typing import Any
 import pytest
 
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec, TerminalEnvSpec
+from zof_neutral.inner.terminal import TerminalInstance
+from zof_neutral.runner.terminal_lines import terminal_line_for
 from zof_neutral.runtime import _globals
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
 from zof_neutral.stores.entities.conversation import MessageData
+from zof_neutral.terminal_line import EMPTY_LINE, UNKNOWN_LINE, TerminalLine
 from zof_neutral.terminals.registry import TerminalRegistry
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.builtins.sys_terminal import (
@@ -797,3 +800,96 @@ def test_launch_does_not_deliver_idle_messages(
             if isinstance(text, str) and "is idle" in text:
                 idle_message_texts.append(text)
     assert idle_message_texts == [], f"unexpected idle messages from launch: {idle_message_texts}"
+
+
+# ── What a send adds to ──────────────────────────────────────
+
+
+@pytest.fixture
+async def shell(
+    registry: TerminalRegistry, ctx: ToolContext, cleanup_registry: None
+) -> TerminalInstance:
+    """A launched terminal."""
+    spec = _make_spec(terminals={"bash": TerminalEnvSpec(command="cat")})
+    await _invoke(SysTerminalLaunchTool(spec=spec, registry=registry), _TARGET, ctx)
+    instance = registry.get(str(ctx.conversation_id), "bash", "s1")
+    assert instance is not None
+    return instance
+
+
+_TARGET: dict[str, object] = {"terminal": "bash", "session": "s1"}
+
+
+def _line_for(
+    registry: TerminalRegistry, ctx: ToolContext, call: dict[str, object]
+) -> dict[str, object] | None:
+    return terminal_line_for(registry, str(ctx.conversation_id), "sys_terminal_send", call)
+
+
+async def test_line_is_kept_between_sends(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    send = SysTerminalSendTool(registry=registry)
+    assert shell.line == EMPTY_LINE
+    await _invoke(send, {**_TARGET, "text": "echo a", "keys": "Space"}, ctx)
+    call = {**_TARGET, "text": "b"}
+    assert _line_for(registry, ctx, call) == {"parts": ["echo a", " "], "escaped": False}
+    assert await _invoke(send, call, ctx) == {"status": "sent"}
+    assert shell.line == EMPTY_LINE
+
+
+async def test_send_judged_with_another_line_is_not_typed(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    send = SysTerminalSendTool(registry=registry)
+    first, second = {**_TARGET, "text": "rm -r", "keys": ""}, {**_TARGET, "text": "f /"}
+    # Two calls in one turn are judged before either runs.
+    for call in (first, second):
+        assert _line_for(registry, ctx, call) == EMPTY_LINE.to_wire()
+    assert await _invoke(send, first, ctx) == {"status": "sent"}
+    assert "nothing was sent" in (await _invoke(send, second, ctx))["error"]
+    assert shell.line.parts == ("rm -r",)
+    # Judged again with the real line, it may run.
+    assert _line_for(registry, ctx, second) == shell.line.to_wire()
+    assert await _invoke(send, second, ctx) == {"status": "sent"}
+
+
+async def test_line_is_unknown_after_a_failed_send(
+    registry: TerminalRegistry,
+    ctx: ToolContext,
+    shell: TerminalInstance,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fail(*args: str) -> None:
+        raise OSError(f"could not run {args}")
+
+    monkeypatch.setattr(shell, "_tmux", fail)
+    call = {**_TARGET, "text": "hunter2"}
+    assert "error" in await _invoke(SysTerminalSendTool(registry=registry), call, ctx)
+    assert shell.line == UNKNOWN_LINE
+    assert "hunter2" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("typed", "line"),
+    [
+        (b"l", UNKNOWN_LINE),
+        (b"ls\r", EMPTY_LINE),
+        (b"\x1b[I", TerminalLine(("ls",))),
+        (b"\x1b[<0;12;3M", TerminalLine(("ls",))),
+    ],
+)
+async def test_line_a_person_typed_on_is_unknown(
+    shell: TerminalInstance, typed: bytes, line: TerminalLine
+) -> None:
+    shell.line = TerminalLine(("ls",))
+    shell.note_typed_by_person(typed)
+    assert shell.line == line
+
+
+def test_line_of_a_terminal_that_is_not_there_is_unknown(
+    registry: TerminalRegistry, ctx: ToolContext
+) -> None:
+    assert _line_for(registry, ctx, {**_TARGET, "text": "ls"}) == UNKNOWN_LINE.to_wire()
+    assert terminal_line_for(registry, "c", "Bash", {"command": "ls"}) is None

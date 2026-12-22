@@ -12,60 +12,80 @@ from typing import TypeGuard
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
 from zof_neutral.policies.builtins._shell_nesting import stricter, strictest_verdict
 from zof_neutral.policies.schema import PolicyResponse
+from zof_neutral.terminal_line import (
+    TERMINAL_LINE_KEY,
+    TERMINAL_SEND_TOOL,
+    TYPED_TEXT,
+    TerminalLine,
+    read_send,
+)
 
-TERMINAL_SEND_TOOL = "sys_terminal_send"
+# What a call may name its command, lowercased and without ``_`` or ``-``. Most use
+# ``command``, Copilot ``fullCommandText``, Antigravity ``CommandLine`` and Codex ``cmd``.
+_COMMAND_ARGUMENTS = frozenset(
+    {"command", "commands", "fullcommand", "fullcommandtext", "commandline", "commandtext"}
+    | {"cmd", "cmds", "cmdline", "argv", "script", "shellcommand"}
+)
+_ARGS_ARGUMENTS = frozenset({"args", "arguments", "commandargs"})
+_MAX_ARGUMENT_DEPTH = 6
 
-# Where each harness puts the command: most use ``command``, Copilot ``fullCommandText``,
-# Antigravity ``CommandLine`` and Codex unified exec ``cmd``.
-COMMAND_ARGUMENTS = ("command", "fullCommandText", "CommandLine", "commandLine", "cmd")
-
-_SUBMIT_KEYS = frozenset({"enter", "kpenter", "c-m", "c-j"})
-# Keys that can't put text on the line. Any other key may, by completing it, recalling an
-# earlier command or typing a letter.
-_CLEARING_KEYS = frozenset({"c-c", "c-d", "c-l", "c-u", "c-z"})
-_UNTYPED_RE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]|(?:^|\n)\^|!(?![\s=(]|$)")
+# The kinds an ACP agent may declare for something other than a command.
+_KINDS_WITHOUT_A_COMMAND = frozenset(
+    {"read", "edit", "delete", "move", "search", "think", "fetch", "switch_mode"}
+)
+_COMMAND_KIND = "execute"
 
 
 @dataclass(frozen=True)
 class ShellCall:
-    """A shell tool call's command, and whether that is all of what may run."""
+    """
+    What a tool call may run.
 
-    command: str
+    :param commands: Each command it may run; empty when it runs none.
+    :param complete: Whether those are all it may run.
+    :param typed: Whether they were typed into a terminal, where they may be a password.
+    """
+
+    commands: tuple[str, ...]
     complete: bool = True
+    typed: bool = False
 
 
 def shell_call(
     data: Mapping[str, object], tools: Collection[str] = SHELL_TOOLS
 ) -> ShellCall | None:
     """
-    Read the command out of a tool call.
+    Read what a tool call would run.
 
     :param data: The tool call, ``{"name": ..., "arguments": ..., "kind": ...}``. ``kind`` is
         what an ACP agent declares the call to be; its name is free text.
     :param tools: The shell tools the caller acts on, by name or declared kind.
-    :returns: The command, or ``None`` when this isn't a shell call or carries no command.
+    :returns: The commands, or ``None`` when this isn't a shell call.
     """
-    name, kind = data.get("name"), data.get("kind")
-    declared = isinstance(kind, str) and kind in tools
-    if not declared and not (isinstance(name, str) and name in tools):
+    name, arguments = data.get("name"), data.get("arguments")
+    if name == TERMINAL_SEND_TOOL and TERMINAL_SEND_TOOL in tools:
+        given = arguments if isinstance(arguments, dict) else {}
+        line = TerminalLine.from_wire(data.get(TERMINAL_LINE_KEY))
+        send = read_send(line, given.get("text"), given.get("keys", "Enter"))
+        return ShellCall(send.submitted, send.complete, typed=True)
+    named = isinstance(name, str) and name in tools
+    kind = data.get("kind")
+    if not named and ("kind" not in data or _COMMAND_KIND not in tools):
         return None
-    found = data.get("arguments")
-    arguments = found if isinstance(found, dict) else {}
-    if name == TERMINAL_SEND_TOOL:
-        return _typed_text(arguments)
-    command = _command_text(arguments, with_args=declared)
-    if command is not None and command.strip():
-        return ShellCall(command)
-    # The agent says it runs a command but not which one.
-    return ShellCall(command or "", complete=False) if declared else None
+    kind = kind.strip().lower() if isinstance(kind, str) else ""
+    found = _find_commands(arguments)
+    if named or kind == _COMMAND_KIND:
+        # A shell call that doesn't give its command still runs one.
+        return ShellCall(found.commands, found.complete and bool(found.commands))
+    if not found.present:
+        return None
+    # What an agent calls a read may still be a command such as ``cat``, so it is judged too.
+    return ShellCall(found.commands, found.complete and kind in _KINDS_WITHOUT_A_COMMAND)
 
 
 def may_run_a_command(data: Mapping[str, object]) -> bool:
-    """Whether a call :func:`shell_call` can't read may still run a command."""
-    name, arguments = data.get("name"), data.get("arguments")
-    return (isinstance(name, str) and name in SHELL_TOOLS) or (
-        isinstance(arguments, dict) and any(key in arguments for key in COMMAND_ARGUMENTS)
-    )
+    """Whether a call :func:`shell_call` takes for another tool may still run a command."""
+    return _find_commands(data.get("arguments")).present
 
 
 def judge_shell_call(
@@ -74,47 +94,86 @@ def judge_shell_call(
     unreadable: PolicyResponse,
 ) -> PolicyResponse | None:
     """Return the strictest verdict on *call*, *unreadable* standing in for an allow."""
-    verdict = strictest_verdict(call.command, judge, unreadable) if call.command.strip() else None
-    return verdict if call.complete else stricter(verdict, unreadable)
+    verdict: PolicyResponse | None = None
+    for command in call.commands:
+        verdict = stricter(verdict, strictest_verdict(command, judge, unreadable))
+    if not call.complete:
+        verdict = stricter(verdict, unreadable)
+    return without_typed_reason(call, verdict)
 
 
-def _command_text(arguments: Mapping[str, object], *, with_args: bool) -> str | None:
-    for key in COMMAND_ARGUMENTS:
-        value = arguments.get(key)
-        if isinstance(value, str):
-            rest = arguments.get("args") if with_args else None
-            return f"{value} {shlex.join(rest)}" if _is_argv(rest) else value
-        if _is_argv(value):
-            return shlex.join(value)
-    return None
+def without_typed_reason(call: ShellCall, verdict: PolicyResponse | None) -> PolicyResponse | None:
+    """Replace a reason that may quote text typed in a terminal."""
+    if verdict is None or not call.typed or not verdict.get("reason"):
+        return verdict
+    asks = verdict["result"] == "ASK"
+    ending = "needs approval." if asks else "is not allowed by this policy."
+    return {**verdict, "reason": f"{TYPED_TEXT.capitalize()} {ending}"}
+
+
+@dataclass(frozen=True)
+class _Found:
+    commands: tuple[str, ...]
+    # Whether any argument may hold a command, read or not.
+    present: bool
+    complete: bool
+
+
+def _find_commands(arguments: object) -> _Found:
+    """Read every argument that may hold a command, at any level."""
+    commands: list[str] = []
+    present, complete = False, True
+
+    def visit(value: object, depth: int) -> None:
+        nonlocal present, complete
+        if not isinstance(value, dict | list) or not value:
+            return
+        if depth > _MAX_ARGUMENT_DEPTH:
+            present, complete = True, False
+            return
+        if isinstance(value, list):
+            for item in value:
+                visit(item, depth + 1)
+            return
+        rest = [item for key, item in value.items() if _plain(key) in _ARGS_ARGUMENTS]
+        for key, item in value.items():
+            if _plain(key) in _COMMAND_ARGUMENTS:
+                present = True
+                several = _plain(key) in {"commands", "cmds"}
+                read = [] if item is None else _joined(item, rest, several=several)
+                complete = complete and read is not None
+                commands.extend(read or ())
+            visit(item, depth + 1)
+
+    visit(arguments, 0)
+    return _Found(tuple(dict.fromkeys(commands)), present, complete)
+
+
+def _plain(key: object) -> str:
+    return re.sub(r"[_-]", "", key).lower() if isinstance(key, str) else ""
+
+
+def _joined(value: object, rest: list[object], *, several: bool) -> list[str] | None:
+    """Return the commands in *value*, each with its *rest*, or ``None`` when unreadable."""
+    if isinstance(value, str):
+        found = [value] if value.strip() else []
+    elif _is_argv(value):
+        # A list may be one command's words or several commands.
+        found = [*value, shlex.join(value)] if several else [shlex.join(value)]
+    else:
+        return None
+    for args in rest:
+        if isinstance(args, str):
+            found = [f"{command} {args}" for command in found]
+        elif _is_argv(args):
+            found = [f"{command} {shlex.join(args)}" for command in found]
+        elif args is not None and args != []:
+            return None
+    return found
 
 
 def _is_argv(value: object) -> TypeGuard[list[str]]:
     return isinstance(value, list) and bool(value) and all(isinstance(v, str) for v in value)
-
-
-def _typed_text(arguments: Mapping[str, object]) -> ShellCall:
-    """Read text typed into a terminal as the command it submits.
-
-    Text left on the line, and keys that may change it, can't be judged from one call.
-    """
-    text = arguments.get("text")
-    keys = arguments.get("keys", "Enter")
-    if not isinstance(keys, str) or not isinstance(text, str | None):
-        # The tool refuses these, so nothing is typed.
-        return ShellCall("")
-    typed = (text or "").replace("\r", "\n")
-    pressed = [key.lower() for key in keys.split()]
-    left_on_line = bool(typed.rpartition("\n")[2]) and not _SUBMIT_KEYS.intersection(pressed)
-    continued = typed.rstrip("\n").endswith("\\")
-    known_keys = _SUBMIT_KEYS.union(_CLEARING_KEYS).issuperset(pressed)
-    return ShellCall(
-        typed,
-        complete=known_keys
-        and not left_on_line
-        and not continued
-        and _UNTYPED_RE.search(typed) is None,
-    )
 
 
 class CommandCheck(Enum):

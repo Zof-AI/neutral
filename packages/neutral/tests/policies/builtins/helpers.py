@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from zof_neutral.policies.schema import PolicyEvent
+from zof_neutral.terminal_line import EMPTY_LINE, TERMINAL_LINE_KEY, TERMINAL_SEND_TOOL
 
 
 def tool_call_event(
@@ -31,10 +32,13 @@ def tool_call_event(
         ``{"gdrive_created_file_ids": ["1AbC"]}``. ``None`` means empty.
     :returns: A ``tool_call`` event dict.
     """
+    data: dict[str, Any] = {"name": tool, "arguments": arguments}  # type: ignore[explicit-any]
+    if tool == TERMINAL_SEND_TOOL:
+        data[TERMINAL_LINE_KEY] = EMPTY_LINE.to_wire()
     return {
         "type": "tool_call",
         "target": tool,
-        "data": {"name": tool, "arguments": arguments},
+        "data": data,
         "context": {"actor": {}, "usage": {}},
         "session_state": session_state or {},
     }

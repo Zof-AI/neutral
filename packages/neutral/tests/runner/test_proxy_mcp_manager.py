@@ -35,6 +35,8 @@ from zof_neutral.runner.mcp_manager import McpSchemasResult
 from zof_neutral.runner.proxy_mcp_manager import ProxyMcpManager
 from zof_neutral.runner.tool_dispatch import execute_tool
 from zof_neutral.spec.types import AgentSpec, MCPServerConfig
+from zof_neutral.terminal_line import TERMINAL_LINE_PARAM, UNKNOWN_LINE
+from zof_neutral.terminals.registry import TerminalRegistry
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -978,3 +980,17 @@ async def test_reattach_uses_new_connection_without_disrupting_shared_requests()
             handler.cancel()
         await asyncio.gather(*handlers, return_exceptions=True)
         pending_approvals.reset_for_tests()
+
+
+async def test_terminal_send_says_what_it_adds_to() -> None:
+    result = {"content": [{"type": "text", "text": "ok"}]}
+    transport = _StubTransport([_json_resp({"jsonrpc": "2.0", "result": result})] * 2)
+    client = httpx.AsyncClient(transport=transport, base_url="http://ap-server")
+    manager = ProxyMcpManager("conv_test", client, terminal_registry=TerminalRegistry())
+    call = {"terminal": "bash", "session": "s1", "text": "ls"}
+    await manager.call_tool(None, "sys_terminal_send", call)
+    await manager.call_tool(None, "sys_os_shell", {"command": "ls"})
+    sent, other = (made.body["params"] for made in transport.calls)
+    assert sent[TERMINAL_LINE_PARAM] == UNKNOWN_LINE.to_wire()
+    assert sent["arguments"] == call
+    assert TERMINAL_LINE_PARAM not in other

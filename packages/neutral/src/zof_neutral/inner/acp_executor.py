@@ -1200,7 +1200,7 @@ class AcpExecutor(Executor):
         """Remember the kind declared for a call; one declared a command stays one."""
         kind = update.get("kind")
         if isinstance(kind, str) and self._tool_kinds.get(call_id) != _TOOL_KIND_EXECUTE:
-            self._tool_kinds[call_id] = kind
+            self._tool_kinds[call_id] = kind.strip().lower()
 
     def _policy_tool_call(
         self, params: _AcpJsonObject, tool_name: str, tool_input: _AcpJsonObject
@@ -1214,8 +1214,9 @@ class AcpExecutor(Executor):
             self._tool_kinds.get(call_id) if isinstance(call_id, str) else None,
         )
         declared = [kind for kind in kinds if isinstance(kind, str) and kind]
-        if declared:
-            call["kind"] = _TOOL_KIND_EXECUTE if _TOOL_KIND_EXECUTE in declared else declared[0]
+        runs_a_command = any(kind.strip().lower() == _TOOL_KIND_EXECUTE for kind in declared)
+        # ACP takes a missing kind as "other", which may be anything.
+        call["kind"] = _TOOL_KIND_EXECUTE if runs_a_command else (*declared, "other")[0]
         return call
 
     @property

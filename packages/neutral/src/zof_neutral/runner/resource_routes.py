@@ -1284,6 +1284,7 @@ def register_resource_routes(
             tmux_target=entry.instance.tmux_target,
             read_only=read_only,
             on_client_interaction=entry.instance.note_client_interaction,
+            on_typed=entry.instance.note_typed_by_person,
             why_typing_ended=None if read_only else why_ended,
         )
 

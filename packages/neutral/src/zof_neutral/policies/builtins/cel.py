@@ -391,10 +391,10 @@ def _shell_commands(data: Mapping[str, object]) -> dict[str, object]:
     call = shell_call(data)
     if call is None:
         return {"shell_commands": [], "shell_commands_complete": not may_run_a_command(data)}
-    found = nested_commands(call.command)
+    found = [nested_commands(command) for command in call.commands]
     return {
-        "shell_commands": [nested.text for nested in found.commands],
-        "shell_commands_complete": found.complete and call.complete,
+        "shell_commands": [nested.text for line in found for nested in line.commands],
+        "shell_commands_complete": call.complete and all(line.complete for line in found),
     }
 
 

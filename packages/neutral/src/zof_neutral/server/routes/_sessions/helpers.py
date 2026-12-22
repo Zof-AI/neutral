@@ -392,6 +392,7 @@ from zof_neutral.stores.host_store import Host, HostStore
 from zof_neutral.stores.mcp_selection import mcp_selection_revision
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY
 from zof_neutral.util.cost_plan import (
     COST_CONTROL_LABEL_NAMESPACE,
     reserved_cost_control_keys,
@@ -11282,6 +11283,8 @@ def _build_evaluation_context(
         # An ACP agent's tool name is free text; the kind it declares says what the call is.
         if isinstance(kind := structured_data.get("kind"), str):
             content["kind"] = kind
+        if TERMINAL_LINE_KEY in structured_data:
+            content[TERMINAL_LINE_KEY] = structured_data[TERMINAL_LINE_KEY]
         return EvaluationContext(
             phase=phase,
             content=content,

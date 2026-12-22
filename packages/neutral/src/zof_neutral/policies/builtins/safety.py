@@ -20,7 +20,7 @@ from zof_neutral.native.permission_modes import (
     OPENCODE_OWN_TOOL_PREFIX,
 )
 from zof_neutral.policies.builtins._shell import SHELL_TOOLS
-from zof_neutral.policies.builtins._shell_calls import TERMINAL_SEND_TOOL, shell_call
+from zof_neutral.policies.builtins._shell_calls import shell_call
 from zof_neutral.policies.schema import (
     PolicyCallable,
     PolicyEvent,
@@ -32,6 +32,7 @@ from zof_neutral.stores.entities.scheduled_task import (
     DEFAULT_AUTOMATION_PROJECT_NAME,
     create_uses_default_automation_project,
 )
+from zof_neutral.terminal_line import TERMINAL_SEND_TOOL, TYPED_TEXT
 
 _ALLOW: PolicyResponse = {"result": "ALLOW"}
 
@@ -324,8 +325,8 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
     if call is not None or tool in _all_os_tools or tool in SHELL_TOOLS:
         args = data.get("arguments", {})
         # Build a short preview of what the tool is doing.
-        if tool != TERMINAL_SEND_TOOL and (call is not None or tool in SHELL_TOOLS):
-            preview = call.command if call is not None else ""
+        if call is not None and not call.typed:
+            preview = "\n".join(call.commands)
         elif tool in ("Grep", "Glob", "search_files", "grep", "glob"):
             preview = args.get("pattern", "") if isinstance(args, dict) else ""
         elif tool == "execute_code":
@@ -333,15 +334,14 @@ def ask_on_os_tools(event: PolicyEvent) -> PolicyResponse:
             preview = code[:80] if isinstance(code, str) else ""
         elif tool in _SYS_TERMINAL_TOOLS:
             # Name the target instance, e.g. ``bash/s1``, then the launch
-            # overrides or the typed text and keys. Like the tool, a send
-            # with no ``keys`` presses ``Enter`` and ``keys=''`` presses none.
+            # overrides. Typed text and keys may be a password, so they stay out.
             terminal_args = args if isinstance(args, dict) else {}
             parts = [f"{terminal_args.get('terminal', '')}/{terminal_args.get('session', '')}"]
-            for key in ("cwd", "sandbox", "text"):
+            for key in ("cwd", "sandbox"):
                 if key in terminal_args:
                     parts.append(f"{key}={terminal_args[key]!r}")
-            if tool == "sys_terminal_send":
-                parts.append(f"keys={terminal_args.get('keys', 'Enter')!r}")
+            if tool == TERMINAL_SEND_TOOL:
+                parts.append(TYPED_TEXT)
             preview = " ".join(parts)
         else:
             # Zof Neutral tools use ``path``; Claude native tools use ``file_path``,

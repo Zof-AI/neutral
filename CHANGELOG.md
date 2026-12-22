@@ -31,6 +31,12 @@ Unreleased until it ships to `main`.
   text typed into a terminal with `sys_terminal_send`.
   [docs/POLICIES.md](docs/POLICIES.md) lists which agents are checked before a
   command runs.
+- These policies judge every argument that may hold a command, and ask when one
+  can't be read. An ACP call of an unknown kind asks only when it carries a
+  command.
+- A command typed into a terminal in several sends is judged whole when it is
+  submitted. Keys that submit nothing, such as arrows, no longer ask. Approval
+  cards and reasons no longer show text typed into a terminal.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

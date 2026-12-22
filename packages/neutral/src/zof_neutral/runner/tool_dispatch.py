@@ -80,6 +80,7 @@ from zof_neutral.runner.journal_tools import (
 )
 from zof_neutral.runner.session_requests import remember_session_host
 from zof_neutral.runner.space_tools import SPACE_TOOL_NAMES, execute_space_tool
+from zof_neutral.runner.terminal_lines import terminal_line_for
 from zof_neutral.runtime.mcp_tool_result import encode_mcp_image_result, native_image_payload
 from zof_neutral.spec.types import MEMORY_TOOL_NAMES
 from zof_neutral.stores.entities.scheduled_task import (
@@ -87,6 +88,7 @@ from zof_neutral.stores.entities.scheduled_task import (
     create_uses_default_automation_project,
 )
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
+from zof_neutral.terminal_line import TERMINAL_LINE_KEY
 from zof_neutral.tools import ToolManager
 from zof_neutral.tools.base import Tool, ToolContext
 from zof_neutral.tools.browser_agent_tools import ADVANCED_BROWSER_TOOL_NAMES
@@ -10767,6 +10769,7 @@ async def _evaluate_async_tool_call_policy(
     *,
     server_client: httpx.AsyncClient,
     conversation_id: str,
+    terminal_registry: TerminalRegistry | None = None,
 ) -> bool:
     """
     Evaluate PHASE_TOOL_CALL policy for an out-of-turn background dispatch.
@@ -10794,11 +10797,14 @@ async def _evaluate_async_tool_call_policy(
                 arguments_dict = {}
         except (json.JSONDecodeError, ValueError):
             arguments_dict = {}
+        data: _JsonObject = {"name": tool_name, "arguments": arguments_dict}
+        if line := terminal_line_for(
+            terminal_registry, conversation_id, tool_name, arguments_dict
+        ):
+            data[TERMINAL_LINE_KEY] = line
         resp = await server_client.post(
             f"{_session_url(conversation_id)}/policies/evaluate",
-            json={
-                "event": {"type": phase, "data": {"name": tool_name, "arguments": arguments_dict}}
-            },
+            json={"event": {"type": phase, "data": data}},
             timeout=_ASK_GATE_DELIVERY_TIMEOUT,
         )
         if resp.status_code == 200:
@@ -10926,6 +10932,7 @@ def _spawn_async_tool(
                     target_args,
                     server_client=server_client,
                     conversation_id=conversation_id,
+                    terminal_registry=terminal_registry,
                 )
                 if not allowed:
                     result = "[Result suppressed by policy: PHASE_TOOL_CALL denied]"
