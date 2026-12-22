@@ -177,3 +177,36 @@ def test_executor_spawned_before_a_key_launch_reads_the_key_bridge(hosted: Path)
     assert bridge_dir.parent == codex_native_bridge.key_bridge_root()
     assert executor._bridge_dir == bridge_dir
     assert read_bridge_state(executor._bridge_dir) == state
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX ownership")
+def test_a_symlinked_key_bridge_is_never_followed(hosted: Path) -> None:
+    """A link planted at a key bridge's path can't point a session at another folder."""
+    elsewhere = hosted / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    codex_native_bridge._ensure_private_key_bridge_root()
+    name = bridge_dir_for_bridge_id("conv-link").name
+    (codex_native_bridge.key_bridge_root() / name).symlink_to(elsewhere)
+    plain = hosted / ".zof-neutral" / "codex-native" / name
+
+    assert bridge_dir_for_bridge_id("conv-link") == plain
+    assert codex_native_bridge.current_bridge_dir(plain) == plain
+    with pytest.raises(OSError):
+        prepare_bridge_dir("conv-link", provider_key=True, workspace=hosted)
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX ownership")
+def test_a_key_bridge_that_is_shared_or_not_ours_is_not_used(
+    hosted: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key_dir = prepare_bridge_dir("conv-mode", provider_key=True, workspace=hosted)
+    plain = hosted / ".zof-neutral" / "codex-native" / key_dir.name
+    assert codex_native_bridge.current_bridge_dir(plain) == key_dir
+
+    key_dir.chmod(0o755)
+    assert codex_native_bridge.current_bridge_dir(plain) == plain
+    assert bridge_dir_for_bridge_id("conv-mode") == plain
+
+    key_dir.chmod(0o700)
+    monkeypatch.setattr(os, "getuid", lambda: os.stat(key_dir).st_uid + 1)
+    assert codex_native_bridge.current_bridge_dir(plain) == plain
