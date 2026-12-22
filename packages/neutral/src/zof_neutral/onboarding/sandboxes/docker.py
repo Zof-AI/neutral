@@ -297,7 +297,7 @@ _changing_done = threading.Condition()
 
 @contextmanager
 def _changing_box(sandbox_id: str, *, wait: bool = True) -> Iterator[bool]:
-    """Hold *sandbox_id* while its containers change; yields ``False`` when busy and not waiting."""
+    """Hold *sandbox_id* while its containers change; ``False`` when busy and not waiting."""
     with _changing_done:
         while wait and sandbox_id in _changing:
             _changing_done.wait()
@@ -1472,7 +1472,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             host_id=host_id,
             # The person's files are in place already; cloning could only refuse or change them.
             repos=repos if expires_at is None else (),
-            host_config=host_config,
+            # Empty rather than none: the write also drops what the last start put there.
+            host_config=host_config if expires_at is None else host_config or {},
             max_lifetime_s=self._max_lifetime_s
             if expires_at is None
             else max(1, expires_at - int(self._clock())),
@@ -1975,7 +1976,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     def _kept_until(self, sandbox_id: str) -> int | None:
         """When the box whose files this daemon still holds expires; ``None`` without files."""
         try:
-            volumes = self._client().list_volumes(self._base_labels() | {_SANDBOX_LABEL: sandbox_id})
+            volumes = self._client().list_volumes(
+                self._base_labels() | {_SANDBOX_LABEL: sandbox_id}
+            )
         except DockerApiError as exc:
             raise DockerSandboxError(
                 REASON_DOCKER_API_ERROR,

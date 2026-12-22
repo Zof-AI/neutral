@@ -167,6 +167,7 @@ from zof_neutral.server.managed_hosts import (
     ManagedLaunchTracker,
     ManagedSandboxDeployment,
     RepoWorkspace,
+    host_is_only_reconnecting,
     host_resume_supported,
     host_sandbox_is_running,
     parse_repo_workspace,
@@ -6276,6 +6277,9 @@ async def _maybe_relaunch_managed_sandbox(
                 # process has no usable tunnel, so the first post-idle message must
                 # attempt a wake immediately.
                 return False
+            running = await asyncio.to_thread(host_sandbox_is_running, host, sandbox_config)
+            if host_is_only_reconnecting(host, sandbox_config, running=running):
+                return False
         launch = watch.joinable()
         if launch is None:
             if unattended:
@@ -6576,6 +6580,8 @@ async def _maybe_wake_stale_resumable_managed_sandbox(
         and not runner_tunnel_stale
     ):
         return False
+    if host_is_only_reconnecting(host, sandbox_config, running=sandbox_running):
+        return False
 
     if host_registry is not None:
         host_registry.deregister(conv.host_id)
@@ -6617,6 +6623,38 @@ async def ensure_runner_connected(
     raise_host_refusal: bool = False,
     request: Any = None,
     unattended: bool = False,
+) -> tuple[httpx.AsyncClient | None, Conversation]:
+    """
+    Bring a session's runner online, keeping its sandbox from being stopped meanwhile.
+
+    See :func:`_ensure_runner_connected` for the parameters and the recovery it runs.
+    """
+    idle = getattr(app_state, "idle_sandboxes", None)
+    async with contextlib.AsyncExitStack() as in_use:
+        if idle is not None and await in_use.enter_async_context(idle.using(conv)):
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
+        return await _ensure_runner_connected(
+            session_id=session_id,
+            conv=conv,
+            app_state=app_state,
+            conversation_store=conversation_store,
+            runner_router=runner_router,
+            raise_host_refusal=raise_host_refusal,
+            request=request,
+            unattended=unattended,
+        )
+
+
+async def _ensure_runner_connected(
+    *,
+    session_id: str,
+    conv: Conversation,
+    app_state: Any,
+    conversation_store: ConversationStore,
+    runner_router: RunnerRouter | None,
+    raise_host_refusal: bool,
+    request: Any,
+    unattended: bool,
 ) -> tuple[httpx.AsyncClient | None, Conversation]:
     """
     Bring a wakeable session's runner online for out-of-band resource access.

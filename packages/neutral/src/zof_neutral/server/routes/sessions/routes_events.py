@@ -114,6 +114,7 @@ from zof_neutral.server.failed_status_diagnostics import (
     failed_status_intake_attributes,
 )
 from zof_neutral.server.host_registry import HostConnection, HostRegistry, RunnerExitReports
+from zof_neutral.server.managed_hosts import SANDBOX_REFUSED_BUSY_LABEL_KEY
 from zof_neutral.server.neutral_room_folder import RetryLater
 from zof_neutral.server.neutral_room_lanes import stop_all_agents
 from zof_neutral.server.neutral_room_switch import (
@@ -1182,6 +1183,7 @@ def register_events_routes(
         [Request, Conversation, Callable[[], Awaitable[None]]], Awaitable[str]
     ]
     | None = None,
+    relaunch_busy_sandbox: Callable[[Request, str], Awaitable[bool]] | None = None,
     rooms: RoomService | None = None,
 ) -> None:
     """Register the events, stream, and delete routes on router.
@@ -1189,6 +1191,8 @@ def register_events_routes(
     :param clear_session_into_fresh_session: Continues a claude-sdk session in
         a fresh session on ``/clear`` and returns its id; ``None`` leaves
         claude-sdk ``/clear`` unsupported.
+    :param relaunch_busy_sandbox: Launches again for a session refused because every
+        sandbox was busy; returns whether it did.
     """
 
     event_router = APIRouter(route_class=_SessionEventBodyLimitRoute)
@@ -2061,6 +2065,10 @@ def register_events_routes(
             # Marked only after authorization, so an unauthorized caller
             # cannot flip a session to "running" even transiently.
             in_flight.enter_context(_mark_dispatch_in_flight(session_id))
+        idle = getattr(request.app.state, "idle_sandboxes", None)
+        # Marked first: a stop that has not begun sees the message and leaves the sandbox alone.
+        if starts_turn and idle is not None and await idle.wait_until_stopped(conv):
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
         created_by = _attribution_user(user_id)
         body_created_by = _attribution_user(body.created_by)
         if body_created_by is not None:
@@ -2324,6 +2332,14 @@ def register_events_routes(
                 return {"queued": False, "recovered": True, "recovery": "native_side_chat_ready"}
         if body.type == _RETRY_SESSION_TYPE:
             startup = session_inputs(request.app)
+            if (
+                startup is not None
+                and relaunch_busy_sandbox is not None
+                and await relaunch_busy_sandbox(cast("Request", request), session_id)
+            ):
+                await startup.retry(session_id)
+                await startup.deliver_pending(request.app, session_id)
+                return {"queued": True, "recovered": True, "recovery": "sandbox_starting"}
             result = await _retry_session_single_flight(
                 request=cast("Request", request),
                 session_id=session_id,
@@ -2423,6 +2439,13 @@ def register_events_routes(
                 "pending_id": pending_inputs.make_pending_id(session_id, saved.id),
             }
 
+        if (
+            may_wait_for_startup
+            and SANDBOX_REFUSED_BUSY_LABEL_KEY in conv.labels
+            and relaunch_busy_sandbox is not None
+            and await relaunch_busy_sandbox(cast("Request", request), session_id)
+        ):
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id) or conv
         if (held := await wait_for_startup(conv)) is not None:
             return held
         # ── Policy evaluation (path-agnostic) ────────────────

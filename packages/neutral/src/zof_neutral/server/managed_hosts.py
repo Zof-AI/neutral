@@ -136,7 +136,12 @@ from zof_neutral.onboarding.sandboxes.profiles import PROFILE_ID_PATTERN
 # RepoWorkspace lives in the launcher's own package so a launcher can accept it
 # without importing zof_neutral.server; re-exported here (its parser is here) so
 # existing `from zof_neutral.server.managed_hosts import RepoWorkspace` keeps working.
-from zof_neutral.onboarding.sandboxes.types import GitCloneOptions, RepoWorkspace
+from zof_neutral.onboarding.sandboxes.types import (
+    SANDBOXES_BUSY_MESSAGE,
+    GitCloneOptions,
+    RepoWorkspace,
+    SandboxCapacityError,
+)
 from zof_neutral.server.claude_key import (
     CLAUDE_KEY_CREDENTIAL,
     ServerClaudeCredential,
@@ -148,6 +153,7 @@ if TYPE_CHECKING:
     from zof_neutral.inner.git_token_sources import GitTokenSource
     from zof_neutral.onboarding.sandboxes import SandboxHostLauncher
     from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import ClaudeKeySource
+    from zof_neutral.server.idle_sandboxes import IdleSandboxes
     from zof_neutral.server.session_mcp_selection import SessionMcpSelection
     from zof_neutral.stores.agent_store import AgentStore
     from zof_neutral.stores.conversation_store import Conversation, ConversationStore
@@ -181,6 +187,8 @@ def _managed_host_online_timeout_s() -> int:
 
 MANAGED_HOST_ONLINE_TIMEOUT_S = _managed_host_online_timeout_s()
 _MANAGED_RECOVERY_HEARTBEAT_S = 20
+# Starts racing for the same freed slot retry this often before the launch is refused.
+_CAPACITY_ATTEMPTS = 4
 _ONLINE_POLL_INTERVAL_S = 1.0
 
 # Provider defaults; sandbox.token_ttl_s can override these windows.
@@ -252,6 +260,11 @@ MANAGED_REPO_LABEL_KEY = "zof_neutral.sandbox.repo"
 # Server-owned routing id from a managed create's or fork's ``host_id``:
 # available before the host binds, and never copied from a fork's source.
 REQUESTED_HOST_ID_LABEL_KEY = "zof_neutral.sandbox.requested_host_id"
+
+# The provider a session's launch asked for, when it is not the server's default, and
+# whether that launch found every sandbox busy: what a retry in the same session needs.
+SANDBOX_PROVIDER_LABEL_KEY = "zof_neutral.sandbox.provider"
+SANDBOX_REFUSED_BUSY_LABEL_KEY = "zof_neutral.sandbox.refused_busy"
 
 # A move onto a new sandbox holds the session's runner with an id of this shape
 # until the sandbox binds. It keeps the token-bound prefix, so checks that
@@ -899,6 +912,8 @@ class ManagedSandboxDeployment:
         uvicorn's graceful shutdown, inside its termination grace period.
     :param server_claude: The operator's own Claude credential (``sandbox.claude``), for proxied
         boxes whose owner saved no key of their own. Held by reference; read per use.
+    :param idle: Stops sandboxes nobody uses when a start finds every slot taken. Filled in by
+        ``create_app``; ``None`` leaves a full provider refusing.
     """
 
     configs: tuple[ManagedSandboxConfig, ...]
@@ -910,6 +925,7 @@ class ManagedSandboxDeployment:
     )
     shutdown_drain_s: float = 0.0
     server_claude: ServerClaudeCredential | None = None
+    idle: IdleSandboxes | None = None
 
     def __post_init__(self) -> None:
         # Enforce the "never empty" invariant the accessors rely on
@@ -3173,6 +3189,7 @@ async def launch_managed_host(
             on_stage=on_stage,
             slice_key_enabled=slice_key_enabled,
             owner_credentials=config.owner_credentials,
+            idle=config.idle,
         )
 
 
@@ -3374,6 +3391,8 @@ async def _relaunch_managed_host(
                 expected_host=host,
                 recovery_token=recovery_token,
                 slice_key_enabled=slice_key_enabled,
+                owner_credentials=config.owner_credentials,
+                idle=config.idle,
             )
     except ValueError as exc:
         raise HTTPException(
@@ -3502,6 +3521,27 @@ async def _start_sandbox_host(
     )
 
 
+async def _start_when_a_slot_frees(
+    start: Callable[[], Awaitable[str]],
+    *,
+    idle: IdleSandboxes | None,
+    provider: str,
+    host_id: str,
+) -> str:
+    """Run *start*, stopping idle sandboxes one at a time while the provider is full.
+
+    :raises HTTPException: 503 with plain words when every sandbox is in use.
+    """
+    for _ in range(_CAPACITY_ATTEMPTS):
+        try:
+            return await start()
+        except SandboxCapacityError as exc:
+            _logger.warning("No free sandbox slot for host %s: %s", host_id, exc)
+            if idle is None or not await idle.release_one(provider, host_id):
+                break
+    raise HTTPException(status_code=503, detail=SANDBOXES_BUSY_MESSAGE)
+
+
 def _uses_credential_proxy(launcher: SandboxHostLauncher) -> bool:
     # getattr: embedding deployments may inject duck-typed launchers.
     capabilities = getattr(launcher, "capabilities", None)
@@ -3599,6 +3639,7 @@ async def _register_and_start_host(
     expected_host: Host | None = None,
     slice_key_enabled: bool = False,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None = None,
+    idle: IdleSandboxes | None = None,
 ) -> ManagedHostLaunch:
     """
     Arm the credential, start the in-sandbox host, and await its
@@ -3640,6 +3681,8 @@ async def _register_and_start_host(
         (:attr:`ManagedSandboxDeployment.owner_credentials`), so a first
         launch's failure teardown still acts as the owner. ``None`` binds
         none.
+    :param idle: Frees a slot when the provider is full; see
+        :attr:`ManagedSandboxDeployment.idle`.
     :returns: The registered host, workspace, and canonical sandbox identity.
     :raises HTTPException: 502 when cloning, host startup, or
         registration fails.
@@ -3681,21 +3724,26 @@ async def _register_and_start_host(
         # Providers may replace the reserved sandbox ID during startup.
         git_tokens = await _git_token_source(launcher, owner, owner_credentials, repos)
         claude_key = await _claude_key_source(launcher, owner, owner_credentials)
-        workspace = await _start_sandbox_host(
-            launcher,
-            sandbox_id,
-            token=token,
-            host_id=host_id,
-            host_name=host_name,
-            server_url=config.server_url,
-            repos=repos,
-            host_config=_with_host_slice_key(
-                config.host_config, slice_key_enabled, config.server_url
+        workspace = await _start_when_a_slot_frees(
+            lambda: _start_sandbox_host(
+                launcher,
+                sandbox_id,
+                token=token,
+                host_id=host_id,
+                host_name=host_name,
+                server_url=config.server_url,
+                repos=repos,
+                host_config=_with_host_slice_key(
+                    config.host_config, slice_key_enabled, config.server_url
+                ),
+                agent_name=agent_name,
+                on_stage=on_stage,
+                git_tokens=git_tokens,
+                claude_key=claude_key,
             ),
-            agent_name=agent_name,
-            on_stage=on_stage,
-            git_tokens=git_tokens,
-            claude_key=claude_key,
+            idle=idle,
+            provider=launcher.provider,
+            host_id=host_id,
         )
         # Some providers assign the real sandbox id only at start (Lambda
         # MicroVMs' run-microvm returns a microvmId unknowable at provision
@@ -3924,6 +3972,26 @@ def host_resume_supported(
     )
 
 
+def host_is_only_reconnecting(
+    host: Host, config: ManagedSandboxDeployment | None, *, running: bool | None
+) -> bool:
+    """
+    Whether a live *host* with no usable tunnel should be waited for, not woken.
+
+    A provider that never pauses a sandbox itself (``pauses_only_on_stop``) leaves the
+    host working through a dropped connection, and a wake would restart it mid-turn.
+
+    :param running: The provider's answer from :func:`host_sandbox_is_running`.
+    """
+    launcher = _launcher_for_teardown(host, config)
+    return (
+        launcher is not None
+        and getattr(launcher.capabilities, "pauses_only_on_stop", False)
+        and running is not False
+        and host_is_live(host)
+    )
+
+
 def host_sandbox_is_running(
     host: Host,
     config: ManagedSandboxDeployment | None,
@@ -3978,8 +4046,8 @@ async def resume_managed_host(
     :func:`_resume_preserving_host`.
 
     No-op when the host is already online, is unknown, or its provider cannot
-    resume (e.g. Docker — the caller falls through to its normal host-offline
-    behavior, i.e. the user starts a new session). ``force=True`` is reserved
+    resume (the caller falls through to its normal host-offline behavior).
+    ``force=True`` is reserved
     for the route path that has already proven this server process has no live
     host tunnel even though the cross-replica DB row is still fresh.
     Single-flight and idempotent: concurrent callers serialize on a per-host
@@ -4032,13 +4100,17 @@ async def resume_managed_host(
         if host is None:
             return
         # Provider-matched launcher (None if config dropped / provider changed).
-        # Non-resumable providers (e.g. Docker) fall through to a fresh relaunch.
+        # Non-resumable providers fall through to a fresh relaunch.
         launcher = _launcher_for_teardown(host, config)
         if launcher is None or not launcher.capabilities.resume_stopped or host.sandbox_id is None:
             return
-        # Agent-sandbox recreates its Pod and may lose HOME. Other resumable
-        # providers retain their filesystem and do not need workspace prep.
-        workspace_repos = repos if launcher.provider == "agent_sandbox" else ()
+        # Agent-sandbox recreates its Pod and may lose HOME, and a credential proxy
+        # serves only the repos it is given. Others need no workspace prep.
+        workspace_repos = (
+            repos
+            if launcher.provider == "agent_sandbox" or _uses_credential_proxy(launcher)
+            else ()
+        )
         entry = config.recorded(host.sandbox_provider)
         await _select_launch_profile(
             launcher, entry, host.user_id, sandbox_id=host.sandbox_id, host_id=host.host_id
@@ -4071,20 +4143,33 @@ async def resume_managed_host(
             if armed is None:
                 await _settle_stale_wake(launcher, host, host_store, sandbox_id=sandbox_id)
                 return
+            # The proxy stopped with the sandbox, so it is set up again like a first start.
+            credentials = config.owner_credentials
+            git_tokens = await _git_token_source(
+                launcher, host.user_id, credentials, workspace_repos
+            )
+            claude_key = await _claude_key_source(launcher, host.user_id, credentials)
             with _provider_recovery_hint(launch_state, launcher, sandbox_id):
-                await _start_sandbox_host(
-                    launcher,
-                    sandbox_id,
-                    token=token,
-                    host_id=host.host_id,
-                    host_name=host.name,
-                    server_url=entry.server_url,
-                    repos=workspace_repos,
-                    host_config=_with_host_slice_key(
-                        entry.host_config, slice_key_enabled, entry.server_url
+                await _start_when_a_slot_frees(
+                    lambda: _start_sandbox_host(
+                        launcher,
+                        sandbox_id,
+                        token=token,
+                        host_id=host.host_id,
+                        host_name=host.name,
+                        server_url=entry.server_url,
+                        repos=workspace_repos,
+                        host_config=_with_host_slice_key(
+                            entry.host_config, slice_key_enabled, entry.server_url
+                        ),
+                        on_stage=on_stage,
+                        agent_name=agent_name,
+                        git_tokens=git_tokens,
+                        claude_key=claude_key,
                     ),
-                    on_stage=on_stage,
-                    agent_name=agent_name,
+                    idle=config.idle,
+                    provider=launcher.provider,
+                    host_id=host.host_id,
                 )
                 await _wait_for_host_online(host_store, host.host_id)
         except SandboxGoneError:
@@ -4373,6 +4458,11 @@ async def stop_archived_session_sandbox(
         )
         if not wanted:
             return False
+        if config.idle is not None and getattr(
+            launcher.capabilities, "pauses_only_on_stop", False
+        ):
+            # Holds new work off meanwhile, and lets idle sub-agents and side chats stop too.
+            return await config.idle.stop_if_idle(host, archived_session=conv.id)
         # After the hook, which may be slow: an unarchive can't cancel a started
         # teardown.
         if await _sandbox_has_other_users(host.host_id, conv.id, conversation_store):

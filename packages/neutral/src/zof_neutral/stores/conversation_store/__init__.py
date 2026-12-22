@@ -345,6 +345,9 @@ _SANDBOX_REPO_LABEL_KEY = "zof_neutral.sandbox.repo"
 # source's id would route the fork to the wrong host. Mirrors the server's
 # ``REQUESTED_HOST_ID_LABEL_KEY`` (cross-checked by a store test).
 _SANDBOX_REQUESTED_HOST_ID_LABEL_KEY = "zof_neutral.sandbox.requested_host_id"
+# The session's own launch choices and refusals; mirrors the server's keys likewise.
+_SANDBOX_PROVIDER_LABEL_KEY = "zof_neutral.sandbox.provider"
+_SANDBOX_REFUSED_BUSY_LABEL_KEY = "zof_neutral.sandbox.refused_busy"
 _FORK_ONLY_DROPPED_LABEL_KEYS = IMPORT_PROVENANCE_LABEL_KEYS | {
     # What the source's terminal reported says nothing about the fork's.
     CLAUDE_NATIVE_REPORTED_MODE_LABEL_KEY,
@@ -372,6 +375,8 @@ _FORK_ONLY_DROPPED_LABEL_KEYS = IMPORT_PROVENANCE_LABEL_KEYS | {
     SIDE_CHAT_SOURCE_LABEL_KEY,
     _SANDBOX_REPO_LABEL_KEY,
     _SANDBOX_REQUESTED_HOST_ID_LABEL_KEY,
+    _SANDBOX_PROVIDER_LABEL_KEY,
+    _SANDBOX_REFUSED_BUSY_LABEL_KEY,
     # A truncated fork's newest item differs; its next append recomputes it.
     LATEST_ACTIVITY_ERROR_LABEL_KEY,
     LATEST_ACTIVITY_ERROR_RESPONSE_LABEL_KEY,
