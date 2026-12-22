@@ -1685,16 +1685,19 @@ def test_configured_egress_resolvers_win(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_without_host_resolvers_gvisor_uses_dockers_fallback(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(docker_sbx, "_host_resolvers", list)
     engine = FakeEngine(runtimes=("runc", "runsc"))
     launcher = _launcher(engine, network="egress")
     sandbox_id = launcher.provision("s")
-    _start(launcher, sandbox_id)
+    with caplog.at_level("WARNING"):
+        _start(launcher, sandbox_id)
 
     cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
     assert "--dns 8.8.8.8 --dns 8.8.4.4" in cmd
+    assert "8.8.8.8, 8.8.4.4" in caplog.text
+    assert "sandbox.docker.egress_dns" in caplog.text
 
 
 @pytest.mark.parametrize(("runtimes", "network"), [((), "egress"), (("runc", "runsc"), "none")])
