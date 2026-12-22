@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -1654,3 +1655,65 @@ def test_allow_list_needs_egress_mode() -> None:
         DockerSandboxLauncher(engine=FakeEngine(), egress_allow_hosts=["github.com"])
     assert excinfo.value.reason == "config_invalid"
     assert "network: egress" in excinfo.value.message
+
+
+def test_a_gvisor_egress_gateway_gets_its_own_resolvers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """gVisor can't reach Docker's embedded DNS, so the proxy resolves names itself."""
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", lambda: ["168.63.129.16"])
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 168.63.129.16" in cmd
+
+
+def test_configured_egress_resolvers_win(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", lambda: ["168.63.129.16"])
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress", egress_dns=["9.9.9.9"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 9.9.9.9" in cmd and "168.63.129.16" not in cmd
+
+
+def test_without_host_resolvers_gvisor_uses_dockers_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", list)
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 8.8.8.8 --dns 8.8.4.4" in cmd
+
+
+@pytest.mark.parametrize(("runtimes", "network"), [((), "egress"), (("runc", "runsc"), "none")])
+def test_docker_dns_is_kept_where_it_works(runtimes: tuple[str, ...], network: str) -> None:
+    engine = FakeEngine(runtimes=runtimes) if runtimes else FakeEngine()
+    launcher = _launcher(engine, network=network)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    assert "--dns" not in engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+
+
+@pytest.mark.parametrize("entry", ["dns.example", "1.1.1.1/32", ""])
+def test_a_bad_egress_resolver_is_a_config_error(entry: str) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), network="egress", egress_dns=[entry])
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_host_resolvers_skip_loopback(tmp_path: Path) -> None:
+    resolv = tmp_path / "resolv.conf"
+    resolv.write_text(
+        "nameserver 127.0.0.11\nnameserver 10.0.0.2\noptions ndots:0\nnameserver ::1\n"
+    )
+
+    assert docker_sbx._host_resolvers(resolv) == ["10.0.0.2"]
