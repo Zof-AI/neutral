@@ -28,6 +28,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_calls import judge_shell_call, shell_call
 from zof_neutral.policies.builtins.github import _ask, _deny, _git_subcommand_index, _worse
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
@@ -892,13 +893,14 @@ def gitlab_policy(
         if event.get("type") != "tool_call":
             return None
         data = event.get("data")
-        if not isinstance(data, dict) or data.get("name") not in tools:
+        call = shell_call(data, tools) if isinstance(data, dict) else None
+        if call is None:
             return None
-        arguments = data.get("arguments")
-        command = arguments.get("command") if isinstance(arguments, dict) else None
-        if not isinstance(command, str) or not command.strip():
-            return None
-        return _evaluate_shell(command, check)
+        return judge_shell_call(
+            call,
+            lambda text: _evaluate_shell(text, check),
+            _ask("The GitLab policy could not read all of this command. Approve to run it?"),
+        )
 
     return evaluate
 
@@ -906,6 +908,7 @@ def gitlab_policy(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.gitlab.gitlab_policy",
+        "judges_commands": True,
         "kind": "factory",
         "name": "GitLab Project Access",
         "description": (

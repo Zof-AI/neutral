@@ -17,8 +17,10 @@ import pytest_asyncio
 from fastapi import FastAPI
 from starlette.requests import HTTPConnection
 
+from zof_neutral.db.utils import generate_agent_id
 from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.agent_cache import AgentCache
+from zof_neutral.runtime.policies.command_check import SEVERAL_AGENTS_NOTICE
 from zof_neutral.server.app import create_app
 from zof_neutral.server.auth import AuthProvider
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
@@ -499,3 +501,47 @@ async def test_audit_logs_include_caller_user_id(
         await authed_policy_client.delete(f"/v1/policies/{pid}")
 
     assert caplog.text.count(_TEST_USER_ID) == 3  # create, update, delete
+
+
+# ── What a policy on commands can't do for the agents in use ──────────
+
+
+def _seed_sessions(db_uri: str, *harnesses: str) -> None:
+    agents, sessions = SqlAlchemyAgentStore(db_uri), SqlAlchemyConversationStore(db_uri)
+    agent_id = generate_agent_id()
+    agents.create(agent_id, name="notice-test-agent", bundle_location="test:///bundle")
+    for harness in harnesses:
+        row = sessions.create_conversation(agent_id=agent_id)
+        sessions.update_conversation(row.id, harness_override=harness)
+
+
+@pytest.mark.parametrize(
+    ("in_use", "expected"),
+    [
+        ((), None),
+        (("claude-sdk", "pi"), None),
+        (("claude-sdk", "goose"), "This policy applies only when Goose asks permission."),
+        (("codex", "goose"), SEVERAL_AGENTS_NOTICE),
+    ],
+    ids=["nothing-in-use", "all-checked", "one", "several"],
+)
+async def test_the_notice_covers_only_agents_in_use(
+    policy_client: httpx.AsyncClient, db_uri: str, in_use: tuple[str, ...], expected: str | None
+) -> None:
+    _seed_sessions(db_uri, *in_use)
+
+    assert (await policy_client.get("/v1/policies")).json()["policy_notice"] == expected
+
+
+async def test_the_notice_is_only_for_admins(
+    runtime_init: None, db_uri: str, tmp_path: Path
+) -> None:
+    _seed_sessions(db_uri, "codex")
+    permissions = SqlAlchemyPermissionStore(db_uri)
+    app = _app_with_permission_store(db_uri, tmp_path, permissions)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/v1/policies")).json()["policy_notice"] is None
+        permissions.ensure_user(_TEST_USER_ID)
+        permissions.set_admin(_TEST_USER_ID, True)
+        assert (await client.get("/v1/policies")).json()["policy_notice"] is not None

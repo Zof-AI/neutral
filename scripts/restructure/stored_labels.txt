@@ -180,6 +180,8 @@ zof_neutral.permission_store
 zof_neutral.picker.model
 zof_neutral.pinned
 zof_neutral.pinned.someone
+zof_neutral.policy_hook_off
+zof_neutral.policy_hook_off_reason
 zof_neutral.policy_store
 zof_neutral.preference_store
 zof_neutral.preference_sync

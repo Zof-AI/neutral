@@ -61,6 +61,7 @@ from zof_neutral.policies.builtins._shell import (
     split_command_segments,
     unwrap_shell_command,
 )
+from zof_neutral.policies.builtins._shell_calls import judge_shell_call, shell_call
 from zof_neutral.policies.schema import PolicyEvent, PolicyResponse
 
 # Shell built-ins that change the process / shell working directory.
@@ -423,15 +424,17 @@ def block_working_dir_changes(
         data = event.get("data")
         if not isinstance(data, dict):
             return None
-        raw_tool = data.get("name")
-        if raw_tool not in shell_tool_names:
+        call = shell_call(data, shell_tool_names)
+        if call is None:
             return None
-        args = data.get("arguments")
-        args = args if isinstance(args, dict) else {}
-        command = args.get("command")
-        if not isinstance(command, str) or not command.strip():
-            return None
-        return _evaluate_command(command)
+        return judge_shell_call(
+            call,
+            _evaluate_command,
+            {
+                "result": "ASK",
+                "reason": "Part of this command could not be read. Approve to run it?",
+            },
+        )
 
     return _evaluate
 
@@ -457,6 +460,7 @@ def _worse(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.working_dir.block_working_dir_changes",
+        "judges_commands": True,
         "kind": "factory",
         "name": "Block Working Directory & Worktree Changes",
         "description": (

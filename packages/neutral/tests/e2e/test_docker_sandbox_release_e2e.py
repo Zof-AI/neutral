@@ -591,7 +591,7 @@ def test_a_message_sent_while_its_box_stops_is_answered(boxes: _Boxes) -> None:
             third = boxes.create()
             boxes.until(lambda: boxes.reached(_BEFORE_STOP), "the stop to begin")
             message = pool.submit(boxes.say, first)
-            time.sleep(3)
+            time.sleep(3)  # custom-lint: disable=sleep-then-assert -- proves the message waits
             assert not message.done() and boxes.replies(first) == 1
         message.result()
     assert boxes.shell(first, "cat notes.txt").strip() == "draft"

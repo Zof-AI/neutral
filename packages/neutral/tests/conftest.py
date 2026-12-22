@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import logging
 import os
@@ -437,9 +438,10 @@ def _forget_cached_gh_accounts() -> Generator[None, None, None]:
 
 def _forget_gh_accounts_if_loaded() -> None:
     # Only once a test has loaded it: importing the PR panel here would slow every test.
-    github_resource = sys.modules.get("zof_neutral.runner.github_resource")
-    if github_resource is not None:
-        github_resource._forget_gh_accounts()
+    name = "zof_neutral.runner.github_resource"
+    if name in sys.modules:
+        # A thread the test left behind may still be importing it; this waits for that.
+        importlib.import_module(name)._forget_gh_accounts()
 
 
 @pytest.fixture(autouse=True)

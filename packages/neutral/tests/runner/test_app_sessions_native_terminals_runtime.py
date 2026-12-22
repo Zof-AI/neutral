@@ -695,6 +695,8 @@ async def test_auto_create_codex_terminal_uses_persisted_resume_launch_config(
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         # Known wrappers can differ; unknown versions retain the server's fallback.
         codex_cli_version = app_server_version
@@ -1266,6 +1268,8 @@ async def test_auto_create_codex_terminal_fork_clones_rollout_and_resumes(
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
 
@@ -1574,6 +1578,8 @@ async def test_auto_create_codex_terminal_fork_builds_rollout_from_items_and_res
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
 
@@ -1821,6 +1827,8 @@ async def test_auto_create_codex_terminal_uses_worktree_workspace_not_bundle_dir
 
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
+
+        policy_hook_disabled_reason: str | None = None
 
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
@@ -2093,6 +2101,8 @@ async def test_auto_create_codex_terminal_fresh_launch_loads_relaunch_graph(
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
 
@@ -2346,6 +2356,8 @@ async def test_auto_create_codex_terminal_starts_relay_at_session_creation(
 
     class _FakeCodexAppServer:
         """Minimal app-server object."""
+
+        policy_hook_disabled_reason: str | None = None
 
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = None
@@ -5550,6 +5562,8 @@ async def test_auto_create_codex_terminal_default_pin_requires_a_fresh_catalog(
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
 
+        policy_hook_disabled_reason: str | None = None
+
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = (0, 145, 0)
 
@@ -5790,6 +5804,8 @@ async def test_auto_create_codex_terminal_accepts_gateway_spelled_override(
 
     class _FakeCodexAppServer:
         """Minimal app-server object used by ``codex_terminal_env``."""
+
+        policy_hook_disabled_reason: str | None = None
 
         codex_path = "/opt/codex/bin/codex"
         codex_cli_version: tuple[int, int, int] | None = (0, 145, 0)

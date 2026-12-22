@@ -1026,6 +1026,13 @@ async def test_output_deny_replaces_text():
     assert "sk-1234" not in denied_text
 
 
+def test_build_evaluation_context_keeps_a_declared_kind() -> None:
+    data = {"name": "Tidy up", "arguments": {"command": "ls"}, "kind": "execute"}
+    assert _build_evaluation_context(Phase.TOOL_CALL, data, {}).content == data
+    plain = _build_evaluation_context(Phase.TOOL_CALL, {**data, "kind": 1}, {})
+    assert plain.content == {"name": "Tidy up", "arguments": {"command": "ls"}}
+
+
 def test_build_evaluation_context_request_accepts_string_data() -> None:
     """REQUEST-phase ``data`` may be a bare string and must NOT raise.
 

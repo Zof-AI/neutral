@@ -20,12 +20,10 @@ from __future__ import annotations
 import re
 import shlex
 
-# Every harness's shell / terminal tool, all of which surface the command as a
-# string ``command`` argument. This is the default gated surface for every
-# shell-surface policy — a policy that defaults to a narrower set is silently
-# inert on the harnesses it omits, which is the least-safe default for a
-# security gate. Keep in sync with the per-harness tool-name families in
-# ``safety.py`` (which maps the same seven for ``ask_on_os_tools``).
+# Every harness's shell / terminal tool. This is the default gated surface for every
+# shell-surface policy — a policy that defaults to a narrower set is silently inert on
+# the harnesses it omits, which is the least-safe default for a security gate.
+# ``_shell_calls.py`` reads the command out of each and says which harness uses which.
 SHELL_TOOLS: frozenset[str] = frozenset(
     {
         "sys_os_shell",  # Zof Neutral built-in (SDK harnesses)
@@ -34,7 +32,13 @@ SHELL_TOOLS: frozenset[str] = frozenset(
         "Shell",  # Cursor
         "terminal",  # Hermes
         "developer__shell",  # Goose
-        "shell",  # codex in-process harness (commandExecution observed tool)
+        "shell",  # Copilot, OpenCode native, codex in-process (observed only)
+        "run_shell_command",  # Qwen Code
+        "exec",  # Devin
+        "run_command",  # Antigravity
+        "exec_command",  # Codex unified exec
+        "execute",  # the kind an ACP agent declares for a command
+        "sys_terminal_send",  # Zof Neutral built-in: text typed into a terminal
     }
 )
 
@@ -564,6 +568,11 @@ def _skip_flag_wrapper_args(
     if has_duration and index < len(tokens):
         index += 1
     return index, captured
+
+
+def skip_wrapper_options(tokens: list[str], index: int, value_flags: frozenset[str]) -> int:
+    """Return the index after the options at *index*, given those that take a value."""
+    return _skip_flag_wrapper_args(tokens, index, value_flags=value_flags, has_duration=False)[0]
 
 
 def _value_at(tokens: list[str], index: int) -> str | None:

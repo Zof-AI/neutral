@@ -28,25 +28,40 @@ export const DEFAULT_POLICIES_QUERY_KEY = ["default-policies"];
  */
 export class PoliciesForbiddenError extends Error {}
 
-async function fetchDefaultPolicies(): Promise<DefaultPolicy[]> {
+interface DefaultPolicyList {
+  data: DefaultPolicy[];
+  /** What a policy on commands can't do for the agents in use here. */
+  policy_notice?: string | null;
+}
+
+async function fetchDefaultPolicies(): Promise<DefaultPolicyList> {
   const res = await authenticatedFetch("/v1/policies");
   if (res.status === 403) {
     throw new PoliciesForbiddenError("Not permitted to list default policies");
   }
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  const body = (await res.json()) as { object: string; data: DefaultPolicy[] };
-  return body.data;
+  return (await res.json()) as DefaultPolicyList;
 }
 
 // ── Hooks ────────────────────────────────────────────────────────────────────
 
+const defaultPoliciesQuery = {
+  queryKey: DEFAULT_POLICIES_QUERY_KEY,
+  queryFn: fetchDefaultPolicies,
+  staleTime: 5_000,
+};
+
 /** Fetch all server-wide default policies. */
 export function useDefaultPolicies(enabled = true) {
+  return useQuery({ ...defaultPoliciesQuery, enabled, select: (list) => list.data });
+}
+
+/** What a new policy on commands can't do for the agents in use on this server. */
+export function useDefaultPolicyNotice(enabled: boolean) {
   return useQuery({
-    queryKey: DEFAULT_POLICIES_QUERY_KEY,
-    queryFn: fetchDefaultPolicies,
+    ...defaultPoliciesQuery,
     enabled,
-    staleTime: 5_000,
+    select: (list) => list.policy_notice ?? null,
   });
 }
 

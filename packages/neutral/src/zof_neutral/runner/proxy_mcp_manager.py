@@ -28,7 +28,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext, suppress
 from time import monotonic
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import httpx
 
@@ -40,11 +40,16 @@ from zof_neutral.runner.mcp_execution_registry import (
     McpExecutionRegistry,
 )
 from zof_neutral.runner.mcp_manager import McpSchemasResult
+from zof_neutral.runner.terminal_lines import terminal_line_for
 from zof_neutral.runner.tool_dispatch import MCP_PROXY_CALL_TIMEOUT_S
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.stores.mcp_selection import mcp_service_path
 from zof_neutral.telemetry.debug_logging import debug_event
+from zof_neutral.terminal_line import TERMINAL_LINE_PARAM
 from zof_neutral.util.json_types import JsonObject as _JsonObject
+
+if TYPE_CHECKING:
+    from zof_neutral.terminals.registry import TerminalRegistry
 
 _logger = logging.getLogger(__name__)
 
@@ -171,6 +176,7 @@ class ProxyMcpManager:
         turn_id: str | None = None,
         carried_turn_ids: tuple[str, ...] = (),
         runner_named_turn: bool = False,
+        terminal_registry: TerminalRegistry | None = None,
     ) -> None:
         """Create a proxy manager bound to one session.
 
@@ -195,7 +201,10 @@ class ProxyMcpManager:
         :param runner_named_turn: Whether the runner named that turn itself, as for a harness
             that keeps none; it is then sent under ``_zof_neutral_runner_turn_id`` and
             ``_zof_neutral_runner_carried_turn_ids``.
+        :param terminal_registry: The runner's terminals, to tell the server what a terminal
+            send adds to; without it the server takes that as unknown.
         """
+        self._terminal_registry = terminal_registry
         self._session_id = session_id
         self._zof_neutral_client = ap_client
         self._publish_event = publish_event
@@ -400,6 +409,9 @@ class ProxyMcpManager:
         wire_name = upstream_name if managed else tool_name
         url = mcp_service_path(service) if managed else self._mcp_url
         headers = {"X-Zof-Neutral-Session-Id": self._session_id} if managed else {}
+        # One reading for the call and its retry: a line that changes meanwhile stops the send.
+        line = terminal_line_for(self._terminal_registry, self._session_id, wire_name, arguments)
+        line_param: _JsonObject = {} if line is None else {TERMINAL_LINE_PARAM: line}
         if tool_name == "ask_zof" and self._zof_input_item_id:
             headers["X-Zof-Neutral-Input-Item-Id"] = self._zof_input_item_id
             if self._zof_workspace_diff is not None:
@@ -462,6 +474,7 @@ class ProxyMcpManager:
                     "arguments": arguments,
                     MCP_OPERATION_ID_PARAM: operation_id,
                     **self._turn_param,
+                    **line_param,
                 },
             }
 
@@ -680,6 +693,7 @@ class ProxyMcpManager:
                         "arguments": arguments,
                         MCP_OPERATION_ID_PARAM: operation_id,
                         **self._turn_param,
+                        **line_param,
                         "requestState": request_state,
                         "inputResponses": {
                             elicitation_id: _input_response(

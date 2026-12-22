@@ -1061,6 +1061,7 @@ def gcalendar_policy(
 POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     {
         "handler": "zof_neutral.policies.builtins.google.gdrive_policy",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Google Drive / Docs / Sheets Access",
         "description": (
@@ -1126,6 +1127,7 @@ POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     },
     {
         "handler": "zof_neutral.policies.builtins.google.gmail_policy",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Gmail Access",
         "description": (
@@ -1167,6 +1169,7 @@ POLICY_REGISTRY: list[dict[str, Any]] = [  # type: ignore[explicit-any]
     },
     {
         "handler": "zof_neutral.policies.builtins.google.gcalendar_policy",
+        "judges_commands": False,
         "kind": "factory",
         "name": "Google Calendar Access",
         "description": (

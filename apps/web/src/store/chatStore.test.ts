@@ -4501,6 +4501,22 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
       ...overrides,
     });
 
+    it("asks again which agents check with policies once a child's turn ends", () => {
+      const spy = vi.spyOn(client, "invalidateQueries");
+      const policies = { queryKey: ["policies", "conv_parent"] };
+      const update = (busy: boolean) =>
+        handleSessionEvent({
+          type: "session_child_session_updated",
+          conversationId: "conv_parent",
+          childSessionId: "conv_child1",
+          child: child({ busy }),
+        });
+      update(true);
+      expect(spy).not.toHaveBeenCalledWith(policies);
+      update(false);
+      expect(spy).toHaveBeenCalledWith(policies);
+    });
+
     it("upserts a new child into the cached list", () => {
       client.setQueryData<ChildSessionInfo[]>(childSessionsQueryKey("conv_parent"), []);
       handleSessionEvent({
@@ -4733,7 +4749,7 @@ describe("chatStore — handleSessionEvent (resource events)", () => {
         childSessionId: "conv_child1",
         child: { id: "conv_child1", busy: false, last_message_preview: "done." },
       });
-      expect(spy).not.toHaveBeenCalled();
+      expect(spy).not.toHaveBeenCalledWith({ queryKey: childSessionsQueryKey("conv_parent") });
     });
   });
 

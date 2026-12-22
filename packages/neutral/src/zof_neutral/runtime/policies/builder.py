@@ -168,7 +168,7 @@ def _opencode_asks_first(conversation: Conversation | None) -> bool:
     )
 
 
-def _session_harness(conversation: Conversation | None, spec: AgentSpec) -> str | None:
+def session_harness(conversation: Conversation | None, spec: AgentSpec | None) -> str | None:
     """
     The harness *conversation* runs, as the server resolves a native session's.
 
@@ -176,18 +176,20 @@ def _session_harness(conversation: Conversation | None, spec: AgentSpec) -> str 
     agent declaration; then the session's harness override, then the agent's executor.
 
     :param conversation: The refreshed conversation row, or ``None`` when there is none.
-    :param spec: The agent spec the session runs, the child's for a sub-agent.
+    :param spec: The agent spec the session runs, the child's for a sub-agent. ``None`` when it
+        can't be loaded.
     :returns: The harness, e.g. ``"claude-native"``.
     """
     from zof_neutral._wrapper_labels import WRAPPER_LABEL_KEY
     from zof_neutral.native.native_coding_agents import native_coding_agent_for_wrapper_label
 
+    declared = spec.executor.harness_kind if spec is not None else None
     if conversation is None:
-        return spec.executor.harness_kind
+        return declared
     wrapper = native_coding_agent_for_wrapper_label(conversation.labels.get(WRAPPER_LABEL_KEY))
     if wrapper is not None:
         return wrapper.harness
-    return conversation.harness_override or spec.executor.harness_kind
+    return conversation.harness_override or declared
 
 
 # The policy caches below are pure caches over the DB and are reached from
@@ -546,7 +548,7 @@ def any_policies_apply(
         return True
     if spec.guardrails and spec.guardrails.policies:
         return True
-    child_spec = _resolve_sub_agent_spec(spec, conversation)
+    child_spec = resolve_sub_agent_spec(spec, conversation)
     if child_spec is not None and child_spec.guardrails and child_spec.guardrails.policies:
         return True
     if default_policies:
@@ -568,7 +570,25 @@ def any_policies_apply(
     return False
 
 
-def _resolve_sub_agent_spec(
+def policy_specs_in_force(
+    *,
+    spec: AgentSpec | None,
+    conversation: Conversation,
+    default_policies: list[PolicySpec] | None,
+    policy_store: PolicyStore | None,
+) -> list[PolicySpec]:
+    """List every policy set on a session: its own, its root's, its agent's and the server's."""
+    child = resolve_sub_agent_spec(spec, conversation) if spec is not None else None
+    specs = _load_session_policy_specs(conversation.id, policy_store)
+    if conversation.root_conversation_id != conversation.id:
+        specs = specs + _load_session_policy_specs(conversation.root_conversation_id, policy_store)
+    for agent in (spec, child):
+        if agent is not None and agent.guardrails:
+            specs = specs + list(agent.guardrails.policies or [])
+    return specs + _load_default_policy_specs(policy_store) + list(default_policies or [])
+
+
+def resolve_sub_agent_spec(
     spec: AgentSpec,
     conversation: Conversation | None,
 ) -> AgentSpec | None:
@@ -822,10 +842,10 @@ def build_policy_engine(
     # weaken the parent's fence. Native-harness children whose
     # ``sub_agent_name`` is a display label resolve to no spec and are
     # unaffected.
-    child_spec = _resolve_sub_agent_spec(spec, conv)
+    child_spec = resolve_sub_agent_spec(spec, conv)
     # Mandatory approval guards, appended even when no guardrails are declared.
     # Chosen from the refreshed row: the scheduled-task review follows its mode.
-    required_specs = _required_approval_specs(conv, _session_harness(conv, child_spec or spec))
+    required_specs = _required_approval_specs(conv, session_harness(conv, child_spec or spec))
     all_policy_specs.extend(required_specs)
     child_guardrails = child_spec.guardrails if child_spec is not None else None
     if child_guardrails is not None and child_guardrails.policies:

@@ -529,6 +529,15 @@ from zof_neutral.telemetry.events import SessionCreatedEvent as _TelSessionCreat
 from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
+from zof_neutral.terminal_line import (
+    OLDER_HOST_LINE,
+    TERMINAL_LINE_KEY,
+    TERMINAL_LINE_METHOD,
+    TERMINAL_LINE_PARAM,
+    TerminalLine,
+    is_terminal_send,
+    shown_for_approval,
+)
 from zof_neutral.util.session_lifecycle import (
     CLOSED_LABEL_KEY,
     CLOSED_LABEL_VALUE,
@@ -3386,7 +3395,12 @@ async def _hold_native_ask_gate_impl(
     tool_name = data.get("name")
     tool_input = data.get("arguments")
     message = result.reason or "Approval required"
-    card: dict[str, Any] = {"content_preview": json.dumps(data)}
+    line = data.get(TERMINAL_LINE_KEY)
+    shown = {**data, "arguments": shown_for_approval(tool_name, tool_input, line)}
+    shown.pop(TERMINAL_LINE_KEY, None)
+    card: dict[str, Any] = {
+        "content_preview": json.dumps(shown if is_terminal_send(tool_name) else data)
+    }
     asks_for_opencode = result.deciding_policy == OPENCODE_MODE_POLICY_NAME
     arguments = tool_input if isinstance(tool_input, dict) else {}
     # The card already names OpenCode, so the policy's own name would only be noise.
@@ -12474,6 +12488,7 @@ async def _register_policy_elicitation(
     actor: str | None = None,
     credential_user: str | None = None,
     answered_by: str | None = None,
+    terminal_line: object = None,
 ) -> str:
     """
     Publish an elicitation request event on the session stream.
@@ -12497,16 +12512,18 @@ async def _register_policy_elicitation(
     :param answered_by: The only person who may accept, shown so others see who to wait for.
     :param conversation_store: Store used to mirror child-session
         prompts into ancestor streams.
+    :param terminal_line: What a terminal send adds to, as the policies saw it.
     :returns: The generated elicitation id,
         e.g. ``"elicit_a1b2c3..."``.
     """
     elicitation_id = f"elicit_{secrets.token_hex(16)}"
+    shown = shown_for_approval(tool_name, arguments, terminal_line)
     elicitation = ElicitationRequest(
         message=result.reason or "Approval required",
         requested_schema={},
         phase=Phase.TOOL_CALL.value,
         policy_names=result.deciding_policies or ["unknown"],
-        content_preview=f"{tool_name}({json.dumps(arguments, ensure_ascii=False)})",
+        content_preview=f"{tool_name}({json.dumps(shown, ensure_ascii=False)})",
     )
     # Approval state lives on the runner (in-memory
     # _pending_approvals dict of elicitation_id → Future).
@@ -15792,6 +15809,55 @@ async def _child_session_summaries_from_conversations(
     ]
 
 
+def _pending_terminal_line(request_state: str) -> dict[str, object] | None:
+    """Return the line a waiting approval was asked with; the retry checks the rest."""
+    try:
+        elicitation_id = json.loads(request_state).get("elicitation_id")
+    except (ValueError, AttributeError):
+        return None
+    pending = _pending_policy_ask_writes.get(elicitation_id) if elicitation_id else None
+    return pending.terminal_line if pending is not None else None
+
+
+_METHOD_NOT_FOUND = -32601
+
+
+async def _ask_runner_for_line(
+    session_id: str,
+    runner_router: RunnerRouter | None,
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> dict[str, object]:
+    """
+    Ask the runner what a terminal send adds to, for a caller that isn't the runner.
+
+    :returns: The line; an unknown one when the runner is away, and ``OLDER_HOST_LINE`` when
+        it doesn't know the question.
+    """
+    from zof_neutral.runtime import get_runner_client
+
+    client = await _get_runner_client(session_id, runner_router) or get_runner_client()
+    answer: object = None
+    if client is not None:
+        try:
+            response = await client.post(
+                f"/v1/sessions/{session_id}/mcp/execute",
+                json={
+                    "method": TERMINAL_LINE_METHOD,
+                    "params": {"name": tool_name, "arguments": arguments},
+                },
+                timeout=10.0,
+            )
+            answer = response.json()
+        except (httpx.HTTPError, ConnectionError, ValueError) as exc:
+            _logger.warning("Runner didn't say what is on a terminal's line: %s", exc)
+    line = answer.get("result") if isinstance(answer, dict) else None
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict) and error.get("code") == _METHOD_NOT_FOUND:
+        return dict(OLDER_HOST_LINE)
+    return TerminalLine.from_wire(line).to_wire()
+
+
 async def _handle_mcp_tools_call(
     rpc_id: int | str | None,
     session_id: str,
@@ -15861,7 +15927,12 @@ async def _handle_mcp_tools_call(
 
     raw_turn_id, raw_carried_turn_ids = requested_turn(params, params=True)
     # The runner's turn ids are for the server alone; nothing below may pass them to a tool.
-    params = {key: value for key, value in params.items() if key not in TURN_PARAMS}
+    raw_line = params.get(TERMINAL_LINE_PARAM)
+    params = {
+        key: value
+        for key, value in params.items()
+        if key not in TURN_PARAMS and key != TERMINAL_LINE_PARAM
+    }
     namespaced_name = params.get("name", "")
     arguments: dict[str, Any] = params.get("arguments") or {}
     request_state_str: str | None = params.get("requestState")
@@ -15905,7 +15976,11 @@ async def _handle_mcp_tools_call(
         return _mcp_error_response(
             rpc_id, -32000, f"Session not found or has no agent: {session_id!r}"
         )
-    from zof_neutral.server.mcp_identity import request_carried_turn_ids, request_turn_id
+    from zof_neutral.server.mcp_identity import (
+        request_carried_turn_ids,
+        request_turn_id,
+        runner_authorized,
+    )
 
     # Only the session's runner may name the turn; any other caller's call is from no known turn.
     turn_id = request_turn_id(request, conv, raw_turn_id) if request is not None else None
@@ -15913,6 +15988,25 @@ async def _handle_mcp_tools_call(
         request_carried_turn_ids(request, conv, raw_carried_turn_ids)
         if request is not None
         else ()
+    )
+
+    line_content: dict[str, Any] = {}
+    if raw_line is not None and request is not None and runner_authorized(request, conv):
+        line_content[TERMINAL_LINE_KEY] = raw_line
+    elif is_terminal_send(namespaced_name):
+        asked_with = _pending_terminal_line(request_state_str) if request_state_str else None
+        line_content[TERMINAL_LINE_KEY] = asked_with or await _ask_runner_for_line(
+            session_id, runner_router, namespaced_name, arguments
+        )
+    # The runner types a terminal send only on the line it was judged with.
+    judged_line: dict[str, Any] = (
+        {
+            TERMINAL_LINE_PARAM: TerminalLine.from_wire(
+                line_content.get(TERMINAL_LINE_KEY)
+            ).to_wire()
+        }
+        if is_terminal_send(namespaced_name)
+        else {}
     )
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
@@ -16038,7 +16132,7 @@ async def _handle_mcp_tools_call(
         # Re-evaluate policy on every retry; approval cannot override a denial.
         retry_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )
@@ -16100,7 +16194,7 @@ async def _handle_mcp_tools_call(
             return _mcp_error_response(rpc_id, -32000, connector_reason)
         call_ctx = EvaluationContext(
             phase=Phase.TOOL_CALL,
-            content={"name": namespaced_name, "arguments": arguments},
+            content={"name": namespaced_name, "arguments": arguments, **line_content},
             tool_name=namespaced_name,
             actor=actor,
         )
@@ -16179,12 +16273,14 @@ async def _handle_mcp_tools_call(
                 actor=(actor or {}).get("run_as"),
                 credential_user=credential_user,
                 answered_by=answered_by,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
             )
             # Keep the reviewed call and deferred writes together until approval.
             _pending_policy_ask_writes[elicitation_id] = _PendingPolicyAskWrites(
                 state_updates=call_result.state_updates,
                 set_labels=call_result.set_labels,
                 from_mcp=True,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
                 connector=connector_asks,
                 reviewed_arguments=arguments,
                 transformed_arguments=cast("dict[str, object] | None", call_result.data),
@@ -16281,7 +16377,7 @@ async def _handle_mcp_tools_call(
             exec_resp = await runner_client.post(
                 f"/v1/sessions/{session_id}/mcp/execute",
                 json=_runner_execute_body(
-                    {"name": namespaced_name, "arguments": arguments},
+                    {"name": namespaced_name, "arguments": arguments, **judged_line},
                     step="initial",
                 ),
                 # ``sys_session_send`` returns a launch handle immediately; this

@@ -36,6 +36,11 @@ from zof_neutral.spec.types import (
     StateUpdateAction,
 )
 from zof_neutral.stores.conversation_store import ConversationStore, DailyCostState
+from zof_neutral.terminal_line import (
+    TERMINAL_LINE_KEY,
+    is_terminal_send,
+    without_typed_text,
+)
 
 # Number of recent conversation items the engine fetches from
 # the conversation store and threads onto :class:`EvaluationContext`
@@ -281,7 +286,7 @@ class PolicyEngine:
             # The content under evaluation (tool args / prompt) is recorded
             # only when content capture is on (redacted + capped).
             telemetry.record_message_payload(
-                {"content": ctx.content},
+                {"content": _recorded(ctx)},
                 span=evaluate_span,
                 key="policy.content",
             )
@@ -1112,6 +1117,15 @@ def _apply_one(state: dict[str, Any], op: StateUpdate) -> None:
                     f"APPEND on key {op.key!r}: expected list, got {type(existing).__name__}",
                 )
             existing.append(op.value)
+
+
+def _recorded(ctx: EvaluationContext) -> object:
+    """Return the content to trace; text typed in a terminal may be a password."""
+    if not isinstance(ctx.content, dict) or not is_terminal_send(ctx.tool_name):
+        return ctx.content
+    content = {key: value for key, value in ctx.content.items() if key != TERMINAL_LINE_KEY}
+    arguments = without_typed_text(ctx.tool_name, _arguments_of(ctx))
+    return {**content, "arguments": arguments}
 
 
 def _arguments_of(ctx: EvaluationContext) -> dict[str, Any]:

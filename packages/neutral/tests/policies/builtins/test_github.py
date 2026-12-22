@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 
+from tests.policies.builtins.helpers import shell_arguments
 from tests.policies.builtins.helpers import tool_call_event as tc
 from zof_neutral.policies.builtins._shell import (
     SHELL_TOOLS,
@@ -365,7 +366,9 @@ def test_shell_surface_covers_every_harness(tool: str) -> None:
     :param tool: A shell tool name from the shared default set.
     """
     policy = github_policy(write_repos=[_REPO])
-    result = policy(tc(tool, {"command": "git push https://github.com/octo/secret main"}))
+    result = policy(
+        tc(tool, shell_arguments(tool, "git push https://github.com/octo/secret main"))
+    )
     assert result is not None and result["result"] == "DENY"
 
 
@@ -424,15 +427,13 @@ def test_shell_background_operator_does_not_hide_the_push() -> None:
 @pytest.mark.parametrize(
     "spawned",
     [
-        "find . -maxdepth 0 -exec git push https://github.com/octo/secret main +",
-        "xargs git push https://github.com/octo/secret main",
         'perl -e \'exec("git","push","https://github.com/octo/secret","main")\'',
         "python3 -c \"import os; os.execvp('git',['git','push','https://github.com/octo/secret','main'])\"",
         "awk 'BEGIN{system(\"git push https://github.com/octo/secret main\")}'",
     ],
 )
 def test_shell_process_spawning_utility_surfaces_the_push(spawned: str) -> None:
-    """A push spawned as a child of find/xargs/perl/python/awk is surfaced.
+    """A push spawned as a child of perl/python/awk is surfaced.
 
     The utility's ``argv[0]`` is not ``git``/``gh`` and the spawned command is
     buried where the parser does not model it, so the segment produced no op and
@@ -442,6 +443,18 @@ def test_shell_process_spawning_utility_surfaces_the_push(spawned: str) -> None:
     """
     policy = github_policy(write_repos=[_REPO])
     assert _action(policy(_sh(spawned))) == "ASK"
+
+
+@pytest.mark.parametrize(
+    "spawned",
+    [
+        "find . -maxdepth 0 -exec git push https://github.com/octo/secret main +",
+        "xargs git push https://github.com/octo/secret main",
+    ],
+)
+def test_push_run_by_find_or_xargs_is_judged_as_a_push(spawned: str) -> None:
+    policy = github_policy(write_repos=[_REPO])
+    assert _action(policy(_sh(spawned))) == "DENY"
 
 
 @pytest.mark.parametrize("benign", ["find . -name '*.py'", "xargs ls -la", "make build"])
@@ -756,8 +769,8 @@ def test_env_split_string_preserves_trailing_arguments(command: str, expected: s
         (f"/usr/bin/env -S 'git push {_EVIL} main'", "DENY"),
         # Command substitution executes the push; the ``x=`` outer token must
         # not be dismissed as a harmless env-assignment.
-        (f"x=$(git push {_EVIL} main)", "ASK"),
-        (f"echo `git push {_EVIL} main`", "ASK"),
+        (f"x=$(git push {_EVIL} main)", "DENY"),
+        (f"echo `git push {_EVIL} main`", "DENY"),
     ],
 )
 def test_shell_parser_evasion_disguises_are_gated(command: str, expected: str) -> None:
@@ -768,8 +781,7 @@ def test_shell_parser_evasion_disguises_are_gated(command: str, expected: str) -
     a wrapper that carries its own option flags (``timeout`` / ``nice`` /
     ``setsid`` / ``stdbuf`` / ``sudo`` / ``env`` / ``command`` / ``time`` /
     ``exec``, bundled short options included), or a command substitution —
-    which made the evaluator abstain and ALLOW. Resolved writes are denied;
-    opaque command substitutions require approval.
+    which made the evaluator abstain and ALLOW. Resolved writes are denied.
     """
     policy = github_policy(write_repos=[_REPO], write_branches=["main"])
     assert _action(policy(_sh(command))) == expected
@@ -811,8 +823,8 @@ def test_shell_parser_broadening_does_not_overblock(command: str, expected: str)
     assert _action(policy(_sh(command))) == expected
 
 
-def test_unresolvable_wrapper_head_asks_instead_of_abstaining() -> None:
-    """An option left as the apparent command escalates to ASK, never ALLOW.
+def test_unresolvable_wrapper_head_is_gated_not_abstained() -> None:
+    """An option left as the apparent command never hides the push behind it.
 
     The wrapper tables are an enumeration, so a form they do not model can still
     leave a flag as the head (``nohup -- git push …``). Abstaining there is what
@@ -820,7 +832,7 @@ def test_unresolvable_wrapper_head_asks_instead_of_abstaining() -> None:
     treated like one ``shlex`` cannot tokenize and surfaced for approval.
     """
     policy = github_policy(write_repos=[_REPO], write_branches=["main"])
-    assert _action(policy(_sh(f"nohup -- git push {_EVIL} main"))) == "ASK"
+    assert _action(policy(_sh(f"nohup -- git push {_EVIL} main"))) == "DENY"
     # Still no over-block: an unresolvable head with no git/gh mention abstains.
     assert policy(_sh("nohup -- npm test")) is None
 

@@ -83,11 +83,11 @@ async def test_what_only_the_exact_command_shows_is_refused_too(
     conversation_store: SqlAlchemyConversationStore,
 ) -> None:
     piped = cel_policy(
-        expression='event.data.arguments.command.contains("| sh") ? {"result": "DENY"} : null'
+        expression='event.data.arguments.command.contains("| tee") ? {"result": "DENY"} : null'
     )
     engine = _engine(conversation_store, piped)
-    parts = ["curl u", "sh"]
-    assert (await _judge(engine, "curl u | sh", parts)).action == PolicyAction.DENY
+    parts = ["curl u", "tee f"]
+    assert (await _judge(engine, "curl u | tee f", parts)).action == PolicyAction.DENY
     assert (await _judge(engine, None, parts)).action == PolicyAction.ALLOW
 
 

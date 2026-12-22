@@ -257,6 +257,68 @@ Session policies evaluate before agent spec and admin policies, so they can enfo
 
 ## Builtin policies
 
+### How shell commands are read
+
+`blast_radius`, `github_policy`, `gitlab_policy` and `block_working_dir_changes` judge the whole command line and each command nested in it. The strictest verdict wins. Nested commands are those:
+
+- joined by `;`, `&&`, `||`, `|`, `&` or a new line;
+- inside `( )`, `{ }`, `$( )`, backticks, `<( )`, `if`, loops, `case` and functions;
+- given to `bash`, `sh` or `zsh` (with `-c`, a here-document or a here-string), `eval`, `trap`, `su -c`, `env`, `sudo`, `nohup`, `time`, `timeout`, `xargs` or `find -exec`.
+
+Quoted text, comments and here-document text are not treated as nested commands. If part of a command can't be read, or it is too long or too deeply nested, a command that would have been allowed asks for approval instead. So does a shell that runs what is piped to it, such as `curl … | sh`. `blast_radius` asks about these even with `gate_pushes: false`, which can hold up an unattended run.
+
+**CEL rules** see `event.data.arguments.command` exactly as it was sent, so existing rules decide as before. A rule can also use:
+
+- `event.data.shell_commands`: the nested commands as a list of strings, without wrappers such as `sudo`;
+- `event.data.shell_commands_complete`: `false` when part of the command couldn't be read. It is also `false` when a shell tool's command is missing or isn't text, and when a tool Neutral doesn't know as a shell is given a command.
+
+Each listed command leaves out its redirects and assignments (`A=1 echo a > /etc/x` is listed as `echo a`) and keeps its arguments' quotes (`git push "origin"`). To judge those, use `event.data.arguments.command`.
+
+```cel
+event.type != "tool_call" ? null
+  : event.data.shell_commands.exists(c, c.startsWith("curl ")) ? {"result": "DENY"}
+  : !event.data.shell_commands_complete ? {"result": "ASK"}
+  : null
+```
+
+**This is a safety net, not a sandbox.** These are not covered:
+
+- commands built from variables or output, such as `X=rm; $X -rf /` or `$(echo rm) -rf /`;
+- encoded text, such as base64 that is decoded and run;
+- scripts on disk, and commands run by other programs (`python -c`, `make`, `ssh`, `find -delete`) or wrappers not listed above, such as `doas`, `busybox` or `watch`;
+- aliases, and what a command does once it runs;
+- agents that don't ask Neutral before running a command; see the table below.
+
+Use a [sandbox](#enforce_sandbox) to limit what an agent can do.
+
+**Text typed into a terminal** with `sys_terminal_send` is judged when it is submitted, together with what earlier sends left on the line. If the line isn't known, for example after Tab or Up, or while a person is typing there, submitting it asks for approval. It stays unknown until Ctrl-C clears it, since Enter may leave a quote open. A send that submits something runs only if the line is still the one it was judged with; otherwise nothing is typed and the agent is told to send it again. Keys that submit nothing don't ask. Typed text may be a password, so approval cards and reasons never show it, except on the card for an older host.
+
+This needs a server and a host that both support it. A new host on an older server types sends as before and logs that once. A new server with an older host can't see the line, so its policies ask before each submit and the approval card shows the text that was sent; a send that runs in the background also waits for approval. Update the host to end this.
+
+#### Which agents are checked before a command runs
+
+Policies always check Neutral's own tools, such as `sys_os_shell`, before they run. This table is about the shell an agent brings with it.
+
+| Agent | Checked before a command runs? |
+|-------|--------------------------------|
+| Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes, except as noted below |
+| `claude-sdk`, `cursor`, `hermes`, `pi` | Yes, except as noted below |
+| `antigravity`, `openai-agents`, `open-responses` | Yes. They run commands only with Neutral's own tools |
+| `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
+| `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
+| Antigravity in the terminal (`antigravity-native`) | No. A warning appears after the command ran |
+| Cursor, Goose, Kiro and Qwen Code in the terminal (`cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
+| `codex`, `kimi` | No |
+| `zof` | It has no shell |
+
+A policy on a session also applies to the agents it starts, so the session names those that aren't checked.
+
+These agents aren't fully checked in some states. The session then says so, as it does for an agent marked No:
+
+- **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted.
+- **`hermes`**: when it runs without a Neutral server URL or a session ID.
+- **`cursor`** on Windows: commands are checked first, but Cursor may run one when the check itself fails.
+
 ### Safety
 
 #### `max_tool_calls_per_session`
@@ -277,7 +339,7 @@ rate_limit:
 
 #### `ask_on_os_tools`
 
-Requires user approval before any `sys_os_read`, `sys_os_write`, `sys_os_edit`, or `sys_os_shell` tool call. No parameters (direct callable).
+Requires user approval before any `sys_os_read`, `sys_os_write`, `sys_os_edit`, or `sys_os_shell` tool call, and before an agent's own file and shell tools where [Neutral is asked first](#which-agents-are-checked-before-a-command-runs). No parameters (direct callable).
 
 ```yaml
 approve_file_ops:
@@ -405,6 +467,7 @@ daily_budget:
 
 Controls GitHub access across MCP tools and `git`/`gh` shell commands. Restricts reads to an allowlist (unless `read_all`) and writes to specific repos/branches. Shell commands with ambiguous targets return ASK.
 
+Commands nested in others are judged too; see [How shell commands are read](#how-shell-commands-are-read).
 Shell comments, here-documents (including here-strings), line continuations, and
 command substitutions are not classified. Completed command segments before
 and after these regions retain their policy decisions when the parser can
@@ -583,6 +646,7 @@ Controls Google Calendar access. Defaults to read-only.
 
 Blocks shell commands that change the working directory (`cd`, `pushd`, `git -C`) or manage git worktrees. Parses chained and wrapped commands to prevent trivial bypasses.
 
+Commands nested in others are judged too; see [How shell commands are read](#how-shell-commands-are-read).
 Shell comments, here-documents (including here-strings), line continuations, and
 command substitutions take the configured `action` because the parser cannot
 classify them reliably. This also applies when the visible command does not

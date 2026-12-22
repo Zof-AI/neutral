@@ -291,23 +291,13 @@ def test_ask_on_os_tools_asks_for_codex_in_process_shell_tool() -> None:
         ),
         (
             "sys_terminal_send",
-            {"terminal": "bash", "session": "s1", "text": "make test"},
-            "bash/s1 text='make test' keys='Enter'",
-        ),
-        (
-            "sys_terminal_send",
-            {"terminal": "bash", "session": "s1", "text": "make test", "keys": ""},
-            "bash/s1 text='make test' keys=''",
-        ),
-        (
-            "sys_terminal_send",
-            {"terminal": "bash", "session": "s1", "keys": "C-c"},
-            "bash/s1 keys='C-c'",
+            {"terminal": "bash", "session": "s1", "text": "make test", "keys": "h Enter"},
+            "bash/s1 text typed in the terminal",
         ),
         ("sys_terminal_read", {"terminal": "bash", "session": "s1"}, "bash/s1"),
         ("sys_terminal_close", {"terminal": "bash", "session": "s1"}, "bash/s1"),
     ],
-    ids=["launch", "launch-cwd", "send-text", "send-no-keys", "send-keys", "read", "close"],
+    ids=["launch", "launch-cwd", "send", "read", "close"],
 )
 def test_ask_on_os_tools_asks_for_sys_terminal_tools(
     tool: str, args: dict[str, str], expected_preview: str
@@ -317,8 +307,8 @@ def test_ask_on_os_tools_asks_for_sys_terminal_tools(
     ``sys_terminal_launch`` and ``sys_terminal_send`` run commands like
     ``sys_os_shell``, so without them in the OS-tool set the policy would let
     an agent run commands through a terminal with no approval prompt. The
-    preview names the target terminal and, for a send, the typed text and the
-    keys pressed after it (``Enter`` when omitted, as the tool does).
+    preview names the target terminal but never the typed text or keys, which
+    may be a password.
     """
     result = ask_on_os_tools(tc(tool, args))
     assert result["result"] == "ASK"

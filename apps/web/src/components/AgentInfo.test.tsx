@@ -39,9 +39,11 @@ const viewerData = { current: null as string | null };
 // when the viewer owns the session; the owner row shows once it includes a
 // principal other than the viewer (a user or the __public__ sentinel).
 const grantsData = { current: undefined as { user_id: string }[] | undefined };
+const commandCheckData = { current: null as { policy_notice: string } | null };
 vi.mock("@/hooks/usePolicies", () => ({
   usePolicies: () => ({ data: policiesData.current }),
   usePolicyRegistry: () => ({ data: registryData.current }),
+  useSessionCommandCheck: () => ({ data: commandCheckData.current }),
   useAddPolicy: () => ({ mutate: addMutate, isPending: false, isError: false, error: null }),
   useDeletePolicy: () => ({ mutate: deleteMutate }),
 }));
@@ -790,6 +792,26 @@ describe("SessionPoliciesSection", () => {
     );
     // Callable kind sends no factory_params.
     expect(addMutate.mock.calls[0][0]).not.toHaveProperty("factory_params");
+  });
+
+  it("says what a command policy can't do for the session's agent", () => {
+    commandCheckData.current = { policy_notice: "This policy can only warn." };
+    registryData.current = [
+      { handler: "h.shell", kind: "callable", name: "Shell Guard", judges_commands: true },
+      { handler: "h.skills", kind: "callable", name: "Skill Guard", judges_commands: false },
+    ];
+    renderContent("conv_pol");
+    fireEvent.click(screen.getByTitle("Add policy"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("note")).toBeNull();
+
+    fireEvent.click(within(dialog).getByText("Shell Guard"));
+    expect(within(dialog).getByRole("note")).toHaveTextContent("This policy can only warn.");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(within(dialog).getByText("Skill Guard"));
+    expect(within(dialog).queryByRole("note")).toBeNull();
+    commandCheckData.current = null;
   });
 
   it("renders factory params and submits coerced values", () => {
