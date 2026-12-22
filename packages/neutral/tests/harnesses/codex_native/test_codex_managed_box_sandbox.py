@@ -1,4 +1,7 @@
-"""Inside a managed box Codex runs without its own command sandbox, keeping its approvals."""
+"""Inside a box our launcher started, Codex runs without its own sandbox, keeping approvals.
+
+``IS_SANDBOX=1`` alone is not enough: Claude Code devcontainers set it on a person's own repo.
+"""
 
 from __future__ import annotations
 
@@ -30,16 +33,29 @@ def _approvals(params: dict[str, object]) -> dict[str, object]:
     return {key: params[key] for key in ("approvalPolicy", "approvalsReviewer") if key in params}
 
 
+BOX = {"IS_SANDBOX": "1", "ZOF_NEUTRAL_MANAGED_BOX": "1"}
+
+
+def _enter_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in BOX.items():
+        monkeypatch.setenv(name, value)
+
+
+def _leave_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in BOX:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def in_box(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("IS_SANDBOX", "1")
+    _enter_box(monkeypatch)
 
 
 @pytest.mark.parametrize("args", MODES)
 def test_outside_a_managed_box_codex_keeps_its_own_sandbox(
     args: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("IS_SANDBOX", raising=False)
+    _leave_box(monkeypatch)
 
     normalized = normalize_codex_permission_launch_args(args)
 
@@ -51,9 +67,9 @@ def test_outside_a_managed_box_codex_keeps_its_own_sandbox(
 def test_inside_a_managed_box_only_the_sandbox_changes(
     args: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("IS_SANDBOX", raising=False)
+    _leave_box(monkeypatch)
     outside = _codex_resume_permission_params(args)
-    monkeypatch.setenv("IS_SANDBOX", "1")
+    _enter_box(monkeypatch)
 
     inside = _codex_resume_permission_params(args)
 
@@ -80,3 +96,24 @@ def test_approve_for_me_keeps_its_reviewer_and_approval_in_the_box() -> None:
 
     assert normalized[:4] == ["-c", 'approvals_reviewer="auto_review"', "-a", "on-request"]
     assert normalized[-2:] == ["-c", FULL_ACCESS]
+
+
+@pytest.mark.parametrize("args", MODES)
+@pytest.mark.parametrize(
+    "env",
+    [{"IS_SANDBOX": "1"}, {"ZOF_NEUTRAL_MANAGED_BOX": "1"}],
+    ids=["devcontainer", "flag-without-sandbox-image"],
+)
+def test_a_devcontainer_keeps_codexs_own_sandbox(
+    args: list[str], env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A person's devcontainer sets IS_SANDBOX=1 too; their mounted repo keeps Codex's sandbox."""
+    _leave_box(monkeypatch)
+    plain = normalize_codex_permission_launch_args(args)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    assert normalize_codex_permission_launch_args(args) == plain
+    assert FULL_ACCESS not in build_codex_remote_args(
+        codex_args=tuple(args), thread_id=None, remote_url="ws://127.0.0.1:4500"
+    )

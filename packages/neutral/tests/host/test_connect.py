@@ -6219,6 +6219,20 @@ def test_build_runner_env_forwards_box_git_proxy_url_only_in_a_managed_sandbox(
     assert ("ZOF_NEUTRAL_GIT_PROXY_URL" in env) is forwarded
 
 
+def test_build_runner_env_forwards_the_launchers_managed_box_flag() -> None:
+    """Codex reads it in the runner to know a box our launcher started, not a devcontainer."""
+    env = _build_runner_env(
+        {"ZOF_NEUTRAL_MANAGED_BOX": "1", "IS_SANDBOX": "1"},
+        server_url="http://server",
+        runner_id="runner_abc",
+        binding_token="tok",
+        workspace="/ws",
+        parent_pid=42,
+    )
+
+    assert env["ZOF_NEUTRAL_MANAGED_BOX"] == "1"
+
+
 def test_build_runner_env_resolves_relative_auth_status_file_in_host_cwd(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -333,6 +333,7 @@ def test_start_host_creates_isolated_container_network_and_volume() -> None:
     assert env["ZOF_NEUTRAL_HOST_TOKEN"] == "launch-token-value"
     assert env["ZOF_NEUTRAL_HOST_ID"] == "host_1"
     assert env["IS_SANDBOX"] == "1"
+    assert env["ZOF_NEUTRAL_MANAGED_BOX"] == "1"
     assert env["HOME"] == "/sandbox"
     assert "HTTPS_PROXY" not in env  # network "none": no proxy, no internet
     assert spec["Labels"]["neutral.zof.ai/instance"] == "default"
@@ -723,8 +724,9 @@ def test_start_host_env_passthrough_missing_name_fails(monkeypatch: pytest.Monke
     assert "EXAMPLE_MISSING" in excinfo.value.message
 
 
-def test_start_host_env_passthrough_reserved_name_fails() -> None:
-    launcher = _launcher(FakeEngine(), env=["HOME"])
+@pytest.mark.parametrize("name", ["HOME", "ZOF_NEUTRAL_MANAGED_BOX"])
+def test_start_host_env_passthrough_reserved_name_fails(name: str) -> None:
+    launcher = _launcher(FakeEngine(), env=[name])
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "config_invalid"
@@ -1579,6 +1581,7 @@ def test_container_env_is_exactly_the_allowed_names(monkeypatch: pytest.MonkeyPa
     assert set(_env(engine.containers[sandbox_id]["Spec"])) == {
         "HOME",
         "IS_SANDBOX",
+        "ZOF_NEUTRAL_MANAGED_BOX",
         "ZOF_NEUTRAL_HOST_ID",
         "ZOF_NEUTRAL_HOST_NAME",
         "ZOF_NEUTRAL_HOST_TOKEN",
