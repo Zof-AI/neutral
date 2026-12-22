@@ -1289,6 +1289,36 @@ def test_unresponsive_cli_readiness_stays_decodable_by_older_servers(
 
 
 @pytest.mark.parametrize("frame_kind", sorted(_READINESS_FRAME_FACTORIES))
+def test_a_too_new_cli_stays_decodable_by_older_servers(
+    frame_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A newer server reads "newer than supported"; an older one keeps reading "outdated"."""
+    frame = _READINESS_FRAME_FACTORIES[frame_kind](
+        {"opencode-native": "version-too-high", "pi": "cli-unresponsive", "codex": True}
+    )
+    encoded = encode_host_frame(frame)
+    assert decode_host_frame(encoded) == frame
+
+    legacy_payload = json.loads(encoded)
+    legacy_payload.pop("version_too_high_harnesses", None)
+    legacy_payload.pop("cli_unresponsive_harnesses", None)
+    monkeypatch.setattr(
+        "zof_neutral.host.frames.is_harness_availability",
+        lambda value: (
+            isinstance(value, bool) or value in ("binary-missing", "needs-auth", "version-too-low")
+        ),
+    )
+    legacy = decode_host_frame(json.dumps(legacy_payload))
+    assert isinstance(legacy, type(frame))
+    assert legacy.configured_harnesses == {
+        "opencode-native": "version-too-low",
+        "pi": "version-too-low",
+        "codex": True,
+    }
+
+
+@pytest.mark.parametrize("frame_kind", sorted(_READINESS_FRAME_FACTORIES))
 @pytest.mark.parametrize(
     ("server_capabilities", "expected_native"),
     [(frozenset(), True), (frozenset({SERVER_CAP_TMUX_READINESS}), "tmux-unavailable")],

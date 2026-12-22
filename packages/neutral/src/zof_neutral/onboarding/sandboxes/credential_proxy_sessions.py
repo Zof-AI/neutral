@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import ipaddress
 import logging
 import re
 import socket
 import threading
-from collections.abc import Callable, Iterable, Sequence
+import time
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -246,8 +248,35 @@ _OWN_CLAUDE_PATH: Final = re.compile(
     r"v1/(messages|messages/count_tokens|models|models/[A-Za-z0-9._:-]+)\Z"
 )
 
-# Where the proxy reads the session owner's own Claude key, once per request.
-ClaudeKeySource = Callable[[], "str | None"]
+# Where the proxy gets the session owner's own Claude key; awaited per request.
+ClaudeKeySource = Callable[[], Awaitable["str | None"]]
+# How long the proxy reuses a key read, so removing it or the admin switch applies within this.
+CLAUDE_KEY_CACHE_S: Final = 60.0
+_monotonic = time.monotonic
+
+
+class CachedClaudeKey:
+    """A :data:`ClaudeKeySource` that reads the store off the proxy's loop, at most once a minute.
+
+    Hits and misses are both kept for :data:`CLAUDE_KEY_CACHE_S`; a failed read is not kept.
+    """
+
+    def __init__(self, read: Callable[[], str | None], first: str | None) -> None:
+        self._read = read
+        self._key = first
+        self._fresh_until = _monotonic() + CLAUDE_KEY_CACHE_S
+        self._lock: asyncio.Lock | None = None
+
+    async def __call__(self) -> str | None:
+        if _monotonic() < self._fresh_until:
+            return self._key
+        # Made here, not at launch, so it belongs to the proxy's own event loop.
+        self._lock = self._lock or asyncio.Lock()
+        async with self._lock:
+            if _monotonic() >= self._fresh_until:
+                self._key = await asyncio.to_thread(self._read)
+                self._fresh_until = _monotonic() + CLAUDE_KEY_CACHE_S
+            return self._key
 
 
 def _own_claude_permits(method: str, path: str, _query: str) -> bool:
@@ -259,8 +288,8 @@ def _own_claude_permits(method: str, path: str, _query: str) -> bool:
 def own_claude_route(source: ClaudeKeySource, base_url: str | None = None) -> ModelRoute:
     """A route to the Anthropic API that carries the owner's key; the box never holds it."""
 
-    def secret() -> str:
-        key = source()
+    async def secret() -> str:
+        key = await source()
         if not key:
             # Removed or switched off since launch: the proxy refuses instead of sending none.
             raise LookupError("no Claude key")
@@ -596,11 +625,13 @@ def probe_address(placement: ProxyPlacement, port: int) -> str:
 
 
 __all__ = [
+    "CLAUDE_KEY_CACHE_S",
     "OWN_CLAUDE_PROVIDER",
     "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
     "BoxModels",
+    "CachedClaudeKey",
     "ClaudeKeySource",
     "CredentialProxyUnavailableError",
     "ModelRoute",

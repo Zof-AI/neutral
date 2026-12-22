@@ -3536,7 +3536,7 @@ def create_app(
         if app.state.claude_keys is not None and _claude_key_boxes(sandbox_config):
             from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
 
-            # Read in the proxy's thread per request, so removing the key or the switch applies.
+            # Re-read off the proxy's loop at most once a minute, so removal applies within it.
             _owner_credentials[CLAUDE_KEY_CREDENTIAL] = app.state.claude_keys.resolve
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)

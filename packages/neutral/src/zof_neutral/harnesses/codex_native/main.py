@@ -35,7 +35,6 @@ from zof_neutral.harness_availability import (
     HARNESS_BINARY_MISSING,
     HARNESS_CLI_UNRESPONSIVE,
     HARNESS_NEEDS_AUTH,
-    HARNESS_VERSION_TOO_LOW,
     HarnessUnavailableReason,
 )
 from zof_neutral.harnesses.claude_native.bridge import url_component
@@ -281,7 +280,8 @@ def _codex_auth_unavailable_reason() -> HarnessUnavailableReason | None:
 
     :returns: ``"binary-missing"`` when the CLI is absent,
         ``"cli-unresponsive"`` when its ``--version`` probe times out,
-        ``"version-too-low"`` when it reports an unsupported version, ``"needs-auth"``
+        ``"version-too-low"`` / ``"version-too-high"`` when it reports an unsupported version
+        (``"binary-missing"`` when it can't run at all), ``"needs-auth"``
         when a config-selected provider's declared env credential is missing
         or the launch uses Codex login without a usable ``auth.json``, and
         ``None`` when a provider will route the launch, Codex's own config is
@@ -292,6 +292,7 @@ def _codex_auth_unavailable_reason() -> HarnessUnavailableReason | None:
     from zof_neutral.onboarding.harness_install import (
         READINESS_CLI_PROBE_TIMEOUT_S,
         harness_cli_installed,
+        harness_cli_version_problem,
     )
     from zof_neutral.onboarding.provider_config import OPENAI_FAMILY
 
@@ -301,7 +302,9 @@ def _codex_auth_unavailable_reason() -> HarnessUnavailableReason | None:
         if not harness_cli_installed(
             OPENAI_FAMILY, timeout=READINESS_CLI_PROBE_TIMEOUT_S, raise_on_timeout=True
         ):
-            return HARNESS_VERSION_TOO_LOW
+            return harness_cli_version_problem(
+                OPENAI_FAMILY, timeout=READINESS_CLI_PROBE_TIMEOUT_S
+            )
     except subprocess.TimeoutExpired:
         return HARNESS_CLI_UNRESPONSIVE
     # On a host with no configured provider this may run ambient detection.

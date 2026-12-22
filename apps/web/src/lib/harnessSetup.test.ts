@@ -536,6 +536,27 @@ describe("OpenCode setup", () => {
     expect(isNativeOpenCodeHarness("cursor-native")).toBe(false);
   });
 
+  it("says a CLI newer than the supported range is too new, not outdated", () => {
+    const host = hostWith({ "opencode-native": "version-too-high" });
+    expect(harnessUnavailableReasonOnHost("opencode-native", host)).toBe("version-too-high");
+    expect(harnessWarningBadgeText("version-too-high")).toBe("too new");
+    expect(harnessReadinessOnHost("opencode-native", host)).toMatchObject({
+      state: "broken",
+      reason: "version-too-high",
+      selectable: false,
+      fallbackRelevant: true,
+      explanation: { label: "Agent is newer than supported" },
+    });
+  });
+
+  it("says a CLI the host can't find or run is not installed", () => {
+    const host = hostWith({ "opencode-native": "binary-missing" });
+    expect(harnessReadinessOnHost("opencode-native", host).explanation?.label).toBe(
+      "Agent is not installed",
+    );
+    expect(harnessWarningBadgeText("binary-missing")).toBe("binary missing");
+  });
+
   it("flags a 1.x OpenCode host as outdated with only the install to do", () => {
     const host = hostWith({ "opencode-native": "version-too-low" });
     expect(harnessUnavailableReasonOnHost("opencode-native", host)).toBe("version-too-low");

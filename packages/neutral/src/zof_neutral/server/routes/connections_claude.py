@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from collections.abc import Callable, Coroutine
+from typing import Any, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from zof_neutral.server.auth import RESERVED_USER_LOCAL, AuthProvider
@@ -26,6 +30,29 @@ _REFUSALS = {
 }
 
 
+# FastAPI's stock 422 quotes the input back, and here the input may be the key.
+_INVALID_BODY: Final = "invalid_claude_key_request"
+
+
+class _ClaudeKeyRoute(APIRoute):
+    """Answer a body that fails validation with a plain reason, never the stock echo."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def plain_handler(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(
+                    status_code=422,
+                    content={"code": _INVALID_BODY, "detail": _REFUSALS["malformed"]},
+                    headers={"Cache-Control": "no-store"},
+                )
+
+        return plain_handler
+
+
 class ClaudeKeyBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,7 +65,7 @@ def _write_checks(request: Request) -> None:
 
 
 def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
-    router = APIRouter(prefix=PREFIX)
+    router = APIRouter(prefix=PREFIX, route_class=_ClaudeKeyRoute)
 
     def person(request: Request, response: Response) -> str:
         response.headers["Cache-Control"] = "no-store"

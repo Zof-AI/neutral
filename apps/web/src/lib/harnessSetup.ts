@@ -52,6 +52,7 @@ export type HarnessReadinessReason =
   | "needs-auth"
   | "unconfigured"
   | "version-too-low"
+  | "version-too-high"
   | "tmux-unavailable"
   | "readiness-error";
 
@@ -145,6 +146,12 @@ export function harnessReadinessOnHost(
     return harnessReadinessResult("broken", "version-too-low", true, {
       label: "Agent is outdated",
       description: "Update this agent before starting a session with it.",
+    });
+  }
+  if (availability === "version-too-high") {
+    return harnessReadinessResult("broken", "version-too-high", true, {
+      label: "Agent is newer than supported",
+      description: "Install a supported version of this agent before starting a session with it.",
     });
   }
   if (availability === "tmux-unavailable") {
@@ -264,13 +271,14 @@ export function harnessUnavailableReasonOnHost(
     return "unconfigured";
   }
   // Installed-but-not-ready CLI harnesses report a structured string;
-  // "version-too-low" and "cli-unresponsive" can surface for any CLI harness,
+  // "version-too-low/high" and "cli-unresponsive" can surface for any CLI harness,
   // and "tmux-unavailable" for a native harness on a host without a usable tmux.
   if (
     availability === "binary-missing" ||
     availability === "cli-unresponsive" ||
     availability === "needs-auth" ||
     availability === "version-too-low" ||
+    availability === "version-too-high" ||
     availability === "tmux-unavailable"
   ) {
     return availability;
@@ -324,6 +332,7 @@ export function harnessWarningBadgeText(reason: string | null, collapsed = false
   if (reason === "binary-missing") return "binary missing";
   if (reason === "needs-auth") return "needs auth";
   if (reason === "version-too-low") return "outdated";
+  if (reason === "version-too-high") return "too new";
   if (reason === "cli-unresponsive") return "not responding";
   if (reason === "tmux-unavailable") return "needs tmux";
   return "needs setup";

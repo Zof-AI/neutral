@@ -10,6 +10,8 @@ HARNESS_BINARY_MISSING: Final[Literal["binary-missing"]] = "binary-missing"
 HARNESS_CLI_UNRESPONSIVE: Final[Literal["cli-unresponsive"]] = "cli-unresponsive"
 HARNESS_NEEDS_AUTH: Final[Literal["needs-auth"]] = "needs-auth"
 HARNESS_VERSION_TOO_LOW: Final[Literal["version-too-low"]] = "version-too-low"
+# The CLI is newer than the supported range. Older servers get it as "version-too-low".
+HARNESS_VERSION_TOO_HIGH: Final[Literal["version-too-high"]] = "version-too-high"
 # A native (tmux-backed) harness whose CLI is usable but the host's tmux is
 # missing, too old, or of unknown version. Older servers drop it from a hello and
 # reject a live readiness refresh that contains it.
@@ -20,6 +22,7 @@ HarnessUnavailableReason = Literal[
     "cli-unresponsive",
     "needs-auth",
     "version-too-low",
+    "version-too-high",
     "tmux-unavailable",
 ]
 HarnessAvailability = Literal[
@@ -29,6 +32,7 @@ HarnessAvailability = Literal[
     "cli-unresponsive",
     "needs-auth",
     "version-too-low",
+    "version-too-high",
     "tmux-unavailable",
 ]
 
@@ -45,6 +49,7 @@ def is_harness_availability(value: object) -> TypeGuard[HarnessAvailability]:
         HARNESS_CLI_UNRESPONSIVE,
         HARNESS_NEEDS_AUTH,
         HARNESS_VERSION_TOO_LOW,
+        HARNESS_VERSION_TOO_HIGH,
         HARNESS_TMUX_UNAVAILABLE,
     )
 

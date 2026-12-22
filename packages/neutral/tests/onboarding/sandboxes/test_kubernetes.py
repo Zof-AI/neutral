@@ -2422,6 +2422,10 @@ def test_a_pod_reaches_the_owner_claude_key_only_through_its_proxy(
 
     owner_key = "sk-ant-api03-OWNER-fake-claude-key-k8s-000111"
     core, batch = proxied
+
+    async def claude_key() -> str | None:
+        return owner_key
+
     _launcher().start_host(
         "zof-neutral-job-claude",
         token=_TOKEN,
@@ -2429,7 +2433,7 @@ def test_a_pod_reaches_the_owner_claude_key_only_through_its_proxy(
         host_name="managed-1",
         server_url="http://zof-neutral.zof-neutral.svc.cluster.local",
         host_config=_PROXIED_CONFIG,
-        claude_key=lambda: owner_key,
+        claude_key=claude_key,
     )
     try:
         job = batch.created_jobs[0]
