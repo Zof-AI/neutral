@@ -161,10 +161,6 @@ export function LoginPage() {
             disabled={submitting}
             required
           />
-          <p className="text-sm text-muted-foreground">
-            Use the username you chose when you created the admin account or accepted an invite. If
-            the server created the admin from its settings, ask whoever set it up.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -202,13 +198,7 @@ export function LoginPage() {
       </form>
 
       <p className="text-center text-sm text-muted-foreground">
-        On a fresh install you set the first admin's password yourself — no credential is
-        auto-generated. A brand-new instance shows a Create-admin form instead of this one; the
-        password can also be pre-seeded with{" "}
-        <code className="rounded bg-muted px-1 py-0.5 font-mono">
-          ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD
-        </code>
-        .
+        Forgot your password? Ask your admin.
       </p>
     </>
   );

@@ -115,6 +115,16 @@ describe("LoginPage sanitizeReturnTo open-redirect defense", () => {
   });
 });
 
+describe("LoginPage copy", () => {
+  it("shows only sign-in and who to ask, nothing about server settings", async () => {
+    vi.mocked(accountsApi.getMe).mockResolvedValue(null);
+    const { container } = renderLoginAt("");
+    expect(screen.getByText("Forgot your password? Ask your admin.")).toBeInTheDocument();
+    await waitFor(() => expect(accountsApi.getMe).toHaveBeenCalled());
+    expect(container.textContent).not.toMatch(/ZOF_NEUTRAL|fresh install|Create-admin|settings/);
+  });
+});
+
 describe("LoginPage return_to under a base path", () => {
   beforeEach(() => {
     window.__ZOF_NEUTRAL_BASE_PATH__ = "/proxy/6767";
