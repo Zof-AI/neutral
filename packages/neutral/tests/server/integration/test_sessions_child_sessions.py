@@ -488,7 +488,10 @@ async def test_a_malformed_pending_session_id_is_skipped_and_logged(
     snapshot = await client.get(f"/v1/sessions/{session['id']}")
     assert snapshot.status_code == 200, snapshot.text
     assert snapshot.json()["pending_elicitations"] == []
-    assert "not-a-session-id" in caplog.text
+    assert (await client.get(f"/v1/sessions/{session['id']}")).status_code == 200
+    # Once, however often the session is read.
+    logged = [r.getMessage() for r in caplog.records]
+    assert sum("Skipped a pending" in m and "not-a-session-id" in m for m in logged) == 1
 
 
 async def test_session_snapshot_replays_only_visible_descendant_pending_elicitations(

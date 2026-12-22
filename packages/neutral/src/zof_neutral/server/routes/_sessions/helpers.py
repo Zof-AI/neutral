@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import math
 import re
@@ -2162,12 +2163,18 @@ def _publish_elicitation_resolved_to_ancestors(
             )
 
 
+@functools.lru_cache(maxsize=256)
+def _warn_malformed_pending_session(session_id: str) -> None:
+    """Log an id once, since every session read meets it again; the cache bounds what's kept."""
+    _logger.warning("Skipped a pending approval with a malformed session id %r", session_id)
+
+
 def _is_stored_session_id(session_id: str) -> bool:
     """False, and logged, for an id the store can't read: one would fail every snapshot."""
     try:
         uuid_to_bytes(session_id)
     except InvalidUuidError:
-        _logger.warning("Skipped a pending approval with a malformed session id %r", session_id)
+        _warn_malformed_pending_session(session_id)
         return False
     return True
 
