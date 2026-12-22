@@ -14,10 +14,14 @@ from zof_neutral.policies.builtins._shell import SHELL_TOOLS
 from zof_neutral.policies.builtins._shell_nesting import stricter, strictest_verdict
 from zof_neutral.policies.schema import PolicyResponse
 from zof_neutral.terminal_line import (
+    OLDER_HOST,
+    OLDER_HOST_PART,
     TERMINAL_LINE_KEY,
     TERMINAL_SEND_TOOL,
     TYPED_TEXT,
+    UNKNOWN_LINE_REASON,
     TerminalLine,
+    is_older_host,
     read_send,
 )
 
@@ -32,19 +36,31 @@ _COMMAND_ARGUMENTS = frozenset(
 _ARGS_ARGUMENTS = frozenset({"args", "arguments", "commandargs", "argv"})
 # Arguments an agent may send as JSON text, which then holds the real ones.
 _JSON_ARGUMENTS = _ARGS_ARGUMENTS | {"input", "toolinput", "params", "parameters"}
-# What agents send beside a command that runs nothing. Text under any other name may be part
-# of the command, such as its flags or standard input.
-_OTHER_ARGUMENTS = frozenset(
-    {"description", "commanddescription", "justification", "intention", "explanation"}
-    | {"summary", "toolsummary", "toolaction", "title", "warning", "thought"}
-    | {"cwd", "workdir", "workingdir", "workingdirectory", "directory", "execdir"}
-    | {"timeout", "timeoutms", "timeoutsecs", "background", "isbackground", "runinbackground"}
-    | {"kind", "type", "name", "id", "callid", "toolcallid", "shellid", "sessionid"}
-    | {"possiblepaths", "possibleurls", "watchpatterns", "sandboxpermissions", "prefixrule"}
-    # What a command may reach: Codex's ``additional_permissions``, Cursor's
-    # ``required_permissions``.
-    | {"additionalpermissions", "requiredpermissions"}
-)
+# What each agent sends beside its command that runs nothing, by the name of its shell tool.
+# Any other text may be part of the command, such as its flags or standard input.
+_USUAL_HARMLESS = frozenset({"description", "cwd", "workdir", "directory", "timeout"})
+_HARMLESS: Mapping[object, frozenset[str]] = {
+    # Claude Code, Codex and Kimi Code. The permissions are what a command may reach.
+    "Bash": frozenset(
+        {"description", "timeout", "cwd", "workdir", "justification"}
+        | {"sandbox_permissions", "additional_permissions", "prefix_rule"}
+    ),
+    "Shell": frozenset(  # Cursor
+        {"description", "timeout", "cwd", "working_directory", "required_permissions"}
+    ),
+    "bash": frozenset({"timeout"}),  # Pi
+    "developer__shell": frozenset({"timeout_secs"}),  # Goose
+    "exec": frozenset({"exec_dir", "shell_id", "timeout"}),  # Devin
+    "run_command": frozenset({"Cwd", "toolAction", "toolSummary"}),  # Antigravity
+    "run_shell_command": frozenset({"description", "directory", "timeout"}),  # Qwen Code
+    # Copilot, then OpenCode.
+    "shell": frozenset(
+        {"kind", "toolCallId", "intention", "possiblePaths", "possibleUrls", "warning"}
+        | {"description", "workdir", "timeout"}
+    ),
+    "sys_os_shell": frozenset({"timeout"}),
+    "terminal": frozenset({"workdir", "timeout", "watch_patterns"}),  # Hermes
+}
 _MAX_ARGUMENT_DEPTH = 6
 
 # The kinds an ACP agent may declare for something other than a command.
@@ -76,11 +92,13 @@ class ShellCall:
     :param commands: Each command it may run; empty when it runs none.
     :param complete: Whether those are all it may run.
     :param typed: Whether they were typed into a terminal, where they may be a password.
+    :param unread_reason: Why a terminal's command isn't fully known, and what to do.
     """
 
     commands: tuple[str, ...]
     complete: bool = True
     typed: bool = False
+    unread_reason: str = ""
 
 
 def shell_call(
@@ -97,15 +115,21 @@ def shell_call(
     name, arguments = data.get("name"), data.get("arguments")
     if name == TERMINAL_SEND_TOOL and TERMINAL_SEND_TOOL in tools:
         given = arguments if isinstance(arguments, dict) else {}
-        line = TerminalLine.from_wire(data.get(TERMINAL_LINE_KEY))
+        wire = data.get(TERMINAL_LINE_KEY)
+        line = TerminalLine.from_wire(wire)
         send = read_send(line, given.get("text"), given.get("keys", "Enter"))
-        return ShellCall(send.submitted, send.complete, typed=True)
+        unread = ""
+        if is_older_host(wire):
+            unread = OLDER_HOST_PART if given.get("text") else OLDER_HOST
+        elif line.parts is None:
+            unread = UNKNOWN_LINE_REASON
+        return ShellCall(send.submitted, send.complete, True, "" if send.complete else unread)
     named = isinstance(name, str) and name in tools
     kind = data.get("kind")
     if not named and ("kind" not in data or _COMMAND_KIND not in tools):
         return None
     kind = kind.strip().lower() if isinstance(kind, str) else ""
-    found = _find_commands(arguments)
+    found = _find_commands(arguments, _HARMLESS.get(name if named else None, _USUAL_HARMLESS))
     if named or kind == _COMMAND_KIND:
         # A shell call that doesn't give its command, or not in a known way, still runs one.
         complete = found.complete and not found.unrecognised
@@ -144,7 +168,8 @@ def without_typed_reason(call: ShellCall, verdict: PolicyResponse | None) -> Pol
         return verdict
     asks = verdict["result"] == "ASK"
     ending = "needs approval." if asks else "is not allowed by this policy."
-    return {**verdict, "reason": f"{TYPED_TEXT.capitalize()} {ending}"}
+    reason = f"{TYPED_TEXT.capitalize()} {ending}"
+    return {**verdict, "reason": f"{reason} {call.unread_reason}".strip()}
 
 
 def _looks_like_a_shell(title: object, arguments: object) -> bool:
@@ -168,9 +193,13 @@ class _Found:
     unrecognised: bool
 
 
-def _find_commands(arguments: object) -> _Found:
-    """Read every argument that may hold a command, at any level."""
-    reader = _Reader()
+def _find_commands(arguments: object, harmless: Collection[str] = ()) -> _Found:
+    """
+    Read every argument that may hold a command, at any level.
+
+    :param harmless: The arguments of this call itself that run nothing.
+    """
+    reader = _Reader(harmless)
     present = reader.read(arguments, 0)
     return _Found(
         tuple(dict.fromkeys(reader.commands)), present, reader.complete, reader.unrecognised
@@ -178,7 +207,8 @@ def _find_commands(arguments: object) -> _Found:
 
 
 class _Reader:
-    def __init__(self) -> None:
+    def __init__(self, harmless: Collection[str]) -> None:
+        self.harmless = harmless
         self.commands: list[str] = []
         self.complete = True
         self.unrecognised = False
@@ -202,11 +232,22 @@ class _Reader:
         return False
 
     def _read_object(self, value: Mapping[object, object], depth: int) -> bool:
-        named = [(_plain(key), item) for key, item in value.items()]
+        # ``None`` marks the call's own harmless fields; one of the same name deeper isn't.
         named = [
+            (None if depth == 0 and key in self.harmless else _plain(key), item)
+            for key, item in value.items()
+        ]
+        parsed = [
             (key, _from_json(item) or item if key in _JSON_ARGUMENTS else item)
             for key, item in named
         ]
+        present = self._read_named(named, depth)
+        if parsed != named:
+            # Whether the agent takes the text as it is or parses it isn't known, so read both.
+            present = self._read_named(parsed, depth) or present
+        return present
+
+    def _read_named(self, named: list[tuple[str | None, object]], depth: int) -> bool:
         if any(key == "fullcommandtext" for key, _ in named):
             # Copilot also lists the names of the programs in its command.
             named = [(key, item) for key, item in named if not _only_names_programs(item)]
@@ -217,6 +258,8 @@ class _Reader:
             heads = [
                 (key, item) for key, item in named if key == "name" and any(map(_is_argv, rest))
             ]
+            # What such an agent makes of a name isn't sure.
+            self.complete = self.complete and not heads
             shell = any(key == "name" and _names_a_shell(item) for key, item in named)
             if shell and (texts := [args for args in rest if isinstance(args, str) and args]):
                 # What a shell does with one text isn't sure, but it is likely the command.
@@ -228,7 +271,7 @@ class _Reader:
         for key, item in named:
             unrecognised = self.unrecognised
             inside = isinstance(item, dict | list) and self.read(item, depth + 1)
-            if key in _OTHER_ARGUMENTS and not inside:
+            if key is None and not inside:
                 # Nothing in it runs, so what its own keys are called doesn't matter.
                 self.unrecognised = unrecognised
             present = present or inside
@@ -236,10 +279,11 @@ class _Reader:
                 self._add(item, [], depth, several=False)
                 present = True
                 continue
-            known = key in _COMMAND_ARGUMENTS or key in _OTHER_ARGUMENTS or inside
+            known = key is None or inside or any(key == head for head, _ in heads)
             known = known or (key in _ARGS_ARGUMENTS and bool(heads))
-            names_a_shell = key == "shell" and isinstance(item, str) and len(item.split()) <= 1
-            if isinstance(item, str | dict | list) and item and not (known or names_a_shell):
+            if depth == 0 and key == "shell" and isinstance(item, str):
+                known = known or len(item.split()) <= 1
+            if isinstance(item, str | dict | list) and item and not known:
                 self.unrecognised = True
         return present
 
@@ -247,10 +291,12 @@ class _Reader:
         if isinstance(value, str) and (inside := _from_json(value)) is not None:
             # Agents may send their arguments as JSON text, with the command inside.
             if _is_argv(inside):
-                value, several = inside, False
+                self._add(inside, rest, depth, several=False)
             else:
-                self.complete = self.read(inside, depth + 1) and self.complete and not rest
-                return
+                found = len(self.commands)
+                present = self.read(inside, depth + 1) and len(self.commands) > found
+                self.complete = self.complete and present and not rest
+            # A shell runs the text as it is, so it is judged as well as what is in it.
         elif isinstance(value, str) and _JSON_TEXT_RE.match(value):
             self.complete = False
         read = [] if value is None else _joined(value, rest, several=several)

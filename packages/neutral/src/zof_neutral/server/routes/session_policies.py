@@ -52,7 +52,8 @@ from zof_neutral.telemetry.installation_id import get_installation_id as _get_in
 
 _logger = logging.getLogger(__name__)
 
-# The newest sub-agent sessions read to say which agents aren't checked.
+# Sessions of one tree read to say which agents aren't checked, in id order; with more, the
+# notice says that some weren't looked at.
 _MAX_TREE = 500
 
 
@@ -163,9 +164,11 @@ def create_session_policies_router(
         if conversation is None or agent_store is None:
             return None
         started: list[Conversation] = []
+        has_more = False
         if conversation.root_conversation_id == conversation.id:
-            tree = conversation_store.list_spawn_tree(conversation.id, limit=_MAX_TREE).data
-            started = [row for row in tree if row.id != conversation.id and not row.archived]
+            tree = conversation_store.list_spawn_tree(conversation.id, limit=_MAX_TREE)
+            has_more = tree.has_more
+            started = [row for row in tree.data if row.id != conversation.id and not row.archived]
         specs = {
             agent_id: load_agent_spec(agent_id, agent_store, agent_cache)
             for agent_id in {row.agent_id for row in (conversation, *started)}
@@ -174,6 +177,7 @@ def create_session_policies_router(
             spec=specs[conversation.agent_id],
             conversation=conversation,
             children=[(row, specs[row.agent_id]) for row in started],
+            more_children=has_more,
             default_policies=get_caps().default_policies,
             policy_store=store,
         )

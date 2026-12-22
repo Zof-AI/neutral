@@ -8,6 +8,8 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from tests.policies.builtins.helpers import tool_call_event
 from zof_neutral.inner.acp_executor import AcpAgentConfig, AcpExecutor
@@ -99,6 +101,8 @@ _UNREADABLE: dict[str, object] = {
     "JSON without a command": {"command": '{"path": "a.txt"}'},
     "broken JSON": '{"command": "ls"',
     "JSON with single quotes": {"command": "{'command': 'ls'}"},
+    "JSON with an empty command": {"command": '{"command": " "}'},
+    "a program that is only a name": {"name": "ls", "args": ["-l"]},
     "JSON naming its command twice": '{"command": "ls", "command": "ls -l"}',
     "JSON and more": '{"command": "ls"} ls',
     "too deep": {"a": {"a": {"a": {"a": {"a": {"a": {"a": {"a": {"command": "ls"}}}}}}}}},
@@ -158,7 +162,7 @@ def test_unreadable_command_is_never_allowed(shape: str, policy: str) -> None:
         ),
         ("Bash", {"cmd": "ls", "workdir": "/srv", "yield_time_ms": 1000, "shell": "/bin/zsh"}),
         ("Bash", {"command": ["bash", "-lc", "ls"], "justification": "It's needed"}),
-        ("sys_os_shell", {"command": "ls", "timeout": 5, "cwd": "/srv"}),
+        ("sys_os_shell", {"command": "ls", "timeout": 5}),
         (
             "Shell",
             {
@@ -259,3 +263,88 @@ def test_acp_call_that_looks_like_a_shell_call_but_shows_no_command_asks(
 def test_acp_call_that_only_mentions_a_shell_does_not_ask(title: str) -> None:
     call = _acp({"path": "a.txt"}, title)
     assert {_verdict(policy, call) for policy in _BLOCKED} == {"ALLOW"}
+
+
+_STRICTNESS = {"ALLOW": 0, "ASK": 1, "DENY": 2}
+_JSON_LIKE = st.recursive(
+    st.sampled_from(
+        ["ls", "x", "$(rm -rf /)", "`cd /srv`", "; rm -rf /; ", "bash", "-c", "'", 3, None]
+        + [shlex.join(words) for _, words in _BLOCKED.values()]
+    ),
+    lambda inner: st.one_of(
+        st.lists(inner, max_size=3),
+        st.dictionaries(
+            st.sampled_from(["command", "args", "input", "description", "cwd", "$(cd /srv)"]),
+            inner,
+            max_size=3,
+        ),
+        inner.map(json.dumps),
+    ),
+    max_leaves=6,
+)
+
+
+def _judged_as_shell_text(policy: str, text: str) -> str:
+    """Return the verdict on *text* as a shell runs it, with nothing parsed out of it."""
+    # The first line keeps it from being read as JSON.
+    return _verdict(policy, {"name": "Bash", "arguments": {"command": f"true\n{text}"}})
+
+
+def _assert_not_weaker_than_the_text(text: str) -> None:
+    for policy in _BLOCKED:
+        floor = _judged_as_shell_text(policy, text)
+        for name in _NAMED:
+            for arguments in ({"command": text}, {"rawInput": text}, text):
+                verdict = _verdict(policy, {"name": name, "arguments": arguments})
+                assert _STRICTNESS[verdict] >= _STRICTNESS[floor], (policy, name, arguments)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '["x","$(rm -rf /)"]',
+        '{"command":"ls","description":"$(rm -rf /)"}',
+        '{"command":"ls"}; rm -rf /',
+        *(
+            shape(words) if isinstance(shape(words), str) else json.dumps(shape(words))
+            for shape in {**_SHAPES, **_UNKNOWN_KEY_ONLY}.values()
+            for _, words in _BLOCKED.values()
+        ),
+    ],
+)
+def test_text_that_looks_like_json_is_still_judged_as_the_shell_runs_it(text: str) -> None:
+    _assert_not_weaker_than_the_text(text)
+
+
+@settings(max_examples=150, deadline=None)
+@given(value=_JSON_LIKE, tail=st.sampled_from(["", " ", "; rm -rf /", "\ncd /srv"]))
+def test_any_json_like_text_is_judged_at_least_as_strictly_as_the_text(
+    value: object, tail: str
+) -> None:
+    _assert_not_weaker_than_the_text(json.dumps(value) + tail)
+
+
+def test_json_command_substitution_is_denied() -> None:
+    for text in ('["x","$(rm -rf /)"]', '{"command":"ls","description":"$(rm -rf /)"}'):
+        for name in ("Bash", "sys_os_shell"):
+            call = {"name": name, "arguments": {"command": text}}
+            assert _verdict("blast_radius", call) == "DENY"
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("sys_os_shell", {"command": "ls", "description": "rm"}),
+        ("bash", {"command": "ls", "cwd": "/srv"}),
+        ("Bash", {"command": "ls", "watch_patterns": "x"}),
+        ("Bash", {"input": {"command": "ls", "description": "x"}}),
+        ("Bash", '{"command": "ls", "description": "x"}'),
+        ("Bash", {"command": '{"command": "ls", "description": "x"}'}),
+        ("Bash", {"command": "ls", "Description": "x"}),
+    ],
+)
+def test_harmless_field_counts_only_at_the_top_of_its_own_agents_call(
+    name: str, arguments: object
+) -> None:
+    call = {"name": name, "arguments": arguments}
+    assert "ALLOW" not in {_verdict(policy, call) for policy in _BLOCKED}

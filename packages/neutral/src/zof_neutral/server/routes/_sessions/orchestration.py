@@ -530,12 +530,13 @@ from zof_neutral.telemetry.events import TurnEndEvent as _TelTurnEndEvent
 from zof_neutral.telemetry.installation_id import get_installation_id as _get_installation_id
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
 from zof_neutral.terminal_line import (
+    OLDER_HOST_LINE,
     TERMINAL_LINE_KEY,
     TERMINAL_LINE_METHOD,
     TERMINAL_LINE_PARAM,
     TerminalLine,
     is_terminal_send,
-    without_typed_text,
+    shown_for_approval,
 )
 from zof_neutral.util.session_lifecycle import (
     CLOSED_LABEL_KEY,
@@ -3394,7 +3395,8 @@ async def _hold_native_ask_gate_impl(
     tool_name = data.get("name")
     tool_input = data.get("arguments")
     message = result.reason or "Approval required"
-    shown = {**data, "arguments": without_typed_text(tool_name, tool_input)}
+    line = data.get(TERMINAL_LINE_KEY)
+    shown = {**data, "arguments": shown_for_approval(tool_name, tool_input, line)}
     shown.pop(TERMINAL_LINE_KEY, None)
     card: dict[str, Any] = {
         "content_preview": json.dumps(shown if is_terminal_send(tool_name) else data)
@@ -12486,6 +12488,7 @@ async def _register_policy_elicitation(
     actor: str | None = None,
     credential_user: str | None = None,
     answered_by: str | None = None,
+    terminal_line: object = None,
 ) -> str:
     """
     Publish an elicitation request event on the session stream.
@@ -12509,11 +12512,12 @@ async def _register_policy_elicitation(
     :param answered_by: The only person who may accept, shown so others see who to wait for.
     :param conversation_store: Store used to mirror child-session
         prompts into ancestor streams.
+    :param terminal_line: What a terminal send adds to, as the policies saw it.
     :returns: The generated elicitation id,
         e.g. ``"elicit_a1b2c3..."``.
     """
     elicitation_id = f"elicit_{secrets.token_hex(16)}"
-    shown = without_typed_text(tool_name, arguments)
+    shown = shown_for_approval(tool_name, arguments, terminal_line)
     elicitation = ElicitationRequest(
         message=result.reason or "Approval required",
         requested_schema={},
@@ -15815,6 +15819,9 @@ def _pending_terminal_line(request_state: str) -> dict[str, object] | None:
     return pending.terminal_line if pending is not None else None
 
 
+_METHOD_NOT_FOUND = -32601
+
+
 async def _ask_runner_for_line(
     session_id: str,
     runner_router: RunnerRouter | None,
@@ -15824,7 +15831,8 @@ async def _ask_runner_for_line(
     """
     Ask the runner what a terminal send adds to, for a caller that isn't the runner.
 
-    :returns: The line; an unknown one when the runner is away or too old to say.
+    :returns: The line; an unknown one when the runner is away, and ``OLDER_HOST_LINE`` when
+        it doesn't know the question.
     """
     from zof_neutral.runtime import get_runner_client
 
@@ -15844,6 +15852,9 @@ async def _ask_runner_for_line(
         except (httpx.HTTPError, ConnectionError, ValueError) as exc:
             _logger.warning("Runner didn't say what is on a terminal's line: %s", exc)
     line = answer.get("result") if isinstance(answer, dict) else None
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict) and error.get("code") == _METHOD_NOT_FOUND:
+        return dict(OLDER_HOST_LINE)
     return TerminalLine.from_wire(line).to_wire()
 
 
@@ -16262,6 +16273,7 @@ async def _handle_mcp_tools_call(
                 actor=(actor or {}).get("run_as"),
                 credential_user=credential_user,
                 answered_by=answered_by,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
             )
             # Keep the reviewed call and deferred writes together until approval.
             _pending_policy_ask_writes[elicitation_id] = _PendingPolicyAskWrites(

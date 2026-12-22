@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 import pytest
@@ -142,6 +143,24 @@ def test_a_hook_that_may_fail_is_not_called_off() -> None:
 )
 def test_each_unchecked_agent_is_named_once(harnesses: list[str], expected: str | None) -> None:
     assert notice_for([RunningAgent(harness) for harness in harnesses]) == expected
+
+
+def test_the_same_agents_in_another_order_give_the_same_line() -> None:
+    agents = [
+        RunningAgent("kimi"),
+        RunningAgent("codex-native", HookState.OFF, "Upgrade Codex."),
+        RunningAgent(None),
+        RunningAgent("hermes", HookState.OFF, "Set a server URL."),
+        RunningAgent("goose"),
+        RunningAgent("qwen"),
+    ]
+    lines = {notice_for(order) for order in itertools.permutations(agents)}
+
+    assert lines == {
+        "Codex, Hermes, Kimi SDK and another agent don't check with Neutral before running "
+        "commands, so this policy can't stop them. Set a server URL. Upgrade Codex. "
+        "This policy applies only when Goose and Qwen Code ask permission."
+    }
 
 
 def test_declared_sub_agents_are_found_at_every_level() -> None:

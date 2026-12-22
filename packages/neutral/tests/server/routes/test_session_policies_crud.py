@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from zof_neutral.db.utils import generate_agent_id
 from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
+from zof_neutral.server.routes import session_policies
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
@@ -525,3 +526,35 @@ async def test_a_hook_that_is_off_counts_for_every_policy(
 
     assert check is not None
     assert check["session_notice"].endswith("so your policies can't stop them. Upgrade Codex.")
+
+
+async def test_a_session_with_more_agents_than_are_read_says_so(
+    client: httpx.AsyncClient, db_uri: str, session_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invalidate_default_policy_specs_cache()
+    store = SqlAlchemyConversationStore(db_uri)
+    parent = store.update_conversation(session_id, harness_override="claude-sdk")
+    assert parent is not None
+    for _ in range(2):
+        child = store.create_conversation(
+            kind="sub_agent", parent_conversation_id=session_id, agent_id=parent.agent_id
+        )
+        store.update_conversation(child.id, harness_override="claude-sdk")
+    monkeypatch.setattr(session_policies, "_MAX_TREE", 3)
+    assert await _command_check(client, session_id) is None
+
+    monkeypatch.setattr(session_policies, "_MAX_TREE", 2)
+    unread = "This session has too many agents to look at each, so some may not be checked."
+    assert await _command_check(client, session_id) == {
+        "policy_notice": unread,
+        "session_notice": None,
+    }
+
+    created = await client.post(
+        f"/v1/sessions/{session_id}/policies",
+        json={"name": "p", "type": "python", "handler": _BLAST_RADIUS, "factory_params": {}},
+    )
+    assert created.status_code == 200
+    after = await _command_check(client, session_id)
+    assert after is not None
+    assert after["session_notice"] == unread

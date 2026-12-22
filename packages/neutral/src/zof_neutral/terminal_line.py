@@ -17,6 +17,19 @@ TYPED_TEXT = "text typed in the terminal"
 TERMINAL_LINE_CAPABILITY = "terminal_line"
 TERMINAL_LINE_METHOD = "terminal/line"
 
+UNKNOWN_LINE_REASON = (
+    "What is on the terminal's line isn't known, for example after an editor, the Up key or an "
+    "open quote. Press Ctrl-C to clear the line."
+)
+OLDER_HOST = (
+    "This computer runs an older Neutral, so the command can't be shown. "
+    "Update it to check commands before they run."
+)
+OLDER_HOST_PART = (
+    "This computer runs an older Neutral, so anything typed before this text can't be shown. "
+    "Update it to check commands before they run."
+)
+
 _MAX_PARTS = 32
 _MAX_PERSON_TEXT = 10_000
 _SUBMIT_KEYS = frozenset({"enter", "kpenter", "c-m", "c-j"})
@@ -70,6 +83,8 @@ class TerminalLine:
 
 EMPTY_LINE = TerminalLine(())
 UNKNOWN_LINE = TerminalLine(None)
+# What the server puts on a call from a host that doesn't know of lines.
+OLDER_HOST_LINE: Mapping[str, object] = {"parts": None, "older_host": True}
 # Stands for any line, for a server that never says which one it judged.
 ANY_LINE = TerminalLine(None, mark=-1)
 
@@ -207,6 +222,24 @@ class _Typing:
 def is_terminal_send(tool: object) -> bool:
     """Whether *tool* is the terminal send tool, under any prefix a harness gives our tools."""
     return isinstance(tool, str) and tool.rpartition("__")[2] == TERMINAL_SEND_TOOL
+
+
+def is_older_host(line: object) -> bool:
+    """Whether *line* is a call's :data:`OLDER_HOST_LINE`."""
+    return isinstance(line, Mapping) and line.get("older_host") is True
+
+
+def shown_for_approval(tool: object, arguments: Any, line: object) -> Any:  # type: ignore[explicit-any]
+    """
+    Return a call's arguments for the person who is asked about it.
+
+    A host that reports no line leaves them nothing else to judge by, so they see the text.
+    """
+    if not is_terminal_send(tool) or not is_older_host(line):
+        return without_typed_text(tool, arguments)
+    if isinstance(arguments, Mapping) and arguments.get("text"):
+        return arguments
+    return {**without_typed_text(tool, arguments or {}), "text": OLDER_HOST}
 
 
 def without_typed_text(tool: object, arguments: Any) -> Any:  # type: ignore[explicit-any]

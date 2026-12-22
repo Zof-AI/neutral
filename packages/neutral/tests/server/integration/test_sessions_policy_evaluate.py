@@ -1933,6 +1933,61 @@ async def test_approval_card_leaves_out_typed_text(
     assert "hunter2" not in (await asked).text
 
 
+@pytest.mark.parametrize("route", ["evaluate", "mcp"])
+@pytest.mark.parametrize("text", ["make install", None])
+async def test_older_hosts_card_shows_the_text_or_says_why_not(
+    client: httpx.AsyncClient,
+    db_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+    text: str | None,
+) -> None:
+    _patch_default_policies(monkeypatch, "zof_neutral.policies.builtins.safety.ask_on_os_tools")
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    token = "runner-token-for-this-test"
+    SqlAlchemyConversationStore(db_uri).replace_runner_id(session_id, token_bound_runner_id(token))
+    arguments = {"terminal": "bash", "session": "s1", "keys": "Enter"}
+    call = {"name": "sys_terminal_send", "arguments": arguments | ({"text": text} if text else {})}
+
+    def old_runner(request: httpx.Request) -> httpx.Response:
+        error = {"code": -32601, "message": "Method not found: 'terminal/line'"}
+        return httpx.Response(200, json={"error": error})
+
+    async def card() -> dict[str, Any]:
+        async for event in session_stream.subscribe(session_id):
+            if event.get("type") == "response.elicitation_request":
+                return event
+        raise AssertionError("no card")
+
+    waiting = asyncio.create_task(card())
+    await asyncio.sleep(0.05)
+    headers = {}
+    if route == "evaluate":
+        body: dict[str, Any] = {"event": {"type": "PHASE_TOOL_CALL", "data": call}}
+        url = f"/v1/sessions/{session_id}/policies/evaluate"
+        headers = {RUNNER_TUNNEL_TOKEN_HEADER: token}
+    else:
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+        url = f"/v1/sessions/{session_id}/mcp"
+    transport = httpx.MockTransport(old_runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        asked = asyncio.create_task(client.post(url, json=body, headers=headers))
+        async with asyncio.timeout(5):
+            event = await waiting
+        shown = json.dumps(event)
+        assert (text or "the command can't be shown. Update it to check commands") in shown
+        assert "older_host" not in shown
+        if route == "evaluate":
+            resolve = f"/v1/sessions/{session_id}/elicitations/{event['elicitation_id']}/resolve"
+            await client.post(resolve, json={"action": "decline"})
+        await asked
+
+
 async def test_approved_send_runs_on_the_line_it_was_asked_about(
     client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
