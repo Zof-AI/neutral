@@ -28,7 +28,6 @@ import {
   useState,
 } from "react";
 import { useNavigate, useReplaceSearchParams, useSearchParams } from "@/lib/routing";
-import { integrationsPath } from "@/lib/integrationsPaths";
 import { MAIN_CANVAS_ID } from "@/canvas/canvasLayout";
 import { CANVAS_QUERY_PARAM, canvasLocation } from "@/canvas/canvasNavigation";
 import { projectHomePath } from "@/projectHome/projectHomeNavigation";
@@ -2456,8 +2455,7 @@ function NewChatLandingContent({
   const presentation = useComposerPresentation();
   const floating = presentation.kind === "floating" ? presentation : null;
   const openAppPage = (page: ComposerAppPage) =>
-    // The desktop shell accepts only the bare path, so the tab is named in the web app alone.
-    floating ? floating.openAppPage(page) : navigate(integrationsPath("accounts"));
+    floating ? floating.openAppPage(page) : navigate(page);
   const [savedSubmitWithModEnter] = useState(() => readSubmitWithModEnter());
   // A panel prompt is often drafted across lines, so only ⌘↵ sends there.
   const submitWithModEnter = floating !== null || savedSubmitWithModEnter;
@@ -8837,7 +8835,9 @@ function NewChatLandingContent({
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 Claude Code needs a Claude key to run in this sandbox.{" "}
-                <ClaudeKeyAdvice onOpenSettings={() => openAppPage("/settings/integrations")} />
+                <ClaudeKeyAdvice
+                  onOpenSettings={() => openAppPage("/settings/integrations?tab=accounts")}
+                />
               </span>
             </p>
           )}
@@ -8852,7 +8852,7 @@ function NewChatLandingContent({
                 <button
                   type="button"
                   className="underline underline-offset-2 hover:no-underline"
-                  onClick={() => openAppPage("/settings/integrations")}
+                  onClick={() => openAppPage("/settings/integrations?tab=accounts")}
                   data-testid="sandbox-catalog-error-integrations-link"
                 >
                   Go to Integrations

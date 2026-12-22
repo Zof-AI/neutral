@@ -11,7 +11,7 @@ export interface FloatingLaunchRequest extends PendingInitialPrompt {
 }
 
 /** App pages the composer links to; the panel shows them in a main window instead. */
-export type ComposerAppPage = "/settings/integrations";
+export type ComposerAppPage = "/settings/integrations?tab=accounts";
 
 export type ComposerPresentation =
   | { kind: "page" }

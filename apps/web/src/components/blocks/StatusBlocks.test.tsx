@@ -4,6 +4,7 @@ import type * as SessionsApiModule from "@/lib/sessionsApi";
 import { copyText } from "@/lib/clipboard";
 import { MemoryRouter } from "react-router-dom";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useSession } from "@/hooks/useSession";
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import { CLAUDE_KEY_MISSING_MESSAGE, SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
@@ -13,6 +14,7 @@ import { ConversationScopeContext } from "@/components/chat/conversationScope";
 import { ForkDialogContextProvider } from "@/shell/ForkDialogContext";
 import { ErrorBanner, RoutingDecisionCard } from "./StatusBlocks";
 
+vi.mock("@/hooks/useSession", () => ({ useSession: vi.fn(() => ({ session: null })) }));
 vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: vi.fn(() => false) }));
 vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/sessionsApi", async (importOriginal) => ({
@@ -94,6 +96,34 @@ describe("ErrorBanner", () => {
     const link = screen.queryByRole("link", { name: "Add your key in Settings" });
     if (ownKeys) expect(link).toHaveAttribute("href", "/settings/integrations?tab=accounts");
     else expect(link).toBeNull();
+  });
+
+  it.each([
+    [false, "This session's owner needs to add a Claude key, then start a new session."],
+    [
+      true,
+      "This session's owner needs to add a Claude key, then start a new session. Or set one for everyone with sandbox.claude in the server config.",
+    ],
+  ])("points a non-owner at the session's owner, with no link (admin %s)", (admin, advice) => {
+    vi.mocked(useIsAdmin).mockReturnValue(admin);
+    vi.mocked(useSession).mockReturnValueOnce({
+      session: { permissionLevel: 2 },
+    } as ReturnType<typeof useSession>);
+    render(
+      <CapabilitiesProvider
+        info={{ ...SERVER_INFO_OFFLINE_FALLBACK, enabled_connections: ["claude"] }}
+      >
+        <MemoryRouter>
+          <ErrorBanner
+            message={CLAUDE_KEY_MISSING_MESSAGE}
+            source="execution"
+            code="claude_key_missing"
+          />
+        </MemoryRouter>
+      </CapabilitiesProvider>,
+    );
+    expect(screen.getByTestId("error-claude-key").textContent).toBe(advice);
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("opens a failed launch's message without a click", () => {

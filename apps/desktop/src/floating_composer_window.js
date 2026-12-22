@@ -20,7 +20,12 @@ const FLOATING_COMPOSER_SHOWN_CHANNEL = "zof-neutral:floating-composer:shown";
 const FRAME_SETTINGS_KEY = "floating_composer_frames";
 const SESSION_PATH = /^\/c\/[A-Za-z0-9_-]{1,128}$/;
 /** App pages the panel's own links lead to; they open in a main window. */
-const APP_PAGE_PATHS = new Set(["/settings/general", "/settings/import", "/settings/integrations"]);
+const APP_PAGE_PATHS = new Set([
+  "/settings/general",
+  "/settings/import",
+  "/settings/integrations",
+  "/settings/integrations?tab=accounts",
+]);
 
 /**
  * The route a launched session opens at, or null for anything else: the panel may only

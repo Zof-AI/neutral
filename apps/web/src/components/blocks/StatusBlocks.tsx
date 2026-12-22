@@ -48,7 +48,7 @@ import {
   subagentScopeLabel,
 } from "@/lib/routingDecision";
 import { cn } from "@/lib/utils";
-import { ClaudeKeyAdvice } from "./ClaudeKeyAdvice";
+import { SessionClaudeKeyAdvice } from "./ClaudeKeyAdvice";
 import { TOOL_SURFACE_WIDTH_CLASS } from "./toolSurface";
 
 interface ErrorBannerProps {
@@ -625,7 +625,7 @@ export function ErrorBanner({
             onClick={(event) => event.stopPropagation()}
             className="mt-[2px] ml-[22px] cursor-auto text-sm leading-6 text-muted-foreground"
           >
-            <ClaudeKeyAdvice then=", then start a new session" />
+            <SessionClaudeKeyAdvice />
           </p>
         ) : null}
         {code === SIGN_IN_EXPIRED_CODE ? (
