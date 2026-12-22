@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowRightIcon,
   ArrowUpRightIcon,
   Code2Icon,
   FlaskConicalIcon,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { useThirdEyeAdmin } from "@/hooks/useZofThirdEyeVariant";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { Link } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 import { thirdEyeVariant } from "@/lib/zofThirdEye";
 import {
@@ -36,6 +38,7 @@ import {
   ZOF_CONNECT_RESULT_PARAM,
   ZOF_LINK_RESULT_PARAM,
   ZOF_STATUS_QUERY_KEY,
+  zofNeedsCredentialStore,
   ZOF_TESTS,
   type ZofConnected,
   type ZofConnectResult,
@@ -47,7 +50,7 @@ import {
   zofTestUrl,
 } from "@/lib/zofTests";
 import type { ZofRunKind } from "@/lib/zofRuns";
-import { ConnectToZof, LinkZofAccount } from "./ConnectToZof";
+import { ConnectToZof, LinkZofAccount, ZofConnectFailure } from "./ConnectToZof";
 import { ZofRunLauncher } from "./ZofRun";
 
 /** The cards Neutral can start: a website test is a routine run; the rest stay in the console. */
@@ -74,6 +77,12 @@ const ICONS: Record<ZofTestKind, LucideIcon> = {
 function ConnectZof({ status }: { status: ZofStatus }) {
   const info = useServerInfo();
   const isAdmin = useThirdEyeAdmin();
+  if (zofNeedsCredentialStore(status) && isAdmin)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        <ZofConnectFailure code="credential_store_not_configured" />
+      </p>
+    );
   if (status.state !== "not_configured") return <ConnectToZof isAdmin={isAdmin} />;
   if (info === "loading") return null;
   const consoleEnabled = (info.enabled_connections ?? []).includes("zof");
@@ -108,7 +117,9 @@ function TestDetails({
           <DialogTitle>{test.title}</DialogTitle>
           <DialogDescription className="leading-relaxed">
             {test.details}{" "}
-            {run ? "Run it here as yourself and watch it live." : "You run this test in the Zof console, not in Neutral."}
+            {run
+              ? "Run it here as yourself and watch it live."
+              : "You run this test in the Zof console, not in Neutral."}
           </DialogDescription>
         </DialogHeader>
         {run && <ZofRunLauncher kind={run} />}
@@ -182,6 +193,36 @@ function useCallbackResults(): {
 }
 
 /** "See what Zof can test": on the home screen under the composer, and as the /tests page. */
+/** Home's one line before this server has Zof set up; the cards stay on the Tests page. */
+function ZofTestsTeaser() {
+  return (
+    <section
+      aria-label="Zof tests"
+      className="flex w-full items-center justify-between gap-4 text-left"
+      data-testid="zof-tests-home"
+    >
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+        <LightbulbIcon className="size-[18px] shrink-0 text-warning" aria-hidden="true" />
+        <span>Zof can test your app like a real customer.</span>
+        <Link
+          to="/tests"
+          className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
+        >
+          See Tests
+          <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+        </Link>
+      </p>
+      <Button
+        variant="ghost"
+        className="min-h-11 shrink-0 text-sm font-normal text-muted-foreground"
+        onClick={() => setZofTestsHidden(true)}
+      >
+        Hide
+      </Button>
+    </section>
+  );
+}
+
 export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
   const hidden = useZofTestsHidden();
   const { connect: connectResult, link: linkResult } = useCallbackResults();
@@ -216,6 +257,10 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
     refetchInterval: (query) => (query.state.data?.expiresIn ?? 0) * 1000 || false,
   });
   if (!visible) return null;
+  // Until the server answers that Zof is set up here, home shows one line instead of six cards.
+  if (placement === "home" && (status === undefined || status.state === "not_configured")) {
+    return <ZofTestsTeaser />;
+  }
   // Badges older than the server's 60 s window are hidden until the refetch lands.
   const badges =
     availability && dataUpdatedAt + availability.expiresIn * 1000 > Date.now()
@@ -341,7 +386,11 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
       {openTest && (
         <TestDetails
           test={openTest}
-          run={connected && availability?.actorStatus === "linked" ? (RUNNABLE[openTest.kind] ?? null) : null}
+          run={
+            connected && availability?.actorStatus === "linked"
+              ? (RUNNABLE[openTest.kind] ?? null)
+              : null
+          }
           onClose={() => setOpenTest(null)}
           nextStep={
             openTestUrl ? (

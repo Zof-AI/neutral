@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-from zof_neutral.inner.git_push_inspect import secret_paths
+from zof_neutral.inner.git_push_inspect import PushUnreadable, secret_paths
 from zof_neutral.inner.git_token_sources import GitTokenUnavailable
 from zof_neutral.inner.local_credential_proxy import Admission
 from zof_neutral.model_relay.redact import RedactingFilter
@@ -274,7 +274,11 @@ class GitWriteGate:
         # Read here, not in the box: a box that lies about its commit still can't push a secret.
         try:
             found = await self._inspect(head, self._remote, window.token)
-        except Exception:  # noqa: BLE001 - PushUnreadable or any other fault refuses the push
+        except PushUnreadable as exc:
+            # Its messages name the step, never a URL or token.
+            self._audit("refused", land_id, ref, f"unreadable_pack ({exc})")
+            return None
+        except Exception:  # noqa: BLE001 - any other fault refuses the push too
             self._audit("refused", land_id, ref, "unreadable_pack")
             return None
         if found:

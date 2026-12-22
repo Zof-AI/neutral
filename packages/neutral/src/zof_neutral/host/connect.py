@@ -160,6 +160,7 @@ from zof_neutral.host.git_worktree import (
     remove_worktree,
 )
 from zof_neutral.host.identity import HostIdentity, load_or_create_host_identity
+from zof_neutral.host.identity_env import GIT_PROXY_URL_ENV_VAR, MANAGED_SANDBOX_ENV_VAR
 from zof_neutral.host.maintenance import HostMaintenanceJanitor
 from zof_neutral.host.runner_zygote import ZygoteManager, ZygoteRunnerProc, ZygoteUnavailable
 from zof_neutral.host.session_env import consume_session_env_handoff
@@ -695,6 +696,8 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # and sandbox containers run as root — without it the
         # claude-sdk harness cannot start inside managed sandboxes.
         "IS_SANDBOX",
+        # Our launchers' box marker (identity_env.MANAGED_BOX_ENV_VAR); not a secret.
+        "ZOF_NEUTRAL_MANAGED_BOX",
         # Databricks config selectors are not bearer secrets. They must
         # reach host-spawned runners so native harnesses resolve the same
         # profile/config file the host resolved (e.g. a spec-declared
@@ -1161,6 +1164,11 @@ def _build_runner_env(
         or key.startswith(_RUNNER_ENV_ALLOWLIST_PREFIXES)
         or key in forwarded
     }
+    # A box's own proxy URL lets Land push through it; it means nothing outside a managed box.
+    if (base_env.get(MANAGED_SANDBOX_ENV_VAR) or "").strip() == "1" and (
+        proxy_url := base_env.get(GIT_PROXY_URL_ENV_VAR)
+    ):
+        env[GIT_PROXY_URL_ENV_VAR] = proxy_url
     # Runners start in the session workspace, so resolve a relative override here.
     if auth_status_file := env.get("ZOF_NEUTRAL_MCP_AUTH_STATUS_FILE"):
         env["ZOF_NEUTRAL_MCP_AUTH_STATUS_FILE"] = str(

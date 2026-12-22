@@ -36,6 +36,7 @@ from cachetools import TTLCache
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed
 
+from zof_neutral.host.identity_env import in_launcher_managed_box
 from zof_neutral.models import model_catalog
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_ENV_VAR
 from zof_neutral.util.env_credentials import static_printf_secret
@@ -4584,6 +4585,9 @@ def build_codex_native_server(
                 'sandbox_mode="danger-full-access"',
             ]
         )
+    elif in_launcher_managed_box():
+        # Threads this app-server starts itself match the box's terminal (managed_box_codex_args).
+        config_overrides.append(MANAGED_BOX_CODEX_SANDBOX)
     # Every launch is explicit: the resolved model rides argv (``-c model=``)
     # AND the private config copy's ``model =`` line (pinned in ``start``),
     # both written from this one value — so a stale line copied from the
@@ -5499,7 +5503,60 @@ def normalize_codex_permission_launch_args(
         index += 1
     if full_access and not has_approval_policy:
         args.extend(["-c", 'approval_policy="never"'])
-    return args
+    return managed_box_codex_args(args)
+
+
+# Codex's own command sandbox (bubblewrap) needs user namespaces, which a managed box (a gVisor
+# Docker or Kubernetes sandbox) refuses, so every command would fail. The box is the isolation
+# there, so only the sandbox mode changes; the approval policy the room or chat set is kept.
+MANAGED_BOX_CODEX_SANDBOX = 'sandbox_mode="danger-full-access"'
+_SANDBOX_CONFIG_KEYS = frozenset({"sandbox_mode", "default_permissions"})
+
+
+def managed_box_codex_args(args: Sequence[str]) -> list[str]:
+    """*args* with Codex's sandbox choice replaced by ``danger-full-access`` in a managed box.
+
+    Outside a box our launcher started (``in_launcher_managed_box``), *args* come back
+    unchanged; a devcontainer's ``IS_SANDBOX=1`` alone keeps Codex's own sandbox.
+    """
+    if not in_launcher_managed_box():
+        return list(args)
+    kept: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            kept.extend(args[index:])
+            break
+        if arg in {"--sandbox", "-s"}:
+            index += 2
+            continue
+        if arg.startswith(("--sandbox=", "-s=")):
+            index += 1
+            continue
+        if arg in {"--config", "-c"} and index + 1 < len(args):
+            if args[index + 1].partition("=")[0].strip() in _SANDBOX_CONFIG_KEYS:
+                index += 2
+                continue
+            kept.extend(args[index : index + 2])
+            index += 2
+            continue
+        if arg.startswith(("--config=", "-c=")) and (
+            arg.split("=", 1)[1].partition("=")[0].strip() in _SANDBOX_CONFIG_KEYS
+        ):
+            index += 1
+            continue
+        if arg == "--approve-for-me":
+            # Same reviewer and approval policy, minus the workspace-write sandbox it implies.
+            kept.extend(["-c", 'approvals_reviewer="auto_review"', "-a", "on-request"])
+        elif arg == "--full-auto":
+            kept.extend(["-a", "on-request"])
+        else:
+            kept.append(arg)
+        index += 1
+    if _CODEX_BYPASS_SANDBOX_FLAG not in kept:
+        kept.extend(["-c", MANAGED_BOX_CODEX_SANDBOX])
+    return kept
 
 
 def _codex_config_string(raw_value: str) -> str:

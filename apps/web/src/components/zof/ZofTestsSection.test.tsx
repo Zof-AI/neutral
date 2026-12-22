@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerInfo } from "@/lib/capabilities";
 import { CapabilitiesContext } from "@/lib/CapabilitiesContext";
@@ -29,9 +30,11 @@ function serverInfo(connections: string[]): ServerInfo {
 function renderSection(placement: "home" | "page" = "home", connections = ["zof"]) {
   const info = serverInfo(connections);
   return renderWithQueryClient(
-    <CapabilitiesContext.Provider value={info}>
-      <ZofTestsSection placement={placement} />
-    </CapabilitiesContext.Provider>,
+    <MemoryRouter>
+      <CapabilitiesContext.Provider value={info}>
+        <ZofTestsSection placement={placement} />
+      </CapabilitiesContext.Provider>
+    </MemoryRouter>,
   );
 }
 
@@ -91,7 +94,7 @@ describe("ZofTestsSection", () => {
   it("shows six tests and the connect bar when not connected", async () => {
     answer(200, { connected: false, state: "not_connected", reason: "workspace_not_bound" });
     renderSection();
-    expect(screen.getByRole("heading", { name: "See what Zof can test" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "See what Zof can test" })).toBeTruthy();
     expect(
       await screen.findByText(
         "Free to try. Bring your own model if you like. Neutral keeps working without Zof.",
@@ -118,7 +121,7 @@ describe("ZofTestsSection", () => {
 
   it("keeps today's connect bar when Zof isn't set up on this server", async () => {
     answer(200, { connected: false, state: "not_configured", reason: "not_configured" });
-    renderSection();
+    renderSection("page");
     expect(await screen.findByRole("link", { name: "Connect Zof" })).toBeTruthy();
     expect(screen.getByText(/Connect your company’s Zof account to use it\./)).toBeTruthy();
     expect(screen.queryByText(/Couldn’t reach Zof/)).toBeNull();
@@ -126,7 +129,7 @@ describe("ZofTestsSection", () => {
 
   it("explains a test but offers no next step while the status is loading", () => {
     fetchMock.mockReturnValue(new Promise(() => {}));
-    renderSection();
+    renderSection("page");
     expect(screen.getByText("Test my checkout flow")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Connect Zof" })).toBeNull();
     const dialog = learnMore("Test my checkout flow");
@@ -262,9 +265,42 @@ describe("ZofTestsSection", () => {
     await waitFor(() => expect(document.activeElement).toBe(card));
   });
 
+  it("offers Connect, not the setup guide, on a server set up for Zof with no credential yet", async () => {
+    answer(200, { connected: false, state: "not_connected", reason: "instance_not_connected" });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Connect to Zof" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Connect Zof" })).toBeNull();
+  });
+
+  it("tells an admin to set the credential cipher instead of offering a Connect that fails", async () => {
+    answer(200, {
+      connected: false,
+      state: "not_connected",
+      reason: "credential_store_not_configured",
+    });
+    renderSection();
+    expect(await screen.findByText(/ZOF_NEUTRAL_CREDENTIAL_CIPHER/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See the setup guide" }).getAttribute("href")).toMatch(
+      /zof-setup\.md$/,
+    );
+    expect(screen.queryByRole("button", { name: "Connect to Zof" })).toBeNull();
+  });
+
+  it("still lets a member ask an admin when the credential store is missing", async () => {
+    admin.value = false;
+    answer(200, {
+      connected: false,
+      state: "not_connected",
+      reason: "credential_store_not_configured",
+    });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Ask an admin to connect Zof" })).toBeTruthy();
+    expect(screen.queryByText(/ZOF_NEUTRAL_CREDENTIAL_CIPHER/)).toBeNull();
+  });
+
   it("sends a self-hosted server's viewer to the setup guide", async () => {
     answer(200, { connected: false, state: "not_configured" });
-    renderSection("home", []);
+    renderSection("page", []);
     const link = await screen.findByRole("link", { name: "Connect Zof" });
     expect(link.getAttribute("href")).toMatch(/^https:/);
     expect(link.getAttribute("target")).toBe("_blank");
@@ -480,6 +516,57 @@ describe("ZofTestsSection", () => {
       expect(row.className).toContain("shrink-0");
       expect(badge.className).toContain("whitespace-nowrap");
       expect(row.querySelector("[data-slot=card-pill]")).not.toBeNull();
+    });
+  });
+
+  describe("home before Zof is set up", () => {
+    const TEASER = "Zof can test your app like a real customer.";
+
+    function expectTeaserOnly() {
+      expect(screen.getByText(TEASER)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "See Tests" }).getAttribute("href")).toBe("/tests");
+      expect(screen.queryByText("Test my checkout flow")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Connect Zof" })).toBeNull();
+    }
+
+    it("shows one line linking to the Tests page, not the six cards", async () => {
+      answer(200, { connected: false, state: "not_configured", reason: "not_configured" });
+      renderSection();
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith("/v1/zof/status", expect.anything()),
+      );
+      expectTeaserOnly();
+    });
+
+    it("shows the line while the status is loading", () => {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+      renderSection();
+      expectTeaserOnly();
+    });
+
+    it.each([
+      [
+        "set up but not connected",
+        { connected: false, state: "not_connected", reason: "instance_not_connected" },
+      ],
+      ["connected", CONNECTED],
+      ["couldn't check", { connected: false, state: "couldnt_check", reason: "timeout" }],
+    ])("shows the six cards when Zof is %s", async (_, body) => {
+      answer(200, body);
+      renderSection();
+      expect(await screen.findByText("Test my checkout flow")).toBeTruthy();
+      expect(screen.queryByText(TEASER)).toBeNull();
+    });
+
+    it("remembers Hide on the line", () => {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+      const { unmount } = renderSection();
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+      expect(screen.queryByText(TEASER)).toBeNull();
+      expect(window.localStorage.getItem(ZOF_TESTS_HIDDEN_STORAGE_KEY)).toBe("true");
+      unmount();
+      renderSection();
+      expect(screen.queryByText(TEASER)).toBeNull();
     });
   });
 

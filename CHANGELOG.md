@@ -7,6 +7,32 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-22] — 0.27.0: Run Zof tests from Neutral, and Land from sandboxes
+
+### Added
+
+- Connect a workspace to Zof from Neutral, and link your own Zof account so runs
+  name you. Start a Zof test from a Tests card or with `@Zof run` in a room or
+  chat, watch it live, and get the result in the room.
+- Land works from Docker and Kubernetes sandboxes. The server opens a one-push
+  window for that Land only; the write token never enters the box.
+
+### Fixed
+
+- Sandboxes under gVisor reach the server and the egress proxy, and the proxy
+  resolves names itself. Set `sandbox.docker.egress_dns` to choose its resolvers.
+- Codex and OpenCode run in sandbox boxes. Inside our managed boxes only, Codex
+  uses the box as its sandbox; approvals stay on.
+- The Kubernetes `sandbox-runners` overlay mounts the config where the server
+  reads it, and the server refuses to start with a config it can't read.
+- `zof-neutral start`, `run` and `host` pass the Zof URLs to the server they
+  start. A server with Zof set up but no credential yet offers Connect.
+- `--help` shows plain text; `docker-check` asks whether Docker is running;
+  sign-up says the 8-character password minimum; "Import your recent sessions"
+  waits until a computer is connected.
+- The deploy docs no longer promise hosted one-click deploys before a server image
+  is published.
+
 ## [2026-12-21] — 0.26.0: Bring your work into a room and take it home
 
 ### Changed

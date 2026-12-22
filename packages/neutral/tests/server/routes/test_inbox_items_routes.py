@@ -24,7 +24,7 @@ from zof_neutral.runner.identity import (
     token_bound_runner_id,
 )
 from zof_neutral.server.app import create_app
-from zof_neutral.server.auth import LEVEL_OWNER, UnifiedAuthProvider
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_OWNER, LEVEL_READ, UnifiedAuthProvider
 from zof_neutral.server.feature_flags import resolve_feature_flags
 from zof_neutral.server.routes.inbox_items import MAX_FEEDBACK_CHARS, MAX_ITEMS_PER_SESSION
 from zof_neutral.spec.types import ToolGroupsConfig
@@ -698,3 +698,62 @@ async def test_a_per_request_gate_turns_the_routes_on_and_off(
         gate["on"] = True
         assert (await c.get("/v1/inbox/items")).status_code == 200
         assert (await c.get("/v1/info")).json()["inbox_items_available"] is True
+
+
+async def test_a_reader_asks_the_owner_for_edit_access_once(
+    stores: SimpleNamespace, tmp_path: Path
+) -> None:
+    session_id = _session(stores)
+    stores.permissions.grant("alice@example.com", session_id, LEVEL_OWNER)
+    stores.permissions.grant("bob@example.com", session_id, LEVEL_READ)
+    transport = httpx.ASGITransport(app=_app(stores, tmp_path, auth=True))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        alice = {"X-Forwarded-Email": "alice@example.com"}
+        bob = {"X-Forwarded-Email": "bob@example.com"}
+        url = f"/v1/sessions/{session_id}/edit-access-request"
+        assert (await c.get(url, headers=bob)).json() == {"pending": False}
+
+        first = await c.post(url, headers=bob)
+        again = await c.post(url, headers=bob)
+
+        assert first.status_code == 200, first.text
+        assert (first.json(), again.json()) == (
+            {"pending": True, "duplicate": False},
+            {"pending": True, "duplicate": True},
+        )
+        assert (await c.get(url, headers=bob)).json() == {"pending": True}
+        owner_items = (await c.get("/v1/inbox/items", headers=alice)).json()["data"]
+        assert len(owner_items) == 1
+        item = owner_items[0]
+        assert "bob@example.com" in item["title"]
+        assert item["links"][0]["type"] == "session"
+        assert item["links"][0]["ref"] == session_id
+        assert item["status"] == "unread"
+        assert (await c.get("/v1/inbox/items", headers=bob)).json()["data"] == []
+
+
+async def test_edit_access_requests_need_read_but_not_edit(
+    stores: SimpleNamespace, tmp_path: Path
+) -> None:
+    session_id = _session(stores)
+    stores.permissions.grant("alice@example.com", session_id, LEVEL_OWNER)
+    stores.permissions.grant("erin@example.com", session_id, LEVEL_EDIT)
+    transport = httpx.ASGITransport(app=_app(stores, tmp_path, auth=True))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        url = f"/v1/sessions/{session_id}/edit-access-request"
+        stranger = await c.post(url, headers={"X-Forwarded-Email": "carol@example.com"})
+        editor = await c.post(url, headers={"X-Forwarded-Email": "erin@example.com"})
+        owner = await c.post(url, headers={"X-Forwarded-Email": "alice@example.com"})
+
+        assert stranger.status_code == 404
+        assert (editor.status_code, owner.status_code) == (409, 409)
+        alice = {"X-Forwarded-Email": "alice@example.com"}
+        assert (await c.get("/v1/inbox/items", headers=alice)).json()["data"] == []
+
+
+async def test_edit_access_requests_need_sign_in(client: httpx.AsyncClient) -> None:
+    session_id = uuid.uuid4().hex
+
+    resp = await client.post(f"/v1/sessions/{session_id}/edit-access-request")
+
+    assert resp.status_code == 404

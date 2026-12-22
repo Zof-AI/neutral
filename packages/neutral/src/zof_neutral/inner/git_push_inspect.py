@@ -45,9 +45,28 @@ def pack_of(body: bytes) -> bytes:
         at += size
 
 
+# How this server reaches the upstream: its CA bundle (a GitHub Enterprise or TLS proxy CA)
+# and its outbound proxy. Not config, so a box can't set them.
+_TRANSPORT_ENV: Final = (
+    "GIT_SSL_CAINFO",
+    "GIT_SSL_CAPATH",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "NO_PROXY",
+    "no_proxy",
+)
+
+
 def _env(scratch: str, remote: str, token: str | None) -> dict[str, str]:
     # No user or system config, prompts or helpers: only what is set here applies.
-    env = {
+    env = {name: value for name in _TRANSPORT_ENV if (value := os.environ.get(name))}
+    env |= {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": scratch,
         "GIT_DIR": scratch,
@@ -82,6 +101,8 @@ def _git(env: dict[str, str], deadline: float, *args: str, stdin: bytes | None =
             timeout=left,
             check=False,
         )
+    except FileNotFoundError:
+        raise PushUnreadable("git is not installed on this server") from None
     except (OSError, subprocess.TimeoutExpired):
         raise PushUnreadable(f"git {args[0]} failed") from None
     if done.returncode != 0:

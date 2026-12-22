@@ -6201,6 +6201,38 @@ def test_build_runner_env_omits_cleanup_owner_without_active_janitor() -> None:
     assert RUNNER_HOST_OWNS_GLOBAL_CLEANUP_ENV_VAR not in env
 
 
+@pytest.mark.parametrize(("is_sandbox", "forwarded"), [("1", True), ("", False)])
+def test_build_runner_env_forwards_box_git_proxy_url_only_in_a_managed_sandbox(
+    is_sandbox: str, forwarded: bool
+) -> None:
+    """Land in a box pushes through its own proxy, which the runner reads from this var."""
+    base = {"ZOF_NEUTRAL_GIT_PROXY_URL": "http://zof-neutral:41000", "IS_SANDBOX": is_sandbox}
+    env = _build_runner_env(
+        base,
+        server_url="http://server",
+        runner_id="runner_abc",
+        binding_token="tok",
+        workspace="/ws",
+        parent_pid=42,
+    )
+
+    assert ("ZOF_NEUTRAL_GIT_PROXY_URL" in env) is forwarded
+
+
+def test_build_runner_env_forwards_the_launchers_managed_box_flag() -> None:
+    """Codex reads it in the runner to know a box our launcher started, not a devcontainer."""
+    env = _build_runner_env(
+        {"ZOF_NEUTRAL_MANAGED_BOX": "1", "IS_SANDBOX": "1"},
+        server_url="http://server",
+        runner_id="runner_abc",
+        binding_token="tok",
+        workspace="/ws",
+        parent_pid=42,
+    )
+
+    assert env["ZOF_NEUTRAL_MANAGED_BOX"] == "1"
+
+
 def test_build_runner_env_resolves_relative_auth_status_file_in_host_cwd(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

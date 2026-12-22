@@ -5,6 +5,16 @@
 > keeping state. For persistence, add HF's paid persistent-storage, or point
 > `DATABASE_URL` at an external Postgres.
 
+> [!IMPORTANT]
+> No Neutral server image is published yet, so `ghcr.io/zof-ai/zof-neutral-server`
+> can't be pulled and this deploy fails as written. Build the image yourself from
+> the repo root, push it to a registry you control, and point the `FROM` line in this directory's `Dockerfile` at it:
+>
+> ```bash
+> docker build --target runtime -t <registry>/zof-neutral-server:<tag> -f deploy/docker/Dockerfile .
+> docker push <registry>/zof-neutral-server:<tag>
+> ```
+
 HF Spaces (Docker SDK) builds a Dockerfile at the Space repo root and runs it.
 The shim here just pulls the prebuilt image. **No external database needed** —
 the server runs on a SQLite file (a first-class backend), so a demo Space is two

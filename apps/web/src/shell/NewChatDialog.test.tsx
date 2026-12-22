@@ -84,7 +84,6 @@ import {
   composeSandboxWorkspace,
   composeSandboxWorkspaces,
   composerWorktreeHeaderState,
-  deriveHomeDir,
   deriveRepoName,
   describeCreateError,
   displayNameForHost,
@@ -1080,30 +1079,6 @@ describe("sandbox repository helpers", () => {
   });
 });
 
-// deriveHomeDir resolves the working-directory default for a first-ever
-// session on a host. It reads the parent of the first home-listing entry, so
-// these pin the cases the seed depends on: a normal entry, a top-level entry,
-// and the one case it can't resolve (empty home → null → blank field).
-describe("deriveHomeDir", () => {
-  it("returns the parent directory of the first entry", () => {
-    expect(deriveHomeDir([fsEntry("/Users/you/projects"), fsEntry("/Users/you/Desktop")])).toBe(
-      "/Users/you",
-    );
-  });
-
-  it("returns root for a top-level entry", () => {
-    // A home directly under root (e.g. "/root") yields "/" — not "" — so the
-    // seeded value is still a valid absolute path.
-    expect(deriveHomeDir([fsEntry("/etc")])).toBe("/");
-  });
-
-  it("returns null for an empty listing", () => {
-    // Nothing to take a parent of → caller leaves the field blank rather
-    // than seeding a wrong path.
-    expect(deriveHomeDir([])).toBeNull();
-  });
-});
-
 // A failed POST /v1/sessions must surface a reason, not silently
 // reset the button. These pin the message the screen shows.
 describe("describeCreateError", () => {
@@ -1393,7 +1368,7 @@ function setupLandingMocks() {
   clearSessionDrafts();
   localStorage.clear();
   // host_1's most-recent workspace seeds the field (so submit can enable
-  // without manual picks). Tests that exercise the home fallback clear this.
+  // without manual picks). First-run tests clear this.
   localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/Users/you/repo"] }));
   useDirectorySessionsMock.mockReturnValue({
     data: [],
@@ -2311,6 +2286,15 @@ describe("NewChatLandingScreen initial picker loading", () => {
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
     fireEvent.click(screen.getByTestId("new-chat-landing-submit"));
     expect(authenticatedFetchMock.mock.calls.some(([url]) => url === "/v1/sessions")).toBe(false);
+  });
+
+  it("hides the import suggestion until a computer is connected", () => {
+    useConversationsMock.mockReturnValue({ data: { pages: [{ data: [] }], pageParams: [] } });
+    mockHosts([]);
+    renderLanding();
+
+    expect(screen.getByTestId("new-chat-landing-no-computer")).toBeVisible();
+    expect(screen.queryByTestId("landing-import-sessions")).toBeNull();
   });
 
   it("shows no such notice once a computer is online", () => {
@@ -3485,90 +3469,61 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(authenticatedFetchMock).not.toHaveBeenCalled();
   });
 
-  it("spins through home-directory discovery without painting temporary directory or permission defaults", () => {
+  it("asks for a project folder on first run without waiting on the home directory", () => {
     localStorage.removeItem(RECENT_KEY);
     localStorage.setItem(
       HARNESS_OPTIONS_KEY,
       JSON.stringify({ "claude-native": { mode: "plan" } }),
     );
-    mockAgents(undefined);
-    mockHosts(undefined);
-    useHostFilesystemMock.mockReturnValue({ ...PENDING_QUERY_STATE, data: undefined } as ReturnType<
-      typeof useHostFilesystem
-    >);
+    useHostFilesystemMock.mockReturnValue({
+      ...SUCCESS_QUERY_STATE,
+      data: {
+        entries: [fsEntry("/home/tester/projects")],
+        truncated: false,
+        directory: "/home/tester",
+      },
+    } as unknown as ReturnType<typeof useHostFilesystem>);
     const directories: string[] = [];
-    const permissions: string[] = [];
     renderLanding({}, "/", () => {
       const directory = screen.queryByTestId("new-chat-landing-workspace-chip");
-      const permission = screen.queryByTestId("new-chat-landing-permission-chip");
       if (directory) directories.push(directory.getAttribute("aria-label")!);
-      if (permission) permissions.push(permission.textContent!);
     });
-    expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
-    expect(screen.getByRole("status", { name: "Loading permissions" })).toBeVisible();
-    mockAgents(DEFAULT_LANDING_AGENTS);
-    mockHosts([host("online")]);
-    const input = screen.getByTestId("new-chat-landing-input");
-    fireEvent.change(input, { target: { value: "Wait for home" } });
-    expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
+    fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
+      target: { value: "Fix the login bug" },
+    });
+    const chip = screen.getByTestId("new-chat-landing-workspace-chip");
+    expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
+    expect(chip).toBeEnabled();
+    expect(chip).toHaveTextContent("Pick a project folder");
+    expect(chip).toHaveAccessibleName("Working directory: Not selected");
+    expect(directories.some((directory) => directory.includes("/home/tester"))).toBe(false);
+    expect(useHostFilesystemMock).not.toHaveBeenCalledWith("host_1", "");
     expect(screen.getByTestId("new-chat-landing-permission-chip")).toHaveTextContent("Plan");
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-    useHostFilesystemMock.mockReturnValue({
-      ...SUCCESS_QUERY_STATE,
-      data: { entries: [fsEntry("/home/tester/projects")], truncated: false },
-    } as ReturnType<typeof useHostFilesystem>);
-    fireEvent.change(input, { target: { value: "Home directory resolved" } });
-    expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-      "Working directory: /home/tester",
-    );
-    expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
-    expect(directories.length).toBeGreaterThan(0);
-    expect(directories.every((directory) => directory === "Working directory: /home/tester")).toBe(
-      true,
-    );
-    expect(permissions.length).toBeGreaterThan(0);
-    expect(permissions.every((permission) => permission === "Plan")).toBe(true);
+    expect(readNewChatWorkspaceCache(getNewChatPickerCacheKey(""))).toBeNull();
   });
 
-  it.each(["empty", "error"] as const)(
-    "ends directory loading after an %s home-directory response",
-    (result) => {
-      localStorage.removeItem(RECENT_KEY);
-      useHostFilesystemMock.mockReturnValue({
-        ...PENDING_QUERY_STATE,
-        data: undefined,
-      } as ReturnType<typeof useHostFilesystem>);
-      renderLanding();
-      expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
-      useHostFilesystemMock.mockReturnValue({
-        ...SUCCESS_QUERY_STATE,
-        data: result === "empty" ? { entries: [], truncated: false } : undefined,
-        isError: result === "error",
-        error: result === "error" ? new Error("unavailable") : null,
-      } as unknown as ReturnType<typeof useHostFilesystem>);
-      fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
-        target: { value: "Choose a directory manually" },
-      });
-      expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
-      expect(screen.getByTestId("new-chat-landing-workspace-chip")).toBeEnabled();
-      expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-        "Working directory: Not selected",
-      );
-      expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-      expect(readNewChatWorkspaceCache(getNewChatPickerCacheKey(""))).toBeNull();
-    },
-  );
-
-  it("starts in the host's default folder even when that folder is empty", () => {
+  it("explains the missing project folder in the folder menu", () => {
     localStorage.removeItem(RECENT_KEY);
+    renderLanding();
+    fireEvent.click(screen.getByTestId("new-chat-landing-workspace-chip"));
+    expect(screen.getByTestId("new-chat-landing-workspace-hint")).toHaveTextContent(
+      "Pick the project you want the agent to work in.",
+    );
+    expect(screen.getByTestId("new-chat-landing-workspace-open-folder")).toBeVisible();
+  });
+
+  it("keeps the last used folder over the home directory", () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/work/app", "/work/old"] }));
     useHostFilesystemMock.mockReturnValue({
       ...SUCCESS_QUERY_STATE,
-      data: { entries: [], truncated: false, directory: "/workspace" },
+      data: { entries: [], truncated: false, directory: "/home/tester" },
     } as unknown as ReturnType<typeof useHostFilesystem>);
     renderLanding();
     expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-      "Working directory: /workspace",
+      "Working directory: /work/app",
     );
+    expect(screen.queryByTestId("new-chat-landing-workspace-hint")).toBeNull();
   });
 
   it("remembers an explicitly picked recent folder on a fresh visit", () => {
@@ -6379,7 +6334,7 @@ describe("NewChatLandingScreen", () => {
           target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] },
         });
       }
-      const reason = "Please choose a host and working directory";
+      const reason = "Pick the project you want the agent to work in.";
       expect(screen.queryByText(reason)).not.toBeInTheDocument();
       const submit = screen.getByTestId("new-chat-landing-submit");
       const trigger = submit.parentElement!;
@@ -6948,23 +6903,6 @@ describe("NewChatLandingScreen", () => {
     // directory" and submit stuck disabled.
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-workspace-chip").textContent).toContain("repo"),
-    );
-  });
-
-  it("falls back to the host's home directory when there is no recent", async () => {
-    // No recents for this host → the field seeds from the home listing
-    // (parent of the first entry), so a first-ever session is still one click.
-    localStorage.clear();
-    useHostFilesystemMock.mockReturnValue({
-      data: { entries: [fsEntry("/home/corey/projects")], truncated: false },
-      isLoading: false,
-      error: null,
-      isPlaceholderData: false,
-    } as unknown as ReturnType<typeof useHostFilesystem>);
-    renderLanding();
-    // deriveHomeDir("/home/corey/projects") → "/home/corey" → chip basename.
-    await waitFor(() =>
-      expect(screen.getByTestId("new-chat-landing-workspace-chip").textContent).toContain("corey"),
     );
   });
 

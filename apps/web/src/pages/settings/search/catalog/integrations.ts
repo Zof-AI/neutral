@@ -255,6 +255,19 @@ export const ZOF_CONNECTION_ENTRY = settingsEntry({
   },
 });
 
+export const ZOF_COMPANY_CONNECTION_ENTRY = settingsEntry({
+  id: "zof-company-connection",
+  page: "Accounts",
+  revealedBy: ACCOUNTS_TAB,
+  available: (availability) => availability.integrationProviders.zof,
+  section: "integrations",
+  label: "Zof for this workspace",
+  description: "Connects this workspace to your company's Zof, so its members can run Zof tests.",
+  keywords: ["zof", "company", "tests", "connect", "admin"],
+  parts: { connect: "Connect this workspace to Zof" },
+  presence: { connect: { states: ["can connect"] } },
+});
+
 export const INTEGRATION_SETTINGS = [
   INTEGRATIONS_TABS_ENTRY,
   CONNECTORS_ENTRY,
@@ -264,4 +277,5 @@ export const INTEGRATION_SETTINGS = [
   GITHUB_CONNECTION_ENTRY,
   DATABRICKS_CONNECTION_ENTRY,
   ZOF_CONNECTION_ENTRY,
+  ZOF_COMPANY_CONNECTION_ENTRY,
 ] as const;

@@ -55,7 +55,7 @@ Neutral lets you:
   conversation to continue on their own.
 
 - **☁️ Run agents away from your laptop, in our free sandbox.** Run the server on
-  your own machine, or anywhere with one `docker compose up`, and each session
+  your own machine, or on any server with Docker Compose, and each session
   gets its own locked-down [Docker sandbox](#run-each-session-in-a-docker-sandbox),
   built into Neutral: free, no sandbox vendor or cloud account to sign up for,
   and no model keys or git tokens inside the box. Scale out on
@@ -183,7 +183,7 @@ With access, an operator sets these on the server:
 - **Personal Zof workspaces:** `ZOF_CONSOLE_ORIGIN`, and `ZOF_NEUTRAL_CREDENTIAL_CIPHER` set to `vault`, `kms` or `azure` to encrypt each sign-in.
 - **Commit checks:** `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN`, plus `ZOF_CONTROL_PLANE_URL` and `ZOF_CONTROL_PLANE_TOKEN`.
 
-A workspace admin connects the Neutral workspace to a Zof company once, in the Zof Console. After that, any room in the workspace can check commits from any repository that company connected to Zof. Rooms need no setup.
+A workspace admin connects the Neutral workspace to a Zof company once. With `ZOF_CONTROL_PLANE_URL` and `ZOF_CONSOLE_ORIGIN` set and no credential yet, the admin chooses **Connect to Zof** on the Tests page or in **Settings → Integrations → Accounts**, then approves it in the Zof Console. That saves this server's credential in its credential store, so you don't set one yourself. The store needs a cipher first: set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to `vault`, `kms` or `azure`, or to `local` to keep a key file next to the data (see [Turn them on](#turn-them-on)). Until then, admins see that message instead of **Connect to Zof**. Members see a note to ask an admin. After that, any room in the workspace can check commits from any repository that company connected to Zof. Rooms need no setup.
 
 Then, in a room:
 
@@ -832,11 +832,12 @@ Run the server somewhere with a stable URL and your sessions become reachable
 from anywhere, including your phone. The web UI is built for mobile, so you get
 the same chat, sub-agents, terminals, and files, in sync with your laptop.
 
-[`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. One `docker compose up` runs the server on any host you have (a VPS,
-a home server); **Render** and **Railway** deploy with one click; **Fly.io**,
-**Hugging Face Spaces**, **Cloudflare** (serverless, scale-to-zero),
-and **Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes)
-are covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
+[`deploy/README.md`](deploy/README.md) is the full guide, kept from the upstream project. Docker Compose runs the server on any host you have (a VPS,
+a home server). **Render**, **Railway**, **Fly.io**, **Hugging Face Spaces** and
+**Cloudflare** have configs, but each pulls a server image that isn't published
+yet, so for now you build the image yourself and point the config at it.
+**Databricks Apps** (backed by Lakebase Postgres and Unity Catalog Volumes) is
+covered too — and a **Cloudflare quick tunnel** (public) or **Tailscale**
 (private) reaches a server running on your own laptop without a deploy. The
 server can also run each session in its own
 [Docker sandbox](#run-each-session-in-a-docker-sandbox) or Kubernetes pod, so no

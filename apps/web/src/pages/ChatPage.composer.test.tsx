@@ -505,6 +505,22 @@ describe("Composer focus handle", () => {
   });
 });
 
+describe("Composer for a view-only member", () => {
+  it("disables its controls and says how to get edit access", () => {
+    render(<Composer {...composerProps({ permissionLevel: 1 })} />);
+
+    expect(screen.getByText("View only. Ask the owner for edit access.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("shows no view-only hint to an editor", () => {
+    render(<Composer {...composerProps({ permissionLevel: 2 })} />);
+
+    expect(screen.queryByText("View only. Ask the owner for edit access.")).toBeNull();
+  });
+});
+
 describe("Composer over a full screen space", () => {
   beforeEach(() => {
     clearSessionDrafts();

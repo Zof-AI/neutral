@@ -680,6 +680,19 @@ sudo runsc install && sudo systemctl restart docker
 | `none` (default) | Only the server's `server_url` port, through the gateway. No internet, and no names resolve outside the network. |
 | `egress` | The same, plus public internet addresses (or only the hosts in `egress_allow_hosts`) through the gateway's HTTP proxy (`HTTP_PROXY`/`HTTPS_PROXY` are set to `http://egress-proxy:3128`). The proxy resolves each name once and connects only to globally routable addresses. It refuses loopback, `0/8`, private ranges (`10/8`, `172.16/12`, which holds Docker's bridges, `192.168/16`), link-local `169.254/16` (cloud metadata), carrier-grade NAT `100.64/10`, benchmarking `198.18/15`, multicast and reserved `240/4`. For IPv6 it refuses IPv4-compatible `::/96`, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 and Teredo, ULA, link-local, site-local `fec0::/10` and multicast. It also refuses the Docker host's own addresses: the bridge gateway, `host.docker.internal`, the server's own addresses and anything in `deny_addresses`. |
 
+**Egress DNS under gVisor.** gVisor can't reach Docker's embedded DNS, so with
+`runsc` the egress proxy looks names up itself. It asks `egress_dns` (a list of
+IP addresses) if you set it, else this server's non-loopback nameservers, else
+Docker's own fallback, `8.8.8.8` and `8.8.4.4`. The server logs a warning when it
+uses that fallback. It accepts a reply only from the resolver it asked, with the
+query's id. With `runc` the proxy keeps using Docker's DNS.
+
+```yaml
+docker:
+  network: egress
+  egress_dns: [10.0.0.2]
+```
+
 **Egress allow-list.** In `egress` mode, `egress_allow_hosts` limits the
 proxy to the hosts your sessions need, e.g. git and package registries:
 
