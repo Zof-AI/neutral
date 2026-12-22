@@ -1,5 +1,7 @@
 """``/v1/zof/runs``: a signed-in person starts a Zof test from the Tests page or a room.
 
+``/v1/zof/routines`` lists the saved routines they can pick from.
+
 An agent's call is refused: agents start runs through their own Zof tools. In a room the person
 needs edit access; view-only members can't start one.
 """
@@ -54,6 +56,14 @@ def create_zof_runs_router(
             answer = await room_runs.start(body.session_id, user_id, body.request, source="card")
             if answer is VIEW_ONLY:
                 return _json(403, {**answer.model_dump(mode="json"), "error": "view_only"})
+        return _json(200, answer.model_dump(mode="json", exclude_none=True))
+
+    @router.get("/v1/zof/routines")
+    async def list_routines(request: Request) -> JSONResponse:
+        if ORCHESTRATION_SOURCE_HEADER in request.headers:
+            return _agents_refused()
+        user_id = require_user(request, auth_provider) or RESERVED_USER_LOCAL
+        answer = await zof_runs.list_routines(user_id)
         return _json(200, answer.model_dump(mode="json", exclude_none=True))
 
     @router.get("/v1/zof/runs/{run_id}")

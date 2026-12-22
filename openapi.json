@@ -10101,6 +10101,18 @@
               }
             ],
             "title": "Routine Id"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "const": "web",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           }
         },
         "required": [
@@ -37530,6 +37542,25 @@
           }
         },
         "summary": "Cancel",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/zof/routines": {
+      "get": {
+        "operationId": "list_routines_v1_zof_routines_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Routines",
         "tags": [
           "integrations"
         ]

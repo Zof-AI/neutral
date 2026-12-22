@@ -414,6 +414,7 @@ describe("ZofTestsSection", () => {
         await screen.findByText("Your Zof account is linked.");
         for (const test of ZOF_TESTS) {
           const dialog = learnMore(test.title);
+          if (test.kind === "website") await within(dialog).findByLabelText("Routine name");
           const runnable = ["website", "desktop", "mobile"].includes(test.kind);
           expect(within(dialog).queryByRole("button", { name: "Run" }) !== null).toBe(runnable);
           expect(dialog.textContent?.includes("Run it here as yourself")).toBe(runnable);

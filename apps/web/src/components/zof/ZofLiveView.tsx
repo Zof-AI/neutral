@@ -22,7 +22,7 @@ const WORDS: Readonly<Record<Exclude<ZofLiveKind, "live">, string>> = {
   hidden: "Hidden while a secret is on screen.",
   unsteady: "This frame can’t be shown safely yet.",
   busy: "Too many people are watching. Trying again shortly.",
-  ended: "The run has ended. Its receipt shows what happened.",
+  ended: "The run has ended.",
   link: "Link your Zof account to watch this run.",
   viewOnly: "You can only view this room, so its live view is off for you.",
   denied: "You can’t watch this run.",
@@ -55,12 +55,15 @@ export function ZofLiveView({
   runId,
   sessionId = null,
   title = "Live view",
+  onEnded,
   deps,
 }: {
   runId: string;
   /** The room this view sits in; the server then requires edit access to it. */
   sessionId?: string | null;
   title?: string;
+  /** Called once the run's screen is gone for good, so the owner can show the result instead. */
+  onEnded?: () => void;
   deps?: ZofLiveDeps;
 }) {
   const [state, setState] = useState<ZofLiveState>(ZOF_LIVE_IDLE);
@@ -94,6 +97,11 @@ export function ZofLiveView({
       session.dispose();
     };
   }, [runId, sessionId, deps]);
+
+  const ended = state.kind === "ended";
+  useEffect(() => {
+    if (ended) onEnded?.();
+  }, [ended, onEnded]);
 
   const live = state.kind === "live" && state.frameUrl !== null;
   return (
