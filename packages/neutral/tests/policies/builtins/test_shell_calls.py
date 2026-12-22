@@ -26,7 +26,7 @@ from zof_neutral.policies.builtins.gitlab import gitlab_policy
 from zof_neutral.policies.builtins.orchestration import blast_radius
 from zof_neutral.policies.builtins.safety import ask_on_os_tools
 from zof_neutral.policies.builtins.working_dir import block_working_dir_changes
-from zof_neutral.terminal_line import EMPTY_LINE, TERMINAL_LINE_KEY, read_send
+from zof_neutral.terminal_line import EMPTY_LINE, OLDER_HOST_LINE, TERMINAL_LINE_KEY, read_send
 
 _FORCE_PUSH = "git push --force origin main"
 
@@ -400,6 +400,33 @@ def test_typed_text_never_appears_in_a_reason(policy: str, text: str) -> None:
     assert "hunter2" not in str(answer)
     if policy == "os_tools":
         assert "text typed in the terminal" in answer["reason"]
+
+
+def test_reason_says_how_to_clear_a_line_that_is_not_known() -> None:
+    def reason(line: object, **arguments: object) -> str:
+        call = {"name": "sys_terminal_send", "arguments": arguments, TERMINAL_LINE_KEY: line}
+        reasons = {
+            str(answer["reason"])
+            for answer in (
+                blast_radius()(_event(call), {}),
+                block_working_dir_changes()(_event(call)),
+            )
+            if answer and answer["result"] == "ASK"
+        }
+        assert len(reasons) == 1
+        return reasons.pop()
+
+    for keys in ("Up", "Left"):
+        line = read_send(EMPTY_LINE, "", keys).line
+        assert "Press Ctrl-C to clear the line." in reason(line.to_wire(), text="ls")
+    line = read_send(EMPTY_LINE, "echo 'a", "Enter").line
+    assert "Press Ctrl-C to clear the line." in reason(line.to_wire(), text="ls")
+
+    assert "can't be shown" in reason(dict(OLDER_HOST_LINE), keys="Enter")
+    older = reason(dict(OLDER_HOST_LINE), text="ls hunter2")
+    assert "older Neutral" in older
+    assert "hunter2" not in older
+    assert "Ctrl-C" not in older
 
 
 def test_custom_shell_tools_do_not_widen() -> None:
