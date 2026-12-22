@@ -506,7 +506,7 @@ function foldPostedZofResults(bubbles: Bubble[]): Bubble[] {
     if (bubble.run.kind === "run") started.add(bubble.run.runId);
   }
   if (posted.size === 0 || started.size === 0) return bubbles;
-  return bubbles.flatMap((bubble) => {
+  return bubbles.flatMap((bubble): Bubble[] => {
     if (bubble.kind !== "zof_test_run") return [bubble];
     if (bubble.run.kind === "result") return started.has(bubble.run.runId) ? [] : [bubble];
     const result = bubble.run.kind === "run" ? posted.get(bubble.run.runId) : undefined;
