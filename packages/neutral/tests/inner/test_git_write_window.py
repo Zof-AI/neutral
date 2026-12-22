@@ -414,6 +414,19 @@ async def test_a_pack_that_cant_be_read_is_refused() -> None:
     assert upstream.requests == []
 
 
+async def test_a_refused_pack_logs_why(caplog: pytest.LogCaptureFixture) -> None:
+    async def no_git(body: bytes, remote: str, token: str) -> list[str]:
+        raise PushUnreadable("git is not installed on this server")
+
+    tokens, upstream = _Tokens(), _Upstream()
+    gate = _gate(tokens, inspect=no_git)
+    await gate.open(LAND, REF, OLD, NEW)
+    with caplog.at_level(logging.INFO):
+        async with _client(gate, tokens, upstream) as client:
+            await _push(client, _push_body((OLD, NEW, REF)))
+    assert "unreadable_pack (git is not installed on this server)" in caplog.text
+
+
 async def test_the_default_gate_reads_the_pack_and_refuses_garbage() -> None:
     tokens, upstream = _Tokens(), _Upstream()
     gate = GitWriteGate(REPO, tokens)

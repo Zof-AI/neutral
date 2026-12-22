@@ -1967,6 +1967,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
                 "allow_shared_kernel",
                 "max_lifetime_s",
                 "egress_allow_hosts",
+                "egress_dns",
                 "max_concurrent",
             },
             "sandbox.docker",
@@ -2012,7 +2013,8 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
     allow_insecure_tcp = bool(_parse_provider_bool(raw, "docker", "allow_insecure_tcp"))
     deny_addresses = _parse_provider_string_list(raw, "docker", "deny_addresses")
     egress_allow_hosts = _parse_provider_string_list(raw, "docker", "egress_allow_hosts")
-    if egress_allow_hosts is not None:
+    egress_dns = _parse_provider_string_list(raw, "docker", "egress_dns")
+    if egress_allow_hosts is not None or egress_dns is not None:
         from zof_neutral.onboarding.sandboxes.docker import (
             DockerSandboxError,
             DockerSandboxLauncher,
@@ -2021,7 +2023,10 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
         try:
             # Validates the list and its network mode at load; touches no daemon.
             DockerSandboxLauncher(
-                network=network, egress_allow_hosts=egress_allow_hosts, instance="config-check"
+                network=network,
+                egress_allow_hosts=egress_allow_hosts,
+                egress_dns=egress_dns,
+                instance="config-check",
             )
         except DockerSandboxError as exc:
             raise ValueError(f"server config {exc.message}") from None
@@ -2053,6 +2058,7 @@ def _docker_launcher_factory(raw: dict[str, object]) -> Callable[[], SandboxHost
             allow_shared_kernel=allow_shared_kernel,
             max_lifetime_s=max_lifetime_s,
             egress_allow_hosts=egress_allow_hosts,
+            egress_dns=egress_dns,
             max_concurrent=max_concurrent,
         )
 

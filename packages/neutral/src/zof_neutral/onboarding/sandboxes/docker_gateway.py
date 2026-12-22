@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import secrets
 import select
 import socket
 import socketserver
+import struct
 import threading
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -83,6 +85,110 @@ def address_allowed(address: str, extra_denied: Sequence[Network] = ()) -> bool:
 def _system_resolver(host: str, port: int) -> list[str]:
     infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     return [str(info[4][0]) for info in infos]
+
+
+_DNS_PORT = 53
+_DNS_TIMEOUT_S = 5.0
+_DNS_TYPES = (1, 28)  # A, then AAAA
+
+
+def _dns_question(name: str, qtype: int) -> tuple[bytes, bytes]:
+    labels = name.rstrip(".").encode("idna").split(b".")
+    if not all(0 < len(label) < 64 for label in labels) or sum(map(len, labels)) > 253:
+        raise OSError(f"not a host name: {name}")
+    qid = secrets.token_bytes(2)
+    qname = b"".join(bytes([len(label)]) + label for label in labels) + b"\0"
+    header = qid + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    return qid, header + qname + struct.pack(">HH", qtype, 1)
+
+
+def _skip_name(reply: bytes, at: int) -> int:
+    while True:
+        length = reply[at]
+        if length >= 0xC0:
+            return at + 2
+        if length == 0:
+            return at + 1
+        at += length + 1
+
+
+def _dns_addresses(reply: bytes, qid: bytes, qtype: int) -> list[str]:
+    """The A or AAAA records in a reply, in order; other records (CNAMEs) are skipped."""
+    if len(reply) < 12 or reply[:2] != qid or not reply[2] & 0x80:
+        raise OSError("bad DNS reply")
+    rcode = reply[3] & 0x0F
+    if rcode == 3:
+        return []
+    if rcode != 0:
+        raise OSError(f"DNS error {rcode}")
+    questions, answers = struct.unpack(">HH", reply[4:8])
+    at = 12
+    for _ in range(questions):
+        at = _skip_name(reply, at) + 4
+    found = []
+    for _ in range(answers):
+        at = _skip_name(reply, at)
+        rtype, _, _, size = struct.unpack(">HHIH", reply[at : at + 10])
+        data = reply[at + 10 : at + 10 + size]
+        at += 10 + size
+        if rtype == qtype and len(data) == (4 if qtype == 1 else 16):
+            family = socket.AF_INET if qtype == 1 else socket.AF_INET6
+            found.append(socket.inet_ntop(family, data))
+    return found
+
+
+def _dns_exchange(server: str, port: int, query: bytes) -> bytes:
+    family = socket.AF_INET6 if ":" in server else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(_DNS_TIMEOUT_S)
+        udp.sendto(query, (server, port))
+        reply = udp.recv(4096)
+    if len(reply) > 2 and reply[2] & 0x02:  # truncated: ask again over TCP
+        with socket.create_connection((server, port), timeout=_DNS_TIMEOUT_S) as tcp:
+            tcp.sendall(struct.pack(">H", len(query)) + query)
+            data = b""
+            while len(data) < 2 or len(data) < 2 + struct.unpack(">H", data[:2])[0]:
+                chunk = tcp.recv(65536)
+                if not chunk:
+                    raise OSError("short DNS reply")
+                data += chunk
+            reply = data[2 : 2 + struct.unpack(">H", data[:2])[0]]
+    return reply
+
+
+def dns_resolver(
+    servers: Sequence[str], *, port: int = _DNS_PORT
+) -> Callable[[str, int], list[str]]:
+    """Resolve by asking *servers* directly: gVisor can't reach Docker's embedded DNS."""
+
+    def resolve(host: str, _port: int) -> list[str]:
+        try:
+            ipaddress.ip_address(host.strip("[]"))
+        except ValueError:
+            pass
+        else:
+            return [host.strip("[]")]
+        last: OSError = OSError(f"no resolver answered for {host}")
+        for server in servers:
+            try:
+                addresses = []
+                for qtype in _DNS_TYPES:
+                    qid, query = _dns_question(host, qtype)
+                    addresses += _dns_addresses(_dns_exchange(server, port, query), qid, qtype)
+            except (OSError, IndexError, struct.error) as exc:
+                last = OSError(str(exc) or "bad DNS reply")
+                continue
+            if not addresses:
+                raise OSError(f"{host} has no address")
+            return addresses
+        raise last
+
+    return resolve
+
+
+def resolver_from_args(servers: Sequence[str]) -> Callable[[str, int], list[str]]:
+    """The proxy's resolver: the given servers, else the system's (Docker DNS under runc)."""
+    return dns_resolver(servers) if servers else _system_resolver
 
 
 def resolve_public(
@@ -324,6 +430,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--allow-host", action="append", default=[], help="host or *.domain the proxy may reach"
     )
+    parser.add_argument(
+        "--dns", action="append", default=[], help="resolver the proxy asks (under gVisor)"
+    )
     args = parser.parse_args(argv)
     target_host, _, target_port = args.relay_target.rpartition(":")
     servers = [make_relay_server("0.0.0.0", args.relay_port, (target_host, int(target_port)))]
@@ -338,6 +447,7 @@ def main(argv: list[str] | None = None) -> None:
             allow_hosts=allow_hosts_from_args(
                 restrict=args.restrict_hosts, allow_host=args.allow_host
             ),
+            resolver=resolver_from_args(args.dns),
         )
         servers.append(make_proxy_server("0.0.0.0", args.proxy_port, allow=allow))
     threads = [threading.Thread(target=server.serve_forever) for server in servers]
