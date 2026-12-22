@@ -3972,24 +3972,16 @@ def host_resume_supported(
     )
 
 
-def host_is_only_reconnecting(
-    host: Host, config: ManagedSandboxDeployment | None, *, running: bool | None
-) -> bool:
+def host_only_reconnects(host: Host, config: ManagedSandboxDeployment | None) -> bool:
     """
-    Whether a live *host* with no usable tunnel should be waited for, not woken.
+    Whether a live *host* with no usable tunnel is working and will dial back.
 
     A provider that never pauses a sandbox itself (``pauses_only_on_stop``) leaves the
-    host working through a dropped connection, and a wake would restart it mid-turn.
-
-    :param running: The provider's answer from :func:`host_sandbox_is_running`.
+    host working through a dropped connection, and a wake would restart it mid-turn. So
+    unless its sandbox is known to be stopped, wait for it instead.
     """
     launcher = _launcher_for_teardown(host, config)
-    return (
-        launcher is not None
-        and getattr(launcher.capabilities, "pauses_only_on_stop", False)
-        and running is not False
-        and host_is_live(host)
-    )
+    return launcher is not None and getattr(launcher.capabilities, "pauses_only_on_stop", False)
 
 
 def host_sandbox_is_running(
