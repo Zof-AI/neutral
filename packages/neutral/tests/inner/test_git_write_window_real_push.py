@@ -45,7 +45,8 @@ def _private_ca(directory: Path) -> tuple[Path, Path, Path]:
             "-subj", "/CN=127.0.0.1")  # fmt: skip
     (directory / "ext.cnf").write_text("subjectAltName=IP:127.0.0.1\n")
     openssl("x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
-            "-CAcreateserial", "-out", "leaf.pem", "-days", "1", "-extfile", "ext.cnf")  # fmt: skip
+            "-CAcreateserial", "-out", "leaf.pem", "-days", "1",
+            "-extfile", "ext.cnf")  # fmt: skip
     return directory / "ca.pem", directory / "leaf.pem", directory / "leaf.key"
 
 
