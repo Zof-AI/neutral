@@ -431,6 +431,14 @@ describe("resolveSetupSteps", () => {
     ]);
   });
 
+  it("marks install todo when the binary is newer than supported", () => {
+    const steps = resolveSetupSteps(CODEX_STEPS, "codex", hostWith({ codex: "version-too-high" }));
+    expect(steps.map((s) => [s.kind, s.status])).toEqual([
+      ["install", "todo"],
+      ["auth", "todo"],
+    ]);
+  });
+
   it("marks both done when the harness is ready", () => {
     const steps = resolveSetupSteps(CODEX_STEPS, "codex", hostWith({ codex: true }));
     expect(steps.map((s) => s.status)).toEqual(["done", "done"]);

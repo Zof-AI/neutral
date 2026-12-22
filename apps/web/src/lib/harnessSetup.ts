@@ -437,7 +437,8 @@ function stepStatus(
   const notInstalled =
     availability === false ||
     availability === "binary-missing" ||
-    availability === "version-too-low";
+    availability === "version-too-low" ||
+    availability === "version-too-high";
   if (statusKey === "installed") return notInstalled ? "todo" : "done";
   if (statusKey === "authed") {
     return availability === true || availability === "tmux-unavailable" ? "done" : "todo";
