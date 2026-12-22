@@ -12,7 +12,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import time
 import uuid
@@ -38,6 +37,7 @@ from zof_neutral.onboarding.sandboxes.docker import (
 )
 from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
 from zof_neutral.server.idle_sandboxes import SANDBOX_PAUSED_CODE
+from zof_neutral.stores.host_store import HostStore
 
 _IMAGE = os.environ.get("DOCKER_BOX_E2E_IMAGE", "")
 
@@ -168,12 +168,9 @@ class _Boxes:
         return str(body["stdout"])
 
     def box(self, session_id: str) -> str:
-        with sqlite3.connect(self.stack.root / "chat.db") as db:
-            [(sandbox_id,)] = db.execute(
-                "SELECT sandbox_id FROM hosts WHERE host_id = ?",
-                (self.snapshot(session_id)["host_id"],),
-            ).fetchall()
-        return str(sandbox_id)
+        host = HostStore(self.stack.database_uri).get_host(self.snapshot(session_id)["host_id"])
+        assert host is not None and host.sandbox_id is not None
+        return host.sandbox_id
 
     def inspect(self, box: str) -> dict[str, Any]:
         return json.loads(_docker("inspect", box))[0]
