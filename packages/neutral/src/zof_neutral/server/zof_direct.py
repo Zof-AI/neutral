@@ -11,7 +11,10 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.inner.zof_harness import ZofHarness
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.auth import AuthProvider
-from zof_neutral.server.routes._sessions.helpers import _resolve_harness
+from zof_neutral.server.routes._sessions.helpers import (
+    _publish_external_conversation_item,
+    _resolve_harness,
+)
 from zof_neutral.server.zof_turn import require_zof_turn_actor
 from zof_neutral.server.zof_workspace_answers import GENERIC_NOTICE, saved_text, workspace_turn
 from zof_neutral.stores.agent_store import AgentStore
@@ -101,6 +104,13 @@ def register_direct_zof_route(
                 await recheck()
                 if reply is not None:
                     yield reply.text
+                    if reply.items:
+                        saved = await asyncio.to_thread(
+                            conversation_store.append, session_id, list(reply.items)
+                        )
+                        for item in saved:
+                            if not item.deduplicated:
+                                _publish_external_conversation_item(session_id, item)
                     return
             async with aclosing(
                 stream_chat(

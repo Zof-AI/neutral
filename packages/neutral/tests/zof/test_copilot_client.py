@@ -232,7 +232,7 @@ async def test_token_minted_for_the_current_workspace_with_the_copilot_audience(
     assert mint.method == "POST"
     assert str(mint.url) == CONTROL_PLANE + "/internal/neutral/workspaces/17/tokens"
     assert mint.headers["authorization"] == f"Bearer {CREDENTIAL}"
-    assert json.loads(mint.content) == {"audience": "zof-copilot"}
+    assert json.loads(mint.content) == {"audience": "zof-copilot", "neutral_user_id": "user-1"}
 
 
 async def test_token_cached_per_workspace_and_refreshed_before_expiry(
@@ -263,6 +263,24 @@ async def test_token_cached_per_workspace_and_refreshed_before_expiry(
         "Bearer fixture-token-3",
     ]
     assert len(control_plane.mints) == 3
+
+
+async def test_each_person_gets_their_own_token(serve, control_plane):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["authorization"])
+        return httpx.Response(200, json={"content": "ok"})
+
+    serve(handler)
+    await copilot.chat_sync(SETTINGS, **TURN)
+    await copilot.chat_sync(SETTINGS, **{**TURN, "actor_id": "user-2"})
+    await copilot.chat_sync(SETTINGS, **TURN)
+    assert seen == ["Bearer fixture-token-1", "Bearer fixture-token-2", "Bearer fixture-token-1"]
+    assert [json.loads(m.content)["neutral_user_id"] for m in control_plane.mints] == [
+        "user-1",
+        "user-2",
+    ]
 
 
 async def test_expired_token_minted_again_and_retried_once(serve, control_plane):

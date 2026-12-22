@@ -9289,7 +9289,11 @@ def _codex_tool_call_from_item(item: _JsonObject) -> _CodexToolCall | None:
 # failure. The codex
 # ``--approval-mode`` presets do NOT disable this sandbox — only the "Full
 # Access" preset's ``danger-full-access`` (or a config ``sandbox_mode``) does.
-_CODEX_SANDBOX_NAMESPACE_ERROR_MARKER = "No permissions to create new namespace"
+# bwrap releases word it with and without "a".
+_CODEX_SANDBOX_NAMESPACE_ERROR_MARKERS = (
+    "No permissions to create new namespace",
+    "No permissions to create a new namespace",
+)
 _CODEX_SANDBOX_BYPASS_GUIDANCE = (
     "Zof Neutral: Codex's command sandbox could not start because this container "
     "disallows unprivileged user namespaces, so the command did not run. To run "
@@ -9310,7 +9314,7 @@ def _augment_sandbox_namespace_error(output_text: str) -> str:
         appended, e.g. ``"bwrap: No permissions ...\\n[exit code: 1]"``.
     :returns: The output with a trailing guidance paragraph, or unchanged.
     """
-    if _CODEX_SANDBOX_NAMESPACE_ERROR_MARKER not in output_text:
+    if not any(marker in output_text for marker in _CODEX_SANDBOX_NAMESPACE_ERROR_MARKERS):
         return output_text
     return f"{output_text}\n\n{_CODEX_SANDBOX_BYPASS_GUIDANCE}"
 

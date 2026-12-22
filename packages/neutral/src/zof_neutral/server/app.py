@@ -2421,7 +2421,9 @@ def create_app(
         session_title_instructions,
     )
 
-    resolved_server_config = load_server_config() if server_config is None else server_config
+    resolved_server_config = (
+        load_server_config(strict=True) if server_config is None else server_config
+    )
     branding_snapshot = load_branding_snapshot(resolved_server_config)
     picker_curation = load_picker_curation(resolved_server_config)
     title_instructions = session_title_instructions(resolved_server_config)
@@ -6689,15 +6691,35 @@ def create_app(
 
     app.include_router(create_zof_status_router(auth_provider), tags=["integrations"])
 
-    from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
+    from zof_neutral.server.routes.zof_connect import create_zof_connect_router
 
+    app.include_router(
+        create_zof_connect_router(auth_provider, permission_store), tags=["integrations"]
+    )
+
+    from zof_neutral.server.routes.zof_member_link import create_zof_member_link_router
+
+    app.include_router(create_zof_member_link_router(auth_provider), tags=["integrations"])
+
+    from zof_neutral.server.routes.zof_live_view import create_zof_live_view_router
+    from zof_neutral.server.routes.zof_runs import create_zof_runs_router
+    from zof_neutral.server.zof_room_runs import RoomRuns
+
+    # One per process: "@Zof run" in a room reaches it through app.state, the routes directly.
+    room_runs = RoomRuns(conversation_store, permission_store)
+    app.state.zof_room_runs = room_runs
+    app.router.add_event_handler("shutdown", room_runs.stop)
     app.include_router(
         create_zof_live_view_router(
             auth_provider,
             permission_store=permission_store,
             conversation_store=conversation_store,
+            room_runs=room_runs,
         ),
         tags=["integrations"],
+    )
+    app.include_router(
+        create_zof_runs_router(auth_provider, room_runs=room_runs), tags=["integrations"]
     )
 
     # Mount the auth router that matches the active provider. OIDC and

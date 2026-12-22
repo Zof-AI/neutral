@@ -297,9 +297,43 @@ def bridge_dir_for_bridge_id(bridge_id: str) -> Path:
     """
     name = _bridge_dir_name(bridge_id)
     key_dir = _KEY_BRIDGE_ROOT / name
-    if key_dir.is_dir():
+    if _trusted_key_bridge_dir(key_dir):
         return key_dir
     return _BRIDGE_ROOT / name
+
+
+def current_bridge_dir(bridge_dir: Path) -> Path:
+    """
+    Return where the bridge for *bridge_dir* lives now.
+
+    The harness gets its bridge path when it spawns, before the terminal launch
+    picks the root; a provider-key launch then moves the bridge to the key root.
+
+    :param bridge_dir: A bridge directory, e.g. from :func:`bridge_dir_for_bridge_id`.
+    :returns: Its key-root twin once that exists, else *bridge_dir*.
+    """
+    if bridge_dir.parent == _BRIDGE_ROOT:
+        key_dir = _KEY_BRIDGE_ROOT / bridge_dir.name
+        if _trusted_key_bridge_dir(key_dir):
+            return key_dir
+    return bridge_dir
+
+
+def _trusted_key_bridge_dir(key_dir: Path) -> bool:
+    """Whether *key_dir* is a real ``0o700`` directory this runner owns.
+
+    A key bridge holds the session's Codex config and relay token; a symlink or a folder
+    someone else made could point a session at files it doesn't control.
+    """
+    try:
+        key_stat = os.lstat(key_dir)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(key_stat.st_mode):
+        return False
+    if not hasattr(os, "getuid"):
+        return True
+    return key_stat.st_uid == os.getuid() and stat.S_IMODE(key_stat.st_mode) == 0o700
 
 
 def _bridge_dir_name(bridge_id: str) -> str:
@@ -366,10 +400,15 @@ def prepare_bridge_dir(
     if use_key_root:
         bridge_dir = _KEY_BRIDGE_ROOT / name
         _ensure_private_key_bridge_root()
+        if os.path.islink(bridge_dir):
+            raise OSError(f"Codex key bridge {bridge_dir} is a symlink")
     else:
         bridge_dir = _BRIDGE_ROOT / name
         _remove_key_bridge_dir(name)
-    return refresh_bridge_dir(bridge_dir)
+    refresh_bridge_dir(bridge_dir)
+    if use_key_root and not _trusted_key_bridge_dir(bridge_dir):
+        raise OSError(f"Codex key bridge {bridge_dir} is not a private directory of this user")
+    return bridge_dir
 
 
 def refresh_bridge_dir(bridge_dir: Path) -> Path:

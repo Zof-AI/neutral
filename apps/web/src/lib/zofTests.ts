@@ -92,6 +92,8 @@ export type ZofStatus =
       connected: false;
       /** Couldn't check only: seconds until Retry can ask the Control Plane again. */
       retryIn?: number;
+      /** Not connected only: `credential_store_not_configured` means Connect can't work yet. */
+      reason?: string;
     };
 
 const NOT_CONNECTED_STATES = new Set<string>([
@@ -137,13 +139,20 @@ export async function fetchZofStatus(signal?: AbortSignal): Promise<ZofStatus> {
         : COULDNT_CHECK;
     }
     if (typeof state === "string" && NOT_CONNECTED_STATES.has(state)) {
-      return { state: state as ZofNotConnectedState, connected: false };
+      const reason = typeof record.reason === "string" ? record.reason : undefined;
+      return reason && state === "not_connected"
+        ? { state: "not_connected", connected: false, reason }
+        : { state: state as ZofNotConnectedState, connected: false };
     }
     return COULDNT_CHECK;
   } catch {
     return COULDNT_CHECK;
   }
 }
+
+/** The server can't save a Zof credential yet, so Connect would only fail. */
+export const zofNeedsCredentialStore = (status: ZofStatus | undefined): boolean =>
+  status?.connected === false && status.reason === "credential_store_not_configured";
 
 export const ZOF_STATUS_QUERY_KEY = ["zof", "status"] as const;
 
@@ -160,6 +169,8 @@ export interface ZofTestAvailability {
   tests: Partial<Record<ZofTestKind, ZofTestBadge>>;
   /** Seconds until these badges are too old to show. */
   expiresIn: number;
+  /** Whether the viewer linked their own Zof account; null when unknown. */
+  actorStatus: "linked" | "not_linked" | null;
 }
 
 const PAUSED_LABELS: Record<string, string> = {
@@ -187,7 +198,7 @@ function badgeLabel(state: unknown, reason: unknown): string | null {
 }
 
 const KINDS = new Set<string>(ZOF_TESTS.map((test) => test.kind));
-const NO_BADGES: ZofTestAvailability = { tests: {}, expiresIn: 0 };
+const NO_BADGES: ZofTestAvailability = { tests: {}, expiresIn: 0, actorStatus: null };
 
 function badge(entry: unknown): ZofTestBadge | null {
   if (typeof entry !== "object" || entry === null) return null;
@@ -217,14 +228,16 @@ export async function fetchZofTestAvailability(signal?: AbortSignal): Promise<Zo
     if (typeof data !== "object" || data === null) return NO_BADGES;
     const record = data as Record<string, unknown>;
     const expiresIn = record.expires_in;
+    const actor = record.actor_status;
+    const actorStatus = actor === "linked" || actor === "not_linked" ? actor : null;
     if (typeof record.tests !== "object" || record.tests === null) return NO_BADGES;
-    if (typeof expiresIn !== "number" || !(expiresIn > 0)) return NO_BADGES;
+    if (typeof expiresIn !== "number" || !(expiresIn > 0)) return { ...NO_BADGES, actorStatus };
     const tests: ZofTestAvailability["tests"] = {};
     for (const [kind, entry] of Object.entries(record.tests)) {
       const parsed = badge(entry);
       if (KINDS.has(kind) && parsed) tests[kind as ZofTestKind] = parsed;
     }
-    return { tests, expiresIn: Math.min(expiresIn, 60) };
+    return { tests, expiresIn: Math.min(expiresIn, 60), actorStatus };
   } catch {
     return NO_BADGES;
   }
@@ -257,4 +270,108 @@ export function useZofTestsHidden(): boolean {
 
 export function setZofTestsHidden(hidden: boolean): void {
   hiddenPreference.write(hidden ? "true" : "false");
+}
+
+export const ZOF_CONNECT_QUERY_KEY = ["zof", "connect"] as const;
+
+/** An admin's open connect, waiting for approval in the Zof console. */
+export interface ZofConnectPending {
+  consoleUrl: string;
+}
+
+export type ZofConnectStart =
+  | { ok: true; consoleUrl: string }
+  /** `code` is the server's reason; `forbidden` means the viewer isn't an admin. */
+  | { ok: false; code: string };
+
+function consoleLink(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postConnect(path: string): Promise<Response> {
+  return authenticatedFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+}
+
+/** `POST /v1/zof/connect`: the console page where an admin approves this workspace. */
+export async function startZofConnect(path = "/v1/zof/connect"): Promise<ZofConnectStart> {
+  try {
+    const response = await postConnect(path);
+    const data: unknown = await response.json().catch(() => null);
+    const record =
+      typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
+    if (response.status === 403) return { ok: false, code: "forbidden" };
+    const consoleUrl = response.ok ? consoleLink(record.console_url) : null;
+    if (consoleUrl) return { ok: true, consoleUrl };
+    return { ok: false, code: typeof record.code === "string" ? record.code : "couldnt_connect" };
+  } catch {
+    return { ok: false, code: "couldnt_connect" };
+  }
+}
+
+/** Sends this tab to the console's approval page; it comes back here with the result. */
+export function openZofConsole(url: string): void {
+  window.location.assign(url);
+}
+
+/** `GET /v1/zof/connect`; anything but a clear pending answer means nothing is waiting. */
+export async function fetchZofConnectPending(
+  signal?: AbortSignal,
+): Promise<ZofConnectPending | null> {
+  try {
+    const response = await authenticatedFetch("/v1/zof/connect", { cache: "no-store", signal });
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null) return null;
+    const record = data as Record<string, unknown>;
+    const consoleUrl = consoleLink(record.console_url);
+    return record.pending === true && consoleUrl ? { consoleUrl } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `POST /v1/zof/connect/cancel`. */
+export async function cancelZofConnect(): Promise<void> {
+  try {
+    await postConnect("/v1/zof/connect/cancel");
+  } catch {
+    // Nothing to undo here: the server forgets an open connect after 10 minutes anyway.
+  }
+}
+
+export type ZofConnectResult = "connected" | "couldnt_connect";
+
+export const ZOF_CONNECT_RESULT_PARAM = "zof_connect";
+
+/** The result the connect callback put in the address, or null. */
+export function readZofConnectResult(search: string): ZofConnectResult | null {
+  const value = new URLSearchParams(search).get(ZOF_CONNECT_RESULT_PARAM);
+  if (value === "connected" || value === "couldnt_connect") return value;
+  return value === null ? null : "couldnt_connect";
+}
+
+/** `POST /v1/zof/link`: the console page where the viewer links their own Zof account. */
+export function startZofLink(): Promise<ZofConnectStart> {
+  return startZofConnect("/v1/zof/link");
+}
+
+export type ZofLinkResult = "linked" | "couldnt_link";
+
+export const ZOF_LINK_RESULT_PARAM = "zof_link";
+
+/** The result the link callback put in the address, or null. */
+export function readZofLinkResult(search: string): ZofLinkResult | null {
+  const value = new URLSearchParams(search).get(ZOF_LINK_RESULT_PARAM);
+  if (value === "linked" || value === "couldnt_link") return value;
+  return value === null ? null : "couldnt_link";
 }

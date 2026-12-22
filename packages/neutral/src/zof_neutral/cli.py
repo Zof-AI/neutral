@@ -50,6 +50,7 @@ from rich.table import Table
 from zof_neutral.cli_common import (
     RESUME_PICKER_SENTINEL as _RESUME_PICKER_SENTINEL,
 )
+from zof_neutral.cli_common import use_plain_help_text
 
 # Interactive harness/credential configuration lives in zof_neutral.cli_config; the
 # config/setup Click commands and the first-run plan call these entry points.
@@ -173,6 +174,7 @@ def _resolve_server_configuration(
     """Resolve file settings and storage locations once for startup."""
     from zof_neutral.server.server_config import (
         SESSION_TITLE_INSTRUCTIONS_KEY,
+        ServerConfigError,
         load_server_config,
     )
 
@@ -195,7 +197,10 @@ def _resolve_server_configuration(
         # Without -c, create_app gets the resolved server config (ZOF_NEUTRAL_CONFIG
         # or <data_dir>/config.yaml); the user config only fills in
         # session_title_instructions when the server config leaves it unset.
-        resolved_server_config = dict(load_server_config())
+        try:
+            resolved_server_config = dict(load_server_config(strict=True))
+        except ServerConfigError as exc:
+            raise click.ClickException(str(exc)) from None
         title_instructions = _load_global_config().get(SESSION_TITLE_INSTRUCTIONS_KEY)
         if title_instructions is not None:
             resolved_server_config.setdefault(SESSION_TITLE_INSTRUCTIONS_KEY, title_instructions)
@@ -750,6 +755,16 @@ _LOCAL_DAEMON_ENV_ALLOWLIST: frozenset[str] = frozenset(
         "TOGETHER_API_KEY",
         "VOYAGE_API_KEY",
         "XAI_API_KEY",
+    }
+)
+# The Zof URLs the local server reads, so a `start`ed server can connect. Never the Zof bearers:
+# an admin connects from the UI and the server stores its own credential.
+_LOCAL_SERVER_ZOF_ENV_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "ZOF_CONSOLE_ORIGIN",
+        "ZOF_CONTROL_PLANE_URL",
+        "ZOF_COPILOT_URL",
+        "ZOF_VERIFICATION_URL",
     }
 )
 _LOCAL_DAEMON_ENV_PREFIXES: tuple[str, ...] = (
@@ -4069,6 +4084,7 @@ def _build_host_daemon_env(
         # The local server detects CI and usage opt-outs in its own environment.
         local_server_env_vars = (
             _LOCAL_DAEMON_ENV_ALLOWLIST
+            | _LOCAL_SERVER_ZOF_ENV_ALLOWLIST
             | CI_ENV_VARS
             | {
                 "DISABLE_TELEMETRY",
@@ -16219,6 +16235,7 @@ cli.add_command(_room_command)
 from zof_neutral.room_waiting_cli import waiting as _waiting_command  # noqa: E402 — beside room
 
 cli.add_command(_waiting_command)
+use_plain_help_text(cli)
 
 
 if __name__ == "__main__":

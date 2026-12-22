@@ -5,7 +5,17 @@ persistent volume, and serves it over HTTPS on `*.fly.dev`.
 
 > **Fly is CLI-first.** There's no embeddable one-click button like Render's;
 > you deploy with `fly deploy` (or, with one extra config tweak, Fly's web-UI
-> Launch — see below). Both are validated.
+> Launch — see below).
+
+> [!IMPORTANT]
+> No Neutral server image is published yet, so `ghcr.io/zof-ai/zof-neutral-server`
+> can't be pulled and this deploy fails as written. Build the image yourself from
+> the repo root, push it to a registry you control, and point `image` in `fly.toml` at it:
+>
+> ```bash
+> docker build --target runtime -t <registry>/zof-neutral-server:<tag> -f deploy/docker/Dockerfile .
+> docker push <registry>/zof-neutral-server:<tag>
+> ```
 
 ## What gets provisioned
 

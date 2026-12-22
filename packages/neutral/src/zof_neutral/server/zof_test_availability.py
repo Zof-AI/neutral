@@ -25,6 +25,7 @@ from zof_neutral.server.zof_repository_binding import (
     _TooLarge,
     bounded_request,
     lookup_from_env,
+    neutral_user_field,
 )
 from zof_neutral.server.zof_status import configured_console_origin, workspace_binding
 
@@ -36,6 +37,7 @@ _MAX_LINK: Final = 512
 # A console-relative path: one leading slash, then no slash, backslash, space or control first.
 _LINK: Final = re.compile(r"/(?![/\\])[!-~]*")
 
+type ActorStatus = Literal["linked", "not_linked"]
 type TestKind = Literal["website", "mobile", "desktop", "security", "agent", "code"]
 type TestState = Literal["ready", "needs_setup", "off", "paused", "coming_soon"]
 type TestReason = Literal[
@@ -58,6 +60,8 @@ class ZofTestAvailability(BaseModel):
     tests: dict[TestKind, ZofTestBadge] = {}
     # Seconds until this answer is too old to show; the page drops badges after that.
     expires_in: int = 0
+    # Whether the person asking linked their own Zof account, from the token mint.
+    actor_status: ActorStatus | None = None
 
 
 def _badge(entry: object) -> ZofTestBadge | None:
@@ -99,10 +103,10 @@ def parse_availability(payload: object, company_id: str) -> dict[TestKind, ZofTe
     return badges
 
 
-def _token(status: int, payload: object) -> str | None:
+def _token(status: int, payload: object) -> tuple[str | None, ActorStatus | None]:
     if status != 201 or not isinstance(payload, dict):
-        return None
-    token = payload.get("token")
+        return None, None
+    token, actor = payload.get("token"), payload.get("actor_status")
     if (
         payload.get("schema_version") != 1
         or payload.get("token_type") != "Bearer"
@@ -110,43 +114,62 @@ def _token(status: int, payload: object) -> str | None:
         or not isinstance(token, str)
         or not token
     ):
-        return None
-    return token
+        return None, None
+    # Anything but the two answers about this person is unknown, never "linked".
+    return token, actor if actor in ("linked", "not_linked") else None
 
 
 async def _read(
-    lookup: ControlPlaneRepositories, workspace_id: int, company_id: str, console: str
-) -> dict[TestKind, ZofTestBadge]:
-    body = json.dumps({"audience": _AUDIENCE}, separators=(",", ":")).encode()
+    lookup: ControlPlaneRepositories,
+    workspace_id: int,
+    company_id: str,
+    console: str,
+    user_id: str,
+) -> tuple[dict[TestKind, ZofTestBadge], ActorStatus | None]:
+    body = json.dumps(
+        {"audience": _AUDIENCE, **neutral_user_field(user_id)}, separators=(",", ":")
+    ).encode()
+    actor: ActorStatus | None = None
     try:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             status, payload, _ = await lookup.post(
                 f"/internal/neutral/workspaces/{workspace_id}/tokens", body
             )
-        token = _token(status, payload)
+        token, actor = _token(status, payload)
         if token is None:
-            return {}
+            return {}, actor
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             status, payload, _ = await bounded_request(
                 console + _ROUTE, token, transport=lookup.transport
             )
     except (TimeoutError, _TooLarge, httpx.HTTPError):
-        return {}
+        return {}, actor
     if status != 200:
-        return {}
-    return parse_availability(payload, company_id) or {}
+        return {}, actor
+    return parse_availability(payload, company_id) or {}, actor
 
 
+type _Key = tuple[str, int, str, str, str]
+type _Entry = tuple[float, dict[TestKind, ZofTestBadge], ActorStatus | None]
+
+# The key holds the person too: each answer comes from a token minted for them.
 # custom-lint: disable-next=workspace-scoped-cache -- the key holds the workspace and company ids
-_cache: dict[tuple[str, int, str, str], tuple[float, dict[TestKind, ZofTestBadge]]] = {}
+_cache: dict[_Key, _Entry] = {}
 
 
-def clear_cache() -> None:
-    _cache.clear()
+def clear_cache(user_id: str | None = None) -> None:
+    """Forget every answer, or only *user_id*'s (after they link their Zof account)."""
+    if user_id is None:
+        _cache.clear()
+        return
+    for key in [key for key in _cache if key[4] == user_id]:
+        del _cache[key]
 
 
-async def read_test_availability(lookup: RepositoryLookup | None = None) -> ZofTestAvailability:
-    """The current workspace's badges, reused for 60 s; none when not connected to Zof."""
+async def read_test_availability(
+    user_id: str, lookup: RepositoryLookup | None = None
+) -> ZofTestAvailability:
+    """*user_id*'s badges for the current workspace, reused for 60 s; none when not connected."""
     lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
         return ZofTestAvailability()
@@ -155,15 +178,15 @@ async def read_test_availability(lookup: RepositoryLookup | None = None) -> ZofT
     console = configured_console_origin()
     if not status.connected or company_id is None or console is None:
         return ZofTestAvailability()
-    key = (lookup.origin, workspace_id, company_id, console)
+    key = (lookup.origin, workspace_id, company_id, console, user_id)
     now = time.monotonic()
     cached = _cache.get(key)
     if cached is None or cached[0] <= now:
-        tests = await _read(lookup, workspace_id, company_id, console)
+        tests, actor = await _read(lookup, workspace_id, company_id, console, user_id)
         if len(_cache) >= _CACHE_LIMIT:
             _cache.clear()
-        cached = _cache[key] = (now + _CACHE_SECONDS, tests)
+        cached = _cache[key] = (now + _CACHE_SECONDS, tests, actor)
     expires_in = math.floor(cached[0] - now)
     if not cached[1] or expires_in <= 0:
-        return ZofTestAvailability()
-    return ZofTestAvailability(tests=cached[1], expires_in=expires_in)
+        return ZofTestAvailability(actor_status=cached[2])
+    return ZofTestAvailability(tests=cached[1], expires_in=expires_in, actor_status=cached[2])

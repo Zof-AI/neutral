@@ -88,6 +88,11 @@ describe("RegisterPage", () => {
     expect(screen.getByRole("button", { name: /create account/i })).toBeInTheDocument();
   });
 
+  it("says the password minimum under the password field", () => {
+    renderRegisterAt("?invite=tok123");
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("At least 8 characters.");
+  });
+
   it("disables submit until a username and an 8+ char password are entered", () => {
     renderRegisterAt("?invite=tok123");
     const submit = screen.getByRole("button", { name: /create account/i });

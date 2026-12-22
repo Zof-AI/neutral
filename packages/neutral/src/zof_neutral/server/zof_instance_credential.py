@@ -298,6 +298,19 @@ def _env(environ: Mapping[str, str] | None) -> Mapping[str, str]:
     return _taken_env if _taken_env is not None else os.environ
 
 
+def enrollment_blocker(environ: Mapping[str, str] | None = None) -> str | None:
+    """Why this server can't enroll for its own credential, or ``None`` when it can.
+
+    Only a server with nothing configured enrolls: a broken override or stored row is fixed,
+    never replaced by a second instance.
+    """
+    if _env(environ).get(INSTANCE_CREDENTIAL_ENV, "").strip():
+        return "instance_credential_override_invalid"
+    if _store is None:
+        return "credential_store_not_configured"
+    return _state.problem
+
+
 def has_instance_credential(environ: Mapping[str, str] | None = None) -> bool:
     """Whether this server holds a usable ``zni_`` credential now, from the override or the last
     stored read. The shared token doesn't count: the Control Plane mints it no workspace tokens."""

@@ -2313,6 +2313,15 @@ describe("NewChatLandingScreen initial picker loading", () => {
     expect(authenticatedFetchMock.mock.calls.some(([url]) => url === "/v1/sessions")).toBe(false);
   });
 
+  it("hides the import suggestion until a computer is connected", () => {
+    useConversationsMock.mockReturnValue({ data: { pages: [{ data: [] }], pageParams: [] } });
+    mockHosts([]);
+    renderLanding();
+
+    expect(screen.getByTestId("new-chat-landing-no-computer")).toBeVisible();
+    expect(screen.queryByTestId("landing-import-sessions")).toBeNull();
+  });
+
   it("shows no such notice once a computer is online", () => {
     mockHosts([host("online")]);
     renderLanding();

@@ -5,6 +5,16 @@ database and **R2** as the durable artifact store. This is the serverless,
 scale-to-zero option: no VM or Postgres to manage, a public `*.workers.dev`
 URL (or your domain), and the container sleeps when idle.
 
+> [!IMPORTANT]
+> No Neutral server image is published yet, so `ghcr.io/zof-ai/zof-neutral-server`
+> can't be pulled and this deploy fails as written. Build the image yourself from
+> the repo root, push it to a registry you control, and point the `FROM` line in this directory's `Dockerfile` at it:
+>
+> ```bash
+> docker build --target runtime -t <registry>/zof-neutral-server:<tag> -f deploy/docker/Dockerfile .
+> docker push <registry>/zof-neutral-server:<tag>
+> ```
+
 > [!NOTE]
 > This is **not** the same as [`deploy/trycloudflare/`](../trycloudflare/),
 > which is a quick tunnel that exposes a server running on **your laptop**.

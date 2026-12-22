@@ -26,7 +26,7 @@ const FOOT: Record<ThirdEyeVariant, string> = {
 // Pill look on a 44px touch target.
 const PILL = "min-h-11 rounded-full px-4 text-sm font-medium";
 
-function AskAnAdmin() {
+function AskAnAdmin({ label = "Ask an admin to connect" }: { label?: string }) {
   const [state, setState] = useState<"idle" | "copied" | { failed: string }>("idle");
   const ask = async () => {
     const url = new URL(withBasePath(ZOF_SETTINGS_PATH), window.location.origin).href;
@@ -41,7 +41,7 @@ function AskAnAdmin() {
   return (
     <>
       <Button className={PILL} onClick={() => void ask()}>
-        {state === "copied" ? "Copied" : "Ask an admin to connect"}
+        {state === "copied" ? "Copied" : label}
       </Button>
       {typeof state === "object" && (
         <div className="flex w-full flex-col gap-1.5">
@@ -66,11 +66,13 @@ function AskAnAdmin() {
 export function ZofConnectAction({
   variant,
   serverLabel = "Set up Zof",
+  memberLabel,
 }: {
   variant: ThirdEyeVariant;
   serverLabel?: string;
+  memberLabel?: string;
 }) {
-  if (variant === "member") return <AskAnAdmin />;
+  if (variant === "member") return <AskAnAdmin label={memberLabel} />;
   const external = variant === "server";
   return (
     <Button className={PILL} asChild>

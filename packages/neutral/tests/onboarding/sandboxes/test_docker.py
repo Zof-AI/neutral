@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -45,6 +46,9 @@ class FakeEngine:
         self.exit_after_start: tuple[int, str] | None = None
         self.gateway_logs = "gateway ready\n"
         self.closed = False
+        # Each container's address on each network it joins, as the daemon assigns it.
+        self.addresses: dict[tuple[str, str], str] = {}
+        self.no_addresses = False
 
     def _maybe_fail(self, op: str) -> None:
         self.calls.append((op, ""))
@@ -142,15 +146,38 @@ class FakeEngine:
             if name.endswith("-gw"):
                 container["Logs"] = self.gateway_logs
 
+    def _network_settings(self, name: str) -> dict[str, Any]:
+        mode = (self.containers.get(name) or {}).get("Spec", {}).get("HostConfig", {})
+        joined = [
+            network
+            for network, details in self.networks.items()
+            if name in details["Containers"] or mode.get("NetworkMode") == network
+        ]
+        networks = {}
+        for network in joined:
+            key = (network, name)
+            if key not in self.addresses:
+                self.addresses[key] = (
+                    f"10.9.{len(self.addresses) // 200}.{len(self.addresses) % 200 + 2}"
+                )
+            networks[network] = {"IPAddress": "" if self.no_addresses else self.addresses[key]}
+        return {"Networks": networks}
+
     def inspect_container(self, name: str) -> dict[str, Any] | None:
         if name in self.known_containers:
-            return {"Id": name, "Name": f"/{name}", "State": {"Status": "running"}}
+            return {
+                "Id": name,
+                "Name": f"/{name}",
+                "State": {"Status": "running"},
+                "NetworkSettings": self._network_settings(name),
+            }
         container = self.containers.get(name)
         if container is None:
             return None
         return {
             "Id": f"id-{name}",
             "State": {"Status": container["State"], "ExitCode": container["ExitCode"]},
+            "NetworkSettings": self._network_settings(name),
         }
 
     def container_logs(self, name: str, tail: int) -> str:
@@ -306,6 +333,7 @@ def test_start_host_creates_isolated_container_network_and_volume() -> None:
     assert env["ZOF_NEUTRAL_HOST_TOKEN"] == "launch-token-value"
     assert env["ZOF_NEUTRAL_HOST_ID"] == "host_1"
     assert env["IS_SANDBOX"] == "1"
+    assert env["ZOF_NEUTRAL_MANAGED_BOX"] == "1"
     assert env["HOME"] == "/sandbox"
     assert "HTTPS_PROXY" not in env  # network "none": no proxy, no internet
     assert spec["Labels"]["neutral.zof.ai/instance"] == "default"
@@ -361,6 +389,60 @@ def test_gateway_container_is_locked_down() -> None:
     # Port 8000 needs no low-port sysctl, which gVisor may not support.
     assert "Sysctls" not in host
     assert spec["Labels"]["neutral.zof.ai/role"] == "sandbox-gateway"
+
+
+def _address(engine: FakeEngine, container: str, network: str) -> str:
+    return engine.inspect_container(container)["NetworkSettings"]["Networks"][network]["IPAddress"]
+
+
+@pytest.mark.parametrize("network", ["none", "egress"])
+def test_names_are_pinned_in_hosts_since_gvisor_cannot_reach_docker_dns(network: str) -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network=network)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+    gateway = f"{sandbox_id}-gw"
+    box_network = engine.containers[sandbox_id]["Spec"]["HostConfig"]["NetworkMode"]
+    at_gateway = _address(engine, gateway, box_network)
+    names = ["zof-neutral", *(["egress-proxy"] if network == "egress" else [])]
+    assert engine.containers[sandbox_id]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        f"{name}:{at_gateway}" for name in names
+    ]
+    at_server = _address(engine, "server-container", "zof-neutral-gw-default")
+    assert engine.containers[gateway]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        "host.docker.internal:host-gateway",
+        f"server-container:{at_server}",
+    ]
+
+
+def test_a_server_url_by_address_needs_no_hosts_entry() -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    launcher.start_host(
+        sandbox_id,
+        token="launch-token-value",
+        host_id="host_1",
+        host_name="managed-1",
+        server_url="http://10.1.2.3:8000",
+    )
+    assert "ExtraHosts" not in engine.containers[sandbox_id]["Spec"]["HostConfig"]
+
+
+def test_without_an_address_the_box_still_starts_on_docker_dns(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    engine.no_addresses = True
+    launcher = _launcher(engine)
+    sandbox_id = launcher.provision("s")
+    with caplog.at_level("WARNING"):
+        _start(launcher, sandbox_id)
+    assert "ExtraHosts" not in engine.containers[sandbox_id]["Spec"]["HostConfig"]
+    assert engine.containers[f"{sandbox_id}-gw"]["Spec"]["HostConfig"]["ExtraHosts"] == [
+        "host.docker.internal:host-gateway"
+    ]
+    assert "resolves zof-neutral through Docker DNS" in caplog.text
 
 
 def test_gateway_runs_under_gvisor_when_the_sandbox_does() -> None:
@@ -642,8 +724,9 @@ def test_start_host_env_passthrough_missing_name_fails(monkeypatch: pytest.Monke
     assert "EXAMPLE_MISSING" in excinfo.value.message
 
 
-def test_start_host_env_passthrough_reserved_name_fails() -> None:
-    launcher = _launcher(FakeEngine(), env=["HOME"])
+@pytest.mark.parametrize("name", ["HOME", "ZOF_NEUTRAL_MANAGED_BOX"])
+def test_start_host_env_passthrough_reserved_name_fails(name: str) -> None:
+    launcher = _launcher(FakeEngine(), env=[name])
     with pytest.raises(DockerSandboxError) as excinfo:
         _start(launcher, launcher.provision("s"))
     assert excinfo.value.reason == "config_invalid"
@@ -959,6 +1042,7 @@ def test_docker_check_reports_an_unreachable_daemon(monkeypatch: pytest.MonkeyPa
     )
     assert result.exit_code == 1
     assert "docker_unavailable" in result.output
+    assert "Is Docker running?" in result.output
     assert "Traceback" not in result.output
 
 
@@ -1497,6 +1581,7 @@ def test_container_env_is_exactly_the_allowed_names(monkeypatch: pytest.MonkeyPa
     assert set(_env(engine.containers[sandbox_id]["Spec"])) == {
         "HOME",
         "IS_SANDBOX",
+        "ZOF_NEUTRAL_MANAGED_BOX",
         "ZOF_NEUTRAL_HOST_ID",
         "ZOF_NEUTRAL_HOST_NAME",
         "ZOF_NEUTRAL_HOST_TOKEN",
@@ -1574,3 +1659,69 @@ def test_allow_list_needs_egress_mode() -> None:
         DockerSandboxLauncher(engine=FakeEngine(), egress_allow_hosts=["github.com"])
     assert excinfo.value.reason == "config_invalid"
     assert "network: egress" in excinfo.value.message
+
+
+def test_a_gvisor_egress_gateway_gets_its_own_resolvers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """gVisor can't reach Docker's embedded DNS, so the proxy resolves names itself."""
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", lambda: ["168.63.129.16"])
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 168.63.129.16" in cmd
+
+
+def test_configured_egress_resolvers_win(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", lambda: ["168.63.129.16"])
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress", egress_dns=["9.9.9.9"])
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 9.9.9.9" in cmd and "168.63.129.16" not in cmd
+
+
+def test_without_host_resolvers_gvisor_uses_dockers_fallback(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(docker_sbx, "_host_resolvers", list)
+    engine = FakeEngine(runtimes=("runc", "runsc"))
+    launcher = _launcher(engine, network="egress")
+    sandbox_id = launcher.provision("s")
+    with caplog.at_level("WARNING"):
+        _start(launcher, sandbox_id)
+
+    cmd = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1]
+    assert "--dns 8.8.8.8 --dns 8.8.4.4" in cmd
+    assert "8.8.8.8, 8.8.4.4" in caplog.text
+    assert "sandbox.docker.egress_dns" in caplog.text
+
+
+@pytest.mark.parametrize(("runtimes", "network"), [((), "egress"), (("runc", "runsc"), "none")])
+def test_docker_dns_is_kept_where_it_works(runtimes: tuple[str, ...], network: str) -> None:
+    engine = FakeEngine(runtimes=runtimes) if runtimes else FakeEngine()
+    launcher = _launcher(engine, network=network)
+    sandbox_id = launcher.provision("s")
+    _start(launcher, sandbox_id)
+
+    args = engine.containers[f"{sandbox_id}-gw"]["Spec"]["Cmd"][-1].rpartition("--relay-port")[2]
+    assert "--dns" not in args
+
+
+@pytest.mark.parametrize("entry", ["dns.example", "1.1.1.1/32", ""])
+def test_a_bad_egress_resolver_is_a_config_error(entry: str) -> None:
+    with pytest.raises(DockerSandboxError) as excinfo:
+        DockerSandboxLauncher(engine=FakeEngine(), network="egress", egress_dns=[entry])
+    assert excinfo.value.reason == "config_invalid"
+
+
+def test_host_resolvers_skip_loopback(tmp_path: Path) -> None:
+    resolv = tmp_path / "resolv.conf"
+    resolv.write_text(
+        "nameserver 127.0.0.11\nnameserver 10.0.0.2\noptions ndots:0\nnameserver ::1\n"
+    )
+
+    assert docker_sbx._host_resolvers(resolv) == ["10.0.0.2"]

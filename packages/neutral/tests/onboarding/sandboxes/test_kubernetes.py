@@ -835,6 +835,7 @@ def test_build_job_manifest_forwards_config_home_to_init_container() -> None:
         "ZOF_NEUTRAL_CONFIG_HOME",
         "PLAIN_CONFIG",
     }
+    assert {"name": "ZOF_NEUTRAL_MANAGED_BOX", "value": "1"} in host_env
 
 
 @pytest.mark.parametrize(
@@ -1262,6 +1263,8 @@ def test_resolve_sandbox_env_rejects_reserved_and_credential_and_missing(
     }
     with pytest.raises(click.ClickException, match="reserved"):
         KubernetesSandboxLauncher(env=["HOME"])._resolve_sandbox_env()
+    with pytest.raises(click.ClickException, match="reserved"):
+        KubernetesSandboxLauncher(env=["ZOF_NEUTRAL_MANAGED_BOX"])._resolve_sandbox_env()
     with pytest.raises(click.ClickException, match="credential"):
         KubernetesSandboxLauncher(env=["MY_API_KEY"])._resolve_sandbox_env()
     with pytest.raises(click.ClickException, match="not set"):
@@ -2363,6 +2366,14 @@ def test_a_proxied_pod_spec_holds_no_real_key(proxied: tuple[_FakeCore, _FakeBat
         assert "http://zof-neutral.zof-neutral.svc.cluster.local:" in script
         assert ".insteadOf" in script and "https://github.com/org/private.git" in script
         assert f"${{{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}}}" in script
+        # The host knows its own proxy base, the only plain-http remote Land may push to.
+        (proxy_base,) = [
+            e["value"] for e in host["env"] if e["name"] == "ZOF_NEUTRAL_GIT_PROXY_URL"
+        ]
+        assert re.fullmatch(
+            r"http://zof-neutral\.zof-neutral\.svc\.cluster\.local:\d+/\w+", str(proxy_base)
+        )
+        assert f"url.{proxy_base}/repo-1.insteadOf" in script
         (config,) = _written_configs(script)
         assert all(real not in json.dumps(config) for real in (_REAL_MODEL, _REAL_ENV_MODEL))
         families = [

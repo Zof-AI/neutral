@@ -758,6 +758,8 @@ class NativeToolData(BaseModel):
 
 
 ZOF_VERIFICATION_EVENT = "zof.verification"
+# Zof test run receipts; only the server writes them, as with verification records.
+ZOF_TEST_RUN_EVENT = "zof.test_run"
 _LEGACY_RECEIPT_HEADER = re.compile(
     r"Zof · (?:Passed|Failed|Inconclusive) — payment retry after a lost response\n\n"
     r"`([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)` at `([0-9a-f]{40})`\n\nRun `arun_[0-9A-Z]{26}`\n\n"
@@ -1049,11 +1051,11 @@ def parse_item_data(
     if (
         not from_storage
         and isinstance(data, ResourceEventData)
-        and data.event_type == ZOF_VERIFICATION_EVENT
+        and data.event_type in (ZOF_VERIFICATION_EVENT, ZOF_TEST_RUN_EVENT)
     ):
         # A replay or import can preserve a reference, but only the verifier
         # publishes a result for the destination session.
-        return data.model_copy(update={"event_type": "zof.verification.reference"})
+        return data.model_copy(update={"event_type": f"{data.event_type}.reference"})
     return data  # type: ignore[return-value]
 
 

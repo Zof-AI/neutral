@@ -54,7 +54,11 @@ from urllib.parse import quote, urlsplit
 import click
 
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
-from zof_neutral.host.identity_env import MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.host.identity_env import (
+    GIT_PROXY_URL_ENV_VAR,
+    MANAGED_BOX_ENV_VAR,
+    MANAGED_SANDBOX_ENV_VAR,
+)
 from zof_neutral.inner.local_credential_proxy import Upstream
 from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
@@ -202,7 +206,15 @@ _NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
 _INSTANCE_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
 
 _RESERVED_ENV_NAMES: frozenset[str] = frozenset(
-    {"HOME", MANAGED_SANDBOX_ENV_VAR, HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR}
+    {
+        "HOME",
+        MANAGED_SANDBOX_ENV_VAR,
+        MANAGED_BOX_ENV_VAR,
+        HOST_ID_ENV_VAR,
+        HOST_NAME_ENV_VAR,
+        HOST_TOKEN_ENV_VAR,
+        GIT_PROXY_URL_ENV_VAR,
+    }
 )
 
 # How long start_host watches a fresh container for an immediate crash (a bad
@@ -754,7 +766,9 @@ def build_gateway_spec(
     runtime: str | None = None,
     deny: Sequence[str] = (),
     allow_hosts: Sequence[str] | None = None,
+    dns: Sequence[str] = (),
     extra_relays: Sequence[tuple[int, str]] = (),
+    extra_hosts: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The sandbox's gateway: same lockdown and runtime, our own code, no volume, small limits."""
     command = (
@@ -767,6 +781,7 @@ def build_gateway_spec(
         + "".join(f" --deny {shlex.quote(item)}" for item in deny)
         + (" --restrict-hosts" if allow_hosts is not None else "")
         + "".join(f" --allow-host {shlex.quote(item)}" for item in allow_hosts or ())
+        + "".join(f" --dns {shlex.quote(item)}" for item in dns)
     )
     spec = build_container_spec(
         image=image,
@@ -787,7 +802,7 @@ def build_gateway_spec(
         # Lets the non-root relay listen on a low server port without a capability.
         host["Sysctls"] = {"net.ipv4.ip_unprivileged_port_start": "0"}
     # A server running on the Docker host itself is reachable under this name.
-    host["ExtraHosts"] = ["host.docker.internal:host-gateway"]
+    host["ExtraHosts"] = ["host.docker.internal:host-gateway", *extra_hosts]
     spec["WorkingDir"] = "/tmp"
     return spec
 
@@ -821,6 +836,25 @@ if {egress!r}:
     return ["bash", "-lc", f"exec python3 -c {shlex.quote(script)}"]
 
 
+# What Docker itself falls back to when the host has no usable resolver.
+_DOCKER_FALLBACK_RESOLVERS: tuple[str, ...] = ("8.8.8.8", "8.8.4.4")
+
+
+def _host_resolvers(resolv_conf: Path = Path("/etc/resolv.conf")) -> list[str]:
+    """This server's non-loopback nameservers; inside a container usually none (127.0.0.11)."""
+    try:
+        lines = resolv_conf.read_text().splitlines()
+    except OSError:
+        return []
+    found = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == "nameserver" and _is_ip(fields[1]):
+            if not ipaddress.ip_address(fields[1]).is_loopback:
+                found.append(fields[1])
+    return found
+
+
 def _server_addresses() -> list[str]:
     """This server's own addresses; on a host-run server these include the host's NICs."""
     try:
@@ -828,6 +862,22 @@ def _server_addresses() -> list[str]:
     except OSError:
         return []
     return sorted({str(info[4][0]) for info in infos})
+
+
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _container_ip(engine: DockerEngine, container: str, network: str) -> str | None:
+    """*container*'s IPv4 address on *network*, or ``None`` when it has none (yet)."""
+    details = engine.inspect_container(container) or {}
+    networks = (details.get("NetworkSettings") or {}).get("Networks") or {}
+    address = str((networks.get(network) or {}).get("IPAddress") or "")
+    return address if _is_ip(address) else None
 
 
 def _network_gateways(details: Mapping[str, Any] | None) -> list[str]:
@@ -921,6 +971,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         allow_shared_kernel: bool | None = None,
         max_lifetime_s: int | None = None,
         egress_allow_hosts: Sequence[str] | None = None,
+        egress_dns: Sequence[str] | None = None,
         max_concurrent: int | None = None,
         engine: DockerEngine | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -979,6 +1030,13 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 REASON_CONFIG_INVALID,
                 "sandbox.docker.egress_allow_hosts applies only with network: egress",
             )
+        for item in egress_dns or ():
+            if not _is_ip(item):
+                raise DockerSandboxError(
+                    REASON_CONFIG_INVALID,
+                    f"sandbox.docker.egress_dns entry '{item}' is not an IP address",
+                )
+        self._egress_dns = tuple(egress_dns or ())
         # None: any public host. Empty: no external host at all.
         self._egress_allow_hosts = (
             tuple(egress_allow_hosts) if egress_allow_hosts is not None else None
@@ -1105,8 +1163,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         except DockerUnavailableError as exc:
             raise DockerSandboxError(
                 REASON_DOCKER_UNAVAILABLE,
-                "cannot reach the Docker daemon. Mount the Docker socket into the server "
-                f"container or set sandbox.docker.docker_host ({exc})",
+                "cannot reach the Docker daemon. Is Docker running? Start it (Docker "
+                "Desktop on a laptop). If the server runs in a container, mount the Docker "
+                f"socket into it or set sandbox.docker.docker_host ({exc})",
             ) from None
         except DockerApiError as exc:
             raise DockerSandboxError(
@@ -1264,6 +1323,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         env = passthrough | {
             "HOME": _HOME_DIR,
             MANAGED_SANDBOX_ENV_VAR: "1",
+            MANAGED_BOX_ENV_VAR: "1",
             HOST_ID_ENV_VAR: host_id,
             HOST_NAME_ENV_VAR: host_name,
             HOST_TOKEN_ENV_VAR: token,
@@ -1276,6 +1336,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         )
         if session_token is not None:
             secret_values.append(session_token)
+        box = PROXIES.models_for_host(host_id) if git_config else None
+        if box is not None:
+            # Lets Land push to this box's own proxy routes, and to no other http remote.
+            env[GIT_PROXY_URL_ENV_VAR] = box.proxy_url
         command = _host_command(
             server_url=server_url,
             host_id=host_id,
@@ -1355,6 +1419,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 self._reserve_slot(engine, sandbox_id)
             gateway_network = self._ensure_gateway_network(engine, server_container)
             relay_host = server_container or server_host
+            # gVisor's netstack can't reach Docker's embedded DNS, so names are pinned in hosts.
+            server_ip = (
+                _container_ip(engine, server_container, gateway_network)
+                if server_container is not None
+                else None
+            )
             gateway_spec = build_gateway_spec(
                 image=image,
                 labels=self._labels(sandbox_id, _GATEWAY_ROLE),
@@ -1365,7 +1435,9 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 runtime=runtime,
                 deny=self._host_denylist(engine, gateway_network) if egress else (),
                 allow_hosts=self._egress_allow_hosts if egress else None,
+                dns=self._egress_resolvers(runtime) if egress else (),
                 extra_relays=extra_relays,
+                extra_hosts=[f"{server_container}:{server_ip}"] if server_ip else (),
             )
             engine.create_volume(volume, labels)
             engine.create_volume(state_volume, labels)
@@ -1376,6 +1448,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             engine.connect_network(network, gateway, aliases)
             engine.start_container(gateway)
             self._wait_gateway_ready(engine, sandbox_id)
+            self._pin_gateway_names(engine, spec, gateway, network, aliases)
             self._create_container(engine, sandbox_id, image, spec)
             engine.start_container(sandbox_id)
             if wait:
@@ -1398,6 +1471,51 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         finally:
             with _capacity_lock:
                 _inflight.discard(sandbox_id)
+
+    def _egress_resolvers(self, runtime: str | None) -> tuple[str, ...]:
+        """Resolvers the egress proxy asks itself; none where Docker's embedded DNS works."""
+        if self._egress_dns:
+            return self._egress_dns
+        if runtime != "runsc":
+            return ()
+        # gVisor's netstack can't reach Docker's embedded DNS (127.0.0.11).
+        found = tuple(_host_resolvers())
+        if found:
+            return found
+        _logger.warning(
+            "the egress proxy resolves names with Docker's fallback resolvers (%s): this "
+            "server has no non-loopback nameserver. Set sandbox.docker.egress_dns to use "
+            "your own",
+            ", ".join(_DOCKER_FALLBACK_RESOLVERS),
+        )
+        return _DOCKER_FALLBACK_RESOLVERS
+
+    @staticmethod
+    def _pin_gateway_names(
+        engine: DockerEngine,
+        spec: dict[str, Any],
+        gateway: str,
+        network: str,
+        aliases: Sequence[str],
+    ) -> None:
+        """Point the box's names for its gateway at the gateway's address, in /etc/hosts.
+
+        Under gVisor (runsc) Docker's embedded DNS at 127.0.0.11 can't be reached, so the box
+        couldn't resolve the server's name; a hosts entry works on every runtime.
+        """
+        names = [name for name in aliases if not _is_ip(name)]
+        if not names:
+            return
+        address = _container_ip(engine, gateway, network)
+        if address is None:
+            _logger.warning(
+                "gateway %s has no address on %s yet; the sandbox resolves %s through Docker DNS",
+                gateway,
+                network,
+                ", ".join(names),
+            )
+            return
+        spec["HostConfig"]["ExtraHosts"] = [f"{name}:{address}" for name in names]
 
     def _proxy_placement(self, engine: DockerEngine) -> ProxyPlacement:
         server_container = self._resolve_server_container(engine)
@@ -1443,7 +1561,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 sandbox_id,
             )
         pairs = (
-            repository_upstreams(repositories, git_tokens)
+            repository_upstreams(repositories, git_tokens, sandbox_id=sandbox_id)
             if repositories and git_tokens is not None
             else []
         )

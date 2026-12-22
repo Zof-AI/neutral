@@ -678,6 +678,11 @@ function* processEvent(
         };
       return;
 
+    case "zof_test_run":
+      if (roomId)
+        yield { type: event.type, ctx: ctx(state, event.itemId, event.responseId), run: event.run, roomId };
+      return;
+
     // ── Native tools ────────────────────────────────
     case "native_tool_call": {
       if (event.toolType !== "subagent_activity") adoptResponseIdIfUnset(state, event.responseId);

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRightIcon,
   Code2Icon,
@@ -27,18 +27,36 @@ import { thirdEyeVariant } from "@/lib/zofThirdEye";
 import {
   fetchZofStatus,
   fetchZofTestAvailability,
+  readZofConnectResult,
+  readZofLinkResult,
   setZofTestsHidden,
   useZofTestsHidden,
   ZOF_AVAILABILITY_QUERY_KEY,
+  ZOF_CONNECT_QUERY_KEY,
+  ZOF_CONNECT_RESULT_PARAM,
+  ZOF_LINK_RESULT_PARAM,
   ZOF_STATUS_QUERY_KEY,
+  zofNeedsCredentialStore,
   ZOF_TESTS,
   type ZofConnected,
+  type ZofConnectResult,
+  type ZofLinkResult,
   type ZofStatus,
   type ZofTest,
   type ZofTestKind,
   zofBadgeUrl,
   zofTestUrl,
 } from "@/lib/zofTests";
+import type { ZofRunKind } from "@/lib/zofRuns";
+import { ConnectToZof, LinkZofAccount, ZofConnectFailure } from "./ConnectToZof";
+import { ZofRunLauncher } from "./ZofRun";
+
+/** The cards Neutral can start: a website test is a routine run; the rest stay in the console. */
+const RUNNABLE: Partial<Record<ZofTestKind, ZofRunKind>> = {
+  website: "routine",
+  desktop: "desktop",
+  mobile: "mobile",
+};
 import { ZofConnectAction } from "./ThirdEyeInviteCard";
 
 const ICONS: Record<ZofTestKind, LucideIcon> = {
@@ -50,10 +68,20 @@ const ICONS: Record<ZofTestKind, LucideIcon> = {
   code: Code2Icon,
 };
 
-/** The one way to connect Zof here: settings, the setup guide, or a note for an admin. */
-function ConnectZof() {
+/**
+ * The one way to connect Zof here. Once this server reaches Zof, an admin connects in place;
+ * before that, settings, the setup guide, or a note for an admin.
+ */
+function ConnectZof({ status }: { status: ZofStatus }) {
   const info = useServerInfo();
   const isAdmin = useThirdEyeAdmin();
+  if (zofNeedsCredentialStore(status) && isAdmin)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        <ZofConnectFailure code="credential_store_not_configured" />
+      </p>
+    );
+  if (status.state !== "not_configured") return <ConnectToZof isAdmin={isAdmin} />;
   if (info === "loading") return null;
   const consoleEnabled = (info.enabled_connections ?? []).includes("zof");
   const variant = thirdEyeVariant(consoleEnabled ? "connection" : "server", isAdmin);
@@ -67,10 +95,13 @@ const cardSelector = (test: ZofTest) => `[data-testid="${cardTestId(test)}"]`;
 function TestDetails({
   test,
   nextStep,
+  run,
   onClose,
 }: {
   test: ZofTest;
   nextStep: ReactNode;
+  /** Set when the person may start this test from here: linked, connected, and a kind Zof starts. */
+  run?: ZofRunKind | null;
   onClose: () => void;
 }) {
   return (
@@ -83,9 +114,13 @@ function TestDetails({
         <DialogHeader>
           <DialogTitle>{test.title}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            {test.details} You run this test in the Zof console, not in Neutral.
+            {test.details}{" "}
+            {run
+              ? "Run it here as yourself and watch it live."
+              : "You run this test in the Zof console, not in Neutral."}
           </DialogDescription>
         </DialogHeader>
+        {run && <ZofRunLauncher kind={run} />}
         {nextStep && <div className="flex flex-wrap gap-2">{nextStep}</div>}
       </DialogContent>
     </Dialog>
@@ -132,9 +167,33 @@ function clockTime(ms: number): string {
   });
 }
 
+/** What the connect and link callbacks sent back, read once and dropped from the address. */
+function useCallbackResults(): {
+  connect: ZofConnectResult | null;
+  link: ZofLinkResult | null;
+} {
+  const queryClient = useQueryClient();
+  const [results] = useState(() => ({
+    connect: readZofConnectResult(window.location.search),
+    link: readZofLinkResult(window.location.search),
+  }));
+  useEffect(() => {
+    if (results.connect === null && results.link === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(ZOF_CONNECT_RESULT_PARAM);
+    url.searchParams.delete(ZOF_LINK_RESULT_PARAM);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    void queryClient.invalidateQueries({ queryKey: ZOF_STATUS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: ZOF_CONNECT_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: ZOF_AVAILABILITY_QUERY_KEY });
+  }, [results, queryClient]);
+  return results;
+}
+
 /** "See what Zof can test": on the home screen under the composer, and as the /tests page. */
 export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
   const hidden = useZofTestsHidden();
+  const { connect: connectResult, link: linkResult } = useCallbackResults();
   const [openTest, setOpenTest] = useState<ZofTest | null>(null);
   const {
     data: status,
@@ -236,6 +295,23 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
           );
         })}
       </ul>
+      {connectResult && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {connectResult === "connected" && connected
+            ? "Zof is connected."
+            : connectResult === "connected"
+              ? "Zof approved the connection. Checking it…"
+              : "Couldn’t connect to Zof. Nothing was connected. Try again."}
+        </p>
+      )}
+      {linkResult === "couldnt_link" && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Couldn’t link your Zof account. Nothing was linked. Try again.
+        </p>
+      )}
+      {connected && availability?.actorStatus && (
+        <LinkZofAccount actorStatus={availability.actorStatus} consoleOrigin={consoleOrigin} />
+      )}
       {status?.state === "couldnt_check" && (
         <div
           role="status"
@@ -258,7 +334,7 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
           </Button>
         </div>
       )}
-      {canConnect && (
+      {canConnect && status && (
         <div
           className={cn(
             CARD_SURFACE,
@@ -268,12 +344,17 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
           <p className="text-sm text-muted-foreground">
             Free to try. Bring your own model if you like. Neutral keeps working without Zof.
           </p>
-          <ConnectZof />
+          <ConnectZof status={status} />
         </div>
       )}
       {openTest && (
         <TestDetails
           test={openTest}
+          run={
+            connected && availability?.actorStatus === "linked"
+              ? (RUNNABLE[openTest.kind] ?? null)
+              : null
+          }
           onClose={() => setOpenTest(null)}
           nextStep={
             openTestUrl ? (
@@ -284,7 +365,7 @@ export function ZofTestsSection({ placement }: { placement: "home" | "page" }) {
                 </a>
               </Button>
             ) : (
-              canConnect && <ConnectZof />
+              canConnect && status && <ConnectZof status={status} />
             )
           }
         />

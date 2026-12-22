@@ -85,7 +85,7 @@ def load_settings() -> ZofCopilotSettings | None:
 
 
 # custom-lint: disable-next=workspace-scoped-cache -- the key holds the workspace id
-_tokens: dict[tuple[str, int], tuple[float, str]] = {}
+_tokens: dict[tuple[str, int, str], tuple[float, str]] = {}
 
 
 def clear_token_cache() -> None:
@@ -118,8 +118,9 @@ def _minted(status: int, payload: object) -> tuple[str, int]:
     return token, expires_in
 
 
-async def _workspace_token(*, fresh: bool = False) -> str:
-    """A ``zof-copilot`` token for the current workspace, reused until a minute before expiry."""
+async def _workspace_token(actor_id: str, *, fresh: bool = False) -> str:
+    """A ``zof-copilot`` token for *actor_id* in the current workspace, reused until a minute
+    before expiry. It names the person only when they linked their Zof account."""
     from zof_neutral.db.db_models import current_workspace_id
     from zof_neutral.server import zof_repository_binding as binding
 
@@ -127,12 +128,15 @@ async def _workspace_token(*, fresh: bool = False) -> str:
     if not isinstance(lookup, binding.ControlPlaneRepositories):
         raise ZofCopilotError("not_configured")
     workspace_id = current_workspace_id()
-    key = (lookup.origin, workspace_id)
+    key = (lookup.origin, workspace_id, actor_id)
     cached = _tokens.get(key)
     now = time.monotonic()
     if cached is not None and not fresh and cached[0] > now:
         return cached[1]
-    body = json.dumps({"audience": COPILOT_AUDIENCE}, separators=(",", ":")).encode()
+    body = json.dumps(
+        {"audience": COPILOT_AUDIENCE, **binding.neutral_user_field(actor_id)},
+        separators=(",", ":"),
+    ).encode()
     try:
         async with asyncio.timeout(binding._TIMEOUT_SECONDS):
             status, payload, _ = await lookup.post(
@@ -218,8 +222,7 @@ async def _response(
     message: str,
     context: dict[str, Any],
 ) -> AsyncIterator[httpx.Response]:
-    # Copilot takes the company and the caller from the workspace token, so *actor_id* isn't sent.
-    del actor_id
+    # Copilot takes the company and the caller from the workspace token minted for *actor_id*.
     endpoint = _endpoint(settings, stream=stream)
     body = {
         "conversationId": conversation_id,
@@ -235,7 +238,7 @@ async def _response(
         ):
             for attempt in range(2):
                 # An expired or rotated token is minted again and the turn retried once.
-                token = await _workspace_token(fresh=attempt > 0)
+                token = await _workspace_token(actor_id, fresh=attempt > 0)
                 headers = {
                     "accept": "text/event-stream" if stream else "application/json",
                     "accept-encoding": "identity",

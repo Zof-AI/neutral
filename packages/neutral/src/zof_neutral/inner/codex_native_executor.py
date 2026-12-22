@@ -45,6 +45,7 @@ from zof_neutral.harnesses.codex_native.bridge import (
     cancel_pending_mcp_startup,
     clear_active_turn_id_if_matches,
     clear_pending_shell_command,
+    current_bridge_dir,
     mark_shell_command_pending,
     mcp_startup_waiting_detail,
     mirror_applied_codex_settings,
@@ -1076,7 +1077,7 @@ class CodexNativeExecutor(Executor):
     """
 
     def __init__(self, bridge_dir: Path | None = None) -> None:
-        self._bridge_dir = bridge_dir or _bridge_dir_from_env()
+        self._spawn_bridge_dir = bridge_dir or _bridge_dir_from_env()
         self._request_session_id = _request_session_id_from_env()
         # Serializes injection into the shared native Codex thread.
         # ``run_turn`` (initiating message) and ``enqueue_session_message``
@@ -1089,6 +1090,11 @@ class CodexNativeExecutor(Executor):
         # See designs/NATIVE_INJECTION_SERIALIZATION.md. Relies on the
         # adapter caching one executor per conversation.
         self._inject_lock = asyncio.Lock()
+
+    @property
+    def _bridge_dir(self) -> Path:
+        # Re-resolved on each read: a provider-key launch moves the bridge after this process spawned.
+        return current_bridge_dir(self._spawn_bridge_dir)
 
     def supports_streaming(self) -> bool:
         """:returns: ``False`` because output is emitted by the native forwarder."""

@@ -494,10 +494,10 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:${PATH}"
 
-# curl + ca-certificates only — for the HEALTHCHECK and for outbound
-# HTTPS to LLM gateways / external services.
+# curl + ca-certificates for the HEALTHCHECK and outbound HTTPS; git because the
+# server reads every Land push's pack itself (inner/git_push_inspect.py).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates git \
  && rm -rf /var/lib/apt/lists/*
 
 # Preserve /build/ in the runtime stage — the venv's editable install

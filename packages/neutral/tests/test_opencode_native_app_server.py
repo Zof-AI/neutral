@@ -972,3 +972,45 @@ async def test_start_with_env_guard_refuses_when_the_server_exits(
     with pytest.raises(OpenCodeEnvGuardError):
         await server.start()
     assert server.process is None
+
+
+def _noexec_tmp(monkeypatch: pytest.MonkeyPatch, *noexec: Path) -> None:
+    """Pretend /tmp (and any of *noexec*) is mounted noexec, as in a sandbox box."""
+    blocked = {Path("/tmp"), *noexec}
+    monkeypatch.setattr(appsrv, "_noexec", lambda path: Path(path) in blocked)
+    monkeypatch.delenv("TMPDIR", raising=False)
+
+
+def test_a_noexec_tmp_moves_opencodes_native_libraries_into_the_bridge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Bun extracts the PTY library to $TMPDIR and dlopens it; noexec /tmp refuses that.
+    _noexec_tmp(monkeypatch)
+    env = filtered_server_env(bridge_dir=tmp_path, auth_secret="pw", env_guard=True)
+    terminal = opencode_terminal_env("pw", bridge_dir=tmp_path)
+
+    assert env["TMPDIR"] == terminal["TMPDIR"] == str(tmp_path / "tmp")
+    assert (tmp_path / "tmp").stat().st_mode & 0o777 == 0o700
+
+
+def test_an_exec_tmp_keeps_opencodes_tmpdir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(appsrv, "_noexec", lambda path: False)
+    monkeypatch.delenv("TMPDIR", raising=False)
+
+    assert "TMPDIR" not in filtered_server_env(bridge_dir=tmp_path, auth_secret="pw")
+    assert "TMPDIR" not in opencode_terminal_env("pw", bridge_dir=tmp_path)
+    assert not (tmp_path / "tmp").exists()
+
+
+def test_a_noexec_bridge_leaves_tmpdir_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _noexec_tmp(monkeypatch, tmp_path / "tmp")
+    assert "TMPDIR" not in filtered_server_env(bridge_dir=tmp_path, auth_secret="pw")
+
+
+def test_noexec_is_read_from_the_mount_flags(tmp_path: Path) -> None:
+    assert appsrv._noexec(tmp_path) is bool(os.statvfs(tmp_path).f_flag & os.ST_NOEXEC)
+    assert appsrv._noexec(tmp_path / "missing") is False

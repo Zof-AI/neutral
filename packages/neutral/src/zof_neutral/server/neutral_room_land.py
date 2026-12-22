@@ -448,7 +448,7 @@ class RoomLand:
             if joined is not None and await self._still_current(room, agents, joined):
                 outcome = joined
         if outcome is None:
-            outcome = await self.rooms.combined_check(app, room, agents)
+            outcome = await self.rooms.combined_check(app, room, agents, land_id=land.land_id)
         return await self.after_check(room, outcome, actor, land=land)
 
     async def _still_current(self, room: str, agents: list[Any], outcome: CheckOutcome) -> bool:

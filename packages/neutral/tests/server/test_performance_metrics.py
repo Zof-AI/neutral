@@ -1022,3 +1022,47 @@ async def test_create_app_websocket_metrics_count_accepted_connections(
 
     after = app.state.server_metrics.snapshot()
     assert after.active_websockets == before.active_websockets
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v1/zof/connect/callback?code=one-time-code-value&state_hint=nonce-value",
+        "/v1/zof/link/callback?state_hint=nonce-value&code=one-time-code-value",
+        "/proxy/6767/v1/zof/connect/callback?code=one-time-code-value&state_hint=nonce-value",
+    ],
+)
+def test_access_log_redacts_a_callback_s_code_and_state_hint(path: str) -> None:
+    formatter = RequestDurationAccessFormatter(
+        fmt='%(client_addr)s - "%(request_line)s" %(status_code)s', use_colors=False
+    )
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=0,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:0", "GET", path, "1.1", 303),
+        exc_info=None,
+    )
+    line = formatter.format(record)
+    assert "one-time-code-value" not in line
+    assert "nonce-value" not in line
+    assert "code=[REDACTED]" in line
+    assert "state_hint=[REDACTED]" in line
+    assert path.split("?")[0] in line
+    assert record.args is not None and record.args[2] == path
+
+
+def test_access_log_keeps_other_queries() -> None:
+    formatter = RequestDurationAccessFormatter(fmt="%(request_line)s", use_colors=False)
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=0,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:0", "GET", "/v1/search?code=abc", "1.1", 200),
+        exc_info=None,
+    )
+    assert "/v1/search?code=abc" in formatter.format(record)

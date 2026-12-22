@@ -67,7 +67,11 @@ from zof_neutral.host.identity import (
     HOST_NAME_ENV_VAR,
     HOST_TOKEN_ENV_VAR,
 )
-from zof_neutral.host.identity_env import MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.host.identity_env import (
+    GIT_PROXY_URL_ENV_VAR,
+    MANAGED_BOX_ENV_VAR,
+    MANAGED_SANDBOX_ENV_VAR,
+)
 from zof_neutral.onboarding.sandboxes.base import (
     DEFAULT_HOST_IMAGE,
     SandboxHostLauncher,
@@ -282,7 +286,15 @@ _SENSITIVE_KEY_SEGMENTS: frozenset[str] = frozenset(
 # Reserved env names the Pod sets itself — an env passthrough naming one is an
 # operator error (a duplicate entry could shadow the writable-HOME emptyDir).
 _RESERVED_ENV_NAMES: frozenset[str] = frozenset(
-    {"HOME", MANAGED_SANDBOX_ENV_VAR, HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR}
+    {
+        "HOME",
+        MANAGED_SANDBOX_ENV_VAR,
+        MANAGED_BOX_ENV_VAR,
+        HOST_ID_ENV_VAR,
+        HOST_NAME_ENV_VAR,
+        HOST_TOKEN_ENV_VAR,
+        GIT_PROXY_URL_ENV_VAR,
+    }
 )
 
 # PID-1 reaper, run as the host container's entrypoint. It spawns its argv
@@ -1042,6 +1054,7 @@ def build_job_manifest(
     host_env: list[dict[str, object]] = [
         {"name": "HOME", "value": _HOME_DIR},
         {"name": MANAGED_SANDBOX_ENV_VAR, "value": "1"},
+        {"name": MANAGED_BOX_ENV_VAR, "value": "1"},
         {"name": HOST_ID_ENV_VAR, "value": host_id},
         {"name": HOST_NAME_ENV_VAR, "value": host_name},
         {
@@ -1050,6 +1063,9 @@ def build_job_manifest(
         },
         *proxy_token_env,
     ]
+    if git_config and proxy_header_url is not None:
+        # Lets Land push to this Pod's own proxy routes, and to no other http remote.
+        host_env.append({"name": GIT_PROXY_URL_ENV_VAR, "value": proxy_header_url.rstrip("/")})
     host_env.extend({"name": name, "value": value} for name, value in env_literals.items())
 
     host_container: dict[str, object] = {
@@ -1922,7 +1938,7 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
         """
         repositories = [r for r in (github_repository(repo.url) for repo in repos) if r]
         pairs = (
-            repository_upstreams(repositories, git_tokens)
+            repository_upstreams(repositories, git_tokens, sandbox_id=sandbox_id)
             if repositories and git_tokens is not None
             else []
         )

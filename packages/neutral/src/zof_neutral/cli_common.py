@@ -11,6 +11,8 @@ import them without an import cycle.
 
 from __future__ import annotations
 
+import re
+
 import click
 
 from zof_neutral.cli_invocation import cli_invocation
@@ -41,3 +43,26 @@ def reject_native_on_windows(harness: str) -> None:
             f"Windows. Use an SDK-based harness via `{cli_invocation()} run <agent.yaml>` "
             "or the web UI."
         )
+
+
+_DOCSTRING_FIELD = re.compile(r"^\s*:(param|returns?|raises|rtype|type)\b", re.MULTILINE)
+
+
+def plain_help_text(text: str) -> str:
+    """Drop a docstring's ``:param:`` fields and double backticks, which are for code readers."""
+    field = _DOCSTRING_FIELD.search(text)
+    if field is not None:
+        text = text[: field.start()]
+    return text.replace("``", "`").rstrip()
+
+
+def use_plain_help_text(group: click.Group) -> None:
+    """Make every command's ``--help`` read as plain text, however its docstring is written."""
+    for command in group.commands.values():
+        if command.help:
+            command.help = plain_help_text(command.help)
+        for param in command.params:
+            if isinstance(param, click.Option) and param.help:
+                param.help = plain_help_text(param.help)
+        if isinstance(command, click.Group):
+            use_plain_help_text(command)

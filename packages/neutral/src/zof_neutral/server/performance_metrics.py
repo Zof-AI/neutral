@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import copy
 import logging
 import os
 import sys
@@ -17,6 +18,7 @@ from collections import deque
 from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from opentelemetry import metrics as otel_metrics
 from opentelemetry.util.types import Attributes
@@ -206,6 +208,34 @@ def _sanitize_access_log_value(value: str) -> str:
     return "".join(char if char.isprintable() and char != '"' else "?" for char in value)
 
 
+# One-time sign-in values a browser carries back to a callback; never written to a log.
+_CALLBACK_SECRET_PARAMS = frozenset({"code", "state", "state_hint"})
+
+
+def _redact_callback_query(full_path: str) -> str:
+    """``full_path`` with the values of a callback's one-time sign-in parameters replaced."""
+    parts = urlsplit(full_path)
+    if not parts.query or not parts.path.endswith("/callback"):
+        return full_path
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    redacted = [
+        (name, "[REDACTED]" if name in _CALLBACK_SECRET_PARAMS else value) for name, value in pairs
+    ]
+    return f"{parts.path}?{urlencode(redacted, safe='[]')}"
+
+
+def _without_callback_secrets(record: logging.LogRecord) -> logging.LogRecord:
+    args = record.args
+    if not isinstance(args, tuple) or len(args) != 5 or not isinstance(args[2], str):
+        return record
+    redacted = _redact_callback_query(args[2])
+    if redacted == args[2]:
+        return record
+    clean = copy.copy(record)
+    clean.args = (*args[:2], redacted, *args[3:])
+    return clean
+
+
 class RequestDurationAccessFormatter(AccessFormatter):
     """
     Uvicorn access formatter that appends Zof Neutral request duration.
@@ -242,7 +272,7 @@ class RequestDurationAccessFormatter(AccessFormatter):
             logger.
         :returns: Enriched access message.
         """
-        message = super().formatMessage(record)
+        message = super().formatMessage(_without_callback_secrets(record))
         parts: list[str] = [message]
         try:
             duration_seconds = _REQUEST_DURATION_CONTEXT.get()

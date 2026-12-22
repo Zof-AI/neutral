@@ -8,9 +8,14 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Final, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol, runtime_checkable
+
+import httpx
 
 from zof_neutral.inner.local_credential_proxy import Upstream
+
+if TYPE_CHECKING:
+    from zof_neutral.inner.local_credential_proxy import RequestGate
 
 GitAccess = Literal["read", "write"]
 
@@ -32,7 +37,31 @@ _KNOWN_CODES: Final = frozenset(
     }
 )
 
+# The Control Plane's refusals of a write token worth naming to the room.
+_WRITE_CODES: Final = _KNOWN_CODES | frozenset(
+    {"fix_app_not_installed", "not_configured", "installation_not_active"}
+)
+# The Control Plane's pattern for a write reason's ref.
+_REASON_RE: Final = re.compile(r"[A-Za-z0-9._:/#-]{1,200}\Z")
+
 Post = Callable[[str, bytes], Awaitable[tuple[int, object, float | None]]]
+# Revokes an installation token at GitHub; returns the HTTP status.
+Revoke = Callable[[str], Awaitable[int]]
+_GITHUB_API: Final = "https://api.github.com"
+
+
+async def github_revoke(token: str) -> int:
+    """``DELETE /installation/token``: GitHub's own way for a token to end itself."""
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        response = await client.delete(
+            f"{_GITHUB_API}/installation/token",
+            headers={
+                "authorization": f"Bearer {token}",
+                "accept": "application/vnd.github+json",
+                "x-github-api-version": "2022-11-28",
+            },
+        )
+    return response.status_code
 
 
 class GitTokenUnavailable(Exception):
@@ -53,6 +82,16 @@ class GitTokenSource(Protocol):
     async def token(self, repository: str) -> GitToken: ...
 
 
+@runtime_checkable
+class GitWriteTokens(Protocol):
+    """A token that may push to one repo, asked for only when the server opens a Land window.
+
+    *reason* names the Land and ref (``<land id>#<ref>``) for the source's audit.
+    """
+
+    async def write_token(self, repository: str, *, reason: str) -> GitToken: ...
+
+
 class ControlPlaneGitTokens:
     """One-repo tokens from the Control Plane broker, cached because the route is rate limited."""
 
@@ -63,8 +102,10 @@ class ControlPlaneGitTokens:
         *,
         access: GitAccess = "read",
         clock: Callable[[], float] = time.monotonic,
+        revoke_call: Revoke = github_revoke,
     ) -> None:
         self._post = post
+        self._revoke_call = revoke_call
         self._workspace_id = workspace_id
         self._access = access
         self._clock = clock
@@ -84,6 +125,40 @@ class ControlPlaneGitTokens:
             minted = await self._mint(repository)
             self._cache[key] = minted
             return minted
+
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:
+        """A Zof Fix token for one Land's push; never cached, each Land asks for its own."""
+        if REPOSITORY.fullmatch(repository) is None:
+            raise GitTokenUnavailable("repository_invalid")
+        if _REASON_RE.fullmatch(reason) is None:
+            raise GitTokenUnavailable("unavailable")
+        body = json.dumps(
+            {
+                "repository": repository,
+                "access": "write",
+                "reason": {"kind": "land", "ref": reason},
+            },
+            separators=(",", ":"),
+        ).encode()
+        path = f"/internal/neutral/workspaces/{self._workspace_id}/git-tokens"
+        started = self._clock()
+        try:
+            status, payload, _retry_after = await self._post(path, body)
+        except Exception:  # noqa: BLE001 - a transport fault is a refusal, never a crash
+            raise GitTokenUnavailable("unavailable") from None
+        if status != 201:
+            code = payload.get("code") if isinstance(payload, dict) else None
+            raise GitTokenUnavailable(code if code in _WRITE_CODES else "unavailable")
+        if not isinstance(payload, dict) or payload.get("access") != "write":
+            # A read token here would only fail at the push; refuse before opening a window.
+            raise GitTokenUnavailable("unavailable")
+        return _parse_minted(payload, repository, started)
+
+    async def revoke(self, token: str) -> None:
+        """End a write token when its window closes, so it never lives out its hour."""
+        status = await self._revoke_call(token)
+        if status != 204:
+            raise GitTokenUnavailable("revoke_failed")
 
     async def _mint(self, repository: str) -> GitToken:
         body = json.dumps(
@@ -147,6 +222,10 @@ class OwnerGitTokens:
         # Resolved per request, so a short cache life keeps a revoked connection from lingering.
         return GitToken(token=token, expires_at=self._clock() + 60)
 
+    async def write_token(self, repository: str, *, reason: str) -> GitToken:  # noqa: ARG002 - the protocol's name
+        """The owner's own connection pushes, as a local host's git would."""
+        return await self.token(repository)
+
 
 def read_only_git(method: str, path: str, query: str) -> bool:
     """Clone and fetch only: no ``git-receive-pack``, so a box cannot push with the token."""
@@ -164,10 +243,12 @@ def repository_upstream(
     *,
     origin: str = "https://github.com",
     write: bool = False,
+    gate: RequestGate | None = None,
 ) -> Upstream:
     """A proxy upstream for one repo: paths outside ``<owner>/<name>.git`` have no route.
 
-    Read-only unless *write* is set on purpose, whatever the token itself could do.
+    Read-only unless *write* is set on purpose, whatever the token itself could do; *gate*
+    may still admit a push the server allowed, such as one Land's.
     """
     if REPOSITORY.fullmatch(repository) is None:
         raise ValueError("repository must be owner/name")
@@ -182,6 +263,7 @@ def repository_upstream(
         secret=secret,
         username=GIT_USERNAME,
         permits=None if write else read_only_git,
+        gate=None if write else gate,
     )
 
 
@@ -191,7 +273,9 @@ __all__ = [
     "GitToken",
     "GitTokenSource",
     "GitTokenUnavailable",
+    "GitWriteTokens",
     "OwnerGitTokens",
+    "github_revoke",
     "read_only_git",
     "repository_upstream",
 ]

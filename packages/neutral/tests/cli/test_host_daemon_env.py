@@ -669,3 +669,41 @@ def test_remote_daemon_and_runners_are_pinned_to_the_selected_workspace(
         parent_pid=12345,
     )
     assert runner_env[PINNED_DATABRICKS_ORG_ENV_VAR] == f"{server}?o=111"
+
+
+_ZOF_SERVER_SETTINGS: Final = {
+    "ZOF_CONTROL_PLANE_URL": "https://cp.example.test",
+    "ZOF_CONSOLE_ORIGIN": "https://console.example.test",
+    "ZOF_COPILOT_URL": "https://copilot.example.test",
+    "ZOF_VERIFICATION_URL": "https://verification.example.test",
+}
+_ZOF_SECRETS: Final = {
+    "ZOF_CONTROL_PLANE_TOKEN": "synthetic-shared-token",
+    "ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL": "zni_" + "a" * 43,
+    "ZOF_VERIFICATION_TOKEN": "synthetic-verification-token",
+}
+
+
+@pytest.mark.parametrize("server_url", [None, _REMOTE_SERVER_URL])
+def test_zof_settings_reach_only_the_local_server_and_zof_secrets_never_do(
+    monkeypatch: pytest.MonkeyPatch, server_url: str | None
+) -> None:
+    """`start`, `run` and `host` keep a configured local server connectable to Zof."""
+    monkeypatch.setattr("zof_neutral.onboarding.provider_config.load_config", dict)
+    with patch.dict(
+        os.environ, {"PATH": os.defpath, **_ZOF_SERVER_SETTINGS, **_ZOF_SECRETS}, clear=True
+    ):
+        daemon_env = _build_host_daemon_env(server_url=server_url)
+    for name, value in _ZOF_SERVER_SETTINGS.items():
+        assert daemon_env.get(name) == (value if server_url is None else None)
+    runner_env = _build_runner_env(
+        daemon_env,
+        server_url=server_url or "http://localhost:6767",
+        runner_id="runner_zof",
+        binding_token="synthetic-binding-token",
+        workspace="/tmp/workspace",
+        parent_pid=12345,
+    )
+    for env in (daemon_env, runner_env):
+        assert not set(_ZOF_SECRETS) & set(env)
+        assert not any(value in env.values() for value in _ZOF_SECRETS.values())

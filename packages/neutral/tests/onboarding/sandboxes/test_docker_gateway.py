@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -267,3 +268,108 @@ def test_ip_literals_never_match_an_allow_list() -> None:
 def test_gateway_cli_restricts_with_an_empty_list() -> None:
     assert gw.allow_hosts_from_args(restrict=True, allow_host=[]) == ()
     assert gw.allow_hosts_from_args(restrict=False, allow_host=[]) is None
+
+
+# ── the gateway's own DNS (gVisor can't reach Docker's embedded DNS) ──────────
+
+
+def _dns_answer(query: bytes, records: dict[int, list[bytes]], *, rcode: int = 0) -> bytes:
+    """A resolver's reply: the query echoed, a CNAME, then the records under a pointer."""
+    qid, end = query[:2], 12
+    while query[end]:
+        end += query[end] + 1
+    question = query[12 : end + 5]
+    qtype = int.from_bytes(query[end + 1 : end + 3], "big")
+    target = b"\x04edge\x07example\x04test\x00"
+    answers = [b"\xc0\x0c" + (5).to_bytes(2, "big") + b"\x00\x01\x00\x00\x00\x3c"
+               + len(target).to_bytes(2, "big") + target]  # fmt: skip
+    cname_at = 12 + len(question) + 12
+    for data in records.get(qtype, []):
+        answers.append(
+            (0xC000 | cname_at).to_bytes(2, "big") + qtype.to_bytes(2, "big")
+            + b"\x00\x01\x00\x00\x00\x3c" + len(data).to_bytes(2, "big") + data
+        )  # fmt: skip
+    flags = (0x8180 | rcode).to_bytes(2, "big")
+    count = len(answers) if rcode == 0 else 0
+    header = qid + flags + b"\x00\x01" + count.to_bytes(2, "big") + b"\x00\x00\x00\x00"
+    return header + question + (b"".join(answers) if count else b"")
+
+
+@pytest.fixture
+def dns_server() -> Iterator[tuple[int, dict[int, list[bytes]], dict[str, int]]]:
+    """A UDP resolver on loopback; tests set its records and its rcode."""
+    records: dict[int, list[bytes]] = {}
+    state = {"rcode": 0, "spoof": 0}
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.settimeout(0.2)
+    # Another sender on the path that races the resolver with a forged answer.
+    spoofer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    spoofer.bind(("127.0.0.1", 0))
+    stop = threading.Event()
+
+    def serve() -> None:
+        while not stop.is_set():
+            try:
+                query, peer = sock.recvfrom(512)
+            except OSError:
+                continue
+            if state["spoof"]:
+                forged = {1: [bytes([1, 2, 3, 4])], 28: []}
+                spoofer.sendto(_dns_answer(query, forged), peer)
+                time.sleep(0.05)
+            sock.sendto(_dns_answer(query, records, rcode=state["rcode"]), peer)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    yield sock.getsockname()[1], records, state
+    stop.set()
+    thread.join()
+    sock.close()
+    spoofer.close()
+
+
+def test_the_gateway_resolves_through_its_own_resolver(dns_server) -> None:
+    port, records, _ = dns_server
+    records[1] = [bytes([93, 184, 216, 34])]
+    records[28] = [bytes.fromhex("26062800021f00000000000000000001")]
+    resolve = gw.dns_resolver(["127.0.0.1"], port=port)
+
+    assert resolve("www.example.test", 443) == ["93.184.216.34", "2606:2800:21f::1"]
+
+
+def test_a_name_its_resolver_cannot_find_is_refused(dns_server) -> None:
+    port, _, state = dns_server
+    state["rcode"] = 3  # NXDOMAIN
+    allow = gw.make_allow(
+        deny=(), allow_hosts=None, resolver=gw.dns_resolver(["127.0.0.1"], port=port)
+    )
+
+    with pytest.raises(gw.BlockedDestination):
+        allow("missing.example.test", 443)
+
+
+def test_the_gateway_resolver_never_lifts_the_private_address_block(dns_server) -> None:
+    port, records, _ = dns_server
+    records[1] = [bytes([10, 0, 0, 5])]
+    allow = gw.make_allow(
+        deny=(), allow_hosts=None, resolver=gw.dns_resolver(["127.0.0.1"], port=port)
+    )
+
+    with pytest.raises(gw.BlockedDestination):
+        allow("inside.example.test", 443)
+
+
+def test_the_gateway_cli_takes_its_resolvers() -> None:
+    assert gw.resolver_from_args(["1.1.1.1"]) is not gw._system_resolver
+    assert gw.resolver_from_args([]) is gw._system_resolver
+
+
+def test_a_reply_from_another_address_is_ignored(dns_server) -> None:
+    """Only the resolver asked may answer: a forged reply with the right id is dropped."""
+    port, records, state = dns_server
+    state["spoof"] = 1
+    records[1] = [bytes([93, 184, 216, 34])]
+    resolve = gw.dns_resolver(["127.0.0.1"], port=port)
+
+    assert resolve("www.example.test", 443) == ["93.184.216.34"]

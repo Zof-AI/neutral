@@ -191,6 +191,14 @@ def repository_path(workspace_id: int, repo: str) -> str | None:
     )
 
 
+def neutral_user_field(user_id: str) -> dict[str, str]:
+    """``neutral_user_id`` for a token mint, so the token names the person once they linked
+    Zof. An id the Control Plane would refuse is left out: the mint then names no one."""
+    if 1 <= len(user_id) <= 200 and user_id.isprintable():
+        return {"neutral_user_id": user_id}
+    return {}
+
+
 def _valid_origin(value: str) -> bool:
     try:
         url = httpx.URL(value)
@@ -245,17 +253,16 @@ class ControlPlaneRepositories:
 
 async def bounded_request(
     url: str,
-    bearer: str,
+    bearer: str | None,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
     body: bytes | None = None,
 ) -> tuple[int, object, float | None]:
     """A GET (or a JSON POST with *body*) whose answer is capped, never redirected or traced."""
-    headers = {
-        "Accept": "application/json",
-        "Accept-Encoding": "identity",
-        "Authorization": f"Bearer {bearer}",
-    }
+    headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
+    # Only the enrollment routes go without one: PKCE proves the caller there.
+    if bearer is not None:
+        headers["Authorization"] = f"Bearer {bearer}"
     if body is not None:
         headers["Content-Type"] = "application/json"
     with _untraced_send():
