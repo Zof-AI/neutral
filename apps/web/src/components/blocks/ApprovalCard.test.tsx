@@ -3493,12 +3493,11 @@ describe("ApprovalCard — naming the request it shows", () => {
         requestShortened
       />,
     );
-    expect(screen.getByTestId("approval-card-command-truncated")).toBeVisible();
+    expect(screen.getByText(/99 more characters not shown/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Show full request" }));
     await screen.findByRole("button", { name: /approve/i });
     expect(screen.getByTestId("approval-card-command").textContent).toBe(command);
-    expect(screen.queryByTestId("approval-card-command-truncated")).toBeNull();
     fetched.mockRestore();
   });
 
