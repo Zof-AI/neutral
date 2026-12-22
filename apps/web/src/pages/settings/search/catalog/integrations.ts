@@ -263,9 +263,12 @@ export const ZOF_COMPANY_CONNECTION_ENTRY = settingsEntry({
   section: "integrations",
   label: "Zof for this workspace",
   description: "Connects this workspace to your company's Zof, so its members can run Zof tests.",
-  keywords: ["zof", "company", "tests", "connect", "admin"],
-  parts: { connect: "Connect this workspace to Zof" },
-  presence: { connect: { states: ["can connect"] } },
+  keywords: ["zof", "company", "tests", "connect", "admin", "credential store", "cipher"],
+  parts: { connect: "Connect this workspace to Zof", setupGuide: "See the setup guide" },
+  presence: {
+    connect: { states: ["can connect"] },
+    setupGuide: { states: ["needs a credential store key"] },
+  },
 });
 
 export const INTEGRATION_SETTINGS = [
