@@ -17,6 +17,27 @@ from __future__ import annotations
 
 import importlib
 import sys
+from collections.abc import Iterator
+from types import ModuleType
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _restore_purged_modules() -> Iterator[None]:
+    """Put the original modules back, so later tests' patches reach the code that runs."""
+    saved = dict(sys.modules)
+    yield
+    for name in [name for name in sys.modules if name not in saved]:
+        del sys.modules[name]
+    sys.modules.update(saved)
+    # A fresh import also rebinds the parent package's attribute to the new module.
+    for name, module in saved.items():
+        parent, _, child = name.rpartition(".")
+        package = saved.get(parent)
+        current = getattr(package, child, None) if package is not None else None
+        if isinstance(current, ModuleType) and current is not module:
+            setattr(package, child, module)
 
 
 def _purge(prefix: str) -> None:
