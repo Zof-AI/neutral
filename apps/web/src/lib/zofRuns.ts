@@ -16,6 +16,10 @@ export interface ZofRunRequest {
   goals?: string[];
   /** The website card's: the server refuses a routine Zof says tests a desktop app. */
   target?: "web";
+  /** The person's yes to the plan they were shown. */
+  confirmation?: string;
+  /** Only show what would run; the server never starts it. */
+  show_only?: boolean;
 }
 
 export interface ZofRunChoice {
@@ -33,6 +37,7 @@ export interface ZofRunMissing {
 export type ZofRunOutcome =
   | "started"
   | "needs_choice"
+  | "needs_confirmation"
   | "needs_approval"
   | "refused"
   | "link_zof_account"
@@ -49,6 +54,11 @@ export interface ZofRunAnswer {
   choiceField: string | null;
   choices: ZofRunChoice[];
   missing: ZofRunMissing[];
+  plan: { label: string; value: string }[];
+  planUrl: string | null;
+  /** Zof cut the plan to fit; the whole of it is at `planUrl`. */
+  planShortened: boolean;
+  confirmation: string | null;
 }
 
 export interface ZofRunResult {
@@ -87,6 +97,7 @@ export interface ZofRoutineList {
 const OUTCOMES = new Set<string>([
   "started",
   "needs_choice",
+  "needs_confirmation",
   "needs_approval",
   "refused",
   "link_zof_account",
@@ -110,6 +121,10 @@ function answerOf(outcome: ZofRunOutcome, message: string): ZofRunAnswer {
     choiceField: null,
     choices: [],
     missing: [],
+    plan: [],
+    planUrl: null,
+    planShortened: false,
+    confirmation: null,
   };
 }
 
@@ -157,6 +172,17 @@ export function readZofRunAnswer(data: unknown): ZofRunAnswer {
         return detail ? [{ code: str(o.code) ?? "", detail, fixUrl: safeLink(o.fix_url) }] : [];
       })
     : [];
+  const rows: unknown[] = Array.isArray(r.plan) ? r.plan : [];
+  const plan = rows.flatMap((fact) => {
+    const o = (typeof fact === "object" && fact !== null ? fact : {}) as Record<string, unknown>;
+    const label = str(o.label);
+    const value = str(o.value);
+    return label && value ? [{ label, value }] : [];
+  });
+  const confirmation = str(r.confirmation);
+  // Nobody is asked to approve a plan they can only see part of.
+  const whole = plan.length > 0 && plan.length === rows.length && confirmation !== null;
+  if (outcome === "needs_confirmation" && !whole) return PAUSED;
   const field = str(r.choice_field);
   return {
     outcome: outcome as ZofRunOutcome,
@@ -168,6 +194,10 @@ export function readZofRunAnswer(data: unknown): ZofRunAnswer {
     choiceField: field && CHOICE_FIELDS.has(field) ? field : null,
     choices: field && CHOICE_FIELDS.has(field) ? choices : [],
     missing,
+    plan,
+    planUrl: safeLink(r.plan_url),
+    planShortened: r.plan_shortened === true,
+    confirmation,
   };
 }
 
@@ -298,7 +328,11 @@ export type ZofRoomRun =
       label: string | null;
       askedBy: string | null;
       watchUrl: string | null;
+      /** The request whose plan this run confirmed. */
+      request: ZofRunRequest | null;
     }
+  /** A plan waiting for its asker. The room never holds the plan: their page asks Zof for it. */
+  | { kind: "plan"; askedBy: string | null; request: ZofRunRequest | null }
   | { kind: "request"; answer: ZofRunAnswer; askedBy: string | null; request: ZofRunRequest | null }
   | { kind: "result"; runId: string; result: ZofRunResult };
 
@@ -332,6 +366,7 @@ export function zofRoomRunItem(item: Record<string, unknown>): ZofRoomRun | null
       label: str(r.label),
       askedBy: str(r.asked_by),
       watchUrl: safeLink(r.watch_url),
+      request: readRequest(r.request),
     };
   }
   if (item.resource_type === "zof_test_result" && runId) {
@@ -339,6 +374,8 @@ export function zofRoomRunItem(item: Record<string, unknown>): ZofRoomRun | null
     return result ? { kind: "result", runId, result } : null;
   }
   if (item.resource_type === "zof_test_request") {
+    if (r.outcome === "needs_confirmation")
+      return { kind: "plan", askedBy: str(r.asked_by), request: readRequest(r.request) };
     const answer = readZofRunAnswer(r);
     return answer.outcome === "paused"
       ? null

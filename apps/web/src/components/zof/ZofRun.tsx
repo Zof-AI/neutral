@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { useViewerId } from "@/hooks/useViewerId";
+import type { ZofPlanState } from "@/lib/renderItems";
 import { cn } from "@/lib/utils";
 import {
   fetchZofRoutines,
@@ -183,6 +184,59 @@ export function ZofRunWatch({
   );
 }
 
+function PlanWaiting() {
+  return <p className="text-sm">A plan is waiting for the person who asked to confirm it.</p>;
+}
+
+/** The plan a start would approve, with Start and Cancel. */
+function PlanToConfirm({
+  answer,
+  busy,
+  onStart,
+  onCancel,
+}: {
+  answer: ZofRunAnswer;
+  busy: boolean;
+  onStart: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      <dl className="flex flex-col gap-2 text-sm">
+        {answer.plan.map((fact, index) => (
+          <div key={`${index}:${fact.label}`} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+            <dd className="break-words">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {answer.planShortened && (
+        <p className="text-sm text-muted-foreground">
+          Shortened here. Read the full plan in Zof first.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button className="min-h-11 rounded-full px-4" disabled={busy} onClick={onStart}>
+          {busy ? "Starting…" : "Start"}
+        </Button>
+        <Button
+          variant="outline"
+          className="min-h-11 rounded-full px-4"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        {answer.planUrl && (
+          <ExternalLink href={answer.planUrl}>
+            {answer.planShortened ? "Open the full plan" : "Open in Zof"}
+          </ExternalLink>
+        )}
+      </div>
+    </>
+  );
+}
+
 /**
  * What Zof said to a start: the live run, a pick when the words matched more than one, the link
  * to approve a paid run in Zof, or why it couldn't start. Only `canAct` may pick or approve.
@@ -192,15 +246,19 @@ export function ZofRunAnswerView({
   request,
   sessionId = null,
   canAct,
+  onCancel,
 }: {
   answer: ZofRunAnswer;
   request: ZofRunRequest | null;
   sessionId?: string | null;
   canAct: boolean;
+  /** Where Cancel goes back to; without it the card just says nothing started. */
+  onCancel?: () => void;
 }) {
   const [answer, setAnswer] = useState(first);
   const [current, setCurrent] = useState(request);
   const [busy, setBusy] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
 
   const retry = async (next: ZofRunRequest) => {
     setBusy(true);
@@ -214,10 +272,33 @@ export function ZofRunAnswerView({
     return <p className="text-sm">{answer.message}</p>;
   if (answer.outcome === "started" && answer.runId && answer.runKind)
     return <ZofRunWatch runId={answer.runId} runKind={answer.runKind} label={answer.label} />;
+  if (cancelled)
+    return <p className="text-sm text-muted-foreground">Cancelled. Nothing started.</p>;
+  // The plan is only its asker's to see; members of a room may have no Zof access.
+  if (answer.outcome === "needs_confirmation" && !canAct) return <PlanWaiting />;
   const approve = answer.missing.find((m) => m.code === "needs_approval")?.fixUrl ?? null;
   return (
     <div className="flex flex-col gap-3" data-testid={`zof-run-${answer.outcome}`}>
-      <p className="text-sm">{answer.message}</p>
+      {answer.outcome === "needs_confirmation" && (
+        <p className="text-sm font-medium">{answer.label ?? "Zof test"}</p>
+      )}
+      <p role="status" className="text-sm">
+        {answer.message}
+      </p>
+      {answer.outcome === "needs_confirmation" && current && (
+        <PlanToConfirm
+          answer={answer}
+          busy={busy}
+          onStart={() =>
+            void retry({
+              ...current,
+              show_only: undefined,
+              confirmation: answer.confirmation ?? undefined,
+            })
+          }
+          onCancel={onCancel ?? (() => setCancelled(true))}
+        />
+      )}
       {answer.outcome === "needs_choice" && canAct && current && answer.choiceField && (
         <div className="flex flex-wrap gap-2">
           {answer.choices.map((choice) => (
@@ -351,7 +432,12 @@ export function ZofRunLauncher({ kind }: { kind: ZofRunKind }) {
   if (sent && sent.answer.outcome !== "refused")
     return (
       <div className={cn(CARD_SURFACE, "flex flex-col gap-3 p-4")}>
-        <ZofRunAnswerView answer={sent.answer} request={sent.request} canAct />
+        <ZofRunAnswerView
+          answer={sent.answer}
+          request={sent.request}
+          canAct
+          onCancel={() => setSent(null)}
+        />
       </div>
     );
   if (kind === "routine" && isPending)
@@ -423,17 +509,57 @@ export function ZofRunLauncher({ kind }: { kind: ZofRunKind }) {
   );
 }
 
+/** The asker's waiting plan, read from Zof as them because the room never holds it. */
+function RoomPlan({
+  request,
+  roomId,
+  state,
+}: {
+  request: ZofRunRequest;
+  roomId: string;
+  state: ZofPlanState;
+}) {
+  const [wanted, setWanted] = useState(false);
+  const look: ZofRunRequest = { ...request, show_only: true };
+  const { data, isFetching } = useQuery({
+    queryKey: ["zof", "room-plan", roomId, request],
+    queryFn: () => startZofRun(look, roomId),
+    enabled: state === "newest" || wanted,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  if (data) return <ZofRunAnswerView answer={data} request={look} sessionId={roomId} canAct />;
+  if (isFetching)
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner aria-hidden="true" /> Getting the plan…
+      </p>
+    );
+  return (
+    <Button
+      variant="outline"
+      className="min-h-11 self-start rounded-full px-4 text-sm"
+      onClick={() => setWanted(true)}
+    >
+      Show the plan
+    </Button>
+  );
+}
+
 /** A room's Zof run item: the run being watched, the asker's card, or the posted result. */
 export function ZofRoomRunCard({
   run,
   roomId,
   posted,
+  plan = "older",
 }: {
   run: ZofRoomRun;
   roomId: string;
   posted?: ZofRunResult;
+  plan?: ZofPlanState;
 }) {
   const viewerId = useViewerId();
+  const isAsker = run.kind !== "result" && viewerId !== null && viewerId === run.askedBy;
   return (
     <div
       className={cn(CARD_SURFACE, "flex flex-col gap-3 p-4")}
@@ -449,12 +575,22 @@ export function ZofRoomRunCard({
         />
       )}
       {run.kind === "result" && <RunResultSummary result={run.result} />}
+      {run.kind === "plan" && plan === "started" && (
+        <p className="text-sm">The plan was started.</p>
+      )}
+      {run.kind === "plan" &&
+        plan !== "started" &&
+        (isAsker && run.request ? (
+          <RoomPlan request={run.request} roomId={roomId} state={plan} />
+        ) : (
+          <PlanWaiting />
+        ))}
       {run.kind === "request" && (
         <ZofRunAnswerView
           answer={run.answer}
           request={run.request}
           sessionId={roomId}
-          canAct={viewerId !== null && viewerId === run.askedBy}
+          canAct={isAsker}
         />
       )}
     </div>
