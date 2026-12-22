@@ -16,6 +16,8 @@ export interface ZofRunRequest {
   goals?: string[];
   /** The website card's: the server refuses a routine Zof says tests a desktop app. */
   target?: "web";
+  /** The person's yes to the plan they were shown. */
+  confirmation?: string;
 }
 
 export interface ZofRunChoice {
@@ -33,6 +35,7 @@ export interface ZofRunMissing {
 export type ZofRunOutcome =
   | "started"
   | "needs_choice"
+  | "needs_confirmation"
   | "needs_approval"
   | "refused"
   | "link_zof_account"
@@ -49,6 +52,9 @@ export interface ZofRunAnswer {
   choiceField: string | null;
   choices: ZofRunChoice[];
   missing: ZofRunMissing[];
+  plan: { label: string; value: string }[];
+  planUrl: string | null;
+  confirmation: string | null;
 }
 
 export interface ZofRunResult {
@@ -87,6 +93,7 @@ export interface ZofRoutineList {
 const OUTCOMES = new Set<string>([
   "started",
   "needs_choice",
+  "needs_confirmation",
   "needs_approval",
   "refused",
   "link_zof_account",
@@ -110,6 +117,9 @@ function answerOf(outcome: ZofRunOutcome, message: string): ZofRunAnswer {
     choiceField: null,
     choices: [],
     missing: [],
+    plan: [],
+    planUrl: null,
+    confirmation: null,
   };
 }
 
@@ -157,6 +167,17 @@ export function readZofRunAnswer(data: unknown): ZofRunAnswer {
         return detail ? [{ code: str(o.code) ?? "", detail, fixUrl: safeLink(o.fix_url) }] : [];
       })
     : [];
+  const rows: unknown[] = Array.isArray(r.plan) ? r.plan : [];
+  const plan = rows.flatMap((fact) => {
+    const o = (typeof fact === "object" && fact !== null ? fact : {}) as Record<string, unknown>;
+    const label = str(o.label);
+    const value = str(o.value);
+    return label && value ? [{ label, value }] : [];
+  });
+  const confirmation = str(r.confirmation);
+  // Nobody is asked to approve a plan they can only see part of.
+  const whole = plan.length > 0 && plan.length === rows.length && confirmation !== null;
+  if (outcome === "needs_confirmation" && !whole) return PAUSED;
   const field = str(r.choice_field);
   return {
     outcome: outcome as ZofRunOutcome,
@@ -168,6 +189,9 @@ export function readZofRunAnswer(data: unknown): ZofRunAnswer {
     choiceField: field && CHOICE_FIELDS.has(field) ? field : null,
     choices: field && CHOICE_FIELDS.has(field) ? choices : [],
     missing,
+    plan,
+    planUrl: safeLink(r.plan_url),
+    confirmation,
   };
 }
 

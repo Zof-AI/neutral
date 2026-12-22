@@ -115,6 +115,34 @@ async def test_a_choice_is_posted_once_for_the_asking_message(
     assert cards[0].data.resource["choices"][0]["value"] == "jrn_a"  # type: ignore[union-attr]
 
 
+async def test_a_plan_waits_in_the_room_and_a_view_only_member_cant_confirm_it(
+    room: tuple[SqlAlchemyConversationStore, SqlAlchemyPermissionStore, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store, grants, session_id = room
+    asked: list[tuple[str, str | None]] = []
+
+    async def fake_start(request: zof_runs.RunRequest, user_id: str) -> zof_runs.RunAnswer:
+        asked.append((user_id, request.confirmation))
+        return zof_runs.RunAnswer(
+            outcome="needs_confirmation", message="Check the plan.", label="Record Checkout",
+            plan=[zof_runs.PlanFact(label="Site", value="shop.example.test")], confirmation="tok",
+        )  # fmt: skip
+
+    monkeypatch.setattr(zof_runs, "start", fake_start)
+    runs = RoomRuns(store, grants)
+    request = zof_runs.RunRequest(kind="routine", name="checkout")
+    await runs.start(session_id, EDITOR, request, source="m1")
+    (card,) = store.list_items(session_id, type="resource_event", limit=10).data
+    assert isinstance(card.data, ResourceEventData)
+    assert card.data.resource_type == "zof_test_request"
+    assert card.data.resource["asked_by"] == EDITOR
+    assert card.data.resource["plan"] == [{"label": "Site", "value": "shop.example.test"}]
+    confirmed = request.model_copy(update={"confirmation": "tok"})
+    assert await runs.start(session_id, VIEWER, confirmed, source="card") is VIEW_ONLY
+    assert asked == [(EDITOR, None)]
+
+
 def test_a_client_copy_of_a_run_receipt_is_only_a_reference() -> None:
     marker = {
         "event_type": ZOF_TEST_RUN_EVENT,

@@ -86,6 +86,31 @@ describe("a room's Zof run and its posted result", () => {
     expect(bubblesEqual(done[0]!, cards(buildBubbles(after, null, cache))[0]!)).toBe(true);
   });
 
+  it("settles a plan card once its asker started that plan, and no other card", () => {
+    const ask = (id: string, asked_by: string) =>
+      item(id, "zof_test_request", {
+        outcome: "needs_confirmation",
+        message: "Check the plan.",
+        label: "Run Checkout",
+        confirmation: "tok",
+        plan: [{ label: "Site", value: "shop.example.test" }],
+        asked_by,
+      });
+    const run = item("i_run", "zof_test_run", { label: "Run Checkout", asked_by: "a" });
+    const bubbles = cards(
+      buildBubbles(
+        itemsToBlocks([ask("q1", "a"), ask("q2", "b"), run, ask("q3", "a")], "room-1"),
+        null,
+      ),
+    );
+    expect(bubbles.map((b) => b.kind === "zof_test_run" && Boolean(b.settled))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("gives each of two runs its own result", () => {
     const of = (id: string, resource_type: string, run: string, resource: object) =>
       ({

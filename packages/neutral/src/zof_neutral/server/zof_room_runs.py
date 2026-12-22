@@ -70,6 +70,8 @@ def chat_reply(answer: zof_runs.RunAnswer) -> str:
     if answer.outcome == "needs_choice":
         options = ", ".join(choice.label for choice in answer.choices[:8])
         return f"{answer.message} Pick one on the card, or say `@Zof run <name>`: {options}."
+    if answer.outcome == "needs_confirmation":
+        return "Check the plan on the card. Nothing starts until you press Start."
     return answer.message
 
 
@@ -185,8 +187,9 @@ class RoomRuns:
             self.collect(session_id, answer.run_id, answer.run_kind or "routine", user_id)
             key = run_key(session_id, answer.run_id)
             return answer, [_marker(key, "zof_test_run", answer.run_id, resource)]
-        if answer.outcome in ("needs_choice", "needs_approval", "refused") and source != "card":
-            # The asker's message gets one card: a choice to pick, the approval link, or why not.
+        asks = ("needs_choice", "needs_confirmation", "needs_approval", "refused")
+        if answer.outcome in asks and source != "card":
+            # The asker's message gets one card: a choice, a plan, the approval link, or why not.
             resource = {
                 **answer.model_dump(mode="json", exclude_none=True),
                 "asked_by": user_id,

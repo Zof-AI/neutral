@@ -50,10 +50,32 @@ def err(error: dict[str, Any]) -> httpx.Response:
     )
 
 
+# Zof names a version only when it replays saved steps; a start from a plan shows the plan instead.
+SAVED = [{"label": "Site", "value": "shop.example.test"}, {"label": "Version", "value": "3"}]
+PLAN = [
+    {"label": "Kind", "value": "Checks a flow"},
+    {"label": "Site", "value": "shop.example.test"},
+    {"label": "Starts at", "value": "/cart"},
+    {"label": "What to do", "value": "Buy one item."},
+    {"label": "Worked when", "value": "shows \u201cThank you\u201d"},
+]
+
+
+def plan_preview(
+    token: str = CONFIRM, *, details: object = PLAN, credits: object = 0
+) -> httpx.Response:
+    return ok({
+        "status": "preview",
+        "will_run": {"label": "Record Checkout", "summary": "x", "details": details},
+        "estimated_credits": credits,
+        "confirm_token": token,
+    })  # fmt: skip
+
+
 def preview(credits: object = 0) -> httpx.Response:
     return ok({
         "status": "preview",
-        "will_run": {"label": "Run Checkout", "summary": "Saved steps.", "details": []},
+        "will_run": {"label": "Run Checkout", "summary": "Saved steps.", "details": SAVED},
         "estimated_credits": credits,
         "confirm_token": CONFIRM,
     })  # fmt: skip
@@ -549,12 +571,112 @@ async def test_an_unreadable_or_refused_routine_list_is_an_answer_not_an_empty_l
     assert isinstance(lapsed, zof_runs.RunAnswer) and lapsed.outcome == "link_zof_account"
 
 
+PLANNED = RunRequest(kind="routine", routine_id="jrn_checkout")
+SHOWN = "zofmcp_run_" + "b" * 43
+
+
+async def test_a_plan_is_shown_and_nothing_starts_without_the_persons_yes() -> None:
+    recorder = Recorder(console_for(plan_preview()))
+    answer = await _start(recorder, PLANNED)
+    assert (answer.outcome, answer.run_id, answer.label) == (
+        "needs_confirmation",
+        None,
+        "Record Checkout",
+    )
+    assert [(f.label, f.value) for f in answer.plan] == [(d["label"], d["value"]) for d in PLAN]
+    assert answer.confirmation == CONFIRM
+    assert answer.plan_url == f"{CONSOLE}/routines/jrn_checkout"
+    assert recorder.calls() == [("zof_run_routine", {"routine_id": "jrn_checkout"})]
+
+
+async def test_a_yes_starts_exactly_the_plan_that_was_shown() -> None:
+    recorder = Recorder(console_for(plan_preview(), STARTED))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.label) == ("started", "Record Checkout")
+    # The token of the plan the person saw, never the one of the plan as it is now.
+    assert recorder.calls()[1] == (
+        "zof_run_routine",
+        {"routine_id": "jrn_checkout", "confirm_token": SHOWN},
+    )
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        # Expired, used, another person's or another request's: Zof answers them all alike.
+        err({"code": "confirm_invalid", "detail": "x"}),
+        err(
+            {
+                "code": "needs_setup",
+                "detail": "x",
+                "missing": [{"code": "plan_changed", "detail": "The plan changed."}],
+            }
+        ),
+    ],
+)
+async def test_a_yes_zof_no_longer_takes_shows_the_plan_again(refusal: httpx.Response) -> None:
+    changed = [*PLAN[:3], {"label": "What to do", "value": "Buy two items."}]
+    recorder = Recorder(console_for(plan_preview(details=changed), refusal))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert answer.outcome == "needs_confirmation"
+    assert (answer.plan[-1].value, answer.confirmation) == ("Buy two items.", CONFIRM)
+    assert len(recorder.calls()) == 2
+
+
+async def test_a_stale_yes_never_starts_steps_saved_since() -> None:
+    invalid = err({"code": "confirm_invalid", "detail": "x"})
+    recorder = Recorder(console_for(preview(0), invalid))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.run_id) == ("refused", None)
+    assert len(recorder.calls()) == 2
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        None,
+        [],
+        "x",
+        [*PLAN, {"label": "Forms"}],
+        [d for d in PLAN if d["label"] != "What to do"],
+        [d for d in PLAN if d["label"] != "Site"],
+        [*PLAN, {"label": "More", "value": "x" * 601}],
+    ],
+)
+async def test_a_plan_we_cant_read_in_full_never_starts(details: object) -> None:
+    for asked in (PLANNED, PLANNED.model_copy(update={"confirmation": SHOWN})):
+        recorder = Recorder(console_for(plan_preview(details=details)))
+        answer = await _start(recorder, asked)
+        assert (answer.outcome, answer.confirmation) == ("refused", None)
+        assert "couldn't read" in answer.message
+        assert len(recorder.calls()) == 1
+
+
+async def test_a_paid_plan_is_approved_in_zof_not_here() -> None:
+    recorder = Recorder(console_for(plan_preview(credits=5)))
+    answer = await _start(recorder, PLANNED.model_copy(update={"confirmation": SHOWN}))
+    assert (answer.outcome, answer.confirmation) == ("needs_approval", None)
+    assert len(recorder.calls()) == 1
+
+
+async def test_a_desktop_apps_plan_and_a_find_issues_plan_are_shown_too() -> None:
+    desktop = [{"label": "Platform", "value": "Windows app"}, PLAN[3], PLAN[4]]
+    app = RunRequest(kind="desktop", app="Ledger")
+    explore = [{"label": "Kind", "value": "Finds issues"}, PLAN[1]]
+    for asked, details in ((app, desktop), (PLANNED, explore)):
+        answer = await _start(Recorder(console_for(plan_preview(details=details))), asked)
+        assert answer.outcome == "needs_confirmation"
+    assert (
+        chat_reply(answer) == "Check the plan on the card. Nothing starts until you press Start."
+    )
+
+
 async def test_a_website_card_starts_a_website_routine() -> None:
     website = ok({
         "status": "preview",
         "will_run": {
             "label": "Run Checkout",
-            "details": [{"label": "Site", "value": "shop.example.test"}],
+            "details": SAVED,
         },
         "estimated_credits": 0,
         "confirm_token": CONFIRM,
@@ -576,6 +698,7 @@ async def test_a_website_card_never_starts_a_desktop_routine() -> None:
             "details": [
                 {"label": "Internet", "value": "Allowed to ledger.example.test"},
                 {"label": "Platform", "value": "Windows app"},
+                {"label": "Version", "value": "1"},
             ],
         },
         "estimated_credits": 0,

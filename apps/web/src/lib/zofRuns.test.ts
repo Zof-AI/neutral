@@ -47,6 +47,19 @@ describe("zofRuns", () => {
     expect(safeLink("http://evil.example.test")).toBeNull();
   });
 
+  it("reads a plan to confirm only when it is whole", () => {
+    const plan = {
+      outcome: "needs_confirmation",
+      message: "Check the plan.",
+      confirmation: "tok",
+      plan: [{ label: "Site", value: "shop.example.test" }],
+    };
+    expect(readZofRunAnswer(plan)).toMatchObject({ confirmation: "tok", plan: plan.plan });
+    expect(readZofRunAnswer({ ...plan, plan: [] }).outcome).toBe("paused");
+    expect(readZofRunAnswer({ ...plan, plan: [{ label: "Site" }] }).outcome).toBe("paused");
+    expect(readZofRunAnswer({ ...plan, confirmation: undefined }).outcome).toBe("paused");
+  });
+
   it("a picked routine id replaces the words", () => {
     expect(withChoice({ kind: "routine", name: "checkout" }, "routine_id", "jrn_a")).toEqual({
       kind: "routine",

@@ -267,6 +267,93 @@ describe("ZofRunWatch", () => {
   });
 });
 
+describe("a plan to confirm", () => {
+  const body = (value: string, confirmation: string) => ({
+    outcome: "needs_confirmation",
+    message: "Check the plan. Nothing starts until you press Start.",
+    label: "Record Checkout",
+    confirmation,
+    plan: [
+      { label: "Site", value: "shop.example.test" },
+      { label: "What to do", value },
+    ],
+    plan_url: "https://console.example.test/routines/jrn_a",
+  });
+  const request = { kind: "routine", routine_id: "jrn_a" } as const;
+  const show = (canAct: boolean) =>
+    render(
+      <ZofRunAnswerView
+        answer={readZofRunAnswer(body("Buy one item.", "tok-1"))}
+        request={request}
+        sessionId="room-1"
+        canAct={canAct}
+      />,
+    );
+
+  it("starts only on Start, and shows a changed plan again", async () => {
+    show(true);
+    expect(screen.getByText("shop.example.test")).toBeTruthy();
+    expect(screen.getByText("Buy one item.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(json(200, body("Buy two items.", "tok-2")));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByText("Buy two items.")).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(
+      json(200, { outcome: "started", message: "Started Record Checkout.", run_id: "jrun_1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByText("Started Record Checkout.")).toBeTruthy();
+    expect(fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).request.confirmation)).toEqual([
+      "tok-1",
+      "tok-2",
+    ]);
+  });
+
+  it("starts nothing on Cancel", () => {
+    show(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Cancelled. Nothing started.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows anyone else the plan without Start or Cancel", () => {
+    show(false);
+    expect(screen.getByText("Buy one item.")).toBeTruthy();
+    expect(screen.getByText("Waiting for the person who asked to start it.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("goes back to the list on Cancel on the Tests page", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { truncated: false, routines: [row("jrn_a", "Checkout")] }))
+      .mockResolvedValueOnce(json(200, body("Buy one item.", "tok-1")));
+    renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Checkout/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("radio", { name: /Checkout/ })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("only says Started once the room has that run", () => {
+    render(
+      <ZofRoomRunCard
+        roomId="room-1"
+        settled
+        run={{
+          kind: "request",
+          answer: readZofRunAnswer(body("Buy one item.", "tok-1")),
+          askedBy: "a",
+          request,
+        }}
+      />,
+    );
+    expect(screen.getByText("Started Record Checkout.")).toBeTruthy();
+    expect(screen.queryByText("Buy one item.")).toBeNull();
+  });
+});
+
 describe("ZofRunAnswerView", () => {
   const choice = readZofRunAnswer({
     outcome: "needs_choice",
