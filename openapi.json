@@ -10114,6 +10114,11 @@
             ],
             "title": "Routine Id"
           },
+          "show_only": {
+            "default": false,
+            "title": "Show Only",
+            "type": "boolean"
+          },
           "target": {
             "anyOf": [
               {

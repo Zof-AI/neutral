@@ -664,11 +664,61 @@ async def test_a_desktop_apps_plan_and_a_find_issues_plan_are_shown_too() -> Non
     app = RunRequest(kind="desktop", app="Ledger")
     explore = [{"label": "Kind", "value": "Finds issues"}, PLAN[1]]
     for asked, details in ((app, desktop), (PLANNED, explore)):
-        answer = await _start(Recorder(console_for(plan_preview(details=details))), asked)
+        console = console_for(plan_preview(details=details), ok({"routines": []}))
+        answer = await _start(Recorder(console), asked)
         assert answer.outcome == "needs_confirmation"
-    assert (
-        chat_reply(answer) == "Check the plan on the card. Nothing starts until you press Start."
-    )
+    assert "until the person who asked presses Start" in chat_reply(answer)
+
+
+async def test_looking_at_a_plan_again_never_starts_it_even_with_steps_saved_since() -> None:
+    look = PLANNED.model_copy(update={"show_only": True})
+    for shown in (plan_preview(), preview(0)):
+        recorder = Recorder(console_for(shown))
+        answer = await _start(recorder, look)
+        assert (answer.outcome, answer.confirmation) == ("needs_confirmation", CONFIRM)
+        assert len(recorder.calls()) == 1
+
+
+@pytest.mark.parametrize(
+    ("names", "truncated", "path"),
+    [
+        (["Checkout", "Refund"], False, "/routines/jrn_0"),
+        # Which of two it means, or whether the rest of the list has another, isn't known.
+        (["Checkout", "Checkout"], False, "/routines"),
+        (["Checkout"], True, "/routines"),
+    ],
+)
+async def test_a_plan_found_by_name_links_to_that_routine(
+    names: list[str], truncated: bool, path: str
+) -> None:
+    rows = [routine_row(routine_id=f"jrn_{i}", name=name) for i, name in enumerate(names)]
+    listed = ok({"routines": rows, "truncated": truncated})
+    recorder = Recorder(console_for(plan_preview(), listed))
+    answer = await _start(recorder, RunRequest(kind="routine", name="checkout"))
+    assert answer.outcome == "needs_confirmation"
+    assert answer.plan_url == f"{CONSOLE}{path}"
+    assert recorder.calls()[1][0] == "zof_list_routines"
+
+
+@pytest.mark.parametrize(
+    ("value", "shortened"),
+    [
+        ("Buy one item.", False),
+        ("Buy one\u2026 (full plan on the routine page)", True),
+        ("shows Thanks; and 2 more on the routine page", True),
+        ("Buy one\u2026", True),
+    ],
+)
+async def test_a_shortened_plan_says_so(value: str, shortened: bool) -> None:
+    details = [*PLAN[:3], {"label": "What to do", "value": value}]
+    answer = await _start(Recorder(console_for(plan_preview(details=details))), PLANNED)
+    assert answer.plan_shortened is shortened
+
+
+def test_a_confirmation_stays_out_of_logged_values() -> None:
+    assert SHOWN not in repr(PLANNED.model_copy(update={"confirmation": SHOWN}))
+    answer = zof_runs.RunAnswer(outcome="needs_confirmation", message="x", confirmation=SHOWN)
+    assert SHOWN not in repr(answer)
 
 
 async def test_a_website_card_starts_a_website_routine() -> None:

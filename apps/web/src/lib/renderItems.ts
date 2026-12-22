@@ -204,6 +204,8 @@ export type RenderItem =
     };
 
 /** A bubble cluster. The page maps over these. */
+export type ZofPlanState = "newest" | "older" | "started";
+
 export type Bubble =
   | {
       kind: "user";
@@ -301,8 +303,8 @@ export type Bubble =
       roomId: string;
       /** The result the server posted for this run, shown in the run's own card. */
       posted?: ZofRunResult;
-      /** A plan card whose asker has since started that plan. */
-      settled?: boolean;
+      /** Where a plan card stands: its run started, or which of its asker's waiting plans it is. */
+      plan?: ZofPlanState;
     }
   | { kind: "zof_third_eye"; itemId: string; sessionId: string; inviteId: string }
   | { kind: "room_agent_changes"; itemId: string; changes: RoomAgentChanges }
@@ -495,7 +497,7 @@ function withoutMessagesShownAsRequests(blocks: AnyBlock[]): AnyBlock[] {
 }
 
 /**
- * A plan card stops asking once its asker started it.
+ * A plan card stops asking once its asker started it; only their newest is read from Zof unasked.
  * One card per Zof run: the posted result moves into its run's card. The posted item stays stored,
  * because it is what a later visitor or a member with no Zof link reads; it is a card of its own
  * only when the run's start isn't loaded.
@@ -503,28 +505,32 @@ function withoutMessagesShownAsRequests(blocks: AnyBlock[]): AnyBlock[] {
 function foldPostedZofResults(bubbles: Bubble[]): Bubble[] {
   const posted = new Map<string, ZofRunResult>();
   const started = new Set<string>();
+  const plans = new Map<string, ZofPlanState>();
   const waiting = new Map<string, string[]>();
-  const settled = new Set<string>();
+  const newest = new Map<string | null, string>();
   for (const bubble of bubbles) {
     if (bubble.kind !== "zof_test_run") continue;
     const { run } = bubble;
-    if (run.kind === "request" && run.answer.outcome === "needs_confirmation") {
-      const key = JSON.stringify([run.askedBy, run.answer.label]);
+    if (run.kind === "plan") {
+      const key = JSON.stringify([run.askedBy, run.request]);
       waiting.set(key, [...(waiting.get(key) ?? []), bubble.itemId]);
+      newest.set(run.askedBy, bubble.itemId);
+      plans.set(bubble.itemId, "older");
     }
-    if (run.kind === "run") {
-      const key = JSON.stringify([run.askedBy, run.label]);
-      for (const id of waiting.get(key) ?? []) settled.add(id);
+    if (run.kind === "run" && run.request) {
+      const key = JSON.stringify([run.askedBy, run.request]);
+      for (const id of waiting.get(key) ?? []) plans.set(id, "started");
       waiting.delete(key);
     }
     if (bubble.run.kind === "result") posted.set(bubble.run.runId, bubble.run.result);
     if (bubble.run.kind === "run") started.add(bubble.run.runId);
   }
-  if (started.size === 0 || (posted.size === 0 && settled.size === 0)) return bubbles;
+  for (const id of newest.values()) if (plans.get(id) === "older") plans.set(id, "newest");
+  if (plans.size === 0 && (posted.size === 0 || started.size === 0)) return bubbles;
   return bubbles.flatMap((bubble): Bubble[] => {
     if (bubble.kind !== "zof_test_run") return [bubble];
     if (bubble.run.kind === "result") return started.has(bubble.run.runId) ? [] : [bubble];
-    if (settled.has(bubble.itemId)) return [{ ...bubble, settled: true }];
+    if (bubble.run.kind === "plan") return [{ ...bubble, plan: plans.get(bubble.itemId) }];
     const result = bubble.run.kind === "run" ? posted.get(bubble.run.runId) : undefined;
     return [result ? { ...bubble, posted: result } : bubble];
   });
@@ -2387,7 +2393,7 @@ export function bubblesEqual(a: Bubble, b: Bubble): boolean {
       a.roomId === b.roomId &&
       a.run === b.run &&
       a.posted === b.posted &&
-      a.settled === b.settled
+      a.plan === b.plan
     );
   }
   if (a.kind === "zof_third_eye" && b.kind === "zof_third_eye") {

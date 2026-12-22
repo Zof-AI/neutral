@@ -28,6 +28,7 @@ from zof_neutral.util.backoff import retry_delay
 VIEW_ONLY: Final = zof_runs.RunAnswer(
     outcome="refused", message="You can only view this room, so you can't start a run here."
 )
+PLAN_WAITING: Final = "A plan is waiting for the person who asked to confirm it."
 # A run is watched for at most this long; a later read of the receipt resumes it.
 _COLLECTION_WINDOW_SECONDS: Final = 3 * 60 * 60
 _WAIT_SECONDS: Final = 45
@@ -71,7 +72,9 @@ def chat_reply(answer: zof_runs.RunAnswer) -> str:
         options = ", ".join(choice.label for choice in answer.choices[:8])
         return f"{answer.message} Pick one on the card, or say `@Zof run <name>`: {options}."
     if answer.outcome == "needs_confirmation":
-        return "Check the plan on the card. Nothing starts until you press Start."
+        return (
+            "The plan is ready to check. Nothing starts until the person who asked presses Start."
+        )
     return answer.message
 
 
@@ -175,6 +178,12 @@ class RoomRuns:
             return VIEW_ONLY, []
         answer = await zof_runs.start(request, user_id)
         workspace = str(current_workspace_id())
+        asked = request.model_dump(
+            mode="json",
+            exclude_none=True,
+            exclude_defaults=True,
+            exclude={"confirmation"},
+        )
         if answer.outcome == "started" and answer.run_id is not None:
             resource = {
                 "run_id": answer.run_id,
@@ -184,16 +193,22 @@ class RoomRuns:
                 "asked_by": user_id,
                 "state": "running",
             }
+            if request.confirmation is not None:
+                resource["request"] = asked  # So the card that showed the plan stops asking.
             self.collect(session_id, answer.run_id, answer.run_kind or "routine", user_id)
             key = run_key(session_id, answer.run_id)
             return answer, [_marker(key, "zof_test_run", answer.run_id, resource)]
         asks = ("needs_choice", "needs_confirmation", "needs_approval", "refused")
         if answer.outcome in asks and source != "card":
             # The asker's message gets one card: a choice, a plan, the approval link, or why not.
+            shown = answer
+            if answer.outcome == "needs_confirmation":
+                # Members may have no Zof access: the asker's page asks Zof for the plan itself.
+                shown = zof_runs.RunAnswer(outcome=answer.outcome, message=PLAN_WAITING)
             resource = {
-                **answer.model_dump(mode="json", exclude_none=True),
+                **shown.model_dump(mode="json", exclude_none=True, exclude_defaults=True),
                 "asked_by": user_id,
-                "request": request.model_dump(mode="json", exclude_none=True),
+                "request": asked,
             }
             key = _key(workspace, session_id, "ask", source)
             return answer, [_marker(key, "zof_test_request", source, resource)]

@@ -60,6 +60,27 @@ describe("zofRuns", () => {
     expect(readZofRunAnswer({ ...plan, confirmation: undefined }).outcome).toBe("paused");
   });
 
+  it("reads a room's waiting plan, and what its run answers", () => {
+    const asked = { kind: "routine", name: "checkout" };
+    const item = (resource_type: string, resource: object) => ({
+      type: "resource_event",
+      event_type: "zof.test_run",
+      resource_type,
+      resource_id: "jrun_1",
+      resource: { asked_by: "a", request: asked, ...resource },
+    });
+    const waiting = { outcome: "needs_confirmation", message: "A plan is waiting." };
+    expect(zofRoomRunItem(item("zof_test_request", waiting))).toEqual({
+      kind: "plan",
+      askedBy: "a",
+      request: asked,
+    });
+    expect(zofRoomRunItem(item("zof_test_run", { run_id: "jrun_1" }))).toMatchObject({
+      kind: "run",
+      request: asked,
+    });
+  });
+
   it("a picked routine id replaces the words", () => {
     expect(withChoice({ kind: "routine", name: "checkout" }, "routine_id", "jrn_a")).toEqual({
       kind: "routine",

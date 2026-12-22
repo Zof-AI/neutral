@@ -1060,7 +1060,7 @@ export const BubbleView = memo(
           run={bubble.run}
           roomId={bubble.roomId}
           posted={bubble.posted}
-          settled={bubble.settled}
+          plan={bubble.plan}
         />
       );
     if (bubble.kind === "zof_third_eye")

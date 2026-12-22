@@ -6,6 +6,8 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/identity")>()),
   authenticatedFetch: fetchMock,
 }));
+const viewerId = vi.hoisted(() => ({ current: "asker" }));
+vi.mock("@/hooks/useViewerId", () => ({ useViewerId: () => viewerId.current }));
 const live = vi.hoisted(() => ({ end: () => {} }));
 vi.mock("./ZofLiveView", () => ({
   ZofLiveView: ({ onEnded }: { onEnded: () => void }) => {
@@ -317,11 +319,25 @@ describe("a plan to confirm", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows anyone else the plan without Start or Cancel", () => {
+  it("never shows anyone else the plan", () => {
     show(false);
-    expect(screen.getByText("Buy one item.")).toBeTruthy();
-    expect(screen.getByText("Waiting for the person who asked to start it.")).toBeTruthy();
+    expect(screen.queryByText("Buy one item.")).toBeNull();
+    expect(screen.queryByText("Record Checkout")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says when the plan is shortened, next to Start", () => {
+    render(
+      <ZofRunAnswerView
+        answer={readZofRunAnswer({ ...body("Buy…", "tok-1"), plan_shortened: true })}
+        request={request}
+        canAct
+      />,
+    );
+    expect(screen.getByText("Shortened here. Read the full plan in Zof first.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open the full plan/ }).getAttribute("href")).toBe(
+      "https://console.example.test/routines/jrn_a",
+    );
   });
 
   it("goes back to the list on Cancel on the Tests page", async () => {
@@ -336,21 +352,53 @@ describe("a plan to confirm", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("only says Started once the room has that run", () => {
-    render(
+  const room = (viewer: string, plan: "newest" | "older" | "started") => {
+    viewerId.current = viewer;
+    renderWithQueryClient(
       <ZofRoomRunCard
         roomId="room-1"
-        settled
-        run={{
-          kind: "request",
-          answer: readZofRunAnswer(body("Buy one item.", "tok-1")),
-          askedBy: "a",
-          request,
-        }}
+        plan={plan}
+        run={{ kind: "plan", askedBy: "asker", request }}
       />,
     );
-    expect(screen.getByText("Started Record Checkout.")).toBeTruthy();
-    expect(screen.queryByText("Buy one item.")).toBeNull();
+  };
+
+  it("gets the asker a fresh plan in the room, asking only to see it", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, body("Buy one item.", "tok-1")));
+    room("asker", "newest");
+    expect(await screen.findByText("Buy one item.")).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(
+      json(200, { outcome: "started", message: "Started it.", run_id: "jrun_1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByText("Started it.")).toBeTruthy();
+    expect(fetchMock.mock.calls.map((c) => JSON.parse(c[1].body))).toEqual([
+      { request: { ...request, show_only: true }, session_id: "room-1" },
+      { request: { ...request, confirmation: "tok-1" }, session_id: "room-1" },
+    ]);
+  });
+
+  it("tells another member only that a plan is waiting, and asks Zof nothing", () => {
+    room("other", "newest");
+    expect(
+      screen.getByText("A plan is waiting for the person who asked to confirm it."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads an older waiting plan only when asked", async () => {
+    room("asker", "older");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(json(200, body("Buy one item.", "tok-1")));
+    fireEvent.click(screen.getByRole("button", { name: "Show the plan" }));
+    expect(await screen.findByText("Buy one item.")).toBeTruthy();
+  });
+
+  it("only says Started once the room has that run", () => {
+    room("asker", "started");
+    expect(screen.getByText("The plan was started.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

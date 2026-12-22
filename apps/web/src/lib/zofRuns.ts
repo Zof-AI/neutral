@@ -18,6 +18,8 @@ export interface ZofRunRequest {
   target?: "web";
   /** The person's yes to the plan they were shown. */
   confirmation?: string;
+  /** Only show what would run; the server never starts it. */
+  show_only?: boolean;
 }
 
 export interface ZofRunChoice {
@@ -54,6 +56,8 @@ export interface ZofRunAnswer {
   missing: ZofRunMissing[];
   plan: { label: string; value: string }[];
   planUrl: string | null;
+  /** Zof cut the plan to fit; the whole of it is at `planUrl`. */
+  planShortened: boolean;
   confirmation: string | null;
 }
 
@@ -119,6 +123,7 @@ function answerOf(outcome: ZofRunOutcome, message: string): ZofRunAnswer {
     missing: [],
     plan: [],
     planUrl: null,
+    planShortened: false,
     confirmation: null,
   };
 }
@@ -191,6 +196,7 @@ export function readZofRunAnswer(data: unknown): ZofRunAnswer {
     missing,
     plan,
     planUrl: safeLink(r.plan_url),
+    planShortened: r.plan_shortened === true,
     confirmation,
   };
 }
@@ -322,7 +328,11 @@ export type ZofRoomRun =
       label: string | null;
       askedBy: string | null;
       watchUrl: string | null;
+      /** The request whose plan this run confirmed. */
+      request: ZofRunRequest | null;
     }
+  /** A plan waiting for its asker. The room never holds the plan: their page asks Zof for it. */
+  | { kind: "plan"; askedBy: string | null; request: ZofRunRequest | null }
   | { kind: "request"; answer: ZofRunAnswer; askedBy: string | null; request: ZofRunRequest | null }
   | { kind: "result"; runId: string; result: ZofRunResult };
 
@@ -356,6 +366,7 @@ export function zofRoomRunItem(item: Record<string, unknown>): ZofRoomRun | null
       label: str(r.label),
       askedBy: str(r.asked_by),
       watchUrl: safeLink(r.watch_url),
+      request: readRequest(r.request),
     };
   }
   if (item.resource_type === "zof_test_result" && runId) {
@@ -363,6 +374,8 @@ export function zofRoomRunItem(item: Record<string, unknown>): ZofRoomRun | null
     return result ? { kind: "result", runId, result } : null;
   }
   if (item.resource_type === "zof_test_request") {
+    if (r.outcome === "needs_confirmation")
+      return { kind: "plan", askedBy: str(r.asked_by), request: readRequest(r.request) };
     const answer = readZofRunAnswer(r);
     return answer.outcome === "paused"
       ? null

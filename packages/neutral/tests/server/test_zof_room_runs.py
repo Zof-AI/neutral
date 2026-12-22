@@ -1,11 +1,13 @@
 """Room receipts for Zof test runs: Started records the run's room, then the Result follows."""
 
 import asyncio
+import json
 
 import pytest
 
 from tests._helpers.polling import poll_until_async
 from zof_neutral.db.utils import generate_agent_id
+from zof_neutral.runtime import session_stream
 from zof_neutral.server import zof_room_runs, zof_runs
 from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_READ
 from zof_neutral.server.routes._sessions.helpers import _build_new_item
@@ -115,32 +117,60 @@ async def test_a_choice_is_posted_once_for_the_asking_message(
     assert cards[0].data.resource["choices"][0]["value"] == "jrn_a"  # type: ignore[union-attr]
 
 
-async def test_a_plan_waits_in_the_room_and_a_view_only_member_cant_confirm_it(
+async def test_a_waiting_plan_reaches_the_room_without_the_plan_or_its_approval(
     room: tuple[SqlAlchemyConversationStore, SqlAlchemyPermissionStore, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store, grants, session_id = room
     asked: list[tuple[str, str | None]] = []
+    published: list[object] = []
 
     async def fake_start(request: zof_runs.RunRequest, user_id: str) -> zof_runs.RunAnswer:
         asked.append((user_id, request.confirmation))
+        if request.confirmation:
+            return STARTED
         return zof_runs.RunAnswer(
-            outcome="needs_confirmation", message="Check the plan.", label="Record Checkout",
-            plan=[zof_runs.PlanFact(label="Site", value="shop.example.test")], confirmation="tok",
+            outcome="needs_confirmation", message="Check the plan.", label="Record Secret name",
+            plan=[zof_runs.PlanFact(label="Site", value="shop.example.test")],
+            plan_url="https://console.example.test/routines/jrn_x", confirmation="tok-secret",
         )  # fmt: skip
 
+    async def unlinked(*_args: object, **_kwargs: object) -> zof_runs.RunAnswer:
+        return zof_runs.NOT_LINKED
+
     monkeypatch.setattr(zof_runs, "start", fake_start)
+    monkeypatch.setattr(zof_runs, "read", unlinked)
+    monkeypatch.setattr(session_stream, "publish", lambda _room, event: published.append(event))
     runs = RoomRuns(store, grants)
     request = zof_runs.RunRequest(kind="routine", name="checkout")
-    await runs.start(session_id, EDITOR, request, source="m1")
-    (card,) = store.list_items(session_id, type="resource_event", limit=10).data
-    assert isinstance(card.data, ResourceEventData)
-    assert card.data.resource_type == "zof_test_request"
-    assert card.data.resource["asked_by"] == EDITOR
-    assert card.data.resource["plan"] == [{"label": "Site", "value": "shop.example.test"}]
-    confirmed = request.model_copy(update={"confirmation": "tok"})
+    answer = await runs.start(session_id, EDITOR, request, source="m1")
+    assert answer.confirmation == "tok-secret"  # The asker's own answer has it all.
+
+    # What every member gets: the live event, and the stored item after a reload.
+    (saved,) = store.list_items(session_id, type="resource_event", limit=10).data
+    (event,) = published
+    for raw in (json.dumps(event), json.dumps(saved.to_api_dict())):
+        for hidden in ("tok-secret", "shop.example.test", "Secret name", "jrn_x"):
+            assert hidden not in raw
+    assert isinstance(saved.data, ResourceEventData)
+    assert saved.data.resource == {
+        "outcome": "needs_confirmation",
+        "message": "A plan is waiting for the person who asked to confirm it.",
+        "asked_by": EDITOR,
+        "request": {"kind": "routine", "name": "checkout"},
+    }
+
+    confirmed = request.model_copy(update={"confirmation": "tok-secret"})
     assert await runs.start(session_id, VIEWER, confirmed, source="card") is VIEW_ONLY
     assert asked == [(EDITOR, None)]
+    # The run names the request it answers, so the waiting card can settle; never the approval.
+    await runs.start(session_id, EDITOR, confirmed, source="card")
+    run = store.get_item(session_id, run_key(session_id, "jrun_1"))
+    assert run is not None
+    assert "tok-secret" not in json.dumps([run.to_api_dict(), published])
+    assert isinstance(run.data, ResourceEventData)
+    assert run.data.resource["request"] == {"kind": "routine", "name": "checkout"}
+    await runs.stop()
 
 
 def test_a_client_copy_of_a_run_receipt_is_only_a_reference() -> None:
