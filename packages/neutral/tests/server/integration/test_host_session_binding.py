@@ -3441,7 +3441,12 @@ async def test_managed_launch_action_required_reaches_snapshot_and_stream(
     monkeypatch.setattr(
         "zof_neutral.server.managed_hosts.launch_managed_host", _launch_needing_action
     )
-    agent = await create_test_agent(env.client, name="managed-action-required-agent")
+    # Not Claude Code, which is refused here before the launch for want of a key.
+    agent = await create_test_agent(
+        env.client,
+        name="managed-action-required-agent",
+        executor={"type": "zof-neutral", "config": {"harness": "codex"}},
+    )
     resp = await env.client.post(
         "/v1/sessions",
         json={"agent_id": agent["id"], "host_type": "managed"},
