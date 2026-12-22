@@ -196,8 +196,8 @@ async def test_a_malformed_object_in_the_pack_is_refused(repos):
 
 async def test_a_server_without_git_says_so(repos, monkeypatch):
     upstream, work = repos
-    new = _commit(work, {"docs/notes.md": "notes\n"})
+    body = _push_body(work, _commit(work, {"docs/notes.md": "notes\n"}))
     monkeypatch.setenv("PATH", "/nonexistent")
 
     with pytest.raises(PushUnreadable, match="git is not installed"):
-        await _found(upstream, _push_body(work, new))
+        await _found(upstream, body)
