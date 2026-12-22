@@ -454,14 +454,16 @@ def test_a_sub_agent_survives_a_launch_at_the_limit(boxes: _Boxes) -> None:
     boxes.refused()
 
     assert working() and boxes.running(boxes.box(session_id))
+    children = boxes.client.get(f"/v1/sessions/{session_id}/child_sessions").json()["data"]
+    [helper_id] = [child["id"] for child in children]
     before = boxes.replies(session_id)
     release_mock_gate(boxes.mock)
     boxes.until(
         lambda: (
             boxes.replies(session_id) > before
-            and "Helper finished." in json.dumps(boxes.items(session_id))
+            and "Helper finished." in json.dumps(boxes.items(helper_id))
         ),
-        "the helper's answer to reach its parent",
+        "the helper to finish and its parent to be told",
     )
 
 
