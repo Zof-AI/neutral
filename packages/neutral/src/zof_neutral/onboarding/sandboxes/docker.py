@@ -68,6 +68,7 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     ClaudeKeySource,
     ProxyPlacement,
     RelayUpstreamFactory,
+    box_has_claude_setup,
     git_proxy_config,
     github_repository,
     model_routes,
@@ -1345,6 +1346,11 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 host_id=host_id,
                 claude_key=claude_key,
             )
+        )
+        PROXIES.note_claude(
+            sandbox_id,
+            host_id,
+            box_has_claude_setup(host_config, passthrough, credential=claude_key is not None),
         )
         if session_token is not None:
             secret_values.append(session_token)

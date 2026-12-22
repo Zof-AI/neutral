@@ -3533,11 +3533,20 @@ def create_app(
                 store=app.state.github_store,
                 client=getattr(app.state, "github_client", None),
             )
-        if app.state.claude_keys is not None and _claude_key_boxes(sandbox_config):
-            from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
+        if _claude_key_boxes(sandbox_config):
+            from zof_neutral.server.claude_key import (
+                CLAUDE_KEY_CREDENTIAL,
+                claude_credential_resolver,
+            )
 
-            # Re-read off the proxy's loop at most once a minute, so removal applies within it.
-            _owner_credentials[CLAUDE_KEY_CREDENTIAL] = app.state.claude_keys.resolve
+            # A person's own key first, else the operator's; re-read off the proxy's loop at
+            # most once a minute, so a removal or rotation applies within it.
+            _claude = claude_credential_resolver(
+                app.state.claude_keys.resolve if app.state.claude_keys is not None else None,
+                sandbox_config.server_claude,
+            )
+            if _claude is not None:
+                _owner_credentials[CLAUDE_KEY_CREDENTIAL] = _claude
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
         app.state.sandbox_config = sandbox_config

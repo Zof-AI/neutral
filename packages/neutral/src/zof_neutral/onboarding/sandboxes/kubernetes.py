@@ -82,6 +82,7 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     BoxModels,
     ClaudeKeySource,
     CredentialProxyUnavailableError,
+    box_has_claude_setup,
     git_proxy_config,
     github_repository,
     model_routes,
@@ -1778,6 +1779,13 @@ class KubernetesSandboxLauncher(SandboxHostLauncher):
                     )
                 host_config, proxy = self._start_credential_proxy(
                     sandbox_id, repos, git_tokens, server_url, host_config, host_id, claude_key
+                )
+                PROXIES.note_claude(
+                    sandbox_id,
+                    host_id,
+                    box_has_claude_setup(
+                        host_config, env_literals, credential=claude_key is not None
+                    ),
                 )
             if on_stage is not None:
                 on_stage("starting")

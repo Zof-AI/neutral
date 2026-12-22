@@ -137,7 +137,11 @@ from zof_neutral.onboarding.sandboxes.profiles import PROFILE_ID_PATTERN
 # without importing zof_neutral.server; re-exported here (its parser is here) so
 # existing `from zof_neutral.server.managed_hosts import RepoWorkspace` keeps working.
 from zof_neutral.onboarding.sandboxes.types import GitCloneOptions, RepoWorkspace
-from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
+from zof_neutral.server.claude_key import (
+    CLAUDE_KEY_CREDENTIAL,
+    ServerClaudeCredential,
+    parse_server_claude,
+)
 from zof_neutral.stores.host_store import Host, HostStore, host_is_live
 
 if TYPE_CHECKING:
@@ -893,6 +897,8 @@ class ManagedSandboxDeployment:
         (this one has stopped accepting connections), so ``0`` (no wait)
         suits a single replica. A multi-replica deployment sizes it, plus
         uvicorn's graceful shutdown, inside its termination grace period.
+    :param server_claude: The operator's own Claude credential (``sandbox.claude``), for proxied
+        boxes whose owner saved no key of their own. Held by reference; read per use.
     """
 
     configs: tuple[ManagedSandboxConfig, ...]
@@ -903,6 +909,7 @@ class ManagedSandboxDeployment:
         dataclass_field(default_factory=dict)
     )
     shutdown_drain_s: float = 0.0
+    server_claude: ServerClaudeCredential | None = None
 
     def __post_init__(self) -> None:
         # Enforce the "never empty" invariant the accessors rely on
@@ -1611,15 +1618,21 @@ def parse_sandbox_config(raw: object) -> ManagedSandboxDeployment | None:
         shutdown_drain_s = float(raw_drain)
     except OverflowError:
         raise ValueError(_SHUTDOWN_DRAIN_ERROR) from None
+    server_claude = parse_server_claude(raw.get("claude"))
     if "providers" in raw:
         return replace(
             _parse_multi_provider_sandbox_config(raw, reaper=reaper),
             shutdown_drain_s=shutdown_drain_s,
+            server_claude=server_claude,
         )
-    return ManagedSandboxDeployment.single(
-        _parse_single_provider_sandbox_config(raw),
-        reaper=reaper,
-        shutdown_drain_s=shutdown_drain_s,
+    single = {key: value for key, value in raw.items() if key != "claude"}
+    return replace(
+        ManagedSandboxDeployment.single(
+            _parse_single_provider_sandbox_config(single),
+            reaper=reaper,
+            shutdown_drain_s=shutdown_drain_s,
+        ),
+        server_claude=server_claude,
     )
 
 
@@ -1703,7 +1716,7 @@ def _parse_multi_provider_sandbox_config(
     shared = {
         key: value
         for key, value in raw.items()
-        if key not in {"providers", "provider", "reaper", "shutdown_drain_s"}
+        if key not in {"providers", "provider", "reaper", "shutdown_drain_s", "claude"}
     }
     parsed: list[ManagedSandboxConfig] = []
     seen: set[str] = set()
@@ -1717,7 +1730,7 @@ def _parse_multi_provider_sandbox_config(
             raise ValueError(
                 f"server config 'sandbox.providers[{index}]' must not nest 'providers'"
             )
-        for key in ("reaper", "shutdown_drain_s"):
+        for key in ("reaper", "shutdown_drain_s", "claude"):
             if key in entry:
                 raise ValueError(
                     f"server config 'sandbox.{key}' is deployment-wide and must be set "
@@ -3539,10 +3552,10 @@ async def _claude_key_source(
     owner: str,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
 ) -> ClaudeKeySource | None:
-    """The owner's own Claude key for this box's proxy, re-read each minute; ``None`` without one.
+    """The box's Claude credential for its proxy, re-read each minute; ``None`` without one.
 
-    Only proxied boxes get it, and only when the owner has a key now, so a box without one
-    keeps the server's own Claude setup. A store fault at launch means no key, never a shared one.
+    The owner's own key, else the server's ``sandbox.claude`` credential. Only proxied boxes get
+    it. A store fault at launch means no credential, never the server's in place of the owner's.
     """
     if not _uses_credential_proxy(launcher):
         return None

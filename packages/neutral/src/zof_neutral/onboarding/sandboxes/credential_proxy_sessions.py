@@ -298,7 +298,7 @@ def own_claude_route(source: ClaudeKeySource, base_url: str | None = None) -> Mo
     upstream = Upstream(
         name=OWN_CLAUDE_UPSTREAM,
         base_url=base_url or OWN_CLAUDE_BASE_URL,
-        auth="x-api-key",
+        auth="anthropic",
         secret=secret,
         permits=_own_claude_permits,
     )
@@ -441,6 +441,8 @@ class SandboxCredentialProxies:
         self._models: dict[str, BoxModels] = {}
         self._cleanups: dict[str, list[Callable[[], None]]] = {}
         self._gates: dict[str, dict[str, GitWriteGate]] = {}
+        # host id -> sandbox id, for boxes started with no way for Claude Code to sign in.
+        self._claude_missing: dict[str, str] = {}
 
     def start(
         self,
@@ -515,9 +517,25 @@ class SandboxCredentialProxies:
             cleanups = self._cleanups.pop(sandbox_id, [])
             for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
                 del self._hosts[host_id]
+            for host_id in [
+                host for host, box in self._claude_missing.items() if box == sandbox_id
+            ]:
+                del self._claude_missing[host_id]
         if proxy is not None:
             proxy.stop()
         _run_cleanups(cleanups)
+
+    def note_claude(self, sandbox_id: str, host_id: str, configured: bool) -> None:
+        """Record whether *host_id*'s box was started with any way for Claude Code to sign in."""
+        with self._lock:
+            if configured:
+                self._claude_missing.pop(host_id, None)
+            else:
+                self._claude_missing[host_id] = sandbox_id
+
+    def claude_missing(self, host_id: str) -> bool:
+        with self._lock:
+            return host_id in self._claude_missing
 
     def set_models(self, sandbox_id: str, models: BoxModels) -> None:
         """Record how the box reaches its models, for the inference config each launch sends."""
@@ -614,6 +632,75 @@ def box_runtime_config(
         raise ZofNeutralError(str(exc), code=ErrorCode.HARNESS_NOT_CONFIGURED) from None
 
 
+def box_has_claude_setup(
+    host_config: dict[str, object] | None, env_names: Iterable[str], *, credential: bool
+) -> bool:
+    """Whether a box starts with a Claude credential route or the operator's own Claude setup.
+
+    Own setup means an Anthropic provider or a Claude binding in the box config, or a Claude
+    sign-in setting in its environment (``ANTHROPIC_*``, ``CLAUDE_CODE_USE_*``,
+    ``CLAUDE_CODE_OAUTH_TOKEN``), with or without the ``ZOF_NEUTRAL_`` prefix.
+    """
+    if credential:
+        return True
+    if any(_is_claude_env_name(name) for name in env_names):
+        return True
+    return _config_has_claude(host_config or {})
+
+
+# Exact names Claude Code signs in with, besides the ANTHROPIC_* and CLAUDE_CODE_USE_* families.
+_CLAUDE_ENV_NAMES: Final = frozenset(
+    {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"}
+)
+
+
+def _is_claude_env_name(name: str) -> bool:
+    bare = name.removeprefix("ZOF_NEUTRAL_")
+    return bare in _CLAUDE_ENV_NAMES or bare.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))
+
+
+def _config_has_claude(config: dict[str, object]) -> bool:
+    from zof_neutral.models.inference_config import binding_for_harness
+
+    providers = config.get("providers")
+    if isinstance(providers, dict) and any(
+        isinstance(raw, dict) and "anthropic" in raw for raw in providers.values()
+    ):
+        return True
+    try:
+        return any(binding_for_harness(config, harness) for harness in _CLAUDE_HARNESSES)
+    except Exception:  # a broken binding is the box's own error to report
+        return True
+
+
+_NO_CLAUDE_MESSAGE: Final = (
+    "Claude Code in this sandbox has no Claude credential. Add your own Claude API key in "
+    "Settings > Accounts, or ask the server's admin to set sandbox.claude, then start a new "
+    "session."
+)
+
+
+def require_box_claude(
+    host_id: str | None, harness: str | None, runtime_config: dict[str, object] | None
+) -> None:
+    """Refuse a Claude Code launch in a box started with no way for it to sign in.
+
+    :raises ZofNeutralError: ``HARNESS_NOT_CONFIGURED`` with what to do, instead of the box's
+        "Not logged in".
+    """
+    from zof_neutral.models.inference_config import normalize_inference_harness
+
+    if host_id is None or harness is None or not PROXIES.claude_missing(host_id):
+        return
+    if normalize_inference_harness(harness) not in _CLAUDE_HARNESSES:
+        return
+    if runtime_config is not None and _config_has_claude(runtime_config):
+        return
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    raise ZofNeutralError(_NO_CLAUDE_MESSAGE, code=ErrorCode.HARNESS_NOT_CONFIGURED)
+
+
 def port_of(proxy: LocalCredentialProxy) -> int:
     return int(proxy.base_url.rsplit(":", 1)[1])
 
@@ -638,6 +725,7 @@ __all__ = [
     "ProxyPlacement",
     "RelayUpstreamFactory",
     "SandboxCredentialProxies",
+    "box_has_claude_setup",
     "box_runtime_config",
     "git_proxy_config",
     "github_repository",
@@ -649,6 +737,7 @@ __all__ = [
     "proxied_runtime_config",
     "proxy_placement",
     "repository_upstreams",
+    "require_box_claude",
     "shared_listener",
     "with_own_claude",
 ]

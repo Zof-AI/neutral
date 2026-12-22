@@ -2452,6 +2452,27 @@ def test_a_pod_reaches_the_owner_claude_key_only_through_its_proxy(
         PROXIES.stop("zof-neutral-job-claude")
 
 
+def test_a_pod_with_no_claude_credential_refuses_claude_until_it_ends(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import require_box_claude
+
+    launcher = _launcher()
+    launcher.start_host(
+        "zof-neutral-job-noclaude",
+        token=_TOKEN,
+        host_id="host_noclaude",
+        host_name="managed-1",
+        server_url="http://zof-neutral.zof-neutral.svc.cluster.local",
+        host_config={"providers": {"upstream": _PROXIED_CONFIG["providers"]["upstream"]}},  # type: ignore[index]
+    )
+    with pytest.raises(ZofNeutralError):
+        require_box_claude("host_noclaude", "claude-native", None)
+    launcher.terminate("zof-neutral-job-noclaude")
+    require_box_claude("host_noclaude", "claude-native", None)
+
+
 def test_terminate_stops_the_box_proxy(proxied: tuple[_FakeCore, _FakeBatch]) -> None:
     launcher = _launcher()
     _proxied_start(launcher, "zof-neutral-job-term")

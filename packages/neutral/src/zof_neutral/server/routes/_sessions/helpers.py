@@ -7571,7 +7571,11 @@ async def _launch_runner_on_host_locked(
     from dataclasses import replace
 
     from zof_neutral.host.frames import HostLaunchRunnerFrame, encode_host_frame
-    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import box_runtime_config
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        PROXIES,
+        box_runtime_config,
+        require_box_claude,
+    )
     from zof_neutral.runner.identity import token_bound_runner_id
     from zof_neutral.scheduled_context import current_scheduled_run
     from zof_neutral.server.managed_hosts import is_move_claim
@@ -7585,6 +7589,8 @@ async def _launch_runner_on_host_locked(
         host_conn.host_id,
         conv.inference_snapshot["runtime_config"] if conv.inference_snapshot else None,
     )
+    if PROXIES.claude_missing(host_conn.host_id):
+        require_box_claude(host_conn.host_id, _resolve_harness(conv), inference_config)
     if recovery is not None and (
         recovery_allowed is None
         or not await asyncio.to_thread(recovery_allowed)
