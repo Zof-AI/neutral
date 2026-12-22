@@ -6,6 +6,8 @@ import errno
 import os
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -94,12 +96,21 @@ def test_sweep_preserves_unresolvable_owner(
     assert directory.exists()
 
 
+@pytest.fixture
+def short_tmp() -> Iterator[Path]:
+    """A short folder: pytest's own tmp path can pass the 108-byte Unix socket limit."""
+    path = Path(tempfile.mkdtemp(prefix="zn-", dir="/tmp"))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
 @pytest.mark.parametrize("ownership", ["legacy", "foreign", "dead_local"])
 def test_sweep_only_kills_real_tmux_with_proven_dead_owner(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ownership: str
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch, ownership: str
 ) -> None:
     """A live server survives even when its owner's PID is not locally visible."""
+    tmp_path = short_tmp
     directory = tmp_path / "zof-neutral-terminal-live"
     directory.mkdir()
     record = "123456789\n"
