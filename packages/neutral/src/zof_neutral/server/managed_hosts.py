@@ -198,6 +198,11 @@ KUBERNETES_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 DOCKER_MANAGED_TOKEN_TTL_S = 7 * 24 * 3600
 # How often the server sweeps docker sandboxes past max_lifetime_s.
 DOCKER_MAINTENANCE_INTERVAL_S = 60.0
+# Kubernetes ends Pods whose credential-proxy route a server restart took.
+_MAINTENANCE_INTERVALS_S: dict[str, float] = {
+    "docker": DOCKER_MAINTENANCE_INTERVAL_S,
+    "kubernetes": 60.0,
+}
 
 # Where the in-sandbox host process logs — named in launch-failure
 # errors so an operator knows where to look inside the sandbox.
@@ -1824,6 +1829,8 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
                     "pod_ready_timeout_s",
                     "runtime_class",
                     "home_size_limit",
+                    "credential_proxy_port",
+                    "instance_id",
                 },
                 "sandbox.kubernetes",
             )
@@ -1850,6 +1857,10 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
             ),
             runtime_class=_parse_provider_string(raw, "kubernetes", "runtime_class"),
             home_size_limit=_parse_kubernetes_home_size_limit(raw),
+            credential_proxy_port=_parse_provider_positive_int(
+                raw, "kubernetes", "credential_proxy_port"
+            ),
+            instance_id=_parse_provider_string(raw, "kubernetes", "instance_id"),
         )
         token_ttl_s = KUBERNETES_MANAGED_TOKEN_TTL_S
     elif provider == "docker":
@@ -1907,7 +1918,7 @@ def _parse_single_provider_sandbox_config(raw: dict[str, object]) -> ManagedSand
         manages_profiles=manages_profiles,
         default_profile_id=default_profile_id,
         stop_on_archive=stop_on_archive,
-        maintenance_interval_s=DOCKER_MAINTENANCE_INTERVAL_S if provider == "docker" else None,
+        maintenance_interval_s=_MAINTENANCE_INTERVALS_S.get(provider),
     )
 
 
@@ -2811,6 +2822,8 @@ def _kubernetes_launcher_factory(
     pod_ready_timeout_s: int | None,
     runtime_class: str | None,
     home_size_limit: str | None,
+    credential_proxy_port: int | None = None,
+    instance_id: str | None = None,
 ) -> Callable[[], SandboxHostLauncher]:
     """
     Build the launcher factory for the YAML ``provider: kubernetes`` path.
@@ -2852,6 +2865,9 @@ def _kubernetes_launcher_factory(
         isolation), or ``None`` for the cluster's default runtime.
     :param home_size_limit: Resolved ``sizeLimit`` for every runner Pod's
         writable-HOME emptyDir, or ``None`` for an unbounded emptyDir.
+    :param credential_proxy_port: Port Pods reach this server's credential proxy on, or
+        ``None`` for the default.
+    :param instance_id: This server's label on its proxied Pods, or ``None`` to derive one.
     :returns: A factory producing parameterized Kubernetes launchers.
     :raises ValueError: When a name or node-selector label is malformed.
     """
@@ -2864,6 +2880,12 @@ def _kubernetes_launcher_factory(
         from zof_neutral.onboarding.sandboxes.kubernetes import KubernetesSandboxLauncher
 
         launcher_cls: Callable[..., SandboxHostLauncher] = KubernetesSandboxLauncher
+        if credential_proxy_port is not None or instance_id is not None:
+            launcher_cls = partial(
+                KubernetesSandboxLauncher,
+                credential_proxy_port=credential_proxy_port,
+                instance_id=instance_id,
+            )
         if agent_sandbox:
             from zof_neutral.onboarding.sandboxes.agent_sandbox_warm_pool import (
                 AgentSandboxWarmPoolLauncher,

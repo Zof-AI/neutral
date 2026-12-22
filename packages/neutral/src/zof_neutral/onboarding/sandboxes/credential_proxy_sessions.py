@@ -10,10 +10,21 @@ import socket
 import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
-from zof_neutral.inner.git_token_sources import GitTokenSource, repository_upstream
-from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy, Upstream, UpstreamAuth
+from zof_neutral.inner.git_token_sources import (
+    GitTokenSource,
+    GitWriteTokens,
+    repository_upstream,
+)
+from zof_neutral.inner.git_write_window import GitWriteGate
+from zof_neutral.inner.local_credential_proxy import (
+    LocalCredentialProxy,
+    RoutedProxy,
+    SharedCredentialProxy,
+    Upstream,
+    UpstreamAuth,
+)
 from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
 
 if TYPE_CHECKING:
@@ -24,7 +35,7 @@ _logger = logging.getLogger(__name__)
 REASON_CREDENTIAL_PROXY_UNAVAILABLE: Final = "credential_proxy_unavailable"
 # Providers whose boxes reach GitHub only through the proxy; the host credential route
 # never hands their hosts the owner's token.
-PROXIED_SANDBOX_PROVIDERS: Final = frozenset({"docker"})
+PROXIED_SANDBOX_PROVIDERS: Final = frozenset({"docker", "kubernetes"})
 # Docker Desktop forwards this name to the host's loopback, where the proxy listens.
 DOCKER_DESKTOP_HOST: Final = "host.docker.internal"
 _GITHUB_HTTPS: Final = re.compile(
@@ -89,16 +100,30 @@ def git_proxy_config(
 
 
 def repository_upstreams(
-    repositories: Sequence[str], source: GitTokenSource
+    repositories: Sequence[str], source: GitTokenSource, *, sandbox_id: str = ""
 ) -> list[tuple[str, Upstream]]:
-    """One upstream per distinct repo, named ``repo-N``; nothing else is reachable."""
+    """One upstream per distinct repo, named ``repo-N``; nothing else is reachable.
+
+    Each is read-only, with a push gate that only the server opens, for one Land at a time.
+    """
     unique = list(dict.fromkeys(repo.lower() for repo in repositories))
     names = {repo: f"repo-{index}" for index, repo in enumerate(unique, start=1)}
     first: dict[str, str] = {}
     for repo in repositories:
         first.setdefault(repo.lower(), repo)
+    writer = source if isinstance(source, GitWriteTokens) else None
     return [
-        (repository, repository_upstream(names[key], repository, source))
+        (
+            repository,
+            repository_upstream(
+                names[key],
+                repository,
+                source,
+                gate=None
+                if writer is None
+                else GitWriteGate(repository, writer, sandbox_id=sandbox_id),
+            ),
+        )
         for key, repository in first.items()
     ]
 
@@ -279,6 +304,13 @@ def proxied_runtime_config(
     return proxied_host_config(runtime_config, models.proxy_url, models.session_token, used)
 
 
+class _BoxProxy(Protocol):
+    @property
+    def session_token(self) -> str: ...
+
+    def stop(self) -> None: ...
+
+
 class SandboxCredentialProxies:
     """The live proxies of this server process, keyed by sandbox id.
 
@@ -287,11 +319,12 @@ class SandboxCredentialProxies:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._proxies: dict[str, LocalCredentialProxy] = {}
+        self._proxies: dict[str, _BoxProxy] = {}
         self._instances: dict[str, str] = {}
         self._hosts: dict[str, str] = {}
         self._models: dict[str, BoxModels] = {}
         self._cleanups: dict[str, list[Callable[[], None]]] = {}
+        self._gates: dict[str, dict[str, GitWriteGate]] = {}
 
     def start(
         self,
@@ -312,6 +345,33 @@ class SandboxCredentialProxies:
         except BaseException:
             sock.close()
             raise
+        self._register(sandbox_id, proxy, upstreams, instance, host_id, on_stop)
+        return proxy
+
+    def start_routed(
+        self,
+        sandbox_id: str,
+        upstreams: Sequence[Upstream],
+        listener: SharedCredentialProxy,
+        *,
+        instance: str = "",
+        host_id: str | None = None,
+        on_stop: Sequence[Callable[[], None]] = (),
+    ) -> RoutedProxy:
+        """Give the box its own route and token on a shared listener."""
+        proxy = listener.add(upstreams)
+        self._register(sandbox_id, proxy, upstreams, instance, host_id, on_stop)
+        return proxy
+
+    def _register(
+        self,
+        sandbox_id: str,
+        proxy: _BoxProxy,
+        upstreams: Sequence[Upstream],
+        instance: str,
+        host_id: str | None,
+        on_stop: Sequence[Callable[[], None]],
+    ) -> None:
         with self._lock:
             previous = self._proxies.pop(sandbox_id, None)
             self._proxies[sandbox_id] = proxy
@@ -319,18 +379,23 @@ class SandboxCredentialProxies:
             self._models.pop(sandbox_id, None)
             previous_cleanups = self._cleanups.pop(sandbox_id, [])
             self._cleanups[sandbox_id] = list(on_stop)
+            self._gates[sandbox_id] = {
+                upstream.gate.repository.lower(): upstream.gate
+                for upstream in upstreams
+                if isinstance(upstream.gate, GitWriteGate)
+            }
             if host_id is not None:
                 self._hosts[host_id] = sandbox_id
         if previous is not None:
             previous.stop()
         _run_cleanups(previous_cleanups)
-        return proxy
 
     def stop(self, sandbox_id: str) -> None:
         with self._lock:
             proxy = self._proxies.pop(sandbox_id, None)
             self._instances.pop(sandbox_id, None)
             self._models.pop(sandbox_id, None)
+            self._gates.pop(sandbox_id, None)
             cleanups = self._cleanups.pop(sandbox_id, [])
             for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
                 del self._hosts[host_id]
@@ -348,6 +413,18 @@ class SandboxCredentialProxies:
         with self._lock:
             sandbox_id = self._hosts.get(host_id)
             return self._models.get(sandbox_id) if sandbox_id is not None else None
+
+    def proxied_host(self, host_id: str) -> bool:
+        """Whether *host_id* is a box whose git and models go through a proxy here."""
+        with self._lock:
+            return host_id in self._hosts
+
+    def push_gate(self, host_id: str, repository: str) -> GitWriteGate | None:
+        """The push gate of *repository*'s route in *host_id*'s box, if it has one."""
+        with self._lock:
+            sandbox_id = self._hosts.get(host_id)
+            gates = self._gates.get(sandbox_id, {}) if sandbox_id is not None else {}
+            return gates.get(repository.lower())
 
     def sandbox_ids(self, instance: str | None = None) -> list[str]:
         """Sandboxes with a live proxy here, optionally only those of one launcher instance."""
@@ -368,6 +445,33 @@ def _run_cleanups(cleanups: Sequence[Callable[[], None]]) -> None:
 
 
 PROXIES = SandboxCredentialProxies()
+
+_listeners: dict[int, SharedCredentialProxy] = {}
+_listeners_lock = threading.Lock()
+
+
+def shared_listener(port: int) -> SharedCredentialProxy:
+    """The one listener on *port* that every cluster box of this server reaches its proxy at.
+
+    It listens on all interfaces because pods reach it through a Service; each box's random
+    route and token are the lock, and a NetworkPolicy keeps other pods away.
+
+    :raises OSError: When the port cannot be bound, so the launch is refused.
+    """
+    with _listeners_lock:
+        listener = _listeners.get(port)
+        if listener is None:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("0.0.0.0", port))
+                listener = SharedCredentialProxy(sock)
+                listener.start()
+            except BaseException:
+                sock.close()
+                raise
+            _listeners[port] = listener
+        return listener
 
 
 def box_runtime_config(
@@ -424,4 +528,5 @@ __all__ = [
     "proxied_runtime_config",
     "proxy_placement",
     "repository_upstreams",
+    "shared_listener",
 ]

@@ -233,14 +233,16 @@ describe("FilesPageTree", () => {
 
     roomCopies.mockReturnValue(true);
     renderTree(listed([entry("src/a.ts")]));
-    await waitFor(() => expect(captured.tree?.rowDecoration).toBeDefined());
-    const row = { path: "src/a.ts", kind: "file" } as Parameters<
-      NonNullable<NonNullable<typeof captured.tree>["rowDecoration"]>
-    >[0];
-    expect(captured.tree!.rowDecoration!(row)).toEqual({
-      text: "Codex",
-      title: "Being changed by Codex (added by Theo)",
-    });
+    type Row = Parameters<NonNullable<NonNullable<typeof captured.tree>["rowDecoration"]>>[0];
+    const mark = (path: string) => captured.tree?.rowDecoration?.({ path, kind: "file" } as Row);
+    // In a room the tree is decorated at once, so secret-looking files read "not shared".
+    await waitFor(() =>
+      expect(mark("src/a.ts")).toEqual({
+        text: "Codex",
+        title: "Being changed by Codex (added by Theo)",
+      }),
+    );
+    expect(mark(".env")?.text).toBe("not shared");
     roomCopies.mockReturnValue(false);
     fetch.mockRestore();
   });

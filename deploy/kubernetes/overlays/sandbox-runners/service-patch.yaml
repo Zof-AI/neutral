@@ -1,0 +1,11 @@
+# Runner Pods reach the server's credential proxy on this port (credential_proxy_port).
+apiVersion: v1
+kind: Service
+metadata:
+  name: zof-neutral
+spec:
+  ports:
+    - port: 8788
+      targetPort: 8788
+      protocol: TCP
+      name: credential-proxy

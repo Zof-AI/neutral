@@ -71,13 +71,17 @@ def resolve_config_path() -> Path | None:
     return default if default.is_file() else None
 
 
-def load_server_config() -> dict[str, Any]:
+class ServerConfigError(RuntimeError):
+    """A named or present server config can't be used, so the server must not start on defaults."""
+
+
+def load_server_config(*, strict: bool = False) -> dict[str, Any]:
     """Load the resolved server config file into a dict.
 
-    :returns: The parsed mapping, or an empty dict when no config file is
-        resolved. A present-but-unreadable / malformed file logs a
-        warning and returns ``{}`` rather than crashing startup — the
-        entrypoint then falls back to env + defaults.
+    :param strict: Raise :class:`ServerConfigError` when the file can't be read or parsed, for
+        startup, where running without it would silently drop settings like ``sandbox:``.
+        Readers at request time keep the fail-open default and get ``{}`` instead.
+    :returns: The parsed mapping, or an empty dict when no config file is resolved.
     """
     path = resolve_config_path()
     if path is None:
@@ -86,9 +90,21 @@ def load_server_config() -> dict[str, Any]:
         with open(path, encoding="utf-8") as handle:
             data = yaml.safe_load(handle)
     except (OSError, yaml.YAMLError) as exc:
+        if strict:
+            reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
+            raise ServerConfigError(
+                f"server config {path} can't be read ({reason}). Fix the file or its mount, "
+                "or point ZOF_NEUTRAL_CONFIG at a readable one; the server won't start without it."
+            ) from None
         logger.warning("server config %s unreadable/invalid: %s — falling back to env", path, exc)
         return {}
+    if data is None:
+        data = {}
     if not isinstance(data, dict):
+        if strict:
+            raise ServerConfigError(
+                f"server config {path} is not a YAML mapping; the server won't start without it."
+            )
         logger.warning("server config %s is not a mapping — ignoring", path)
         return {}
     logger.info("loaded server config from %s", path)

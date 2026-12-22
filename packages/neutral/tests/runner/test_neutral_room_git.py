@@ -15,6 +15,7 @@ from zof_neutral.runner.neutral_room_git import (
     local_trial_merge,
     merge_base,
     publish,
+    push_combined,
     room_folder,
     snapshot,
     trial_merge,
@@ -958,3 +959,39 @@ def test_the_runner_refuses_a_room_folder_it_cannot_read(tmp_path, where):
             shut.chmod(0o755)
 
     assert refused.status_code == 409 and refused.json()["error"] == "room_git"
+
+
+def test_push_combined_pushes_the_reported_commit_with_its_lease(repo):
+    claude = _worktree(repo, "claude")
+    (claude / "payments" / "retry.py").write_text("def charge(order):\n    return 2\n")
+    first = _git(repo, "rev-parse", "HEAD")
+    second = asyncio.run(snapshot(claude, "refs/neutral/room/claude"))["commit"]
+    combined = asyncio.run(combine(repo, [first, second]))["commit"]
+
+    pushed = asyncio.run(push_combined(repo, combined, "neutral/room/combined"))
+    assert pushed == {"pushed": True, "reason": None}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral/room/combined") == combined
+
+    theirs = _move_remote_branch(repo, "neutral/room/combined", "theirs\n")
+    again = asyncio.run(push_combined(repo, second, "neutral/room/combined", combined))
+    assert again == {"pushed": False, "reason": "stale"}
+    assert _git(_origin(repo), "rev-parse", "refs/heads/neutral/room/combined") == theirs
+
+
+@pytest.mark.parametrize(
+    ("commit", "branch", "lease"),
+    [
+        ("not-a-sha", "neutral/room/combined", None),
+        ("a" * 40, "main", None),
+        ("a" * 40, "neutral/../main", None),
+        ("a" * 40, "neutral/room/combined", "nope"),
+    ],
+)
+def test_push_combined_refuses_bad_input(repo, commit, branch, lease):
+    with pytest.raises(RoomGitError):
+        asyncio.run(push_combined(repo, commit, branch, lease))
+
+
+def test_push_combined_refuses_a_commit_that_is_not_here(repo):
+    with pytest.raises(RoomGitError):
+        asyncio.run(push_combined(repo, "f" * 40, "neutral/room/combined"))

@@ -2446,6 +2446,7 @@ async def _auto_create_opencode_terminal(
                     server.auth_secret,
                     xdg_data_home=server.xdg_data_home,
                     xdg_config_home=server.xdg_config_home,
+                    bridge_dir=server.bridge_dir,
                 ),
                 env_unset=await _relay_env_unset(model_relay),
                 scrollback=100_000,

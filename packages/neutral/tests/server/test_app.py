@@ -778,10 +778,10 @@ async def test_branding_snapshot_performs_no_request_time_io_or_decode(
     original_image_open = Image.open
     resolved_logo = logo.resolve()
 
-    def _counted_load() -> dict[str, object]:
+    def _counted_load(*, strict: bool = False) -> dict[str, object]:
         nonlocal config_loads
         config_loads += 1
-        return original_load()
+        return original_load(strict=strict)
 
     def _counted_read_bytes(path: Path) -> bytes:
         nonlocal logo_reads

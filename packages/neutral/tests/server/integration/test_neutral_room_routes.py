@@ -1407,9 +1407,10 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
     counts = {"files": 2, "added": 7, "removed": 1}
     agent = {"key": "codex", "name": "Codex", "working": False, **counts}
     oks = []
+    withheld: tuple[str, ...] = ()
 
     async def preview(self, app, conv):
-        return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1")
+        return LocalWork("/work", "0" * 40, "c" * 40, "main", (agent,), counts, "ok-1", withheld)
 
     async def start(self, app, conv, actor, confirmed=None, message=None):
         oks.append((confirmed, message))
@@ -1429,8 +1430,14 @@ async def test_the_owner_previews_then_confirms_a_land_without_zof(
             "running": False,
             "agents": [agent],
             "message": "Land work from Codex",
+            "withheld": [],
             **counts,
         }
+        # Secret-looking files the agents changed are named, since Land leaves them out.
+        withheld = (".env", "secrets/prod.key")
+        named = await client.post(f"{base}/land/preview", headers=cookies["admin"])
+        assert named.status_code == 200, named.text
+        assert named.json()["withheld"] == [".env", "secrets/prod.key"]
         ok = {"confirm": "ok-1"}
         # An agent can't OK unchecked work with its person's sign-in, nor with the token a
         # runner or command-line tool holds for them, nor can a member.
