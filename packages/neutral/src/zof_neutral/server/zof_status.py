@@ -1,8 +1,9 @@
 """Whether this workspace is connected to a Zof company, for the home "Tests" section.
 
 Reads ``GET /internal/neutral/workspaces/{workspace}`` on the Control Plane with the same
-client and credential as the repository check. Only a valid 200 is ``connected`` and only
-404 ``workspace_not_bound`` is ``not_connected``. A timeout, 429, 5xx, an unexpected status
+client and credential as the repository check. Only a valid 200 is ``connected``; only
+404 ``workspace_not_bound``, or a server set up for Zof with no credential yet, is
+``not_connected``. A timeout, 429, 5xx, an unexpected status
 or a bad body is ``couldnt_check``: Zof's state is unknown, never shown as not connected.
 ``connected`` stays ``True`` only for ``state == "connected"``, for callers that predate
 ``state``.
@@ -21,12 +22,15 @@ from pydantic import BaseModel
 
 from zof_neutral.db.db_models import current_workspace_id
 from zof_neutral.server.zof_console_connection import console_origin
+from zof_neutral.server.zof_instance_credential import enrollment_blocker
 from zof_neutral.server.zof_repository_binding import (
     _COULDNT_CHECK_STATUS,
     _TIMEOUT_SECONDS,
+    CONTROL_PLANE_URL_ENV,
     ControlPlaneRepositories,
     RepositoryLookup,
     _TooLarge,
+    _valid_origin,
     lookup_from_env,
 )
 
@@ -169,10 +173,24 @@ def _waiting(answer: ZofStatus, remaining: float) -> ZofStatus:
     return answer.model_copy(update=update)
 
 
+def _can_connect() -> bool:
+    """Zof is set up here but has no credential yet, so an admin can start the connect flow."""
+    origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()
+    return (
+        _valid_origin(origin)
+        and configured_console_origin() is not None
+        and enrollment_blocker() in (None, "credential_store_not_configured")
+    )
+
+
 async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
     """The current workspace's connection, reused for 30 s per Control Plane and workspace."""
     lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
+        if _can_connect():
+            return ZofStatus(
+                connected=False, state="not_connected", reason="instance_not_connected"
+            )
         return ZofStatus(connected=False, state="not_configured", reason="not_configured")
     answer, _ = await workspace_binding(lookup, current_workspace_id())
     return answer

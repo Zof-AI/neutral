@@ -15,7 +15,7 @@ import { ZofConnectAction } from "./ThirdEyeInviteCard";
 // Pill look on a 44px touch target, as on the invite card.
 const PILL = "min-h-11 rounded-full px-4 text-sm font-medium";
 
-function Failure({ code }: { code: string }) {
+export function ZofConnectFailure({ code }: { code: string }) {
   if (code === "forbidden") {
     return <>Only an admin can connect Zof.</>;
   }
@@ -90,7 +90,7 @@ export function ConnectToZof({ isAdmin }: { isAdmin: boolean | null }) {
     <div className="flex flex-wrap items-center gap-2">
       {failed && (
         <p role="alert" className="text-sm text-muted-foreground">
-          <Failure code={failed} />
+          <ZofConnectFailure code={failed} />
         </p>
       )}
       <Button className={PILL} disabled={busy} onClick={() => void connect()}>

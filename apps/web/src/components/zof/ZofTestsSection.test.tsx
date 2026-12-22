@@ -262,6 +262,13 @@ describe("ZofTestsSection", () => {
     await waitFor(() => expect(document.activeElement).toBe(card));
   });
 
+  it("offers Connect, not the setup guide, on a server set up for Zof with no credential yet", async () => {
+    answer(200, { connected: false, state: "not_connected", reason: "instance_not_connected" });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Connect to Zof" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Connect Zof" })).toBeNull();
+  });
+
   it("sends a self-hosted server's viewer to the setup guide", async () => {
     answer(200, { connected: false, state: "not_configured" });
     renderSection("home", []);
