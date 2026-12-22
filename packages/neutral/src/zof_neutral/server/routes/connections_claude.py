@@ -94,11 +94,12 @@ def create_claude_key_router(auth_provider: AuthProvider | None) -> APIRouter:
         server_credential = server.kind if server is not None else None
         # So New session can say so before a sandbox is asked for.
         without_claude: list[str | None] = []
-        for config in getattr(sandbox, "configs", ()) if sandbox is not None else ():
-            # A sandbox setting that can't be read is reported at launch, not here.
-            with contextlib.suppress(Exception):
-                if await box_lacks_claude(config, sandbox, user_id):
-                    without_claude.append(config.provider)
+        if sandbox is not None:
+            for config in getattr(sandbox, "configs", ()):
+                # A sandbox setting that can't be read is reported at launch, not here.
+                with contextlib.suppress(Exception):
+                    if await box_lacks_claude(config, sandbox, user_id):
+                        without_claude.append(config.provider)
         found: ClaudeKeys | None = getattr(request.app.state, "claude_keys", None)
         if found is None or not found.enabled(user_id):
             return {
