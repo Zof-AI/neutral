@@ -7,51 +7,52 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
+
+Update the server and every host together: the command policies need both.
+
+### Upgrade notes
+
+- Until a host is updated, a command policy asks before every terminal command
+  an agent submits there. The approval card shows the text that was sent, or
+  says that the host needs an update. Terminal commands sent in the background
+  are refused.
+- An updated host on an older server works as before, without the new terminal
+  checks.
+- Command policies ask more often than before, so an unattended run may wait
+  for an approval. This includes `blast_radius` with `gate_pushes: false`.
+
+### Added
+
+- The Tests page shows the plan and its cost before a test starts, with Start
+  and Cancel. In a room, only the person who asked sees a plan that is waiting.
+- When an agent in use isn't fully checked by a command policy, the policy form
+  and the session say so, for the agents it may start too.
+- CEL rules can read every command a call would run as
+  `event.data.shell_commands`. Existing rules keep working.
+
 ### Fixed
 
-- OpenCode's approval card shows the exact command that will run, with its
-  operators (`&&`, `||`, `;`, `|`), instead of a list of its parts. When the
-  exact command isn't known, the card says so. Policies check both the exact
-  command and its parts, and the stricter answer wins.
-- Approval cards show hidden and text-direction characters as their codes.
-- An approval card for a long command opens in full before it can be approved;
-  it no longer ends silently after 1,024 characters.
-- The shell command policies (`blast_radius`, GitHub, GitLab and working
-  directory) also judge each command nested in another, for example in a
-  subshell, a loop or `bash -c`, and the strictest answer wins. No answer is
-  weaker than before. See "How shell commands are read" in
-  [docs/POLICIES.md](docs/POLICIES.md) for what isn't covered.
-- These policies now ask before running a command they can't fully read, or a
-  shell that runs piped text (`… | sh`). `blast_radius` does so even with
-  `gate_pushes: false`, so an unattended run may wait for an approval.
-- CEL rules can read the nested commands as `event.data.shell_commands`.
-  Existing rules see the same command text as before.
-- The shell command policies now also see commands from Qwen Code, Devin,
-  Copilot, Antigravity and any ACP agent that declares it runs a command, and
-  text typed into a terminal with `sys_terminal_send`.
-  [docs/POLICIES.md](docs/POLICIES.md) lists which agents are checked before a
-  command runs.
-- These policies judge every argument that may hold a command, joined with its
-  arguments, and ask when one can't be read or isn't known. An ACP call of an
-  unknown kind asks only when it carries a command.
-- A command typed into a terminal in several sends is judged whole when it is
-  submitted, and runs only if nothing on the line changed since. Keys that
-  submit nothing, such as arrows, no longer ask. Approval
-  cards and reasons no longer show text typed into a terminal. With a server
-  too old to check this, a host types sends as before.
-- When an agent in use isn't fully checked, the policy form says what the
-  policy can't do. So does the start of a session, in the app and the terminal,
-  if a policy on commands applies to it. Agents a session may start count too,
-  and a line that appears during a session is shown below the latest message.
-- A command inside JSON text, such as `{"command": "…"}`, is judged as that
-  command. An ACP call without a kind that looks like a shell call but shows no
-  command asks.
-- Codex command approvals keep argument quotes, and Hermes ones keep line
-  breaks.
-- Claude Code with no Claude key is refused before a Docker or Kubernetes
-  sandbox is made. New session says so before you send, with a link to add one.
-- A failed sandbox launch shows one open message, and the files panel and the
-  composer stop loading.
+- Approval cards show the exact command that will run, or say that it isn't
+  known. Hidden characters are shown as codes, and a long command opens in full
+  before it can be approved.
+- The command policies (`blast_radius`, GitHub, GitLab and working directory)
+  read commands more completely, cover more agents and terminals, and ask when
+  they can't read a command in full.
+  [docs/POLICIES.md](docs/POLICIES.md) lists what is checked for each agent.
+- Text typed into a terminal no longer appears on approval cards, except for a
+  host that needs an update. When what is on the terminal's line isn't known,
+  the card says so and how to clear it (Ctrl-C).
+- When every Docker sandbox is in use, a new or waking session takes the place
+  of the one idle longest. Its files are kept, its programs stop, and its next
+  message starts it again. If none can be stopped, the session says so and you
+  can try again. Archiving a session always stops its sandbox, and asks first
+  if it has a timer.
+- The website card on the Tests page lists only website routines, and shows
+  each result once: the status, the steps passed and the step that failed.
+- Claude Code with no Claude key is refused before a sandbox is made. New
+  session says so first, with a link to add a key.
+- A failed sandbox launch shows one message, and loading stops.
 - When New session skips your usual agent, it names the agent, the machine and
   the reason.
 
@@ -69,6 +70,8 @@ Unreleased until it ships to `main`.
 
 ### Fixed
 
+- The check before the sandbox launcher starts an agent now also covers virtual
+  environments made with Debian's or Ubuntu's Python.
 - When Zof refuses a linked account, Neutral says why and what to do (link
   again, turn on two-step sign-in, approved networks, or ask your admin). The
   live view stops retrying, and the cached Zof token is dropped.
