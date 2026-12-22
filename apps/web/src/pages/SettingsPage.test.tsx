@@ -2421,11 +2421,16 @@ describe("SettingsPage", () => {
 
   it("offers the Zof workspace connection on its advertised integrations page", async () => {
     mocks.enabledConnections = ["zof"];
-    mocks.authenticatedFetch.mockResolvedValueOnce(
-      Response.json({ enabled: true, connected: false }),
+    mocks.authenticatedFetch.mockImplementation(async (url: string) =>
+      url === "/v1/connections/zof/status"
+        ? Response.json({ enabled: true, connected: false })
+        : url === "/v1/zof/status"
+          ? Response.json({ connected: false, state: "not_configured" })
+          : undefined,
     );
     renderPage("/settings/integrations");
     expect(await screen.findByRole("button", { name: "Connect Zof workspace" })).toBeTruthy();
+    expect(screen.queryByText("Zof for this workspace")).toBeNull();
     expect(
       screen.getByText(
         "Connect your Zof account to ask about workspace data you can read. Your workspace answers are private. Only you can open them in chat.",

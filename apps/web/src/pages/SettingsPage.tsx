@@ -106,6 +106,7 @@ import {
   UPDATE_MODE_ENTRY,
   UPDATE_MODE_LABELS,
 } from "@/pages/settings/search/catalog/updates";
+import { ZofCompanyConnection } from "./settings/ZofCompanyConnection";
 import { ZofWorkspaceConnection } from "./settings/ZofWorkspaceConnection";
 import { SettingsEntryLabel, SettingsItem } from "@/pages/settings/search/SettingsItem";
 import {
@@ -1685,7 +1686,8 @@ function SandboxAccounts({
         {providers.map((provider) => {
           const Panel = CONNECTION_PANELS[provider];
           return Panel ? (
-            <div key={provider}>
+            <div key={provider} className={provider === "zof" ? "space-y-4" : undefined}>
+              {provider === "zof" && <ZofCompanyConnection />}
               <Panel configured={configured.includes(provider)} />
             </div>
           ) : null;

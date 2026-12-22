@@ -262,6 +262,39 @@ describe("ZofTestsSection", () => {
     await waitFor(() => expect(document.activeElement).toBe(card));
   });
 
+  it("offers Connect, not the setup guide, on a server set up for Zof with no credential yet", async () => {
+    answer(200, { connected: false, state: "not_connected", reason: "instance_not_connected" });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Connect to Zof" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Connect Zof" })).toBeNull();
+  });
+
+  it("tells an admin to set the credential cipher instead of offering a Connect that fails", async () => {
+    answer(200, {
+      connected: false,
+      state: "not_connected",
+      reason: "credential_store_not_configured",
+    });
+    renderSection();
+    expect(await screen.findByText(/ZOF_NEUTRAL_CREDENTIAL_CIPHER/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See the setup guide" }).getAttribute("href")).toMatch(
+      /zof-setup\.md$/,
+    );
+    expect(screen.queryByRole("button", { name: "Connect to Zof" })).toBeNull();
+  });
+
+  it("still lets a member ask an admin when the credential store is missing", async () => {
+    admin.value = false;
+    answer(200, {
+      connected: false,
+      state: "not_connected",
+      reason: "credential_store_not_configured",
+    });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Ask an admin to connect Zof" })).toBeTruthy();
+    expect(screen.queryByText(/ZOF_NEUTRAL_CREDENTIAL_CIPHER/)).toBeNull();
+  });
+
   it("sends a self-hosted server's viewer to the setup guide", async () => {
     answer(200, { connected: false, state: "not_configured" });
     renderSection("home", []);

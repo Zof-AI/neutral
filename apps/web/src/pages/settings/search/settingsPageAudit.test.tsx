@@ -141,6 +141,7 @@ const SHARING_BODY = {
 
 const ROUTES: readonly SettingsRoute[] = [
   { url: "/v1/me", body: { user_id: "alice", is_admin: true } },
+  { url: "/v1/zof/status", body: { connected: false, state: "not_configured" } },
   {
     url: "/v1/agents",
     body: { object: "list", data: [{ ...MANAGED_AGENT }], has_more: false, last_id: null },
@@ -449,6 +450,8 @@ const TITLES_LOADED = "0 / 500 characters";
 const TITLES_SAVED = "16 / 500 characters";
 const TITLES_FAILED = "Couldn't load your title instructions.";
 const NO_CONNECTIONS = "The server lists no GitHub or Databricks connection.";
+const ZOF_NOT_SET_UP =
+  "Zof isn't set up on this server, so there's no workspace connection to show.";
 
 /** A managed MCP service as the registry lists it. */
 function service(id: string, title: string, auth: string, connected: boolean) {
@@ -546,6 +549,7 @@ const NO_ACCOUNTS = {
   "github-connection": NO_CONNECTIONS,
   "databricks-connection": NO_CONNECTIONS,
   "zof-workspace-connection": NO_CONNECTIONS,
+  "zof-company-connection": NO_CONNECTIONS,
 } as const;
 const APPS_TAB_HIDES = { "mcp-servers": ON_MCP, "connectors-off": "connectors are on" } as const;
 const MCP_TAB_HIDES = { connectors: ON_APPS, "connectors-off": "connectors are on" } as const;
@@ -614,7 +618,7 @@ function integrationScenario({
       answer("/v1/connections/zof/status", zof),
     ],
     ready,
-    hides: { ...ACCOUNTS_SHOWN, ...hides },
+    hides: { ...ACCOUNTS_SHOWN, "zof-company-connection": ZOF_NOT_SET_UP, ...hides },
     states: { ...SEVERAL_TABS, ...states },
   };
 }
@@ -1288,6 +1292,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "zof-company-connection": ZOF_NOT_SET_UP,
       ...ACCOUNTS_SHOWN,
     },
     states: { ...SEVERAL_TABS, "zof-workspace-connection": ["awaiting setup"] },
@@ -1300,6 +1305,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     hides: {
       "github-connection": NO_CONNECTIONS,
       "databricks-connection": NO_CONNECTIONS,
+      "zof-company-connection": ZOF_NOT_SET_UP,
       ...ACCOUNTS_SHOWN,
     },
     routes: [
@@ -1319,6 +1325,30 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       userEvent.click(await screen.findByRole("button", { name: "Connect Zof workspace" })),
     ready: ["Open Zof Console"],
     states: { ...SEVERAL_TABS, "zof-workspace-connection": ["awaiting approval"] },
+  },
+  {
+    section: "integrations",
+    scenario: "web › Zof set up, this workspace not connected yet",
+    path: "/settings/integrations?tab=accounts",
+    info: { enabled_connections: ["zof"] },
+    hides: {
+      "github-connection": NO_CONNECTIONS,
+      "databricks-connection": NO_CONNECTIONS,
+      ...ACCOUNTS_SHOWN,
+    },
+    routes: [
+      { url: "/v1/connections/zof/status", body: { enabled: true, connected: false } },
+      {
+        url: "/v1/zof/status",
+        body: { connected: false, state: "not_connected", reason: "instance_not_connected" },
+      },
+    ],
+    ready: ["Connect this workspace to Zof", "Connect Zof workspace"],
+    states: {
+      ...SEVERAL_TABS,
+      "zof-workspace-connection": ["not connected"],
+      "zof-company-connection": ["can connect"],
+    },
   },
   { section: "shortcuts", scenario: "web", ready: ["Speed up common actions with the keyboard."] },
   {
