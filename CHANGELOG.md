@@ -43,6 +43,11 @@ Unreleased until it ships to `main`.
   if a policy on commands applies to it.
   Agents a session may start count too, and a line that
   appears during a session is shown below the latest message.
+  cards and reasons no longer show text typed into a terminal. With a server
+  too old to check this, a host types sends as before.
+- A command inside JSON text, such as `{"command": "…"}`, is judged as that
+  command. An ACP call without a kind that looks like a shell call but shows no
+  command asks.
 - Codex command approvals keep argument quotes, and Hermes ones keep line
   breaks.
 

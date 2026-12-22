@@ -66,6 +66,8 @@ async def test_version_returns_source_of_truth_version(
     # "version" key must be present — a missing key means the UI's
     # fetchVersion() falls back to "unknown" in every bug report.
     assert "version" in body
+    # Without this name a runner types terminal sends unchecked, as for an older server.
+    assert "terminal_line" in body["capabilities"]
     assert body["version"] == VERSION, (
         f"Expected version {VERSION!r} from zof_neutral.version.VERSION, got {body['version']!r}."
     )

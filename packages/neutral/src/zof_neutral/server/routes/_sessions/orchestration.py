@@ -529,6 +529,7 @@ from zof_neutral.telemetry.installation_id import get_installation_id as _get_in
 from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_session_surface
 from zof_neutral.terminal_line import (
     TERMINAL_LINE_KEY,
+    TERMINAL_LINE_METHOD,
     TERMINAL_LINE_PARAM,
     TerminalLine,
     is_terminal_send,
@@ -15719,6 +15720,48 @@ async def _child_session_summaries_from_conversations(
     ]
 
 
+def _pending_terminal_line(request_state: str) -> dict[str, object] | None:
+    """Return the line a waiting approval was asked with; the retry checks the rest."""
+    try:
+        elicitation_id = json.loads(request_state).get("elicitation_id")
+    except (ValueError, AttributeError):
+        return None
+    pending = _pending_policy_ask_writes.get(elicitation_id) if elicitation_id else None
+    return pending.terminal_line if pending is not None else None
+
+
+async def _ask_runner_for_line(
+    session_id: str,
+    runner_router: RunnerRouter | None,
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> dict[str, object]:
+    """
+    Ask the runner what a terminal send adds to, for a caller that isn't the runner.
+
+    :returns: The line; an unknown one when the runner is away or too old to say.
+    """
+    from zof_neutral.runtime import get_runner_client
+
+    client = await _get_runner_client(session_id, runner_router) or get_runner_client()
+    answer: object = None
+    if client is not None:
+        try:
+            response = await client.post(
+                f"/v1/sessions/{session_id}/mcp/execute",
+                json={
+                    "method": TERMINAL_LINE_METHOD,
+                    "params": {"name": tool_name, "arguments": arguments},
+                },
+                timeout=10.0,
+            )
+            answer = response.json()
+        except (httpx.HTTPError, ConnectionError, ValueError) as exc:
+            _logger.warning("Runner didn't say what is on a terminal's line: %s", exc)
+    line = answer.get("result") if isinstance(answer, dict) else None
+    return TerminalLine.from_wire(line).to_wire()
+
+
 async def _handle_mcp_tools_call(
     rpc_id: int | str | None,
     session_id: str,
@@ -15854,6 +15897,11 @@ async def _handle_mcp_tools_call(
     line_content: dict[str, Any] = {}
     if raw_line is not None and request is not None and runner_authorized(request, conv):
         line_content[TERMINAL_LINE_KEY] = raw_line
+    elif is_terminal_send(namespaced_name):
+        asked_with = _pending_terminal_line(request_state_str) if request_state_str else None
+        line_content[TERMINAL_LINE_KEY] = asked_with or await _ask_runner_for_line(
+            session_id, runner_router, namespaced_name, arguments
+        )
     # The runner types a terminal send only on the line it was judged with.
     judged_line: dict[str, Any] = (
         {
@@ -16135,6 +16183,7 @@ async def _handle_mcp_tools_call(
                 state_updates=call_result.state_updates,
                 set_labels=call_result.set_labels,
                 from_mcp=True,
+                terminal_line=line_content.get(TERMINAL_LINE_KEY),
                 connector=connector_asks,
                 reviewed_arguments=arguments,
                 transformed_arguments=cast("dict[str, object] | None", call_result.data),

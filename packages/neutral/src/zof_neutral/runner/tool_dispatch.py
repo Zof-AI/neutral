@@ -8687,7 +8687,7 @@ async def execute_tool(
     :param request_compaction: Queue compaction for the calling session once its
         current turn finishes; unavailable when the runner cannot schedule it.
     :param judged_terminal_line: The line this terminal send was allowed with, as the
-        server gave it back.
+        server gave it back, or ``ANY_LINE`` for a server too old to.
     :param call_id: The harness's tool call ID, when the caller has one; the
         journal tools key their writes on it.
     :param invocation_id: The harness's output item ID for this call (see
@@ -10020,7 +10020,9 @@ async def _execute_terminal_tool(
         workspace=runner_workspace,
         conversation_id=conversation_id,
         judged_terminal_line=(
-            None if judged_terminal_line is None else TerminalLine.from_wire(judged_terminal_line)
+            judged_terminal_line
+            if judged_terminal_line is None or isinstance(judged_terminal_line, TerminalLine)
+            else TerminalLine.from_wire(judged_terminal_line)
         ),
     )
 

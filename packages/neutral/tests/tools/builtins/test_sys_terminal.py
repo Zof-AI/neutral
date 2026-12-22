@@ -938,7 +938,7 @@ async def test_unknown_line_is_allowed_only_as_it_was(
     nobody = dataclasses.replace(ctx, judged_terminal_line=UNKNOWN_LINE)
     assert "nothing was sent" in (await _send(registry, enter, nobody))["error"]
     now = _allowed(registry, ctx, enter)
-    assert await _send(registry, enter, now) == {"status": "sent"}
+    assert (await _send(registry, enter, now))["status"] == "sent"
 
 
 @pytest.mark.parametrize("text", ["ls", "a" * 9000 + "\nls"])
@@ -984,7 +984,18 @@ async def test_line_is_unknown_after_a_failed_send(
     ("typed", "line"),
     [
         (b"l", TerminalLine(None, mark=1)),
-        (b"ls\r", EMPTY_LINE),
+        (b"\r", EMPTY_LINE),
+        (b" -l\r", EMPTY_LINE),
+        (b" -x\x7fl\r", EMPTY_LINE),
+        (b"\x03", EMPTY_LINE),
+        (b" 'a\r", TerminalLine(None, mark=1)),
+        (b" \\\r", TerminalLine(None, mark=1)),
+        (b" 'a\rb'\r", TerminalLine(None, mark=1)),
+        (b" 'a\rb'\r\x03", EMPTY_LINE),
+        (b"\t\r", TerminalLine(None, mark=1)),
+        (b"\x1b[A\r", TerminalLine(None, mark=1)),
+        (b"\x1b[200~echo '\r", TerminalLine(None, mark=1)),
+        (b"\xff\r", TerminalLine(None, mark=1)),
         (b"\x1b[I", TerminalLine(("ls",))),
         (b"\x1b[<0;12;3M", TerminalLine(("ls",))),
     ],
@@ -995,6 +1006,34 @@ async def test_line_a_person_typed_on_is_unknown(
     shell.line = TerminalLine(("ls",))
     shell.note_typed_by_person(typed)
     assert shell.line == line
+
+
+async def test_person_typing_key_by_key_is_followed_without_keeping_the_text(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    for key in "echo 'hunter2":
+        shell.note_typed_by_person(key.encode())
+    assert "hunter2" not in repr(shell)
+    assert "hunter2" not in str(_line_for(registry, ctx, {**_TARGET, "text": "ls"}))
+    shell.note_typed_by_person(b"\r")
+    assert shell.line.parts is None
+    shell.note_typed_by_person(b"\x03")
+    for key in (b"l", b"s", b"\r"):
+        shell.note_typed_by_person(key)
+    assert shell.line == EMPTY_LINE
+
+
+async def test_enter_does_not_empty_an_unknown_line_but_interrupt_does(
+    registry: TerminalRegistry, ctx: ToolContext, shell: TerminalInstance
+) -> None:
+    shell.note_typed_by_person(b"\x1b[A")
+    call = {**_TARGET, "text": "ls"}
+    result = await _send(registry, call, _allowed(registry, ctx, call))
+    assert result["status"] == "sent"
+    assert "C-c" in result["note"]
+    assert shell.line.parts is None
+    await _send(registry, {**_TARGET, "keys": "C-c"}, ctx)
+    assert shell.line == EMPTY_LINE
 
 
 def test_line_of_a_terminal_that_is_not_there_is_unknown(
