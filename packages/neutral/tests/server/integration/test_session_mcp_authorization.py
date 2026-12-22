@@ -174,7 +174,7 @@ async def test_mcp_crud_requires_owner(
     created = await client.post(url, headers=headers, json=config)
     assert created.status_code == (200 if level == LEVEL_OWNER else 403), created.text
     if level != LEVEL_OWNER:
-        assert "needs owner permission" in created.text
+        assert "Only this session's owner can do this" in created.text
         assert await _download_bundle(client, session_id) == before
         seeded = await client.post(url, headers=_OWNER, json=config)
         assert seeded.status_code == 200, seeded.text
@@ -185,7 +185,7 @@ async def test_mcp_crud_requires_owner(
     )
     assert updated.status_code == (200 if level == LEVEL_OWNER else 403), updated.text
     if level != LEVEL_OWNER:
-        assert "needs owner permission" in updated.text
+        assert "Only this session's owner can do this" in updated.text
         assert await _download_bundle(client, session_id) == before
 
     listed = await client.get(url, headers=headers)
@@ -198,7 +198,7 @@ async def test_mcp_crud_requires_owner(
     deleted = await client.delete(f"{url}/service", headers=headers)
     assert deleted.status_code == (204 if level == LEVEL_OWNER else 403), deleted.text
     if level != LEVEL_OWNER:
-        assert "needs owner permission" in deleted.text
+        assert "Only this session's owner can do this" in deleted.text
         assert await _download_bundle(client, session_id) == before
     listed = await client.get(url, headers=headers)
     assert listed.status_code == 200, listed.text
@@ -223,7 +223,7 @@ async def test_shared_stdio_policy_preserves_owner_only_removal(
         expected = (
             "stdio MCP servers are not permitted"
             if level == LEVEL_OWNER
-            else "needs owner permission"
+            else "Only this session's owner can do this"
         )
         assert expected in response.text
         assert await _download_bundle(client, session_id) == initial
@@ -250,7 +250,7 @@ async def test_agent_creator_still_needs_session_ownership(
             method, path, headers=headers, json=_mcp_config("http", changed=True)
         )
         assert response.status_code == 403, response.text
-        assert "needs owner permission" in response.text
+        assert "Only this session's owner can do this" in response.text
         assert await _download_bundle(client, session_id) == initial
     replaced = await client.put(
         f"/v1/sessions/{session_id}/agent",
@@ -258,7 +258,7 @@ async def test_agent_creator_still_needs_session_ownership(
         files={"bundle": ("agent.tar.gz", _bundle(prompt="Changed."), "application/gzip")},
     )
     assert replaced.status_code == 403, replaced.text
-    assert "needs owner permission" in replaced.text
+    assert "Only this session's owner can do this" in replaced.text
     assert await _download_bundle(client, session_id) == initial
 
 
