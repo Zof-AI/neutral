@@ -140,6 +140,8 @@ class RunResult(BaseModel):
     report_url: str | None = None
     failures: list[str] = Field(default_factory=list)
     more: str | None = None
+    # A person did a step: Zof doesn't count it as a pass, but the run did get to its end.
+    helped: Literal[True] | None = None
     code: str | None = None
 
 
@@ -528,6 +530,7 @@ def _result(result: dict[str, Any], console: str) -> RunResult:
         status_word=word,
         summary=_text(" ".join(sentences[:shown])) or "",
         steps=steps,
+        helped=True if result.get("status") == "passed_with_assist" else None,
         report_url=_console_link(result.get("report_url"), console),
         failures=failures,
         more=_text(" ".join(sentences[shown:])),

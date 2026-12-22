@@ -86,6 +86,31 @@ describe("a room's Zof run and its posted result", () => {
     expect(bubblesEqual(done[0]!, cards(buildBubbles(after, null, cache))[0]!)).toBe(true);
   });
 
+  it("gives each of two runs its own result", () => {
+    const of = (id: string, resource_type: string, run: string, resource: object) =>
+      ({
+        ...item(id, resource_type, { ...resource, run_id: run }),
+        resource_id: run,
+      }) as ConversationItem;
+    const bubbles = cards(
+      buildBubbles(
+        itemsToBlocks(
+          [
+            of("i_a", "zof_test_run", "jrun_a", { label: "A" }),
+            of("i_b", "zof_test_run", "jrun_b", { label: "B" }),
+            of("i_b2", "zof_test_result", "jrun_b", { state: "passed", summary: "B passed." }),
+          ],
+          "room-1",
+        ),
+        null,
+      ),
+    );
+    expect(bubbles).toHaveLength(2);
+    expect(bubbles[0]).toMatchObject({ itemId: "i_a", run: { label: "A" } });
+    expect(bubbles[0]).not.toHaveProperty("posted");
+    expect(bubbles[1]).toMatchObject({ itemId: "i_b", posted: { summary: "B passed." } });
+  });
+
   it("shows the posted result by itself when the start isn't loaded", () => {
     const bubbles = cards(buildBubbles(itemsToBlocks([posted], "room-1"), null));
     expect(bubbles).toMatchObject([{ itemId: "i_result", run: { kind: "result" } }]);

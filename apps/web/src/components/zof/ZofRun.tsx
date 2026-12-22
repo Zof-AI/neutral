@@ -40,30 +40,44 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
 const RESULT_LOOK = {
   passed: { icon: CheckCircle2Icon, word: "Passed", tone: "text-success" },
   failed: { icon: CircleAlertIcon, word: "Failed", tone: "text-destructive" },
+  helped: { icon: CircleAlertIcon, word: "Passed with help", tone: "text-warning" },
   unknown: { icon: CircleHelpIcon, word: "Result unclear", tone: "text-muted-foreground" },
 } as const;
 
+function resultLook(result: ZofRunResult): keyof typeof RESULT_LOOK {
+  if (result.state === "passed" || result.state === "failed") return result.state;
+  return result.helped ? "helped" : "unknown";
+}
+
+const resultWord = (result: ZofRunResult) =>
+  result.statusWord ?? RESULT_LOOK[resultLook(result)].word;
+
+const stepsPassed = ({ steps }: ZofRunResult) =>
+  steps && `${steps.passed} of ${steps.total} steps passed`;
+
+/** What a screen reader hears when a watched run finishes. */
+function announcementOf(label: string, result: ZofRunResult): string {
+  const facts = result.summary || (stepsPassed(result) ? `${stepsPassed(result)}.` : "");
+  return `${label}: ${resultWord(result)}. ${facts}`.trim();
+}
+
 /** How a run ended: Zof's word for it, one sentence, steps passed, then the step that failed. */
 function RunResultSummary({ result }: { result: ZofRunResult }) {
-  const state = result.state === "running" ? "unknown" : result.state;
-  const { icon: Icon, word, tone } = RESULT_LOOK[state];
+  const look = resultLook(result);
+  const { icon: Icon, tone } = RESULT_LOOK[look];
   const [failure, ...otherFailures] = result.failures;
   return (
     <div
       className="flex min-w-0 flex-col items-start gap-2 text-sm"
       data-testid="zof-run-result"
-      data-tone={state}
+      data-tone={look}
     >
       <p className="flex items-center gap-2 text-base font-medium">
         <Icon aria-hidden="true" className={cn("size-5 shrink-0", tone)} />
-        {result.statusWord ?? word}
+        {resultWord(result)}
       </p>
       {result.summary && <p className="break-words">{result.summary}</p>}
-      {result.steps && (
-        <p className="text-muted-foreground">
-          {`${result.steps.passed} of ${result.steps.total} steps passed`}
-        </p>
-      )}
+      {result.steps && <p className="text-muted-foreground">{stepsPassed(result)}</p>}
       {failure && <p className="break-words text-muted-foreground">{failure}</p>}
       {(result.more || result.code || otherFailures.length > 0) && (
         <details className="w-full text-muted-foreground">
@@ -107,6 +121,12 @@ export function ZofRunWatch({
   const onLiveEnded = useCallback(() => setLiveEnded(true), []);
   const result = posted ?? read;
   const finished = result !== null && result.state !== "running";
+  const title = label ?? "Zof test";
+  // Set once, when a run being watched finishes; a result that was already there isn't news.
+  const [announced, setAnnounced] = useState<string | null>(finished ? "" : null);
+  useEffect(() => {
+    if (finished) setAnnounced((said) => said ?? announcementOf(title, result));
+  }, [finished, result, title]);
 
   useEffect(() => {
     if (finished) return;
@@ -135,7 +155,10 @@ export function ZofRunWatch({
 
   return (
     <div className="flex flex-col gap-3" data-testid="zof-run-watch">
-      <p className="text-sm font-medium">{label ?? "Zof test"}</p>
+      <p className="text-sm font-medium">{title}</p>
+      <p role="status" className="sr-only" data-testid="zof-run-announcement">
+        {announced}
+      </p>
       {!finished && !liveEnded && runKind === "routine" && (
         <ZofLiveView
           runId={runId}
@@ -186,15 +209,11 @@ export function ZofRunAnswerView({
     setBusy(false);
   };
 
+  // In a room the server posts the run's own card, so this one only says it started.
+  if (answer.outcome === "started" && sessionId !== null)
+    return <p className="text-sm">{answer.message}</p>;
   if (answer.outcome === "started" && answer.runId && answer.runKind)
-    return (
-      <ZofRunWatch
-        runId={answer.runId}
-        runKind={answer.runKind}
-        label={answer.label}
-        sessionId={sessionId}
-      />
-    );
+    return <ZofRunWatch runId={answer.runId} runKind={answer.runKind} label={answer.label} />;
   const approve = answer.missing.find((m) => m.code === "needs_approval")?.fixUrl ?? null;
   return (
     <div className="flex flex-col gap-3" data-testid={`zof-run-${answer.outcome}`}>
@@ -257,6 +276,7 @@ function routineFacts(routine: ZofRoutine): string {
     routine.site,
     routine.environment && ENVIRONMENTS[routine.environment],
     routine.lastResult ? `Last run: ${routine.lastResult}` : "Not run yet",
+    !routine.canRun && "No saved steps yet",
     routine.paused && "Schedule paused",
   ]
     .filter(Boolean)
@@ -311,7 +331,10 @@ export function ZofRunLauncher({ kind }: { kind: ZofRunKind }) {
     gcTime: 0,
     retry: false,
   });
-  const routines = (list?.routines ?? []).filter((r) => r.canRun && r.target !== "desktop");
+  // One with only a plan can start too, so it stays, after those with saved steps.
+  const routines = (list?.routines ?? [])
+    .filter((r) => r.target !== "desktop")
+    .sort((a, b) => Number(b.canRun) - Number(a.canRun));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -339,9 +362,7 @@ export function ZofRunLauncher({ kind }: { kind: ZofRunKind }) {
     );
   if (list && !list.truncated && routines.length === 0)
     return (
-      <p className="text-sm text-muted-foreground">
-        No website routine is ready to run. Create one in Zof.
-      </p>
+      <p className="text-sm text-muted-foreground">No website routines yet. Create one in Zof.</p>
     );
   const typed = !list || list.truncated;
   return (

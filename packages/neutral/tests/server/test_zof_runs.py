@@ -439,6 +439,22 @@ async def test_only_a_status_and_verdict_that_agree_are_a_pass_or_a_fail(
     assert result.state == state
 
 
+async def test_a_pass_a_person_helped_with_is_told_apart_from_a_run_that_never_started() -> None:
+    async def read(status: str, word: str) -> zof_runs.RunResult:
+        answer = finished_run(status=status, status_word=word, passed=False, summary=f"{word}.")
+        result = await _read(Recorder(console_for(answer)))
+        assert isinstance(result, zof_runs.RunResult)
+        return result
+
+    helped = await read("passed_with_assist", "Passed with help")
+    assert (helped.state, helped.status_word, helped.helped) == (
+        "unknown",
+        "Passed with help",
+        True,
+    )
+    assert (await read("incomplete", "Stopped on our side")).helped is None
+
+
 async def test_a_pass_counts_its_steps_once() -> None:
     answer = finished_run(
         status="passed",
@@ -531,6 +547,25 @@ async def test_an_unreadable_or_refused_routine_list_is_an_answer_not_an_empty_l
     assert isinstance(unreadable, zof_runs.RunAnswer) and unreadable.outcome == "paused"
     lapsed = await _routines(Recorder(console_for(not_member("link_too_old"))))
     assert isinstance(lapsed, zof_runs.RunAnswer) and lapsed.outcome == "link_zof_account"
+
+
+async def test_a_website_card_starts_a_website_routine() -> None:
+    website = ok({
+        "status": "preview",
+        "will_run": {
+            "label": "Run Checkout",
+            "details": [{"label": "Site", "value": "shop.example.test"}],
+        },
+        "estimated_credits": 0,
+        "confirm_token": CONFIRM,
+    })  # fmt: skip
+    recorder = Recorder(console_for(website, STARTED))
+    asked = RunRequest(kind="routine", routine_id="jrn_a", target="web")
+    assert (await _start(recorder, asked)).outcome == "started"
+    assert recorder.calls() == [
+        ("zof_run_routine", {"routine_id": "jrn_a"}),
+        ("zof_run_routine", {"routine_id": "jrn_a", "confirm_token": CONFIRM}),
+    ]
 
 
 async def test_a_website_card_never_starts_a_desktop_routine() -> None:

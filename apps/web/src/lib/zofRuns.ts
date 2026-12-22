@@ -61,6 +61,8 @@ export interface ZofRunResult {
   reportUrl: string | null;
   failures: string[];
   more: string | null;
+  /** It reached its end with a person's help, which Zof doesn't count as a pass. */
+  helped: boolean;
   code: string | null;
 }
 
@@ -71,6 +73,7 @@ export interface ZofRoutine {
   environment: string | null;
   lastResult: string | null;
   paused: boolean;
+  /** It has saved steps; one without can still start from its plan. */
   canRun: boolean;
   /** null when Zof doesn't say whether it tests a website or a desktop app. */
   target: "web" | "desktop" | null;
@@ -182,6 +185,7 @@ export function readZofRunResult(data: unknown): ZofRunResult | null {
     reportUrl: safeLink(r.report_url),
     failures: Array.isArray(r.failures) ? r.failures.filter((f): f is string => !!str(f)) : [],
     more: str(r.more),
+    helped: r.helped === true,
     code: str(r.code),
   };
 }
