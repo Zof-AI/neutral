@@ -389,9 +389,7 @@ from zof_neutral.util.claude_launch_args import (
     claude_legacy_launch_prompt,
     without_claude_session_id_arg,
 )
-from zof_neutral.util.cost_plan import (
-    reserved_cost_control_keys,
-)
+from zof_neutral.util.command_check import runner_written_keys
 from zof_neutral.util.reasoning_effort import (
     EFFORT_CLEAR_VALUES,
     EFFORT_VALUES,
@@ -4873,10 +4871,10 @@ def register_core_routes(
                 )
         if body.labels:
             _reject_server_reserved_label_seed(body.labels)
-            # Advisor-owned cost_control.* labels are written only by the
-            # session's bound runner; gate them on runner proof BEFORE any
+            # Some labels are written only by the session's bound runner; gate
+            # them on runner proof BEFORE any
             # store mutation so a rejected request leaves the session untouched.
-            _reserved_labels = reserved_cost_control_keys(body.labels)
+            _reserved_labels = runner_written_keys(body.labels)
             if _reserved_labels:
                 _conv_for_reserved = await asyncio.to_thread(
                     conversation_store.get_conversation, session_id

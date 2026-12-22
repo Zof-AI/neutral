@@ -31,7 +31,7 @@ from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs
 from zof_neutral.runtime.policies.command_check import (
     load_agent_spec,
     policy_notice_for_all,
-    running_harness,
+    running_agent,
 )
 from zof_neutral.server.auth import AuthProvider, effective_admin
 from zof_neutral.server.routes._auth_helpers import get_user_id
@@ -207,12 +207,12 @@ def create_default_policies_router(
             agent_id: load_agent_spec(agent_id, agent_store, agent_cache)
             for agent_id in {row.agent_id for row in recent}
         }
-        harnesses = {
-            harness
+        agents = {
+            agent
             for row in recent
-            if (harness := running_harness(row, specs[row.agent_id])) or row.agent_id
+            if (agent := running_agent(row, specs[row.agent_id])).harness or row.agent_id
         }
-        return policy_notice_for_all(harnesses)
+        return policy_notice_for_all(agents)
 
     @router.post("/policies")
     async def create_policy(

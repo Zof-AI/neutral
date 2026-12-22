@@ -90,6 +90,7 @@ from zof_neutral.native.native_coding_agents import (
 from zof_neutral.native.native_dispatch import resolve_hook
 from zof_neutral.pi_prompt import pi_prompt_args
 from zof_neutral.runner import model_relay_session
+from zof_neutral.runner.command_check import report_hook_state
 from zof_neutral.runner.identity import runner_mcp_disabled_servers_active_harnesses
 from zof_neutral.runner.memory_guidance import (
     claude_memory_import_note,
@@ -132,6 +133,7 @@ from zof_neutral.telemetry.debug_logging import (
     runner_primary_session_id,
 )
 from zof_neutral.telemetry.process_logging import process_log_reference
+from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
 from zof_neutral.util.platform import IS_WINDOWS, resolve_cli_binary
 
 _logger = logging.getLogger("zof_neutral.runner.app")
@@ -853,6 +855,8 @@ class _CodexNativeLaunchConfig:
     #: The session is a child whose replies its parent receives, so one-time user
     #: offers are left to top-level sessions.
     has_parent: bool = False
+    # The harness whose policy hook was off when last reported.
+    policy_hook_off: str = ""
     #: Relay URL and session token when the runner's model relay is on; never persisted.
     relay: RelayLaunch | None = None
 
@@ -1690,6 +1694,7 @@ async def _codex_native_launch_config(
     # it at launch; any other value (incl. absent) leaves the normal stance.
     bypass_sandbox = False
     plan_mode = False
+    policy_hook_off = ""
     labels = snapshot.get("labels")
     if isinstance(labels, dict):
         _fsi = labels.get(FORK_SOURCE_LABEL_KEY)
@@ -1701,6 +1706,7 @@ async def _codex_native_launch_config(
         fork_carry_history = labels.get(FORK_CARRY_HISTORY_LABEL_KEY) == "1"
         bypass_sandbox = labels.get(CODEX_NATIVE_BYPASS_SANDBOX_LABEL_KEY) == "1"
         plan_mode = labels.get(CODEX_NATIVE_COLLABORATION_MODE_LABEL_KEY) == "plan"
+        policy_hook_off = str(labels.get(HOOK_OFF_LABEL_KEY) or "")
         # The executor reads this label's bridge directory, so launch into it too.
         _bid = labels.get(CODEX_NATIVE_BRIDGE_ID_LABEL_KEY)
         if isinstance(_bid, str) and _bid:
@@ -1730,6 +1736,7 @@ async def _codex_native_launch_config(
         reasoning_effort=reasoning_effort,
         bridge_id=bridge_id,
         has_parent=bool(snapshot.get("parent_session_id")),
+        policy_hook_off=policy_hook_off,
         relay=relay,
     )
 
@@ -6458,6 +6465,13 @@ async def _auto_create_codex_terminal(
 
     app_server.listen_url = codex_ws_url
     await app_server.start()
+    await report_hook_state(
+        server_client,
+        session_id,
+        "codex-native",
+        off=app_server.policy_hook_disabled_reason is not None,
+        recorded=launch_config.policy_hook_off,
+    )
     _AUTO_CODEX_APP_SERVERS[session_id] = app_server
     _AUTO_CODEX_BRIDGE_DIRS[session_id] = bridge_dir
 

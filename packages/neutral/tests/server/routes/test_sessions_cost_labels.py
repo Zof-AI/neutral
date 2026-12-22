@@ -41,6 +41,7 @@ from zof_neutral.stores.conversation_store.sqlalchemy_store import (
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,
 )
+from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
 
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
@@ -386,6 +387,28 @@ def test_single_user_server_skips_the_gate(
 
 
 # ── Create: no client may seed the namespace ─────────────────────────────────
+
+
+@pytest.mark.parametrize("proof", [False, True])
+def test_only_the_runner_can_say_its_policy_hook_is_off(
+    stores: tuple[SqlAlchemyConversationStore, SqlAlchemyAgentStore, SqlAlchemyPermissionStore],
+    proof: bool,
+) -> None:
+    conv_id = _seed_session(stores, runner_id=token_bound_runner_id(_RUNNER_TOKEN))
+    headers = {"X-Forwarded-Email": ALICE}
+    if proof:
+        headers |= {RUNNER_TUNNEL_TOKEN_HEADER: _RUNNER_TOKEN}
+
+    resp = TestClient(_multi_user_app(stores)).patch(
+        f"/v1/sessions/{conv_id}",
+        json={"labels": {HOOK_OFF_LABEL_KEY: "cursor"}},
+        headers=headers,
+    )
+
+    assert resp.status_code == (200 if proof else 403)
+    conv = stores[0].get_conversation(conv_id)
+    assert conv is not None
+    assert (HOOK_OFF_LABEL_KEY in conv.labels) == proof
 
 
 def test_create_session_rejects_cost_control_label_seed(

@@ -257,8 +257,8 @@ class ShellCoverage:
     name: str = ""
 
 
-def _before(*tools: str) -> ShellCoverage:
-    return ShellCoverage(CommandCheck.BEFORE, frozenset(tools))
+def _before(*tools: str, name: str = "") -> ShellCoverage:
+    return ShellCoverage(CommandCheck.BEFORE, frozenset(tools), name=name)
 
 
 def _when_asked(reason: str, *tools: str, name: str = "") -> ShellCoverage:
@@ -285,7 +285,7 @@ SHELL_COVERAGE: Mapping[str, ShellCoverage] = {
     "claude-native": _before("Bash"),
     "claude-sdk": _before("Bash"),
     "codex": _never("Codex runs its own shell and only reports the command.", name="Codex SDK"),
-    "codex-native": _before("Bash"),
+    "codex-native": _before("Bash", name="Codex"),
     "copilot": _when_asked("Copilot decides which calls it asks about.", "shell"),
     "cursor": _before("Shell"),
     "cursor-acp": _ACP,

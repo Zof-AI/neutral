@@ -309,9 +309,9 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 | `codex`, `kimi` | No |
 | `zof` | It has no shell |
 
-These agents aren't checked in some states:
+These agents aren't checked in some states. The session then says so, as it does for an agent marked No:
 
-- **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted. The chat says so.
+- **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted.
 - **`hermes` and `cursor`**: when they run without a Neutral server URL or a session ID.
 - **`cursor`**: on anything other than Linux and macOS.
 

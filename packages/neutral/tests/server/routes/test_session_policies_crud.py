@@ -23,6 +23,7 @@ from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from zof_neutral.stores.conversation_store.sqlalchemy_store import (
     SqlAlchemyConversationStore,
 )
+from zof_neutral.util.command_check import HOOK_OFF_LABEL_KEY
 
 
 @pytest_asyncio.fixture()
@@ -448,6 +449,23 @@ async def test_a_fully_checked_agent_brings_no_notice(
     )
 
     assert await _command_check(client, session_id) is None
+
+
+async def test_an_agent_whose_policy_hook_is_off_brings_the_notice(
+    client: httpx.AsyncClient, db_uri: str, session_id: str
+) -> None:
+    store = SqlAlchemyConversationStore(db_uri)
+    store.update_conversation(session_id, harness_override="cursor")
+    assert await _command_check(client, session_id) is None
+
+    for hook_off, noticed in (("cursor", True), ("hermes", False), ("", False)):
+        patched = await client.patch(
+            f"/v1/sessions/{session_id}", json={"labels": {HOOK_OFF_LABEL_KEY: hook_off}}
+        )
+        assert patched.status_code == 200
+        check = await _command_check(client, session_id)
+        assert (check is not None) == noticed, hook_off
+        assert not noticed or check["policy_notice"].startswith("Cursor doesn't check")
 
 
 async def test_an_agent_that_cannot_be_loaded_counts_as_unchecked(

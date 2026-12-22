@@ -11,6 +11,7 @@ from zof_neutral.policies.builtins._shell_calls import SHELL_COVERAGE, CommandCh
 from zof_neutral.policies.registry import get_registry, load_registry
 from zof_neutral.runtime.policies.command_check import (
     SEVERAL_AGENTS_NOTICE,
+    RunningAgent,
     judges_commands,
     policy_notice,
     policy_notice_for_all,
@@ -79,9 +80,24 @@ def test_the_line_for_one_agent(harness: str | None, expected: str | None) -> No
 
 
 def test_several_agents_get_one_line_without_names() -> None:
-    assert policy_notice_for_all(["claude-native", "pi"]) is None
-    assert policy_notice_for_all(["claude-native", "codex"]) == policy_notice("codex")
-    assert policy_notice_for_all(["codex", "goose", "acp"]) == SEVERAL_AGENTS_NOTICE
+    def notice(*harnesses: str) -> str | None:
+        return policy_notice_for_all(map(RunningAgent, harnesses))
+
+    assert notice("claude-native", "pi") is None
+    assert notice("claude-native", "codex") == policy_notice("codex")
+    assert notice("codex", "goose", "acp") == SEVERAL_AGENTS_NOTICE
+
+
+@pytest.mark.parametrize(
+    ("harness", "name"),
+    [("codex-native", "Codex"), ("cursor", "Cursor"), ("hermes", "Hermes")],
+)
+def test_a_checked_agent_whose_hook_is_off_gets_the_notice(harness: str, name: str) -> None:
+    line = f"{name} doesn't check with Neutral before running commands"
+
+    assert policy_notice(harness, hook_off=True) == f"{line}, so this policy can't stop them."
+    assert session_notice(harness, hook_off=True) == f"{line}, so your policies can't stop them."
+    assert policy_notice_for_all([RunningAgent(harness, hook_off=True)]) is not None
 
 
 def test_every_built_in_policy_says_whether_it_judges_commands() -> None:

@@ -393,10 +393,7 @@ from zof_neutral.stores.mcp_selection import mcp_selection_revision
 from zof_neutral.stores.permission_store import PermissionStore
 from zof_neutral.telemetry.debug_logging import debug_event, runner_log_scope
 from zof_neutral.terminal_line import TERMINAL_LINE_KEY
-from zof_neutral.util.cost_plan import (
-    COST_CONTROL_LABEL_NAMESPACE,
-    reserved_cost_control_keys,
-)
+from zof_neutral.util.command_check import runner_written_keys
 from zof_neutral.util.reasoning_effort import (
     EFFORT_VALUES,
     validate_effort,
@@ -12827,9 +12824,9 @@ def _repl_terminal_ui_labels(
 
 def _reject_reserved_cost_control_label_seed(labels: dict[str, str]) -> None:
     """
-    Reject a session-create body that seeds policy-owned labels.
+    Reject a session-create body that seeds runner-written labels.
 
-    ``cost_control.*`` is the cost advisor's telemetry namespace and its
+    ``cost_control.*`` and the policy hook's state are the runner's, and their
     only legitimate writer is the session's bound runner — which cannot
     exist yet at create time, so a seed is always a forgery.
 
@@ -12838,12 +12835,12 @@ def _reject_reserved_cost_control_label_seed(labels: dict[str, str]) -> None:
     :raises ZofNeutralError: 400 when any ``cost_control.*`` key is
         present.
     """
-    reserved = reserved_cost_control_keys(labels)
+    reserved = runner_written_keys(labels)
     if reserved:
         raise ZofNeutralError(
             f"labels {', '.join(repr(key) for key in reserved)} "
-            f"are in the policy-owned {COST_CONTROL_LABEL_NAMESPACE}* "
-            "namespace and cannot be set at session creation",
+            "are written only by the session's runner and cannot be set at "
+            "session creation",
             code=ErrorCode.INVALID_INPUT,
         )
 
@@ -13113,9 +13110,9 @@ def _require_cost_control_label_authority(
     multi_user: bool,
 ) -> None:
     """
-    Authorize a label write touching the policy-owned ``cost_control.*`` keys.
+    Authorize a label write touching the keys only the runner may write.
 
-    These are the cost advisor's telemetry labels, so ordinary session
+    These are the cost advisor's telemetry and the policy hook's state, so ordinary session
     editors must not set them via PATCH; the advisor's persist proves
     itself with the runner tunnel binding token (allow-listed, or bound
     to this session's runner id — the tunnel route's trust model).
@@ -13146,9 +13143,7 @@ def _require_cost_control_label_authority(
         if bound_runner_id is not None and token_bound_runner_id(token) == bound_runner_id:
             return
     raise ZofNeutralError(
-        f"labels {keys} are in the policy-owned "
-        f"{COST_CONTROL_LABEL_NAMESPACE}* namespace; only the session's "
-        "bound runner may write them",
+        f"only the session's bound runner may write the labels {keys}",
         code=ErrorCode.FORBIDDEN,
     )
 

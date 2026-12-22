@@ -171,7 +171,12 @@ async def test_prepare_codex_terminal_resumes_with_launch_provider(
     from zof_neutral.harnesses.codex_native import app_server as codex_app_server
     from zof_neutral.harnesses.codex_native.app_server import NativeCodexLaunch
 
-    server = SimpleNamespace(start=AsyncMock(), close=AsyncMock(), codex_cli_version=(0, 166, 0))
+    server = SimpleNamespace(
+        start=AsyncMock(),
+        close=AsyncMock(),
+        codex_cli_version=(0, 166, 0),
+        policy_hook_disabled_reason=None,
+    )
     rollout = _write_source_rollout(
         codex_home=tmp_path / "codex-home", thread_id="thread_test", source_cwd=str(tmp_path)
     )
@@ -292,6 +297,7 @@ async def test_prepare_codex_terminal_closes_resources_when_cleanup_is_interrupt
 
     client = SimpleNamespace(close=close_client)
     server = SimpleNamespace(
+        policy_hook_disabled_reason=None,
         start=AsyncMock(),
         close=close_server,
         codex_cli_version=(0, 154, 0),

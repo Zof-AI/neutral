@@ -1,8 +1,10 @@
+import { useEffect, useRef } from "react";
 import { InfoIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSessionCommandCheck } from "@/hooks/usePolicies";
 import { cn } from "@/lib/utils";
+import { useChatStore } from "@/store/chatStore";
 
 const CHECKED_AGENTS_DOCS =
   "https://github.com/Zof-AI/neutral/blob/main/docs/POLICIES.md#which-agents-are-checked-before-a-command-runs";
@@ -37,7 +39,15 @@ export function SessionCommandCheckNotice({
   sessionId: string;
   className?: string;
 }) {
-  const { data } = useSessionCommandCheck(sessionId);
+  const { data, refetch } = useSessionCommandCheck(sessionId);
+  const sessionStatus = useChatStore((state) => state.sessionStatus);
+  // Whether an agent is checked can change once it starts.
+  const seenStatus = useRef(sessionStatus);
+  useEffect(() => {
+    if (seenStatus.current === sessionStatus) return;
+    seenStatus.current = sessionStatus;
+    void refetch();
+  }, [sessionStatus, refetch]);
   return (
     <CommandCheckNotice
       notice={data?.session_notice}
