@@ -129,7 +129,11 @@ export function RegisterPage() {
               disabled={submitting}
               required
               minLength={MIN_PASSWORD_LENGTH}
+              aria-describedby="register-password-hint"
             />
+            <p id="register-password-hint" className="text-sm text-muted-foreground">
+              At least {MIN_PASSWORD_LENGTH} characters.
+            </p>
           </div>
 
           <div className="space-y-1.5">

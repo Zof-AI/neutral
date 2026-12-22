@@ -87,6 +87,11 @@ describe("SetupPage", () => {
     expect(document.querySelector("[data-zip-scene]")).toBeNull();
   });
 
+  it("says the password minimum under the password field", () => {
+    renderSetup();
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("At least 8 characters.");
+  });
+
   it("disables submit until a username and an 8+ char password are entered", () => {
     renderSetup();
     const submit = screen.getByRole("button", { name: /create admin/i });
