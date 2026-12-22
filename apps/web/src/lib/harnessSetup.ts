@@ -121,8 +121,8 @@ export function harnessReadinessOnHost(
 ): HarnessReadiness {
   if (!harness) {
     return harnessReadinessResult("unavailable", "harness-unavailable", true, {
-      label: "Harness unavailable",
-      description: "This agent does not resolve to a runnable harness.",
+      label: "Agent unavailable",
+      description: "This agent can't run on the selected host.",
     });
   }
   if (!host || host.status !== "online") {
@@ -143,8 +143,8 @@ export function harnessReadinessOnHost(
   }
   if (availability === "version-too-low") {
     return harnessReadinessResult("broken", "version-too-low", true, {
-      label: "Harness is outdated",
-      description: "Update this harness before starting a session with it.",
+      label: "Agent is outdated",
+      description: "Update this agent before starting a session with it.",
     });
   }
   if (availability === "tmux-unavailable") {
@@ -155,17 +155,17 @@ export function harnessReadinessOnHost(
   }
   if (availability === "binary-missing") {
     return harnessReadinessResult("setup-required", "binary-missing", true, {
-      label: "Harness is not installed",
-      description: "Install this harness on the selected host before using it.",
+      label: "Agent is not installed",
+      description: "Install this agent on the selected host before using it.",
     });
   }
   // The host found the CLI but its version check timed out; the host still
   // launches it, so warn without blocking selection.
   if (availability === "cli-unresponsive") {
     return harnessReadinessResult("available", "cli-unresponsive", false, {
-      label: "Harness CLI did not respond",
+      label: "Agent CLI did not respond",
       description:
-        "The selected host found this harness's CLI, but it did not answer a version check. " +
+        "The selected host found this agent's CLI, but it did not answer a version check. " +
         "Sessions may fail to start until the CLI responds.",
     });
   }
@@ -180,24 +180,24 @@ export function harnessReadinessOnHost(
       return harnessReadinessResult("available", "needs-auth", false, {
         label: "Authentication may be required",
         description:
-          "The selected host reports no credentials for this harness. " +
+          "The selected host reports no credentials for this agent. " +
           "Launching may fail unless the agent supplies its own.",
       });
     }
     return harnessReadinessResult("setup-required", "needs-auth", true, {
       label: "Authentication required",
-      description: "Sign in or add credentials on the selected host before using this harness.",
+      description: "Sign in or add credentials on the selected host before using this agent.",
     });
   }
   if (availability === false) {
     return harnessReadinessResult("setup-required", "unconfigured", true, {
       label: "Setup required",
-      description: "Set up this harness on the selected host before using it.",
+      description: "Set up this agent on the selected host before using it.",
     });
   }
   return harnessReadinessResult("broken", "readiness-error", true, {
-    label: "Harness is not working",
-    description: "The selected host reported a harness readiness error.",
+    label: "Agent is not working",
+    description: "The selected host reported an agent readiness error.",
   });
 }
 

@@ -224,7 +224,7 @@ export function sessionHarnessName(key: string, catalogLabels: Record<string, st
     const nativeAgent = NATIVE_CODING_AGENTS.find((agent) => agent.key === kind);
     if (nativeAgent) return nativeAgent.displayName;
   }
-  return catalogLabels[key] ?? (key || "Unknown harness");
+  return catalogLabels[key] ?? (key || "Unknown agent");
 }
 
 /**

@@ -3132,8 +3132,8 @@ function ScheduledTaskDialogContent({
                                       ? "Trigger automations reuse a polling session, which sends each match to its task session."
                                       : "Trigger automations reuse a polling session even though each match starts a new worker."}{" "}
                                     {systemPrompt === null
-                                      ? "To change the model or harness for future workers, edit the worker creation instructions in the prompt."
-                                      : "To change the model or harness for future workers, create this automation again from its template."}{" "}
+                                      ? "To change the model or agent for future workers, edit the worker creation instructions in the prompt."
+                                      : "To change the model or agent for future workers, create this automation again from its template."}{" "}
                                     {sendsToTaskSession &&
                                       "The current task session keeps its settings; archive it so the next match starts one with the new settings."}
                                   </>

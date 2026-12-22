@@ -94,7 +94,7 @@ describe("sidebarViewCommands", () => {
     });
     expect(
       settingIn(commands, "Session List: Group by").choices.map((choice) => choice.label),
-    ).toEqual(["Default", "Status", "Harness", "Created", "Updated"]);
+    ).toEqual(["Default", "Status", "Agent", "Created", "Updated"]);
 
     void chooseSettingValue(settingIn(commands, "Session List: Property visibility: Repo"), "Off");
     expect(onViewChange).toHaveBeenCalledWith({ show: [] });

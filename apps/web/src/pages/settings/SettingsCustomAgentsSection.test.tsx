@@ -468,7 +468,7 @@ describe("editing custom agents", () => {
     mount("/settings/custom-agents/new");
     const required = [
       await screen.findByRole("textbox", { name: "Name" }),
-      screen.getByRole("combobox", { name: "Harness" }),
+      screen.getByRole("combobox", { name: "Coding agent" }),
       screen.getByRole("textbox", { name: "Model" }),
     ];
     for (const field of required) expect(field).toBeRequired();

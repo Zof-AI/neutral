@@ -316,7 +316,7 @@ describe("Harnesses grid", () => {
     renderHarnesses("codex-native");
 
     // A link to a curated-out harness lands on the grid, like an unknown one.
-    expect(screen.getByRole("heading", { name: "Harnesses" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Coding agents" })).toBeInTheDocument();
     expect(card("claude-native")).toBeInTheDocument();
     expect(screen.queryByTestId("harness-card-codex-native")).toBeNull();
     expect(startupCalls).not.toHaveBeenCalledWith("h1", "codex-native");
@@ -327,7 +327,7 @@ describe("Harnesses grid", () => {
     curatedOut = new Set(NATIVE_CODING_AGENTS.map((spec) => spec.harness));
     renderHarnesses();
 
-    expect(screen.getByText("This server offers no harnesses to set up.")).toBeInTheDocument();
+    expect(screen.getByText("This server offers no coding agents to set up.")).toBeInTheDocument();
   });
 
   it("requests accounts only for a selected capable host while setup is enabled", () => {
@@ -346,7 +346,7 @@ describe("Harnesses grid", () => {
     hosts = [ONLINE, { ...ONLINE, host_id: "host & two", name: "session-host" }];
     renderHarnesses("claude-native", "?host=host%20%26%20two&tab=settings");
     expect(startupCalls).toHaveBeenCalledWith("host & two", "claude-native");
-    fireEvent.click(screen.getByRole("link", { name: /Harnesses/ }));
+    fireEvent.click(screen.getByRole("link", { name: /Coding agents/ }));
     expect(screen.getByRole("button", { name: "Machine: session-host" })).toBeInTheDocument();
   });
 
@@ -358,7 +358,7 @@ describe("Harnesses grid", () => {
     expect(startupCalls).toHaveBeenCalledWith("sandbox_1", "claude-native");
     expect(screen.queryByText(/Connect an online host/)).toBeNull();
     // In-section links drop `?host`; the linked sandbox host must stay listed.
-    fireEvent.click(screen.getByRole("link", { name: /Harnesses/ }));
+    fireEvent.click(screen.getByRole("link", { name: /Coding agents/ }));
     expect(hostsCalls).toHaveBeenLastCalledWith({
       refetchOnFocus: true,
       sourceHostId: "sandbox_1",
@@ -535,13 +535,13 @@ describe("Harnesses grid catalog rows", () => {
     renderHarnesses();
 
     expect(document.querySelector('[data-settings-item="harnesses"]')).toContainElement(
-      screen.getByRole("searchbox", { name: "Search agent harnesses" }),
+      screen.getByRole("searchbox", { name: "Search coding agents" }),
     );
-    expect(screen.getByRole("searchbox", { name: "Search agent harnesses" })).toHaveAttribute(
+    expect(screen.getByRole("searchbox", { name: "Search coding agents" })).toHaveAttribute(
       "data-settings-control",
       "harnesses:search",
     );
-    expect(screen.getByRole("tablist", { name: "Harness filter" })).toHaveAttribute(
+    expect(screen.getByRole("tablist", { name: "Coding agent filter" })).toHaveAttribute(
       "data-settings-control",
       "harnesses:filter",
     );
@@ -1353,7 +1353,7 @@ describe("Harness details", () => {
     hosts = [ONLINE];
     renderHarnesses("not-a-harness");
 
-    expect(screen.getByRole("heading", { name: "Harnesses" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Coding agents" })).toBeTruthy();
   });
 });
 
@@ -1712,7 +1712,7 @@ it.each([
     "needs_auth",
     "Needs auth",
     "bg-warning",
-    "Authentication required. Harness sign-in credentials cannot be reused for this probe.",
+    "Authentication required. Agent sign-in credentials cannot be reused for this probe.",
   ],
   ["timeout", "Failed to connect", "bg-destructive", "MCP probe timed out."],
   ["unreachable", "Failed to connect", "bg-destructive", "Couldn't reach this MCP server."],

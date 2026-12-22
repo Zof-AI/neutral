@@ -16,7 +16,7 @@ export const ALWAYS_STEER_ENTRY = settingsEntry({
   section: "general",
   label: "Always steer",
   description:
-    "Send follow-ups into the running turn. Harnesses without steering support use them on the next turn.",
+    "Send follow-ups into the running turn. Agents without steering support use them on the next turn.",
   keywords: ["composer", "queue", "follow-up", "send", "interrupt", "running turn"],
 });
 

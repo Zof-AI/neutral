@@ -64,7 +64,7 @@ export function useNewSandboxModelCatalog(
     previewEnabled && !defaultModelsEnabled
       ? (preview.error?.message ??
         (preview.data?.configured && preview.data.status !== "ready"
-          ? (preview.data.error ?? "No usable models are available for this harness.")
+          ? (preview.data.error ?? "No usable models are available for this agent.")
           : null))
       : null;
   const defaultCatalogError =
@@ -121,5 +121,5 @@ export function newSandboxModelOptions(
 
 /** Why a launch is blocked when the provider is certain no model serves *name*. */
 export function noReachableModelsMessage(name: string | undefined): string {
-  return `No models are available for ${name ?? "this harness"}. Ask an admin to enable model access.`;
+  return `No models are available for ${name ?? "this agent"}. Ask an admin to enable model access.`;
 }

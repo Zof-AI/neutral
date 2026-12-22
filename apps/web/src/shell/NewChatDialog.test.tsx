@@ -2675,6 +2675,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
     const snapshot = {
       key: getNewChatPickerCacheKey(""),
       label: picker.getAttribute("aria-label"),
+      agentLabel: within(picker).getByTestId("new-chat-landing-agent-name-value").textContent,
       model: within(picker).getByTestId("new-chat-landing-agent-model-value").textContent,
       effort: within(picker).getByTestId("new-chat-landing-agent-effort-value").textContent,
       icon: within(picker).getByTestId("new-chat-landing-agent-icon").innerHTML,
@@ -2682,6 +2683,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(snapshot.key).not.toBeNull();
     expect(readNewChatPickerCache(snapshot.key)).toEqual({
       agent: { name: "claude-native-ui", harness: "claude-native" },
+      agentLabel: snapshot.agentLabel,
       label: snapshot.label,
       model: snapshot.model,
       effort: snapshot.effort,
@@ -2698,6 +2700,9 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(picker).toBeEnabled();
     expect(picker).toHaveAttribute("aria-busy", "true");
     expect(picker).toHaveAttribute("aria-label", snapshot.label);
+    expect(within(picker).getByTestId("new-chat-landing-agent-name-value").textContent).toBe(
+      snapshot.agentLabel,
+    );
     expect(within(picker).getByTestId("new-chat-landing-agent-model-value").textContent).toBe(
       snapshot.model,
     );
@@ -4982,7 +4987,7 @@ describe("NewChatLandingScreen", () => {
     expect(picker).not.toHaveAttribute("title");
     fireEvent.focus(picker);
     const pickerTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(pickerTooltip).toHaveTextContent("Harness: Claude Code");
+    expect(pickerTooltip).toHaveTextContent("Agent: Claude Code");
     expect(pickerTooltip).toHaveTextContent("Model: Default (Opus 4.8)");
     expect(pickerTooltip).not.toHaveTextContent("Effort:");
     for (const key of within(pickerTooltip).getAllByText(/^(Harness|Model|Effort):$/)) {
@@ -5004,14 +5009,23 @@ describe("NewChatLandingScreen", () => {
       "items-baseline",
       "gap-1",
     );
-    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveTextContent("Opus 4.8");
-    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveClass(
-      "min-w-0",
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveTextContent(
+      "Claude Code",
+    );
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveClass(
+      "shrink-0",
       "truncate",
       "text-ui",
       "leading-5",
       "font-medium",
       "text-foreground",
+    );
+    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveTextContent("Opus 4.8");
+    expect(screen.getByTestId("new-chat-landing-agent-details-value")).toHaveClass(
+      "min-w-0",
+      "truncate",
+      "text-xs",
+      "text-muted-foreground",
     );
     expect(screen.queryByTestId("new-chat-landing-config-gear")).toBeNull();
     expect(screen.queryByTestId("new-chat-landing-agent-effort-value")).toBeNull();
@@ -5045,16 +5059,9 @@ describe("NewChatLandingScreen", () => {
 
     fireEvent.click(screen.getByTestId("new-chat-landing-agent-effort-high"));
     expect(screen.getByTestId("new-chat-landing-agent-config-value")).toHaveTextContent(
-      "Opus 4.8High",
+      "Claude Code· Opus 4.8 High",
     );
     expect(screen.getByTestId("new-chat-landing-agent-effort-value")).toHaveTextContent("High");
-    expect(screen.getByTestId("new-chat-landing-agent-effort-value")).toHaveClass(
-      "shrink-0",
-      "text-ui",
-      "leading-5",
-      "font-normal",
-      "text-muted-foreground",
-    );
     expect(screen.getByTestId("new-chat-landing-agent-effort-value")).not.toHaveClass("hidden");
     expect(picker).toHaveAccessibleName("Claude Code, Model Opus 4.8, Effort High");
   });
@@ -5577,9 +5584,11 @@ describe("NewChatLandingScreen", () => {
     expect(picker).toHaveClass("w-auto", "max-w-full", "px-2", "py-0");
     expect(picker).not.toHaveClass("max-w-[7.25rem]", "md:max-w-40");
     expect(picker).not.toHaveClass("sm:max-w-[14rem]", "md:max-w-[17rem]", "pr-0");
-    expect(model).toHaveClass("min-w-0", "truncate");
-    expect(model).toHaveAttribute("title", "Extraordinarily Long Claude Model Name");
+    const details = screen.getByTestId("new-chat-landing-agent-details-value");
+    expect(details).toHaveClass("min-w-0", "truncate");
+    expect(details).toHaveAttribute("title", "Extraordinarily Long Claude Model Name");
     expect(model).toHaveTextContent("Extraordinarily Long Claude Model Name");
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveClass("shrink-0");
     expect(voice).toHaveClass("shrink-0", "size-8", "md:size-7");
     expect(submit.parentElement).toHaveClass("shrink-0");
   });
@@ -6875,7 +6884,9 @@ describe("NewChatLandingScreen", () => {
     renderLanding();
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
     expect(screen.queryByTestId("new-chat-landing-agent-a_pi")).toBeNull();
-    expect(screen.getByTestId("new-chat-landing-harness-more")).toHaveTextContent("Other...");
+    expect(screen.getByTestId("new-chat-landing-harness-more")).toHaveTextContent(
+      "More coding agents...",
+    );
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
     expect(screen.getByTestId("new-chat-landing-agent-a_pi")).toBeTruthy();
   });
@@ -11349,7 +11360,7 @@ describe("NewChatLandingScreen agent picker + Edit settings", () => {
     expect(picker).not.toHaveAttribute("title");
     fireEvent.focus(picker);
     const pickerTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(pickerTooltip).toHaveTextContent("Harness: Claude Code");
+    expect(pickerTooltip).toHaveTextContent("Agent: Claude Code");
     expect(pickerTooltip).toHaveTextContent("Model: Default");
     expect(pickerTooltip).not.toHaveTextContent("Effort:");
     expect(pickerTooltip).toHaveTextContent("Connection: Claude subscription");
@@ -12282,7 +12293,7 @@ describe("NewChatLandingScreen Auto harness", () => {
     openSelect("new-chat-landing-config-harness");
     const auto = screen.getByTestId("new-chat-landing-harness-auto");
     expect(auto.textContent).toContain("Smart Routing");
-    expect(auto.textContent).toContain("Harness and model picked per task by smart routing");
+    expect(auto.textContent).toContain("Agent and model picked per task by smart routing");
   });
 
   it("keeps naming the agent on the composer chip — the routed brain is its knob", () => {
@@ -12386,7 +12397,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
 
   function expectSmartRoutingHidden(visibleAgent = "a1"): void {
     expect(screen.queryByTestId(SMART_ROUTING_ROW)).toBeNull();
-    const heading = screen.getByText("Harnesses");
+    const heading = screen.getByText("Coding agents");
     expect(
       heading.closest('[role="menu"]')?.querySelector("[data-harness-menu-section-label]"),
     ).toBe(heading);
@@ -12409,7 +12420,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
     const row = screen.getByTestId(SMART_ROUTING_ROW);
     expect(row.textContent).toBe("Smart RoutingHarness + model");
     // The row leads the menu, above the "Harnesses" heading and its rows.
-    const heading = screen.getByText("Harnesses");
+    const heading = screen.getByText("Coding agents");
     expect(row.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).not.toHaveAttribute("data-disabled");
     expect(row.nextElementSibling).toHaveAttribute("role", "separator");
@@ -12604,7 +12615,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
     fireEvent.pointerEnter(chip);
     fireEvent.focus(chip);
     const chipTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(chipTooltip).toHaveTextContent("Harness and model picked per task by smart routing");
+    expect(chipTooltip).toHaveTextContent("Agent and model picked per task by smart routing");
     fireEvent.blur(chip);
     // Two rows lit at once would misreport what runs.
     openPicker();
@@ -13036,7 +13047,7 @@ describe("NewChatLandingScreen bundle-agent Smart Routing", () => {
       openSelect("new-chat-landing-config-harness");
       const auto = screen.getByTestId("new-chat-landing-harness-auto");
       expect(auto.textContent).toContain("Smart Routing");
-      expect(auto.textContent).toContain("Harness and model picked per task by smart routing");
+      expect(auto.textContent).toContain("Agent and model picked per task by smart routing");
       // Leads the list — it's the recommended pick, not a footnote.
       const sdk = screen.getByTestId("new-chat-landing-harness-claude-sdk");
       expect(auto.compareDocumentPosition(sdk) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -14566,7 +14577,7 @@ describe("NewChatLandingScreen picker curation", () => {
     expect(row("a2")).toHaveAttribute("data-active", "true");
     expect(row("a1")).not.toHaveAttribute("data-active");
     expect(screen.queryByTestId("new-chat-landing-curated")).toBeNull();
-    expect(screen.getByText("Harnesses")).toBeVisible();
+    expect(screen.getByText("Coding agents")).toBeVisible();
   });
 
   it("drops a remembered Smart Routing pick the curated menu cannot show", async () => {
@@ -14641,7 +14652,7 @@ describe("NewChatLandingScreen picker curation", () => {
     openPicker();
     expect(row("a1")).toBeNull();
     expect(row("a2")).not.toBeNull();
-    expect(screen.queryByText("Harnesses")).toBeNull();
+    expect(screen.queryByText("Coding agents")).toBeNull();
   });
 });
 

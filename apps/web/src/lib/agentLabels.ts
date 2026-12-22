@@ -168,7 +168,7 @@ export function isAutoHarness(harness: string | null | undefined): boolean {
 
 /** One-line behavior blurb for {@link SMART_ROUTING_LABEL}, shown next to the
  *  config modal's Agent Harness row and as the composer chip's hover text. */
-export const AUTO_HARNESS_DESCRIPTION = "Harness and model picked per task by smart routing";
+export const AUTO_HARNESS_DESCRIPTION = "Agent and model picked per task by smart routing";
 
 export function useBrainHarnessLabels(smartRoutingEnabled = false): Record<string, string> {
   const base = useHarnessCatalog((c) => c.labels, BRAIN_HARNESS_LABELS);

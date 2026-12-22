@@ -287,8 +287,8 @@ describe("harnessReadinessOnHost", () => {
       harnessReadinessOnHost("codex-native", hostWith({ "codex-native": "binary-missing" }))
         .explanation,
     ).toEqual({
-      label: "Harness is not installed",
-      description: "Install this harness on the selected host before using it.",
+      label: "Agent is not installed",
+      description: "Install this agent on the selected host before using it.",
     });
   });
 });

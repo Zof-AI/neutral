@@ -48,7 +48,7 @@ export function TriggerWorkerHarnessField({
   const agentId = value.agentId ?? pollingAgentId;
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-      <Label htmlFor="task-worker-agent">Harness for matching sessions</Label>
+      <Label htmlFor="task-worker-agent">Agent for matching sessions</Label>
       <Select
         value={agentId}
         disabled={disabled}
@@ -165,7 +165,7 @@ export function TriggerWorkerSettingsFields({
           <p className="text-sm text-destructive">
             Matching sessions are set to start in {unappliedLabel},{" "}
             {permissionModesSupported
-              ? "which this harness doesn't offer here"
+              ? "which this agent doesn't offer here"
               : "which this server can't apply"}
             , so they won&apos;t start.
           </p>

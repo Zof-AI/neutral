@@ -620,7 +620,7 @@ export function ProjectSettingsDialog({
             </Field>
           )}
 
-          <Field label="Agent" hint="Default agent / harness for new sessions">
+          <Field label="Agent" hint="Default agent for new sessions">
             <div className="flex flex-col items-end gap-1" data-testid="project-settings-agent">
               <AgentHarnessPicker
                 agentEntries={agentEntries}
