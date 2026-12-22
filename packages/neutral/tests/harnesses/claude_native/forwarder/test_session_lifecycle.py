@@ -7,8 +7,10 @@ import itertools
 import json
 import threading
 import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -1165,14 +1167,16 @@ async def test_forwarder_mirrors_external_session_id_at_most_once(
 
 def _start_failing_patch_server(
     failures: int | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[ThreadingHTTPServer, threading.Thread, str, list[float]]:
     """
     Start a server that answers POSTs with 202 and PATCHes with 503.
 
     :param failures: How many PATCHes fail before the rest succeed with 200,
         or ``None`` to fail every PATCH.
+    :param clock: Reads the time recorded for each PATCH.
     :returns: ``(server, thread, base_url, patch_times)``; ``patch_times``
-        collects the monotonic arrival time of each PATCH.
+        collects the arrival time of each PATCH.
     """
     patch_times: list[float] = []
 
@@ -1191,7 +1195,7 @@ def _start_failing_patch_server(
             self._reply(202)
 
         def do_PATCH(self) -> None:
-            patch_times.append(time.monotonic())
+            patch_times.append(clock())
             failing = failures is None or len(patch_times) <= failures
             self._reply(503 if failing else 200)
 
@@ -1227,7 +1231,21 @@ async def test_forwarder_backs_off_external_session_id_mirror_after_transient_fa
             "transcript_path": str(tmp_path / "session.jsonl"),
         },
     )
-    server, thread, base_url, patch_times = _start_failing_patch_server()
+    now = 100.0
+    second_passed = asyncio.Event()
+
+    def next_poll(poll_interval_s: float, _failures: int) -> float:
+        # Each poll moves the fake clock instead of waiting, so machine speed changes nothing.
+        nonlocal now
+        if now >= 101.0:
+            second_passed.set()
+            return 60.0
+        now += poll_interval_s
+        return 0.0
+
+    monkeypatch.setattr(forwarder, "time", SimpleNamespace(monotonic=lambda: now, time=time.time))
+    monkeypatch.setattr(forwarder, "_loop_retry_delay_s", next_poll)
+    server, thread, base_url, patch_times = _start_failing_patch_server(clock=lambda: now)
     task = asyncio.create_task(
         forwarder.forward_claude_transcript_to_session(
             base_url=base_url,
@@ -1240,9 +1258,8 @@ async def test_forwarder_backs_off_external_session_id_mirror_after_transient_fa
         )
     )
     try:
-        # ~1 s of 10 ms polls: every-poll retries would send dozens of PATCHes;
-        # a 0.3 s backoff allows about four.
-        await asyncio.sleep(1.0)
+        # One fake second of 10 ms polls: every-poll retries would send a hundred PATCHes.
+        await asyncio.wait_for(second_passed.wait(), timeout=60)
     finally:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -1251,9 +1268,9 @@ async def test_forwarder_backs_off_external_session_id_mirror_after_transient_fa
         server.server_close()
         thread.join(timeout=5.0)
 
-    assert 2 <= len(patch_times) <= 5, patch_times
+    # The first try, then one after each 0.3 s backoff.
     gaps = [later - earlier for earlier, later in itertools.pairwise(patch_times)]
-    assert min(gaps) >= 0.25, gaps
+    assert gaps == pytest.approx([0.3] * 3, abs=0.011), patch_times
 
 
 @pytest.mark.asyncio
