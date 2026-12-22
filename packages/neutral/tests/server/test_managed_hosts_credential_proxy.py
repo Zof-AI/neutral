@@ -163,3 +163,143 @@ async def test_a_configured_but_unusable_control_plane_refuses_instead_of_the_ow
         is None
     )
     assert asked == []
+
+
+async def test_the_claude_key_source_reads_only_the_session_owner_key_off_the_loop() -> None:
+    asked: list[tuple[str, int]] = []
+    keys = {"alice@example.com": "sk-ant-api03-alice-fake", "bob@example.com": "sk-ant-bob"}
+
+    def resolve(owner: str) -> dict[str, object] | None:
+        asked.append((owner, threading.get_ident()))
+        key = keys.get(owner)
+        return {"api_key": key} if key else None
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": resolve},
+    )
+    assert source is not None
+    assert await source() == "sk-ant-api03-alice-fake"
+    assert {owner for owner, _ in asked} == {"alice@example.com"}
+    # The database read never runs on the proxy's event loop, which every box shares.
+    assert threading.get_ident() not in {thread for _, thread in asked}
+
+
+async def test_the_claude_key_source_caches_for_a_minute_then_sees_a_removal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zof_neutral.onboarding.sandboxes import credential_proxy_sessions as sessions
+
+    now = [1000.0]
+    monkeypatch.setattr(sessions, "_monotonic", lambda: now[0])
+    reads: list[str] = []
+    keys = {"alice@example.com": "sk-ant-api03-alice-fake"}
+
+    def resolve(owner: str) -> dict[str, object] | None:
+        reads.append(owner)
+        key = keys.get(owner)
+        return {"api_key": key} if key else None
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": resolve},
+    )
+    assert source is not None
+    launch_reads = len(reads)
+    for _ in range(5):
+        assert await source() == "sk-ant-api03-alice-fake"
+    assert len(reads) == launch_reads  # model calls inside the window don't touch the store
+    del keys["alice@example.com"]  # removed, or the admin switch turned off
+    now[0] += sessions.CLAUDE_KEY_CACHE_S - 1
+    assert await source() == "sk-ant-api03-alice-fake"
+    now[0] += 1
+    assert await source() is None
+    keys["alice@example.com"] = "sk-ant-api03-alice-new"
+    assert await source() is None  # a miss is cached too, so a refused box can't hammer the store
+    now[0] += sessions.CLAUDE_KEY_CACHE_S
+    assert await source() == "sk-ant-api03-alice-new"
+
+
+async def test_a_failed_key_read_is_not_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zof_neutral.onboarding.sandboxes import credential_proxy_sessions as sessions
+
+    now = [1000.0]
+    monkeypatch.setattr(sessions, "_monotonic", lambda: now[0])
+    broken = [False]
+
+    def resolve(_owner: str) -> dict[str, object] | None:
+        if broken[0]:
+            raise RuntimeError("store down")
+        return {"api_key": "sk-ant-api03-alice-fake"}
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": resolve},
+    )
+    assert source is not None
+    now[0] += sessions.CLAUDE_KEY_CACHE_S
+    broken[0] = True
+    with pytest.raises(RuntimeError):
+        await source()
+    broken[0] = False
+    assert await source() == "sk-ant-api03-alice-fake"
+
+
+@pytest.mark.parametrize(
+    ("proxied", "resolvers"),
+    [
+        (False, {"anthropic": lambda _owner: {"api_key": "sk-ant-x"}}),
+        (True, {}),
+        (True, {"anthropic": lambda _owner: None}),
+    ],
+    ids=["unproxied-box", "feature-unavailable", "no-key-saved"],
+)
+async def test_no_claude_key_source_without_a_proxied_box_and_a_saved_key(
+    proxied: bool, resolvers: dict[str, Any]
+) -> None:
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=proxied),  # type: ignore[arg-type]
+        "alice@example.com",
+        resolvers,
+    )
+    assert source is None
+
+
+async def test_a_failing_key_store_launches_without_a_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(_owner: str) -> dict[str, object]:
+        raise RuntimeError("store said sk-ant-secret-fake")
+
+    source = await managed_hosts._claude_key_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"anthropic": broken},
+    )
+    assert source is None
+    assert "sk-ant-secret-fake" not in caplog.text
+
+
+async def test_start_passes_the_claude_key_only_when_there_is_one() -> None:
+    with_key, without = _Launcher(proxied=True), _Launcher(proxied=True)
+
+    async def key_source() -> str | None:
+        return "sk-ant-x"
+
+    for launcher, key in ((with_key, key_source), (without, None)):
+        await managed_hosts._start_sandbox_host(
+            launcher,  # type: ignore[arg-type]
+            "sb-1",
+            token="launch",
+            host_id="host_1",
+            host_name="managed-1",
+            server_url="http://zof-neutral:8000",
+            repos=(),
+            host_config=None,
+            claude_key=key,
+        )
+    assert await with_key.calls[0]["claude_key"]() == "sk-ant-x"
+    assert "claude_key" not in without.calls[0]

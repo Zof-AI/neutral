@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import ipaddress
 import logging
 import re
 import socket
 import threading
-from collections.abc import Callable, Iterable, Sequence
+import time
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -141,6 +143,8 @@ class ModelRoute:
     configured_base_url: object = None
     # Served by this server's model relay rather than a key.
     relay: bool = False
+    # The session owner's own Claude key, added to the box's config rather than taken from it.
+    own: bool = False
 
 
 def _has_key(family_raw: object) -> bool:
@@ -234,6 +238,105 @@ def model_routes(
     return routes
 
 
+# The provider the box's Claude Code is bound to when its owner connected their own key.
+OWN_CLAUDE_PROVIDER: Final = "neutral-own-claude"
+OWN_CLAUDE_UPSTREAM: Final = "claude-own"
+OWN_CLAUDE_BASE_URL: Final = "https://api.anthropic.com"
+_CLAUDE_HARNESSES: Final = ("claude-native", "claude-sdk")
+# Model calls only: the owner's key opens nothing else on the Anthropic API.
+_OWN_CLAUDE_PATH: Final = re.compile(
+    r"v1/(messages|messages/count_tokens|models|models/[A-Za-z0-9._:-]+)\Z"
+)
+
+# Where the proxy gets the session owner's own Claude key; awaited per request.
+ClaudeKeySource = Callable[[], Awaitable["str | None"]]
+# How long the proxy reuses a key read, so removing it or the admin switch applies within this.
+CLAUDE_KEY_CACHE_S: Final = 60.0
+_monotonic = time.monotonic
+
+
+class CachedClaudeKey:
+    """A :data:`ClaudeKeySource` that reads the store off the proxy's loop, at most once a minute.
+
+    Hits and misses are both kept for :data:`CLAUDE_KEY_CACHE_S`; a failed read is not kept.
+    """
+
+    def __init__(self, read: Callable[[], str | None], first: str | None) -> None:
+        self._read = read
+        self._key = first
+        self._fresh_until = _monotonic() + CLAUDE_KEY_CACHE_S
+        self._lock: asyncio.Lock | None = None
+
+    async def __call__(self) -> str | None:
+        if _monotonic() < self._fresh_until:
+            return self._key
+        # Made here, not at launch, so it belongs to the proxy's own event loop.
+        self._lock = self._lock or asyncio.Lock()
+        async with self._lock:
+            if _monotonic() >= self._fresh_until:
+                self._key = await asyncio.to_thread(self._read)
+                self._fresh_until = _monotonic() + CLAUDE_KEY_CACHE_S
+            return self._key
+
+
+def _own_claude_permits(method: str, path: str, _query: str) -> bool:
+    if _OWN_CLAUDE_PATH.fullmatch(path) is None:
+        return False
+    return method == ("GET" if path.startswith("v1/models") else "POST")
+
+
+def own_claude_route(source: ClaudeKeySource, base_url: str | None = None) -> ModelRoute:
+    """A route to the Anthropic API that carries the owner's key; the box never holds it."""
+
+    async def secret() -> str:
+        key = await source()
+        if not key:
+            # Removed or switched off since launch: the proxy refuses instead of sending none.
+            raise LookupError("no Claude key")
+        return key
+
+    upstream = Upstream(
+        name=OWN_CLAUDE_UPSTREAM,
+        base_url=base_url or OWN_CLAUDE_BASE_URL,
+        auth="anthropic",
+        secret=secret,
+        permits=_own_claude_permits,
+    )
+    return ModelRoute(OWN_CLAUDE_PROVIDER, "anthropic", upstream, own=True)
+
+
+def with_own_claude(
+    config: dict[str, object], base_url: str, credential: tuple[str, str]
+) -> dict[str, object]:
+    """*config* with Claude Code bound to the owner's own-key route; other harnesses unchanged.
+
+    *credential* is the family field that carries the proxy session token, such as
+    ``("api_key", token)``; never the owner's key.
+    """
+    from zof_neutral.models.inference_config import normalize_inference_harness
+
+    result = copy.deepcopy(config)
+    raw_providers = result.get("providers")
+    providers = dict(raw_providers) if isinstance(raw_providers, dict) else {}
+    field_name, value = credential
+    providers[OWN_CLAUDE_PROVIDER] = {
+        "kind": "key",
+        "anthropic": {"base_url": base_url, field_name: value},
+    }
+    result["providers"] = providers
+    inference = result.get("inference")
+    harnesses = inference.get("harnesses") if isinstance(inference, dict) else None
+    kept: dict[object, object] = {
+        name: binding
+        for name, binding in (harnesses if isinstance(harnesses, dict) else {}).items()
+        if not isinstance(name, str) or normalize_inference_harness(name) not in _CLAUDE_HARNESSES
+    }
+    for harness in _CLAUDE_HARNESSES:
+        kept[harness] = {"provider": OWN_CLAUDE_PROVIDER}
+    result["inference"] = {"harnesses": kept}
+    return result
+
+
 def proxied_host_config(
     host_config: dict[str, object],
     proxy_url: str,
@@ -242,6 +345,16 @@ def proxied_host_config(
 ) -> dict[str, object]:
     """The box's config: each keyed family points at its proxy route with the session token."""
     config = copy.deepcopy(host_config)
+    for route in routes:
+        if route.own:
+            config = with_own_claude(
+                config,
+                f"{proxy_url.rstrip('/')}/{route.upstream.name}",
+                ("api_key", session_token),
+            )
+    routes = [route for route in routes if not route.own]
+    if not routes:
+        return config
     providers = config["providers"]
     assert isinstance(providers, dict)
     for route in routes:
@@ -274,13 +387,16 @@ def proxied_runtime_config(
     """
     providers = runtime_config.get("providers")
     if not isinstance(providers, dict):
-        return copy.deepcopy(runtime_config)
-    table = {(route.provider, route.family): route for route in models.routes}
-    used: list[ModelRoute] = []
+        providers = {}
+    table = {(route.provider, route.family): route for route in models.routes if not route.own}
+    # The owner's own Claude route is added to every config the box gets, saved or not.
+    used: list[ModelRoute] = [route for route in models.routes if route.own]
     for name in sorted(providers):
         raw = providers[name]
         if not isinstance(raw, dict):
             continue
+        if name == OWN_CLAUDE_PROVIDER:
+            continue  # always replaced by this box's own route
         relay = _is_relay(raw)
         for family_name in sorted(raw):
             family_raw = raw[family_name]
@@ -325,6 +441,8 @@ class SandboxCredentialProxies:
         self._models: dict[str, BoxModels] = {}
         self._cleanups: dict[str, list[Callable[[], None]]] = {}
         self._gates: dict[str, dict[str, GitWriteGate]] = {}
+        # host id -> sandbox id, for boxes started with no way for Claude Code to sign in.
+        self._claude_missing: dict[str, str] = {}
 
     def start(
         self,
@@ -399,9 +517,25 @@ class SandboxCredentialProxies:
             cleanups = self._cleanups.pop(sandbox_id, [])
             for host_id in [host for host, box in self._hosts.items() if box == sandbox_id]:
                 del self._hosts[host_id]
+            for host_id in [
+                host for host, box in self._claude_missing.items() if box == sandbox_id
+            ]:
+                del self._claude_missing[host_id]
         if proxy is not None:
             proxy.stop()
         _run_cleanups(cleanups)
+
+    def note_claude(self, sandbox_id: str, host_id: str, configured: bool) -> None:
+        """Record whether *host_id*'s box was started with any way for Claude Code to sign in."""
+        with self._lock:
+            if configured:
+                self._claude_missing.pop(host_id, None)
+            else:
+                self._claude_missing[host_id] = sandbox_id
+
+    def claude_missing(self, host_id: str) -> bool:
+        with self._lock:
+            return host_id in self._claude_missing
 
     def set_models(self, sandbox_id: str, models: BoxModels) -> None:
         """Record how the box reaches its models, for the inference config each launch sends."""
@@ -498,6 +632,75 @@ def box_runtime_config(
         raise ZofNeutralError(str(exc), code=ErrorCode.HARNESS_NOT_CONFIGURED) from None
 
 
+def box_has_claude_setup(
+    host_config: dict[str, object] | None, env_names: Iterable[str], *, credential: bool
+) -> bool:
+    """Whether a box starts with a Claude credential route or the operator's own Claude setup.
+
+    Own setup means an Anthropic provider or a Claude binding in the box config, or a Claude
+    sign-in setting in its environment (``ANTHROPIC_*``, ``CLAUDE_CODE_USE_*``,
+    ``CLAUDE_CODE_OAUTH_TOKEN``), with or without the ``ZOF_NEUTRAL_`` prefix.
+    """
+    if credential:
+        return True
+    if any(_is_claude_env_name(name) for name in env_names):
+        return True
+    return _config_has_claude(host_config or {})
+
+
+# Exact names Claude Code signs in with, besides the ANTHROPIC_* and CLAUDE_CODE_USE_* families.
+_CLAUDE_ENV_NAMES: Final = frozenset(
+    {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"}
+)
+
+
+def _is_claude_env_name(name: str) -> bool:
+    bare = name.removeprefix("ZOF_NEUTRAL_")
+    return bare in _CLAUDE_ENV_NAMES or bare.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))
+
+
+def _config_has_claude(config: dict[str, object]) -> bool:
+    from zof_neutral.models.inference_config import binding_for_harness
+
+    providers = config.get("providers")
+    if isinstance(providers, dict) and any(
+        isinstance(raw, dict) and "anthropic" in raw for raw in providers.values()
+    ):
+        return True
+    try:
+        return any(binding_for_harness(config, harness) for harness in _CLAUDE_HARNESSES)
+    except Exception:  # a broken binding is the box's own error to report
+        return True
+
+
+_NO_CLAUDE_MESSAGE: Final = (
+    "Claude Code in this sandbox has no Claude credential. Add your own Claude API key in "
+    "Settings > Accounts, or ask the server's admin to set sandbox.claude, then start a new "
+    "session."
+)
+
+
+def require_box_claude(
+    host_id: str | None, harness: str | None, runtime_config: dict[str, object] | None
+) -> None:
+    """Refuse a Claude Code launch in a box started with no way for it to sign in.
+
+    :raises ZofNeutralError: ``HARNESS_NOT_CONFIGURED`` with what to do, instead of the box's
+        "Not logged in".
+    """
+    from zof_neutral.models.inference_config import normalize_inference_harness
+
+    if host_id is None or harness is None or not PROXIES.claude_missing(host_id):
+        return
+    if normalize_inference_harness(harness) not in _CLAUDE_HARNESSES:
+        return
+    if runtime_config is not None and _config_has_claude(runtime_config):
+        return
+    from zof_neutral.errors import ErrorCode, ZofNeutralError
+
+    raise ZofNeutralError(_NO_CLAUDE_MESSAGE, code=ErrorCode.HARNESS_NOT_CONFIGURED)
+
+
 def port_of(proxy: LocalCredentialProxy) -> int:
     return int(proxy.base_url.rsplit(":", 1)[1])
 
@@ -509,24 +712,32 @@ def probe_address(placement: ProxyPlacement, port: int) -> str:
 
 
 __all__ = [
+    "CLAUDE_KEY_CACHE_S",
+    "OWN_CLAUDE_PROVIDER",
     "PROXIED_SANDBOX_PROVIDERS",
     "PROXIES",
     "REASON_CREDENTIAL_PROXY_UNAVAILABLE",
     "BoxModels",
+    "CachedClaudeKey",
+    "ClaudeKeySource",
     "CredentialProxyUnavailableError",
     "ModelRoute",
     "ProxyPlacement",
     "RelayUpstreamFactory",
     "SandboxCredentialProxies",
+    "box_has_claude_setup",
     "box_runtime_config",
     "git_proxy_config",
     "github_repository",
     "model_routes",
+    "own_claude_route",
     "port_of",
     "probe_address",
     "proxied_host_config",
     "proxied_runtime_config",
     "proxy_placement",
     "repository_upstreams",
+    "require_box_claude",
     "shared_listener",
+    "with_own_claude",
 ]

@@ -617,6 +617,15 @@ def _resolve_extension_assets(
         return {}, {"registry": str(exc)}
 
 
+def _claude_key_boxes(sandbox_config: ManagedSandboxDeployment) -> bool:
+    """Whether any offered sandbox reaches models through a credential proxy here."""
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        PROXIED_SANDBOX_PROVIDERS,
+    )
+
+    return any(config.provider in PROXIED_SANDBOX_PROVIDERS for config in sandbox_config.configs)
+
+
 def _server_version() -> str:
     """Return the server version exposed to clients.
 
@@ -2145,6 +2154,7 @@ def create_app(
     databricks_config: Any | None = None,  # DatabricksConfig — Databricks Connect
     databricks_store: Any | None = None,  # DatabricksConnectionStore — Databricks Connect
     zof_console_connection: "ZofConsoleConnection | None" = None,
+    claude_key_store: Any | None = None,  # CredentialStore for each person's own Claude key
     mcp_registry: Any | None = None,
     mcp_gateway_backend: McpGatewayBackend | None = None,
     sharing_mode: SharingMode | Callable[[], SharingMode] | None = None,
@@ -3191,6 +3201,16 @@ def create_app(
         return account_authority_scope(owner_id, generation)
 
     app.state.zof_console_connection = zof_console_connection
+    from zof_neutral.server.claude_key import ClaudeKeys
+
+    app.state.claude_keys = (
+        ClaudeKeys(
+            claude_key_store,
+            lambda user_id: app.state.feature_flags.enabled_for(Feature.OWN_CLAUDE_KEY, user_id),
+        )
+        if claude_key_store is not None
+        else None
+    )
     app.state.permission_store = permission_store
     app.state.factory_owner_scope = factory_owner_scope
     app.state.host_store = host_store
@@ -3513,6 +3533,20 @@ def create_app(
                 store=app.state.github_store,
                 client=getattr(app.state, "github_client", None),
             )
+        if _claude_key_boxes(sandbox_config):
+            from zof_neutral.server.claude_key import (
+                CLAUDE_KEY_CREDENTIAL,
+                claude_credential_resolver,
+            )
+
+            # A person's own key first, else the operator's; re-read off the proxy's loop at
+            # most once a minute, so a removal or rotation applies within it.
+            _claude = claude_credential_resolver(
+                app.state.claude_keys.resolve if app.state.claude_keys is not None else None,
+                sandbox_config.server_claude,
+            )
+            if _claude is not None:
+                _owner_credentials[CLAUDE_KEY_CREDENTIAL] = _claude
         if _owner_credentials:
             sandbox_config = _dc_replace(sandbox_config, owner_credentials=_owner_credentials)
         app.state.sandbox_config = sandbox_config
@@ -4763,6 +4797,13 @@ def create_app(
         ]
         if app.state.zof_console_connection is not None and auth_mode(auth_provider) == "accounts":
             enabled_connections.append("zof")
+        if (
+            app.state.claude_keys is not None
+            and sandbox_config is not None
+            and _claude_key_boxes(sandbox_config)
+            and app.state.feature_flags.may_be_enabled(Feature.OWN_CLAUDE_KEY)
+        ):
+            enabled_connections.append("claude")
         if mcp_registry is not None:
             enabled_connections.append("mcp")
         # sharing_mode is the server's session-sharing policy
@@ -6682,6 +6723,10 @@ def create_app(
             prefix="/v1",
             tags=["integrations"],
         )
+
+    from zof_neutral.server.routes.connections_claude import create_claude_key_router
+
+    app.include_router(create_claude_key_router(auth_provider), tags=["integrations"])
 
     from zof_neutral.server.routes.connections_zof import create_zof_connection_router
 

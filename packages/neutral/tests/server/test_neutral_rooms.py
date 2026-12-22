@@ -2103,6 +2103,7 @@ def test_addable_is_empty_for_a_viewer_who_cannot_add(store, tmp_path):
         (False, "Not set up on Laptop"),
         ("needs-auth", "Not signed in on Laptop"),
         ("version-too-low", "Needs an update on Laptop"),
+        ("version-too-high", "Newer than supported on Laptop"),
     ],
 )
 def test_an_agent_the_rooms_computer_cant_run_says_why_to_its_owner(readiness, blocked):

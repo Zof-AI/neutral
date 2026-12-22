@@ -271,6 +271,24 @@ export const ZOF_COMPANY_CONNECTION_ENTRY = settingsEntry({
   },
 });
 
+export const CLAUDE_KEY_CONNECTION_ENTRY = settingsEntry({
+  id: "claude-key-connection",
+  page: "Accounts",
+  revealedBy: ACCOUNTS_TAB,
+  available: (availability) => availability.integrationProviders.claude,
+  section: "integrations",
+  label: "Claude",
+  description:
+    "Add your Claude API key so Claude Code works in your sandboxes. It stays on this server and never enters a sandbox.",
+  keywords: ["claude", "claude code", "anthropic", "api key", "key", "sandbox", "connect"],
+  parts: { key: "Claude API key", save: "Save key", remove: "Remove key" },
+  presence: {
+    key: { states: ["not connected"] },
+    save: { states: ["not connected"] },
+    remove: { states: ["connected"] },
+  },
+});
+
 export const INTEGRATION_SETTINGS = [
   INTEGRATIONS_TABS_ENTRY,
   CONNECTORS_ENTRY,
@@ -281,4 +299,5 @@ export const INTEGRATION_SETTINGS = [
   DATABRICKS_CONNECTION_ENTRY,
   ZOF_CONNECTION_ENTRY,
   ZOF_COMPANY_CONNECTION_ENTRY,
+  CLAUDE_KEY_CONNECTION_ENTRY,
 ] as const;

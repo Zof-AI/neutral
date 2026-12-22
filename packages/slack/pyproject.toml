@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zof-neutral-slack"
-version = "0.27.1.dev0"
+version = "0.28.0.dev0"
 description = "Slack Socket Mode bot that drives Zof Neutral sessions."
 readme = "README.md"
 license = "Apache-2.0"

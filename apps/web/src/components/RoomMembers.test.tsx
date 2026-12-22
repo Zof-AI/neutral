@@ -163,7 +163,15 @@ describe("RoomMembersButton", () => {
     const sentence = "The work changed since you looked, so nothing landed. Press Land again.";
     vi.spyOn(identity, "authenticatedFetch").mockImplementation(async (path) => {
       if (String(path).endsWith("/land/preview"))
-        return Response.json({ confirm: "ok-1", agents: [], files: 1, added: 1, removed: 0 });
+        return Response.json({
+          confirm: "ok-1",
+          // The server always sends a default commit message; Land stays off without one.
+          message: "Land the agents' work",
+          agents: [],
+          files: 1,
+          added: 1,
+          removed: 0,
+        });
       if (String(path).endsWith("/land"))
         return Response.json({ error: { code: "conflict", message: sentence } }, { status: 409 });
       return Response.json({ ...members, zof: false, can_manage: true });

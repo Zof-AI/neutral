@@ -65,11 +65,14 @@ from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     REASON_CREDENTIAL_PROXY_UNAVAILABLE,
     BoxModels,
+    ClaudeKeySource,
     ProxyPlacement,
     RelayUpstreamFactory,
+    box_has_claude_setup,
     git_proxy_config,
     github_repository,
     model_routes,
+    own_claude_route,
     port_of,
     probe_address,
     proxied_host_config,
@@ -1313,8 +1316,12 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         agent_name: str | None = None,
         on_stage: Callable[[str], None] | None = None,
         git_tokens: GitTokenSource | None = None,
+        claude_key: ClaudeKeySource | None = None,
     ) -> str:
-        """Create the sandbox, its gateway, network and volume; return the workspace path."""
+        """Create the sandbox, its gateway, network and volume; return the workspace path.
+
+        *claude_key* reads the owner's own Claude key for the proxy; the box never gets it.
+        """
         self._check_sandbox_id(sandbox_id)
         server_host, _server_port = self._server_endpoint(server_url)
         if on_stage is not None:
@@ -1331,8 +1338,19 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         secret_values = [token, *passthrough.values()]
         git_config, extra_relays, host_config, session_token, proxy_address = (
             self._start_credential_proxy(
-                sandbox_id, repos, git_tokens, server_host, host_config, host_id=host_id
+                sandbox_id,
+                repos,
+                git_tokens,
+                server_host,
+                host_config,
+                host_id=host_id,
+                claude_key=claude_key,
             )
+        )
+        PROXIES.note_claude(
+            sandbox_id,
+            host_id,
+            box_has_claude_setup(host_config, passthrough, credential=claude_key is not None),
         )
         if session_token is not None:
             secret_values.append(session_token)
@@ -1535,6 +1553,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         host_config: dict[str, object] | None,
         *,
         host_id: str | None = None,
+        claude_key: ClaudeKeySource | None = None,
     ) -> tuple[
         list[tuple[str, str]],
         list[tuple[int, str]],
@@ -1574,6 +1593,8 @@ class DockerSandboxLauncher(SandboxHostLauncher):
                 f"a model key in sandbox.host_config cannot go through the credential proxy "
                 f"({exc}); the sandbox was not created",
             ) from None
+        if claude_key is not None:
+            routes.append(own_claude_route(claude_key))
         if not pairs and not routes:
             return [], [], host_config, None, None
         upstreams = [upstream for _, upstream in pairs] + [route.upstream for route in routes]
@@ -1605,8 +1626,10 @@ class DockerSandboxLauncher(SandboxHostLauncher):
             if pairs
             else []
         )
-        if routes and host_config is not None:
-            host_config = proxied_host_config(host_config, proxy_url, proxy.session_token, routes)
+        if routes and (host_config is not None or claude_key is not None):
+            host_config = proxied_host_config(
+                host_config or {}, proxy_url, proxy.session_token, routes
+            )
         PROXIES.set_models(sandbox_id, BoxModels(proxy_url, proxy.session_token, tuple(routes)))
         relays = [(port, f"{placement.relay_host}:{port}")]
         return git_config, relays, host_config, proxy.session_token, probe_address(placement, port)

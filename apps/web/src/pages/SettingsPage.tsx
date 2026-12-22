@@ -106,6 +106,7 @@ import {
   UPDATE_MODE_ENTRY,
   UPDATE_MODE_LABELS,
 } from "@/pages/settings/search/catalog/updates";
+import { ClaudeKeyConnection } from "./settings/ClaudeKeyConnection";
 import { ZofCompanyConnection } from "./settings/ZofCompanyConnection";
 import { ZofWorkspaceConnection } from "./settings/ZofWorkspaceConnection";
 import { SettingsEntryLabel, SettingsItem } from "@/pages/settings/search/SettingsItem";
@@ -1647,6 +1648,7 @@ const CONNECTION_PANELS: Record<string, ComponentType<{ configured: boolean }>> 
   zof: ZofWorkspaceConnection,
   github: GithubIntegrationControl,
   databricks: DatabricksIntegrationControl,
+  claude: ClaudeKeyConnection,
 };
 
 function IntegrationsSection() {

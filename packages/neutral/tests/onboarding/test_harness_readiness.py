@@ -22,6 +22,7 @@ from zof_neutral.harness_availability import (
     HARNESS_CLI_UNRESPONSIVE,
     HARNESS_NEEDS_AUTH,
     HARNESS_TMUX_UNAVAILABLE,
+    HARNESS_VERSION_TOO_HIGH,
     HARNESS_VERSION_TOO_LOW,
     HarnessAvailability,
 )
@@ -317,7 +318,7 @@ def test_pi_readiness_uses_selected_executable(
 @pytest.mark.parametrize(
     "skip_env,binary,expected",
     [
-        (None, "/usr/bin/opencode", HARNESS_VERSION_TOO_LOW),
+        (None, "/usr/bin/opencode", HARNESS_VERSION_TOO_HIGH),
         ("1", "/usr/bin/opencode", True),
         ("1", None, HARNESS_BINARY_MISSING),
     ],
@@ -340,6 +341,31 @@ def test_opencode_skip_version_check_admits_newer_cli(
 
     monkeypatch.setattr(hi, "run_isolated", version_probe)
     assert _binary_availability_reason(hi.OPENCODE_KEY) == expected
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "output", "expected"),
+    [
+        (0, "opencode v2.0.18\n", True),
+        (0, "opencode v1.9.0\n", HARNESS_VERSION_TOO_LOW),
+        (0, "opencode v2.5.1\n", HARNESS_VERSION_TOO_HIGH),
+        # A version manager's shim with no real CLI behind it exits with an error.
+        (126, "No version is set for command opencode\n", HARNESS_BINARY_MISSING),
+    ],
+    ids=["supported", "older", "newer", "shim-without-cli"],
+)
+def test_an_out_of_range_cli_says_which_way_and_a_shim_says_not_installed(
+    monkeypatch: pytest.MonkeyPatch, exit_code: int, output: str, expected: bool | str
+) -> None:
+    monkeypatch.delenv("ZOF_NEUTRAL_OPENCODE_SKIP_VERSION_CHECK", raising=False)
+    monkeypatch.setattr(hi.shutil, "which", lambda name: f"/test/shims/{name}")
+
+    def version_probe(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, exit_code, stdout=output, stderr="")
+
+    monkeypatch.setattr(hi, "run_isolated", version_probe)
+    assert _binary_availability_reason(hi.OPENCODE_KEY) == expected
+    assert harness_is_configured("opencode-native") is (expected is True)
 
 
 def test_unanswered_pi_version_probe_is_not_reported_as_outdated(
@@ -2082,3 +2108,23 @@ def test_windows_agent_discovery_before_path_refresh(
     monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
     assert platform.resolve_cli_binary(command, which=lambda _: None) == str(binary)
     assert platform.resolve_cli_binary(command, which=lambda _: "preferred") == "preferred"
+
+
+@pytest.mark.parametrize("relay_on_here", [False, True], ids=["joined-laptop", "relay-host"])
+def test_the_model_relay_rule_follows_each_computers_own_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, relay_on_here: bool
+) -> None:
+    """A laptop joined to a relay server keeps Claude Code on its own login; a relay host doesn't.
+
+    The server's relay bindings can reach a host's config, but only a ``model_relay`` block
+    in that computer's own config turns the relay rule on there.
+    """
+    _all_clis_installed(monkeypatch)
+    _write_relay_config(tmp_path, relay=relay_on_here)
+    monkeypatch.setattr(hi, "harness_cli_logged_in", lambda key, **_kw: key == "anthropic")
+    from zof_neutral.onboarding.harness_readiness import relay_refused_harnesses
+
+    result = configured_harness_map()
+
+    assert (result["claude-native"] is True) is not relay_on_here
+    assert ("claude-native" in relay_refused_harnesses()) is relay_on_here

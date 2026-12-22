@@ -32,7 +32,9 @@ export function harnessFixMode(reason: string | null): HarnessFixMode {
   if (reason === "version-too-low") return "update";
   // tmux is a host prerequisite, not the vendor CLI, so never offer the CLI installer.
   if (reason === "tmux-unavailable") return "tmux";
-  if (reason === "binary-missing" || reason === "unconfigured") return "install";
+  // A too-new CLI is replaced by installing the supported version, not "updated".
+  if (reason === "binary-missing" || reason === "unconfigured" || reason === "version-too-high")
+    return "install";
   return "reconfigure";
 }
 

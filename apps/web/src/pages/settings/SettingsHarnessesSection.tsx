@@ -557,6 +557,7 @@ function canSwitchHarnessAccount(host: Host | null, harness: string): boolean {
 function reconfigurationReason(reason: string | null) {
   if (reason === "needs-auth") return "Missing credentials";
   if (reason === "version-too-low") return "Out of date";
+  if (reason === "version-too-high") return "Newer than supported";
   if (reason === "binary-missing") return "Not installed";
   if (reason === "readiness-error") return "Readiness check failed";
   if (reason === "unconfigured") return "Not configured";

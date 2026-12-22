@@ -2414,6 +2414,65 @@ def test_a_proxied_pod_serves_its_route_with_its_token_only(
         PROXIES.stop("zof-neutral-job-live")
 
 
+def test_a_pod_reaches_the_owner_claude_key_only_through_its_proxy(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    """The owner's own Claude key stays here; the Pod's config binds Claude to its route."""
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import OWN_CLAUDE_PROVIDER
+
+    owner_key = "sk-ant-api03-OWNER-fake-claude-key-k8s-000111"
+    core, batch = proxied
+
+    async def claude_key() -> str | None:
+        return owner_key
+
+    _launcher().start_host(
+        "zof-neutral-job-claude",
+        token=_TOKEN,
+        host_id="host_claude",
+        host_name="managed-1",
+        server_url="http://zof-neutral.zof-neutral.svc.cluster.local",
+        host_config=_PROXIED_CONFIG,
+        claude_key=claude_key,
+    )
+    try:
+        job = batch.created_jobs[0]
+        everything = json.dumps(job) + json.dumps(core.created_secrets)
+        assert owner_key not in everything
+        script = job["spec"]["template"]["spec"]["initContainers"][0]["command"][2]
+        (config,) = _written_configs(script)
+        family = config["providers"][OWN_CLAUDE_PROVIDER]["anthropic"]
+        assert family["api_key_ref"] == f"env:{k8s.CREDENTIAL_PROXY_TOKEN_ENV_VAR}"
+        assert family["base_url"].endswith("/claude-own")
+        harnesses = config["inference"]["harnesses"]
+        assert harnesses["claude-native"] == {"provider": OWN_CLAUDE_PROVIDER}
+        # The server's own keyed providers still go through the proxy as before.
+        assert config["providers"]["upstream"]["openai"]["api_key_ref"] == family["api_key_ref"]
+    finally:
+        PROXIES.stop("zof-neutral-job-claude")
+
+
+def test_a_pod_with_no_claude_credential_refuses_claude_until_it_ends(
+    proxied: tuple[_FakeCore, _FakeBatch],
+) -> None:
+    from zof_neutral.errors import ZofNeutralError
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import require_box_claude
+
+    launcher = _launcher()
+    launcher.start_host(
+        "zof-neutral-job-noclaude",
+        token=_TOKEN,
+        host_id="host_noclaude",
+        host_name="managed-1",
+        server_url="http://zof-neutral.zof-neutral.svc.cluster.local",
+        host_config={"providers": {"upstream": _PROXIED_CONFIG["providers"]["upstream"]}},  # type: ignore[index]
+    )
+    with pytest.raises(ZofNeutralError):
+        require_box_claude("host_noclaude", "claude-native", None)
+    launcher.terminate("zof-neutral-job-noclaude")
+    require_box_claude("host_noclaude", "claude-native", None)
+
+
 def test_terminate_stops_the_box_proxy(proxied: tuple[_FakeCore, _FakeBatch]) -> None:
     launcher = _launcher()
     _proxied_start(launcher, "zof-neutral-job-term")

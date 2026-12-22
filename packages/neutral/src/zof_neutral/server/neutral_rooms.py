@@ -304,6 +304,7 @@ def add_blocked_reason(harness: str, host: Any, viewer: str | None) -> str | Non
         HARNESS_CLI_UNRESPONSIVE,
         HARNESS_NEEDS_AUTH,
         HARNESS_TMUX_UNAVAILABLE,
+        HARNESS_VERSION_TOO_HIGH,
         HARNESS_VERSION_TOO_LOW,
         reported_harness_availability,
     )
@@ -320,6 +321,8 @@ def add_blocked_reason(harness: str, host: Any, viewer: str | None) -> str | Non
         return f"Not signed in on {host.name}"
     if reason == HARNESS_VERSION_TOO_LOW:
         return f"Needs an update on {host.name}"
+    if reason == HARNESS_VERSION_TOO_HIGH:
+        return f"Newer than supported on {host.name}"
     if reason == HARNESS_TMUX_UNAVAILABLE:
         return f"Needs tmux {MIN_TMUX_VERSION_HINT} or newer on {host.name}"
     if reason == HARNESS_BINARY_MISSING:

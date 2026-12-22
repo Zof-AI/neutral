@@ -53,6 +53,12 @@ from packaging.version import InvalidVersion, Version
 
 from zof_neutral.acp_cli_harnesses import ACP_CLI_HARNESSES
 from zof_neutral.cli_invocation import cli_invocation
+from zof_neutral.harness_availability import (
+    HARNESS_BINARY_MISSING,
+    HARNESS_VERSION_TOO_HIGH,
+    HARNESS_VERSION_TOO_LOW,
+    HarnessUnavailableReason,
+)
 from zof_neutral.harness_install_spec import HarnessInstallSpec, SetupStep
 from zof_neutral.harnesses.opencode_native.client import (
     OPENCODE_MAX_VERSION_EXCLUSIVE,
@@ -927,19 +933,9 @@ def _harness_cli_version_satisfies(
     if spec == _HARNESS_INSTALL[OPENCODE_KEY] and opencode_version_check_skipped():
         _warn_opencode_version_check_skipped(version, _version_range_str(spec))
         return True
-    try:
-        parsed = Version(version)
-    except InvalidVersion:
-        # Fall back to the leading X.Y.Z segment for pre-release version
-        # strings that packaging rejects (e.g. ``0.146.0-alpha.9.2``).
-        # This avoids mis-classifying a newer pre-release as too old.
-        m = re.match(r"^(\d+\.\d+\.\d+)", version)
-        if not m:
-            return False
-        try:
-            parsed = Version(m.group(1))
-        except InvalidVersion:
-            return False
+    parsed = _loose_version(version)
+    if parsed is None:
+        return False
     if spec.min_version is not None:
         try:
             if parsed < Version(spec.min_version):
@@ -953,6 +949,49 @@ def _harness_cli_version_satisfies(
         except InvalidVersion:
             return False
     return True
+
+
+def _loose_version(version: str) -> Version | None:
+    """*version* parsed, falling back to its leading X.Y.Z for pre-releases packaging rejects."""
+    try:
+        return Version(version)
+    except InvalidVersion:
+        # e.g. ``0.146.0-alpha.9.2``; without this a newer pre-release reads as too old.
+        m = re.match(r"^(\d+\.\d+\.\d+)", version)
+        if not m:
+            return None
+        try:
+            return Version(m.group(1))
+        except InvalidVersion:
+            return None
+
+
+def harness_cli_version_problem(
+    key: str, timeout: float = _DEFAULT_CLI_PROBE_TIMEOUT_S
+) -> HarnessUnavailableReason:
+    """Why the CLI for *key* failed its version check, for one it resolves.
+
+    ``"binary-missing"`` when it can't run or exits with an error (a version manager's shim
+    with no CLI behind it), ``"version-too-high"`` when it is newer than the supported range,
+    else ``"version-too-low"``.
+
+    :raises subprocess.TimeoutExpired: When the ``--version`` probe doesn't answer in *timeout*.
+    """
+    spec = harness_install_spec(key)
+    binary = harness_cli_binary(key)
+    if spec is None or binary is None:
+        return HARNESS_BINARY_MISSING
+    answer = _harness_cli_version_answer(spec, binary, timeout, raise_on_timeout=True)
+    if isinstance(answer, _NotRunnable):
+        return HARNESS_BINARY_MISSING
+    parsed = _loose_version(answer) if answer is not None else None
+    if parsed is not None and spec.max_version_exclusive is not None:
+        try:
+            if parsed >= Version(spec.max_version_exclusive):
+                return HARNESS_VERSION_TOO_HIGH
+        except InvalidVersion:
+            pass
+    return HARNESS_VERSION_TOO_LOW
 
 
 @functools.cache
@@ -1091,6 +1130,25 @@ def _harness_cli_version_string(
     *,
     raise_on_timeout: bool = False,
 ) -> str | None:
+    """Return the parsed, normalized version string from *binary* ``--version``, or ``None``."""
+    answer = _harness_cli_version_answer(spec, binary, timeout, raise_on_timeout=raise_on_timeout)
+    return answer if isinstance(answer, str) else None
+
+
+class _NotRunnable:
+    """The resolved CLI could not run or exited with an error, as a shim with no CLI does."""
+
+
+_NOT_RUNNABLE = _NotRunnable()
+
+
+def _harness_cli_version_answer(
+    spec: HarnessInstallSpec,
+    binary: str,
+    timeout: float = _DEFAULT_CLI_PROBE_TIMEOUT_S,
+    *,
+    raise_on_timeout: bool = False,
+) -> str | _NotRunnable | None:
     """Return the parsed, normalized version string from *binary* ``--version``.
 
     Successful parses are cached briefly against ``(path, mtime_ns, size)``.
@@ -1131,7 +1189,7 @@ def _harness_cli_version_string(
         return None
     # Failed launchers can print a runtime version, not the CLI's version.
     if completed.returncode != 0:
-        return None
+        return _NOT_RUNNABLE
     version = _parse_harness_cli_version(
         (completed.stdout or "") + "\n" + (completed.stderr or "")
     )

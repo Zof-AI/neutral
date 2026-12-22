@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from typing import Any, Final, Literal
 
@@ -16,7 +17,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from zof_neutral.db.db_models import current_workspace_id
-from zof_neutral.server.zof_live_view import _forget, _mint, _NotLinked, _read_capped
+from zof_neutral.server.zof_live_view import _forget, _mint, _NotLinked, _read_capped, not_member
 from zof_neutral.server.zof_repository_binding import (
     ControlPlaneRepositories,
     RepositoryLookup,
@@ -37,6 +38,7 @@ _WAIT_TIMEOUT_SECONDS: Final = 60.0
 _MAX_ANSWER: Final = 65_536
 _RUN_ID: Final = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _MAX_TEXT: Final = 600
+_logger = logging.getLogger(__name__)
 
 Outcome = Literal[
     "started",
@@ -190,7 +192,11 @@ async def _call(
     if code == 403 and isinstance(payload, dict) and payload.get("error") == "link_required":
         raise _NotLinked
     if code == 403 and isinstance(payload, dict) and payload.get("error") == "actor_not_member":
-        return False, {"code": "forbidden", "detail": "Your Zof account can't run tests here."}
+        # A relink or a membership change mints a different token, so drop the cached one.
+        _forget(lookup, workspace_id, user_id)
+        reason, words = not_member(payload, _logger)
+        detail = words or "Your Zof account can't run tests here."
+        return False, {"code": "actor_not_member", "reason": reason, "detail": detail}
     if code != 200 or not isinstance(payload, dict):
         raise _Unavailable
     content = payload.get("structuredContent")
@@ -208,6 +214,8 @@ async def _call(
 
 
 def _refusal(error: dict[str, Any], console: str) -> RunAnswer:
+    if error.get("code") == "actor_not_member" and error.get("reason") == "link_too_old":
+        return RunAnswer(outcome="link_zof_account", message=str(error["detail"]))
     missing = [
         Missing(
             code=str(item.get("code"))[:64],

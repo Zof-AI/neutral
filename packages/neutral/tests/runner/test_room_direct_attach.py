@@ -149,7 +149,7 @@ async def test_an_open_attach_stops_asking_once_the_join_window_has_passed(
     ended: list[str] = []
     await asyncio.wait_for(direct_attach._watch_typing(_PLAIN, refused, ended), timeout=1.0)
     asked_in_window = len(asked)
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.05)  # custom-lint: disable=sleep-then-assert -- proves no later asks
     assert 0 < asked_in_window <= 6
     assert len(asked) == asked_in_window
     assert ended == []

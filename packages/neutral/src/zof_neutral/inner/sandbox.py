@@ -1963,11 +1963,15 @@ def _isolated_launcher_import_roots(
 ) -> tuple[Path, ...]:
     """Read isolated startup paths without executing site or its .pth hooks."""
     program = """
-import json, site, sys
+import json, os, site, sys
+version = 'python%d.%d' % sys.version_info[:2]
 print(json.dumps({
     'paths': sys.path,
     'base_sites': site.getsitepackages([sys.base_prefix]),
-    'venv_sites': site.getsitepackages([sys.argv[1]]),
+    'venv_sites': site.getsitepackages([sys.argv[1]]) + [
+        os.path.join(sys.argv[1], libdir, version, 'site-packages')
+        for libdir in dict.fromkeys([sys.platlibdir, 'lib'])
+    ],
 }))
 """
     try:
@@ -2007,7 +2011,9 @@ print(json.dumps({
                 key, _, value = line.partition("=")
                 if key.strip().lower() == "include-system-site-packages":
                     include_system = value.strip().lower() == "true"
-        site_paths = metadata["venv_sites"] if in_venv else []
+        # Debian's site, run with -S, lists only dist-packages for a venv, but the venv's
+        # real startup reads lib/pythonX.Y/site-packages, so that is always checked too.
+        site_paths = list(dict.fromkeys(metadata["venv_sites"])) if in_venv else []
         if include_system:
             site_paths += metadata["base_sites"]
         roots = {Path(path) for path in [*paths, *site_paths]}

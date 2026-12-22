@@ -6776,6 +6776,23 @@ describe("NewChatLandingScreen", () => {
     );
   });
 
+  it.each([
+    ["version-too-high", "Agent is newer than supported. Using Codex instead"],
+    ["binary-missing", "Agent is not installed. Using Codex instead"],
+  ])("names why a remembered native harness was skipped (%s)", (readiness, notice) => {
+    localStorage.setItem(LAST_AGENT_KEY, "a1");
+    mockHosts([
+      {
+        ...host("online"),
+        configured_harnesses: { "claude-native": readiness, "codex-native": true },
+      } as Host,
+    ]);
+
+    renderLanding();
+
+    expect(screen.getByTestId("new-chat-landing-harness-fallback")).toHaveTextContent(notice);
+  });
+
   // Polly is a bundle agent whose brain harness (claude-sdk) is overridable, so
   // its Edit submenu lists every brain harness — each badged when unconfigured.
   function mockPollyWithBrainReadiness() {

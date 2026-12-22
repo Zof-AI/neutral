@@ -45,7 +45,6 @@ from zof_neutral.harness_availability import (
     HARNESS_CLI_UNRESPONSIVE,
     HARNESS_NEEDS_AUTH,
     HARNESS_TMUX_UNAVAILABLE,
-    HARNESS_VERSION_TOO_LOW,
     HarnessAvailability,
 )
 from zof_neutral.harness_plugins import harness_install_keys, valid_harnesses
@@ -64,6 +63,7 @@ from zof_neutral.onboarding.harness_install import (
     READINESS_CLI_PROBE_TIMEOUT_S,
     harness_cli_binary,
     harness_cli_installed,
+    harness_cli_version_problem,
     required_cli_for_harness,
 )
 from zof_neutral.onboarding.provider_config import (
@@ -966,12 +966,10 @@ def _installer_only_availability(install_key: str) -> HarnessAvailability:
 def _binary_availability_reason(install_key: str) -> HarnessAvailability:
     """Return the readiness reason when a CLI-backed harness can't be used.
 
-    Distinguishes a genuinely missing CLI from a selected executable that is
-    outside the version range the native harness requires. The latter is
-    exposed to the web UI as ``"version-too-low"`` so the user sees a prompt
-    to upgrade rather than "binary-missing". A resolved executable whose
-    ``--version`` probe times out reports ``"cli-unresponsive"``: its version
-    is unknown, not outdated.
+    A CLI outside its supported range reports ``"version-too-low"`` or
+    ``"version-too-high"``; one that resolves but can't run (a shim with no CLI
+    behind it) reports ``"binary-missing"``. A ``--version`` probe that times
+    out reports ``"cli-unresponsive"``: its version is unknown, not outdated.
     """
     try:
         if harness_cli_installed(
@@ -980,9 +978,12 @@ def _binary_availability_reason(install_key: str) -> HarnessAvailability:
             return True
     except subprocess.TimeoutExpired:
         return HARNESS_CLI_UNRESPONSIVE
-    if harness_cli_binary(install_key) is not None:
-        return HARNESS_VERSION_TOO_LOW
-    return HARNESS_BINARY_MISSING
+    if harness_cli_binary(install_key) is None:
+        return HARNESS_BINARY_MISSING
+    try:
+        return harness_cli_version_problem(install_key, timeout=READINESS_CLI_PROBE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return HARNESS_CLI_UNRESPONSIVE
 
 
 def _cli_family_availability(canonical: str, install_key: str) -> HarnessAvailability:

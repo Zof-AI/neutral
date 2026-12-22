@@ -431,6 +431,14 @@ describe("resolveSetupSteps", () => {
     ]);
   });
 
+  it("marks install todo when the binary is newer than supported", () => {
+    const steps = resolveSetupSteps(CODEX_STEPS, "codex", hostWith({ codex: "version-too-high" }));
+    expect(steps.map((s) => [s.kind, s.status])).toEqual([
+      ["install", "todo"],
+      ["auth", "todo"],
+    ]);
+  });
+
   it("marks both done when the harness is ready", () => {
     const steps = resolveSetupSteps(CODEX_STEPS, "codex", hostWith({ codex: true }));
     expect(steps.map((s) => s.status)).toEqual(["done", "done"]);
@@ -534,6 +542,27 @@ describe("OpenCode setup", () => {
     expect(isNativeOpenCodeHarness("opencode")).toBe(true);
     expect(isNativeOpenCodeHarness("codex-native")).toBe(false);
     expect(isNativeOpenCodeHarness("cursor-native")).toBe(false);
+  });
+
+  it("says a CLI newer than the supported range is too new, not outdated", () => {
+    const host = hostWith({ "opencode-native": "version-too-high" });
+    expect(harnessUnavailableReasonOnHost("opencode-native", host)).toBe("version-too-high");
+    expect(harnessWarningBadgeText("version-too-high")).toBe("too new");
+    expect(harnessReadinessOnHost("opencode-native", host)).toMatchObject({
+      state: "broken",
+      reason: "version-too-high",
+      selectable: false,
+      fallbackRelevant: true,
+      explanation: { label: "Agent is newer than supported" },
+    });
+  });
+
+  it("says a CLI the host can't find or run is not installed", () => {
+    const host = hostWith({ "opencode-native": "binary-missing" });
+    expect(harnessReadinessOnHost("opencode-native", host).explanation?.label).toBe(
+      "Agent is not installed",
+    );
+    expect(harnessWarningBadgeText("binary-missing")).toBe("binary missing");
   });
 
   it("flags a 1.x OpenCode host as outdated with only the install to do", () => {
