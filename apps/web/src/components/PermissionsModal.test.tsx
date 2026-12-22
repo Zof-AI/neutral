@@ -414,6 +414,62 @@ describe("PermissionsModal", () => {
     });
   });
 
+  it("shows a refused name under the field and clears it on the next edit", async () => {
+    listMock.mockResolvedValue(grantList([]));
+    grantMock.mockRejectedValue(
+      new Error("No member named “sma”. Check the spelling, or invite them first."),
+    );
+
+    render(<PermissionsModal sessionId="conv_abc" open={true} onOpenChange={() => {}} />, {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(listMock).toHaveBeenCalled());
+
+    const input = screen.getByPlaceholderText("alice@example.com");
+    fireEvent.change(input, { target: { value: "sma" } });
+    fireEvent.click(screen.getByRole("button", { name: /grant/i }));
+
+    await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
+    expect(input).toHaveAccessibleDescription(
+      "No member named “sma”. Check the spelling, or invite them first.",
+    );
+    // The typed name stays so it can be corrected.
+    expect(input).toHaveValue("sma");
+    expect(within(screen.getByTestId("share-grants")).queryByText("sma")).toBeNull();
+
+    fireEvent.change(input, { target: { value: "sam" } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText(/No member named/)).toBeNull();
+  });
+
+  it("keeps the chosen level for the next grant", async () => {
+    listMock.mockResolvedValue(grantList([]));
+    grantMock.mockResolvedValue({ user_id: "sam", conversation_id: "conv_abc", level: 2 });
+
+    render(<PermissionsModal sessionId="conv_abc" open={true} onOpenChange={() => {}} />, {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(listMock).toHaveBeenCalled());
+
+    const trigger = screen.getByRole("combobox", { name: "New user permission" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: "Edit" }),
+    );
+
+    const input = screen.getByPlaceholderText("alice@example.com");
+    fireEvent.change(input, { target: { value: "sam" } });
+    fireEvent.click(screen.getByRole("button", { name: /grant/i }));
+    await waitFor(() => expect(grantMock).toHaveBeenCalledWith("conv_abc", "sam", 2));
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(trigger).toHaveTextContent("Edit");
+
+    fireEvent.change(input, { target: { value: "alice" } });
+    fireEvent.click(screen.getByRole("button", { name: /grant/i }));
+    await waitFor(() => expect(grantMock).toHaveBeenLastCalledWith("conv_abc", "alice", 2));
+  });
+
   // Regression guard: granting manage (level 3) is backend-only. No level
   // dropdown in the modal may ever offer "Manage" — not the add-grant form
   // and not the per-row level select, regardless of the viewer (owners and

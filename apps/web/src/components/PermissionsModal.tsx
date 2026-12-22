@@ -245,6 +245,9 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
   // The level a new grant starts at follows the mode: template use is the only one there.
   useEffect(() => setNewLevel(templateMode ? "0" : "1"), [templateMode]);
   const [error, setError] = useState<string | null>(null);
+  // Why the last add failed, shown under the name it was about.
+  const [addError, setAddError] = useState<string | null>(null);
+  const addErrorId = useId();
   const [showQr, setShowQr] = useState(false);
   const [checkingPermissions, setCheckingPermissions] = useState(false);
   // A change that takes the viewer's own Can manage away waits for them to confirm it.
@@ -337,11 +340,17 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
     level: number,
     existingLevel = 0,
     ensureMinimum = false,
+    report: (message: string) => void = setError,
   ) {
     let accessGranted = existingLevel >= level;
     try {
       // A file share that can't turn workspace files on grants nothing until they're shared.
       await requireSharedWorkspaceFiles();
+    } catch {
+      // The check has already shown why, for the whole dialog.
+      return false;
+    }
+    try {
       if (!accessGranted) {
         const saved = await grant.mutateAsync({ userId, level, ensureMinimum });
         accessGranted = true;
@@ -357,11 +366,11 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
       return true;
     } catch (err) {
       const message = (err as Error).message;
-      setError(
-        filePath && accessGranted
-          ? `Session access is granted, but file sharing failed: ${message}`
-          : message,
-      );
+      if (filePath && accessGranted) {
+        setError(`Session access is granted, but file sharing failed: ${message}`);
+      } else {
+        report(message);
+      }
       return false;
     }
   }
@@ -378,6 +387,7 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
     )
       return;
     setError(null);
+    setAddError(null);
     setCheckingPermissions(!!filePath);
     try {
       const currentPermissions = filePath
@@ -389,7 +399,9 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
       if (listed && listed.level > parseInt(newLevel, 10)) {
         const name = listed.display_name ?? listed.user_id;
         const current = SPACE_LEVELS.find((level) => level.value === listed.level)?.label;
-        setError(`${name} already has ${current ?? "more access"}. Change it in the list above.`);
+        setAddError(
+          `${name} already has ${current ?? "more access"}. Change it in the list above.`,
+        );
         return;
       }
       // An add never lowers access: the server keeps a higher grant, even one this list hasn't
@@ -401,13 +413,14 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
           // No grant is below every level, "Can use as template" (0) included.
           existingGrant?.level ?? -1,
           !!filePath || !!space,
+          setAddError,
         )
       ) {
+        // The level stays as chosen, so several people can be added at it in a row.
         setNewUserId("");
-        setNewLevel(templateMode ? "0" : "1");
       }
     } catch (err) {
-      setError((err as Error).message);
+      setAddError((err as Error).message);
     } finally {
       setCheckingPermissions(false);
     }
@@ -787,7 +800,15 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
               <label htmlFor="perm-user" className="text-sm font-medium text-muted-foreground">
                 {accountsEnabled ? "Username" : "User ID"}
               </label>
-              <AddUserField value={newUserId} onChange={setNewUserId} disabled={workspaceBlocked} />
+              <AddUserField
+                value={newUserId}
+                onChange={(value) => {
+                  setNewUserId(value);
+                  setAddError(null);
+                }}
+                disabled={workspaceBlocked}
+                errorId={addError ? addErrorId : undefined}
+              />
             </div>
             {fixedReadShare ? (
               <div>
@@ -852,6 +873,12 @@ export const PermissionsModal = memo(function PermissionsModal(props: Permission
               Grant
             </Button>
           </form>
+        )}
+        {/* Below the row, not inside it, so the field stays level with Grant. */}
+        {addError && (
+          <p id={addErrorId} className="-mt-2 text-sm text-destructive">
+            {addError}
+          </p>
         )}
 
         {visibleError && <p className="text-sm text-destructive">{visibleError}</p>}
@@ -929,6 +956,8 @@ interface AddUserFieldProps {
   disabled?: boolean;
   /** The input's id, for its label; defaults to this modal's field. */
   id?: string;
+  /** The id of an error shown for this field; marks the field invalid. */
+  errorId?: string;
 }
 
 /**
@@ -937,7 +966,13 @@ interface AddUserFieldProps {
  * a free-text suggestion combobox. Free typing is always allowed; suggestions
  * are an aid, not a constraint.
  */
-export function AddUserField({ value, onChange, disabled, id = "perm-user" }: AddUserFieldProps) {
+export function AddUserField({
+  value,
+  onChange,
+  disabled,
+  id = "perm-user",
+  errorId,
+}: AddUserFieldProps) {
   // Read once: the host installs config eagerly before first render, so the
   // branch is stable for the lifetime of the modal.
   const searchUsers = getZofNeutralUserSearch();
@@ -950,10 +985,20 @@ export function AddUserField({ value, onChange, disabled, id = "perm-user" }: Ad
         placeholder="alice@example.com"
         className="mt-1 h-8"
         disabled={disabled}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
       />
     );
   }
-  return <AddUserCombobox value={value} onChange={onChange} disabled={disabled} id={id} />;
+  return (
+    <AddUserCombobox
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      id={id}
+      errorId={errorId}
+    />
+  );
 }
 
 // Hand-rolled accessible combobox/listbox rendered INLINE (no Radix Popover).
@@ -980,6 +1025,7 @@ export function UserSuggestionCombobox({
   onChange,
   disabled,
   id,
+  errorId,
   suggestions,
   isLoading = false,
   isSearchSettled = true,
@@ -1097,6 +1143,8 @@ export function UserSuggestionCombobox({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={isOpen ? activeId : undefined}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         value={value}
         onChange={(e) => {
           onChange(e.target.value);

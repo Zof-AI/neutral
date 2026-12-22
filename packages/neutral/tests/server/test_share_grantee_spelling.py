@@ -14,7 +14,7 @@ from tests.server.test_account_revocation import (  # noqa: F401
     setup_app,
 )
 from zof_neutral.errors import ErrorCode, ZofNeutralError
-from zof_neutral.server.auth import LEVEL_MANAGE, LEVEL_READ, RESERVED_USER_PUBLIC
+from zof_neutral.server.auth import LEVEL_EDIT, LEVEL_MANAGE, LEVEL_READ, RESERVED_USER_PUBLIC
 from zof_neutral.stores.permission_store import MAX_GRANTEE_ID_CHARS
 
 _GRANTEE_SPELLINGS = ["alice", "Alice", " alice "]
@@ -174,3 +174,32 @@ def test_session_public_share_requires_the_exact_grantee_id(setup_app, grantee):
     rejected = admin.put(path, json={"user_id": grantee, "level": LEVEL_READ})
     assert rejected.status_code == 400, rejected.text
     assert [grant["user_id"] for grant in admin.get(path).json()["permissions"]] == ["admin"]
+
+
+@pytest.mark.parametrize("leftover_row", [False, True])
+def test_session_share_refuses_a_name_with_no_account(setup_app, leftover_row):  # noqa: F811
+    admin, _, stores, _ = setup_app
+    store = stores["permission_store"]
+    if leftover_row:
+        # An earlier share used to create a row with no password for any typed name.
+        store.ensure_user("sma")
+    session_id = create_session(admin).json()["session_id"]
+    path = f"/v1/sessions/{session_id}/permissions"
+    rejected = admin.put(path, json={"user_id": "Sma", "level": LEVEL_EDIT})
+    assert rejected.status_code == 400, rejected.text
+    assert rejected.json()["error"]["code"] == "invalid_input"
+    assert "No member named “sma”" in rejected.json()["error"]["message"]
+    assert (store.get_user("sma") is not None) is leftover_row
+    assert [grant["user_id"] for grant in admin.get(path).json()["permissions"]] == ["admin"]
+
+
+def test_session_share_still_changes_a_grant_made_before_names_were_checked(setup_app):  # noqa: F811
+    admin, _, stores, _ = setup_app
+    store = stores["permission_store"]
+    session_id = create_session(admin).json()["session_id"]
+    store.ensure_user("legacy")
+    store.grant("legacy", session_id, LEVEL_READ)
+    path = f"/v1/sessions/{session_id}/permissions"
+    changed = admin.put(path, json={"user_id": "legacy", "level": LEVEL_EDIT})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["level"] == LEVEL_EDIT

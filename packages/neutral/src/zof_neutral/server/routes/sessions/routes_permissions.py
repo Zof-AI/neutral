@@ -67,6 +67,7 @@ from zof_neutral.server.schemas import (
     SkillSummary,
 )
 from zof_neutral.server.session_sharing import (
+    require_grantee_has_account,
     require_public_grant_allowed,
     require_sharing_mode_allows_grant,
 )
@@ -149,8 +150,8 @@ def register_permissions_routes(
 
         Requires manage-level access. Upserts the grant — can
         upgrade or downgrade an existing level unless ``ensure_minimum``
-        preserves stronger access. Auto-creates the
-        grantee user if they don't exist yet.
+        preserves stronger access. On an accounts server a new
+        grant needs a registered account; other modes create the grantee on demand.
 
         :param request: The incoming FastAPI request (for auth).
         :param session_id: Session to grant access to,
@@ -158,7 +159,7 @@ def register_permissions_routes(
         :param body: The grant request with ``user_id`` and ``level``.
         :returns: The resulting :class:`PermissionObject`.
         :raises ZofNeutralError: 404 if no session or no access,
-            401 if unauthenticated.
+            401 if unauthenticated, 400 for a name with no account.
         """
         user_id = _require_user(request, auth_provider)
         await _require_access(
@@ -202,6 +203,9 @@ def register_permissions_routes(
                     "Cannot modify owner permissions",
                     code=ErrorCode.FORBIDDEN,
                 )
+            # A grant made before names were checked stays changeable.
+            if existing is None:
+                require_grantee_has_account(auth_provider, grantee, target)
             if by_token:
                 # A token may lower access someone has, never give or raise it.
                 level = (
