@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -53,9 +54,11 @@ _ALLOWED_PACKAGES = frozenset(
 _ALLOWED_RUNTIME = frozenset({"__main__", "__mp_main__", "_distutils_hack", "cython_runtime"})
 _ALLOWED_OWN = ("zof_neutral.model_relay", "zof_neutral.inner.credential_lifecycle")
 
+# Run with -S: a machine's sitecustomize, usercustomize and .pth files import their own modules
+# (Ubuntu's loads its crash reporter), which say nothing about what our entry point imports.
 _PROBE = """
 import json, sys
-sys.path.insert(0, sys.argv[1])
+sys.path[:0] = sys.argv[1:]
 import zof_neutral.model_relay.__main__
 print(json.dumps(sorted(sys.modules)))
 """
@@ -78,8 +81,9 @@ def _is_allowed(name: str) -> bool:
 
 def test_relay_entry_imports_only_the_light_allowlist() -> None:
     root = Path(zof_neutral.__file__).resolve().parent.parent
+    installed = dict.fromkeys(sysconfig.get_path(name) for name in ("purelib", "platlib"))
     result = subprocess.run(
-        [sys.executable, "-I", "-c", _PROBE, str(root)],
+        [sys.executable, "-I", "-S", "-c", _PROBE, str(root), *installed],
         capture_output=True,
         text=True,
         timeout=60,
