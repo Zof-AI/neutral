@@ -253,7 +253,7 @@ export const SettingsHarnessesSection = () => {
         <>
           <SettingsItem entry={HARNESSES_GRID_ENTRY}>
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
-              <h1 className="text-xl font-semibold tracking-tight">Harnesses</h1>
+              <h1 className="text-xl font-semibold tracking-tight">Coding agents</h1>
               <HostSelect
                 hosts={sortedHosts}
                 selected={selectedHost}
@@ -267,7 +267,7 @@ export const SettingsHarnessesSection = () => {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search agent harnesses..."
+                  placeholder="Search coding agents..."
                   {...settingsControlProps(HARNESSES_GRID_ENTRY, "search")}
                   data-testid="harness-search"
                   className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground/50"
@@ -291,10 +291,10 @@ export const SettingsHarnessesSection = () => {
           {filtered.length === 0 && (
             <p className="text-ui text-muted-foreground">
               {offered.length === 0
-                ? "This server offers no harnesses to set up."
+                ? "This server offers no coding agents to set up."
                 : query.trim()
-                  ? `No harnesses match “${query}”.`
-                  : "No installed harnesses."}
+                  ? `No coding agents match “${query}”.`
+                  : "No installed coding agents."}
             </p>
           )}
           <div
@@ -492,7 +492,7 @@ function credentialPresentation(
       };
     }
   }
-  return { label: "Signed in", description: "Uses the harness's own login on this host" };
+  return { label: "Signed in", description: "Uses the agent's own login on this host" };
 }
 
 function claudeAccountCredential(account: HarnessAccount | undefined, hostName: string) {
@@ -814,7 +814,7 @@ function HarnessDetail({
             label: "Unity Gateway",
             description: "Managed credential via the Databricks Unity Gateway",
           }
-        : { label: "Signed in", description: "Uses the harness's own login on this host" };
+        : { label: "Signed in", description: "Uses the agent's own login on this host" };
   const credential =
     account?.expired && status.reason === "needs-auth"
       ? {

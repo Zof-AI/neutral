@@ -632,7 +632,7 @@ describe("MainTerminalView — terminal-first SDK sessions", () => {
     const onResume = vi.fn().mockResolvedValue(undefined);
     renderView({ terminals: [], onResume });
 
-    expect(screen.getByText("The harness is not running.")).toBeInTheDocument();
+    expect(screen.getByText("The agent is not running.")).toBeInTheDocument();
     expect(screen.getByText("Resume the session to reconnect the terminal.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Resume session" }));
 
@@ -687,7 +687,7 @@ describe("MainTerminalView — terminal-first SDK sessions", () => {
       },
     });
 
-    expect(screen.getByText("The harness is not running.")).toBeInTheDocument();
+    expect(screen.getByText("The agent is not running.")).toBeInTheDocument();
     expect(screen.getByTestId("terminal-failure-cause")).toHaveTextContent(
       "runner process exited before connecting; host authentication failed",
     );
@@ -698,7 +698,7 @@ describe("MainTerminalView — terminal-first SDK sessions", () => {
     const onResume = vi.fn().mockResolvedValue(undefined);
     renderView({ terminals: [], runnerOnline: false, onResume });
 
-    expect(screen.getByText("The harness is not running.")).toBeInTheDocument();
+    expect(screen.getByText("The agent is not running.")).toBeInTheDocument();
     expect(screen.queryByTestId("terminal-failure-cause")).toBeNull();
   });
 });
@@ -713,7 +713,7 @@ describe("MainTerminalView — terminal startup in progress", () => {
 
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Starting up…");
-    expect(screen.queryByText("The harness is not running.")).toBeNull();
+    expect(screen.queryByText("The agent is not running.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Resume session" })).toBeNull();
     expect(onResume).not.toHaveBeenCalled();
   });
@@ -724,7 +724,7 @@ describe("MainTerminalView — terminal startup in progress", () => {
     const onResume = vi.fn().mockResolvedValue(undefined);
     renderView({ terminals: [], runnerOnline: false, onResume, terminalStartingUp: false });
 
-    expect(screen.getByText("The harness is not running.")).toBeInTheDocument();
+    expect(screen.getByText("The agent is not running.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Resume session" })).toBeEnabled();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -777,7 +777,7 @@ describe("MainTerminalView — terminal startup in progress", () => {
       "data-terminal-id",
       "terminal_tui_main",
     );
-    expect(commits.some((text) => text.includes("The harness is not running."))).toBe(false);
+    expect(commits.some((text) => text.includes("The agent is not running."))).toBe(false);
     expect(commits.some((text) => text.includes("Agent terminal unavailable."))).toBe(false);
     expect(screen.queryByRole("button", { name: "Resume session" })).toBeNull();
     expect(onResume).not.toHaveBeenCalled();

@@ -51,7 +51,7 @@ export const ComposerAddMenu = memo(function ComposerAddMenu({
   showPlan = true,
   planDisabled = false,
   planLabel,
-  planUnavailableReason = "This harness does not support plan mode",
+  planUnavailableReason = "This agent does not support plan mode",
   testIdPrefix = "composer",
   onPlan,
   planActive,

@@ -44,7 +44,7 @@ export const OWNER_ONLY_OVERRIDE_KEYS = [
 
 const OWNER_SETTING_LABELS: Record<string, string> = {
   agent_id: "Agent",
-  harness: "Harness",
+  harness: "Coding agent",
   permission_mode: "Permission mode",
   terminal_launch_args: "Terminal arguments",
   host_id: "Host",
@@ -437,7 +437,7 @@ function OwnerSettings({
       {(unsupportedMode || (resolved && needsExplicitMode && !mode)) && (
         <p role="alert" className="text-destructive">
           {unsupportedMode
-            ? "This permission mode is not offered for the selected harness. New sessions may be refused until it is changed."
+            ? "This permission mode is not offered for the selected agent. New sessions may be refused until it is changed."
             : "No role permission mode is set. New sessions use the project’s settings and may be refused if those settings are unsupported."}
         </p>
       )}

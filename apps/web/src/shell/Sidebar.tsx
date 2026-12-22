@@ -2860,7 +2860,7 @@ function ConversationList({
     (c: Conversation) =>
       nativeCodingAgentForSession(c)?.displayName ??
       harnessLabels[c.harness ?? ""] ??
-      (c.harness || "Unknown harness"),
+      (c.harness || "Unknown agent"),
     [harnessLabels],
   );
   // Status buckets read the unread mirror and the drafts store; only a status

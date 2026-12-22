@@ -1413,13 +1413,10 @@ export function AgentHarnessPicker({
   ]
     .filter(Boolean)
     .join(", ");
-  const triggerText = triggerSdk
-    ? agentLabel
-    : visibleModelText ||
-      (triggerModel === undefined ? (hasAgents ? agentLabel : "No agents") : "");
-  const triggerSecondaryText = triggerSdk
-    ? compactModelTriggerLabel(triggerSdk.value)
-    : visibleEffortText;
+  // The agent leads (as the README describes it); model and effort follow as detail.
+  const triggerAgentText = hasAgents ? agentLabel : "No agents";
+  const triggerText = triggerSdk ? compactModelTriggerLabel(triggerSdk.value) : visibleModelText;
+  const triggerSecondaryText = triggerSdk ? "" : visibleEffortText;
   const previewOnly = loading && !interactiveWhileLoading;
   const cachedPreview = previewOnly ? readNewChatPickerCache(cacheKey) : null;
   const visibleCachedPreview =
@@ -1433,6 +1430,7 @@ export function AgentHarnessPicker({
       modelCatalogAvailability !== "unknown"
         ? {
             agent: { name: selectedEntry.name, harness: selectedEntry.harness },
+            agentLabel: triggerAgentText,
             label: triggerAccessibleName,
             model: triggerText,
             effort: triggerSecondaryText,
@@ -1444,6 +1442,7 @@ export function AgentHarnessPicker({
       hasAgents,
       selectedUnavailable,
       modelCatalogAvailability,
+      triggerAgentText,
       triggerAccessibleName,
       triggerText,
       triggerSecondaryText,
@@ -1687,7 +1686,7 @@ export function AgentHarnessPicker({
           detail:
             curatedServerEntries?.length === 0
               ? "This deployment limits which agents New Chat offers."
-              : "The offered harnesses are not set up on this host and are hidden by your settings.",
+              : "The offered coding agents are not set up on this host and are hidden by your settings.",
         };
   // What a menu open prefetches sandbox support for: every harness row it shows.
   const prefetchIds = useMemo(
@@ -1713,8 +1712,8 @@ export function AgentHarnessPicker({
   const selectedOtherHarness = moreHarnessEntries.find((agent) => agent.id === effectiveAgentId);
   const otherHarnessLabel =
     selectedOtherHarness && !autoHarnessActive
-      ? `Other... (${selectedOtherHarness.display_name})`
-      : "Other...";
+      ? `More coding agents... (${selectedOtherHarness.display_name})`
+      : "More coding agents...";
 
   // Split the agents group: built-in bundle agents (Polly / Debby) stay inline
   // in the main list; user-registered custom agents fold into an "Other..."
@@ -1836,6 +1835,10 @@ export function AgentHarnessPicker({
         disabled: disabledLabel !== undefined || previewOnly || (!hasAgents && !curated),
         "aria-busy": loading || undefined,
         label: disabledLabel ?? visibleCachedPreview?.label ?? triggerAccessibleName,
+        agent:
+          disabledLabel === undefined
+            ? (visibleCachedPreview?.agentLabel ?? triggerAgentText)
+            : undefined,
         model: disabledLabel ?? visibleCachedPreview?.model ?? triggerText,
         effort:
           disabledLabel === undefined
@@ -2038,7 +2041,7 @@ export function AgentHarnessPicker({
             the remaining harnesses fold into Other. */}
           {(readyHarnessEntries.length > 0 || moreHarnessEntries.length > 0) && (
             <>
-              <PickerSectionHeader>Harnesses</PickerSectionHeader>
+              <PickerSectionHeader>Coding agents</PickerSectionHeader>
               {readyHarnessEntries.map(renderEntry)}
               {moreHarnessEntries.length > 0 &&
                 (isMobile ? (
@@ -2115,7 +2118,7 @@ export function AgentHarnessPicker({
                 }}
                 className="mobile-touch-target items-center"
               >
-                <HarnessMenuNavigationLabel>Other...</HarnessMenuNavigationLabel>
+                <HarnessMenuNavigationLabel>Custom agents...</HarnessMenuNavigationLabel>
                 <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70" />
               </DropdownMenuItem>
             ) : (
@@ -2125,7 +2128,7 @@ export function AgentHarnessPicker({
                   data-testid="new-chat-landing-custom-agents"
                   className="mobile-touch-target cursor-pointer items-center"
                 >
-                  <HarnessMenuNavigationLabel>Other...</HarnessMenuNavigationLabel>
+                  <HarnessMenuNavigationLabel>Custom agents...</HarnessMenuNavigationLabel>
                 </DropdownMenuSubTrigger>
                 <HarnessPickerSubContent
                   sideOffset={-4}
@@ -5653,7 +5656,7 @@ function NewChatLandingContent({
     if (!sandboxSelected && !workspaceValid) {
       return "Choose a working directory to discover skills.";
     }
-    if (!skillsHarness) return "Choose a harness to discover host skills.";
+    if (!skillsHarness) return "Choose an agent to discover host skills.";
     return undefined;
   }
   const skillsUnavailableMessage = getSkillsUnavailableMessage();
@@ -6192,7 +6195,7 @@ function NewChatLandingContent({
   // tooltip shows. Rows only render for native-harness picks (a Model/Effort
   // detail exists), where the agent label names the harness.
   const harnessTriggerTooltipRows = [
-    { label: selectedAgentHasAdvancedSettings ? "Agent" : "Harness", value: agentLabel },
+    { label: "Agent", value: agentLabel },
     ...harnessTriggerDetails,
     ...configSummary.filter((detail) => detail.label === "Connection"),
   ];
@@ -8779,9 +8782,9 @@ function NewChatLandingContent({
               <TriangleAlertIcon className="size-3.5 shrink-0" />
               <span>
                 {automaticHarnessFallback.rejectedPreference.readiness.explanation?.label ??
-                  "Preferred harness unavailable"}
+                  "Preferred agent unavailable"}
                 . Using {automaticHarnessFallback.candidate.value.display_name} instead. You can
-                choose another harness from the picker.
+                choose another agent from the picker.
               </span>
             </p>
           )}

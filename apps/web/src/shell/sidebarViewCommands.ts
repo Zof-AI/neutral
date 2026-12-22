@@ -27,7 +27,7 @@ import { booleanSetting, settingCommand } from "@/store/paletteSettings";
 export const GROUPING_LABELS: Record<SidebarGrouping, string> = {
   default: "Default",
   status: "Status",
-  harness: "Harness",
+  harness: "Agent",
   created: "Created",
   updated: "Updated",
 };
@@ -37,7 +37,7 @@ export const ORDERING_LABELS: Record<SidebarOrdering, string> = {
   custom: "Custom",
 };
 export const SHOW_LABELS: Record<SidebarShowField, string> = {
-  harness: "Harness",
+  harness: "Agent",
   project: "Project",
   updated: "Updated",
   environment: "Environment",
@@ -59,7 +59,7 @@ export const SIDEBAR_SETTING_LABELS = {
 } as const;
 /** The row fields as ⌘K names them, e.g. "Session List: Property visibility: Last Updated Time". */
 const SHOW_FIELD_NAMES: Record<SidebarShowField, string> = {
-  harness: "Harness",
+  harness: "Agent",
   project: "Project",
   updated: "Last Updated Time",
   environment: "Environment",

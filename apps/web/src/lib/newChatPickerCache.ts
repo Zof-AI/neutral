@@ -16,6 +16,7 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const agentSchema = z.object({ name: z.string(), harness: z.string().nullable() });
 const previewSchema = z.object({
   agent: agentSchema,
+  agentLabel: z.string(),
   label: z.string(),
   model: z.string(),
   effort: z.string(),

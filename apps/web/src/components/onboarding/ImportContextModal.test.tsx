@@ -49,11 +49,11 @@ function selectTab(tab: HTMLElement) {
 }
 
 function harnessTabs() {
-  return within(screen.getByRole("tablist", { name: "Harness" })).getAllByRole("tab");
+  return within(screen.getByRole("tablist", { name: "Agent" })).getAllByRole("tab");
 }
 
 function switchHarness(name: string) {
-  selectTab(within(screen.getByRole("tablist", { name: "Harness" })).getByRole("tab", { name }));
+  selectTab(within(screen.getByRole("tablist", { name: "Agent" })).getByRole("tab", { name }));
 }
 
 /** Asset-type tab labels ("MCPs 4", …) in the active harness. */
@@ -142,12 +142,12 @@ describe("ImportContextModal – import band", () => {
 describe("ImportContextModal – host and status", () => {
   it("names the host when given one", () => {
     renderModal(MOCK_IMPORT_CONTEXT, { hostName: "dev-laptop" });
-    expect(screen.getByText(/Found in your harnesses on dev-laptop\./)).toBeTruthy();
+    expect(screen.getByText(/Found in your agents on dev-laptop\./)).toBeTruthy();
   });
 
   it("shows a loading state instead of tabs", () => {
     renderModal(MOCK_IMPORT_CONTEXT, { status: "loading" });
-    expect(screen.getByText("Checking your harnesses…")).toBeTruthy();
+    expect(screen.getByText("Checking your agents…")).toBeTruthy();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
 

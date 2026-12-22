@@ -102,7 +102,7 @@ export function MissingAgentPane({
   return (
     <div className={center}>
       <div className="space-y-1">
-        <p className="font-medium text-foreground text-ui">The harness is not running.</p>
+        <p className="font-medium text-foreground text-ui">The agent is not running.</p>
         <p className="text-muted-foreground text-sm">
           Resume the session to reconnect the terminal.
         </p>

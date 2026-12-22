@@ -284,7 +284,7 @@ function ImportContextBody({
   hostName,
   unavailable = NONE_UNAVAILABLE,
   mcpUnsupported = false,
-  loadingMessage = "Checking your harnesses…",
+  loadingMessage = "Checking your agents…",
 }: Omit<ImportContextModalProps, "open" | "onOpenChange">) {
   const harnesses = detectedHarnesses(context);
   const notice =
@@ -318,7 +318,7 @@ function ImportContextBody({
         className="mt-5 min-h-48 flex-1 gap-0"
       >
         <TabsList
-          aria-label="Harness"
+          aria-label="Agent"
           variant="line"
           className="h-9 w-full shrink-0 justify-start gap-4 rounded-none border-b border-border p-0"
         >
@@ -357,8 +357,8 @@ function ImportContextBody({
             Your setup is ready
           </DialogTitle>
           <DialogDescription className="max-w-[480px] text-[14px] leading-5">
-            {hostName ? `Found in your harnesses on ${hostName}.` : "Found in your harnesses."}{" "}
-            These carry over automatically.
+            {hostName ? `Found in your agents on ${hostName}.` : "Found in your agents."} These
+            carry over automatically.
           </DialogDescription>
         </div>
         {content}

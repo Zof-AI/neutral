@@ -5318,7 +5318,7 @@ describe("Sidebar view options", () => {
     "Claude Code",
     "Claude SDK",
     "Codex",
-    "Unknown harness",
+    "Unknown agent",
   ]);
   const groupHeaders = () =>
     screen
@@ -5382,7 +5382,7 @@ describe("Sidebar view options", () => {
     );
     expect(screen.getByRole("menuitemradio", { name: "Created" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Updated" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitemradio", { name: "Harness" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Agent" })).toBeInTheDocument();
   });
 
   it.each(["created", "updated"])(
@@ -5427,7 +5427,7 @@ describe("Sidebar view options", () => {
         "Claude Code",
         "Claude SDK",
         "Codex",
-        "Unknown harness",
+        "Unknown agent",
       ]);
       expect(
         within(groupSection("Codex"))
@@ -5442,7 +5442,7 @@ describe("Sidebar view options", () => {
         ["Claude Code", "conv_wrapper"],
         ["Claude SDK", "conv_claude_sdk"],
         ["acp:private", "conv_raw"],
-        ["Unknown harness", "conv_unknown"],
+        ["Unknown agent", "conv_unknown"],
         ["Pinned", "conv_pinned"],
       ]) {
         expect(within(groupSection(title!)).getByText(id!)).toBeInTheDocument();
@@ -5749,7 +5749,7 @@ describe("Sidebar view options", () => {
       expect(within(menu).getByRole("menuitem", { name: "Back from Grouping" })).toHaveTextContent(
         "Grouping",
       );
-      expect(within(menu).getByRole("menuitemradio", { name: "Harness" })).toBeInTheDocument();
+      expect(within(menu).getByRole("menuitemradio", { name: "Agent" })).toBeInTheDocument();
       expect(within(menu).queryByTestId("session-ordering-menu")).toBeNull();
 
       fireEvent.click(within(menu).getByTestId("session-filter-menu-back"));

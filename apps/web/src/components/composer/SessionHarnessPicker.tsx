@@ -695,7 +695,7 @@ function useSessionConfigSummary({
   const routingOn = costRoutingEligible && costControlModeOverride === "on";
 
   const rows: { label: string; value: string }[] = [];
-  if (harnessLabel) rows.push({ label: "Harness", value: harnessLabel });
+  if (harnessLabel) rows.push({ label: "Agent", value: harnessLabel });
   if (showModels) {
     rows.push({
       label: "Model",

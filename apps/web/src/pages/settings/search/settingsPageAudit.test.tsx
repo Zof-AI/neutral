@@ -793,7 +793,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     actions: [
       {
         name: "harness list",
-        open: () => userEvent.click(screen.getByRole("combobox", { name: "Harness" })),
+        open: () => userEvent.click(screen.getByRole("combobox", { name: "Coding agent" })),
         witness: { option: "Claude SDK" },
       },
       {

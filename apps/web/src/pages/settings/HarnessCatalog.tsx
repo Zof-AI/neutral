@@ -746,8 +746,7 @@ function McpFallbackRow({
 
 const CONNECTION_DETAILS: Record<McpServerTools["connection"], string> = {
   connected: "Connected",
-  needs_auth:
-    "Authentication required. Harness sign-in credentials cannot be reused for this probe.",
+  needs_auth: "Authentication required. Agent sign-in credentials cannot be reused for this probe.",
   unreachable: "Couldn't reach this MCP server.",
   timeout: "MCP probe timed out.",
   unsupported: "This MCP configuration cannot be probed from the host.",

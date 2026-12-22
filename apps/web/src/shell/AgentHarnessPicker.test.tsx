@@ -247,7 +247,7 @@ describe("AgentHarnessPicker inline harness list", () => {
     renderPicker({ harnessEntries: [], agentEntries: [polly] });
     await openPicker();
 
-    expect(screen.queryByText("Harnesses")).toBeNull();
+    expect(screen.queryByText("Coding agents")).toBeNull();
     expect(screen.getByText("Agents")).toBeInTheDocument();
   });
 });
@@ -273,7 +273,7 @@ describe("AgentHarnessPicker Agents group header", () => {
     await openPicker();
 
     expect(screen.queryByText("Agents")).toBeNull();
-    expect(screen.getByText("Harnesses")).toBeInTheDocument();
+    expect(screen.getByText("Coding agents")).toBeInTheDocument();
   });
 });
 
@@ -328,7 +328,7 @@ describe("a curated New Chat picker", () => {
     await openPicker();
 
     // No Harnesses heading: the roster is one list, not a split one.
-    expect(screen.queryByText("Harnesses")).toBeNull();
+    expect(screen.queryByText("Coding agents")).toBeNull();
     // Nothing is folded away, so there is no "Other..." to open.
     expect(screen.queryByTestId("new-chat-landing-harness-more")).toBeNull();
     expect(screen.queryByTestId("new-chat-landing-custom-agents")).toBeNull();
@@ -361,7 +361,7 @@ describe("a curated New Chat picker", () => {
     renderPicker({ harnessEntries: [claude, codex], agentEntries: [polly] });
     await openPicker();
 
-    expect(screen.getByText("Harnesses")).toBeVisible();
+    expect(screen.getByText("Coding agents")).toBeVisible();
     // Creating stays reachable, in the submenu that groups custom agents.
     expect(screen.getByTestId("new-chat-landing-custom-agents")).toBeVisible();
   });

@@ -90,7 +90,7 @@ describe("PickerVisibilitySetting", () => {
     expect(screen.getByTestId("picker-visibility-reset")).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("picker-visibility-edit"));
-    expect(screen.getByText("Harnesses")).toBeInTheDocument();
+    expect(screen.getByText("Coding agents")).toBeInTheDocument();
     expect(screen.getByText("Agents")).toBeInTheDocument();
     expect(option("Codex")).toHaveAttribute("aria-checked", "true");
 
