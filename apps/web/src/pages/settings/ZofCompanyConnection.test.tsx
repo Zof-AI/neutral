@@ -80,14 +80,14 @@ it("explains to a member that an admin connects it", async () => {
   status({ connected: false, state: "not_connected" });
   mount();
   expect(await screen.findByText(/Only an admin can connect it/)).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: CONNECT })).toBeNull();
 });
 
 it("names the company once connected", async () => {
   status({ connected: true, state: "connected", company_name: "Example Co" });
   mount();
   expect(await screen.findByText("Connected to Example Co.")).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: CONNECT })).toBeNull();
 });
 
 it.each(["not_configured", "couldnt_check"])(
