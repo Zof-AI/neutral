@@ -69,6 +69,7 @@ def test_settings_save_show_and_remove_a_key_without_ever_returning_it(
         "connected": False,
         "connected_at": None,
         "server_credential": None,
+        "sandboxes_without_claude": [],
     }
     saved = client.put(PREFIX, json={"api_key": KEY}, headers=SAME_ORIGIN)
     assert saved.status_code == 200, saved.text
@@ -154,6 +155,7 @@ def test_with_the_admin_switch_off_nothing_can_be_saved_but_a_key_can_be_removed
         "connected": False,
         "connected_at": None,
         "server_credential": None,
+        "sandboxes_without_claude": [],
     }
     assert off.put(PREFIX, json={"api_key": KEY}, headers=SAME_ORIGIN).status_code == 403
     assert off.delete(PREFIX, headers=SAME_ORIGIN).json() == {"disconnected": True}
@@ -247,3 +249,20 @@ def test_status_says_whether_the_server_has_its_own_credential_never_its_value(
     status = client.get(f"{PREFIX}/status")
     assert status.json()["server_credential"] == "subscription_token"
     assert token not in status.text and "CLAUDE_CODE_OAUTH_TOKEN" not in status.text
+
+
+def test_status_names_the_sandboxes_where_this_person_has_no_claude(db_uri: str) -> None:
+    from zof_neutral.server.claude_key import CLAUDE_KEY_CREDENTIAL
+    from zof_neutral.server.managed_hosts import parse_sandbox_config
+
+    client = _client(db_uri)
+    deployment = parse_sandbox_config(
+        {"provider": "docker", "server_url": "https://test.example.com"}
+    )
+    assert deployment is not None
+    keys = client.app.state.claude_keys  # type: ignore[attr-defined]
+    deployment.owner_credentials = {CLAUDE_KEY_CREDENTIAL: keys.resolve}
+    client.app.state.sandbox_config = deployment  # type: ignore[attr-defined]
+    assert client.get(f"{PREFIX}/status").json()["sandboxes_without_claude"] == ["docker"]
+    client.put(PREFIX, json={"api_key": KEY}, headers=SAME_ORIGIN)
+    assert client.get(f"{PREFIX}/status").json()["sandboxes_without_claude"] == []

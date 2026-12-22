@@ -1168,12 +1168,15 @@ class DockerSandboxLauncher(SandboxHostLauncher):
     def _resolve_image(self) -> str:
         return self._image or os.environ.get(HOST_IMAGE_ENV_VAR) or DEFAULT_HOST_IMAGE
 
-    def _resolve_env(self) -> dict[str, str]:
+    def passthrough_env_names(self) -> Sequence[str]:
+        """The server env names a box gets, unchecked; a launch still validates them."""
         if self._env_names is not None:
-            names: Sequence[str] = self._env_names
-        else:
-            raw = os.environ.get(SANDBOX_ENV_PASSTHROUGH_ENV_VAR, "")
-            names = [name.strip() for name in raw.split(",") if name.strip()]
+            return self._env_names
+        raw = os.environ.get(SANDBOX_ENV_PASSTHROUGH_ENV_VAR, "")
+        return [name.strip() for name in raw.split(",") if name.strip()]
+
+    def _resolve_env(self) -> dict[str, str]:
+        names = self.passthrough_env_names()
         refused = credential_env_names(names)
         if refused:
             raise DockerSandboxError(

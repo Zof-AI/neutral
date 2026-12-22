@@ -27,11 +27,23 @@ export function isSandboxLaunchStopped(launch: SandboxStatus | null): boolean {
 /** What the server says when a session needs a sandbox and every one is in use. */
 export const SANDBOXES_BUSY_MESSAGE = "All sandboxes are busy. Try again when one frees up.";
 
+/** What the server says when Claude Code has no way to sign in; mirrors its `types.py`. */
+export const CLAUDE_KEY_MISSING_MESSAGE =
+  "Claude Code needs a Claude key to run in this sandbox. Add yours in Settings > Integrations > Accounts, or ask an admin to set one for this server. Then start a new session.";
+
+/** Whether a failure is Claude Code's missing key, from its code or the server's words. */
+export function isClaudeKeyMissing(error: { code?: string; message?: string | null }): boolean {
+  return error.code === "claude_key_missing" || error.message === CLAUDE_KEY_MISSING_MESSAGE;
+}
+
 /** Whether the transcript's latest error already shows this launch failure. */
 export function transcriptShowsSandboxFailure(
   blocks: readonly AnyBlock[],
   status: SandboxStatus | null,
 ): boolean {
   if (status?.stage !== "failed" || !status.error) return false;
-  return blocks.findLast((block) => block.type === "error")?.message === status.error;
+  const shown = blocks.findLast((block) => block.type === "error")?.message;
+  // The transcript's copy may put "The message could not be delivered: " before the reason,
+  // and cuts it at 1,000 characters.
+  return shown?.endsWith(status.error.slice(0, 1000).trimEnd()) ?? false;
 }

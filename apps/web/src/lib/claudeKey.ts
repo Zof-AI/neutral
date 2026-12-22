@@ -13,6 +13,8 @@ export interface ClaudeKeyStatus {
   connected: boolean;
   /** Unix epoch seconds it was last saved, or null. */
   connected_at: number | null;
+  /** Sandbox providers where Claude Code couldn't sign in for this person; absent on older servers. */
+  sandboxes_without_claude?: string[];
 }
 
 const BASE = "/v1/connections/claude";

@@ -2,6 +2,10 @@ import type * as SandboxModelOptionsModule from "@/hooks/useSandboxModelOptions"
 
 // The Tests section has its own tests; these cover the composer and its requests.
 vi.mock("@/components/zof/ZofTestsSection", () => ({ ZofTestsSection: () => null }));
+// Mocked so its request does not count among the create-flow ones.
+vi.mock("@/lib/claudeKey", () => ({
+  fetchClaudeKeyStatus: vi.fn(async () => ({ sandboxes_without_claude: [] })),
+}));
 vi.mock("@/hooks/useSandboxModelOptions", async (importOriginal) => ({
   ...(await importOriginal<typeof SandboxModelOptionsModule>()),
   useSandboxModelOptions: vi.fn(() => ({

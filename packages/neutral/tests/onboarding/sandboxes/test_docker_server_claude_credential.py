@@ -191,7 +191,9 @@ def test_with_no_claude_credential_claude_code_is_refused_with_a_clear_message(
     with pytest.raises(ZofNeutralError) as caught:
         sessions.require_box_claude("host_1", harness, None)
     assert caught.value.code == ErrorCode.HARNESS_NOT_CONFIGURED
-    assert "Settings" in str(caught.value) and "sandbox.claude" in str(caught.value)
+    # Where the key is really added, and nothing only an operator would understand.
+    assert "Settings > Integrations > Accounts" in str(caught.value)
+    assert "sandbox.claude" not in str(caught.value)
     # Other harnesses are unaffected.
     sessions.require_box_claude("host_1", "codex-native", None)
 

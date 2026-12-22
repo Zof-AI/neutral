@@ -140,6 +140,7 @@ import { SHELL_MENTION_REFUSAL } from "@/components/composer/composerHighlight";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import type { ServerInfo } from "@/lib/capabilities";
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
+import { fetchClaudeKeyStatus } from "@/lib/claudeKey";
 import { authenticatedFetch, getCurrentUserId, resolveIdentity } from "@/lib/identity";
 import { sandboxSessionCatalogKey, writeModelCatalogCache } from "@/lib/modelCatalogCache";
 import { BACKGROUND_SESSION_TITLES_STORAGE_KEY } from "@/lib/backgroundSessionTitlesPreferences";
@@ -350,6 +351,9 @@ vi.mock("@/hooks/useHostFilesystem", () => ({
 }));
 // Mocked so it doesn't hit authenticatedFetch (which would pollute the
 // call list the create-flow assertions index into positionally).
+vi.mock("@/lib/claudeKey", () => ({
+  fetchClaudeKeyStatus: vi.fn(async () => ({ sandboxes_without_claude: [] })),
+}));
 vi.mock("@/hooks/useHostWorktrees", async (importOriginal) => ({
   ...(await importOriginal<typeof HostWorktreesModule>()),
   useHostWorktrees: vi.fn(),
@@ -6772,13 +6776,47 @@ describe("NewChatLandingScreen", () => {
       "Codex, Model GPT-5.5",
     );
     expect(screen.getByTestId("new-chat-landing-harness-fallback")).toHaveTextContent(
-      "Setup required. Using Codex instead",
+      "Claude Code isn't set up on machine-1. Using Codex instead.",
     );
   });
 
   it.each([
-    ["version-too-high", "Agent is newer than supported. Using Codex instead"],
-    ["binary-missing", "Agent is not installed. Using Codex instead"],
+    { missing: ["docker"], agent: "a1", shown: true },
+    { missing: [], agent: "a1", shown: false },
+    { missing: ["docker"], agent: "a2", shown: false },
+  ])("says Claude Code has no key before sending, without blocking it: %o", async (scenario) => {
+    localStorage.setItem(LAST_AGENT_KEY, scenario.agent);
+    vi.mocked(fetchClaudeKeyStatus).mockClear().mockResolvedValueOnce({
+      enabled: true,
+      connected: false,
+      connected_at: null,
+      sandboxes_without_claude: scenario.missing,
+    });
+    renderLanding({
+      managed_sandboxes_enabled: true,
+      sandbox_provider: "docker",
+      enabled_connections: ["claude"],
+    });
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-sandbox-option"));
+    if (scenario.shown) {
+      const notice = await screen.findByTestId("new-chat-landing-claude-key");
+      expect(notice).toHaveTextContent(
+        "Claude Code needs a Claude key to run in this sandbox. Add your key in Settings. Or ask your admin to set one for everyone.",
+      );
+    } else {
+      if (scenario.agent === "a1") {
+        await waitFor(() => expect(fetchClaudeKeyStatus).toHaveBeenCalled());
+      }
+      await act(async () => {});
+      expect(screen.queryByTestId("new-chat-landing-claude-key")).toBeNull();
+    }
+  });
+
+  it.each([
+    ["version-too-high", "Claude Code on machine-1 is newer than supported. Using Codex instead."],
+    ["version-too-low", "Claude Code on machine-1 needs an update. Using Codex instead."],
+    ["binary-missing", "Claude Code isn't installed on machine-1. Using Codex instead."],
   ])("names why a remembered native harness was skipped (%s)", (readiness, notice) => {
     localStorage.setItem(LAST_AGENT_KEY, "a1");
     mockHosts([

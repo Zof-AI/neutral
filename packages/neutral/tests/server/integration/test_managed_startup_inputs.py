@@ -16,7 +16,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from starlette.datastructures import Headers
 
 from tests._helpers.polling import poll_until_async
@@ -3055,3 +3055,41 @@ async def test_cancelled_receipt_wait_uses_a_five_second_off_budget(
         assert not inputs._drains
     finally:
         await inputs.shutdown()
+
+
+@pytest.mark.parametrize("harness", ["claude-sdk", "codex"])
+async def test_claude_without_a_credential_is_refused_before_a_sandbox_exists(
+    teardown_env: _Env, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    from zof_neutral.onboarding.sandboxes.types import CLAUDE_KEY_MISSING_MESSAGE
+    from zof_neutral.server import managed_hosts
+
+    env = teardown_env
+    provisioned = asyncio.Event()
+
+    async def launch(**_: Any) -> None:
+        provisioned.set()
+        raise HTTPException(status_code=502, detail="no engine in this test")
+
+    monkeypatch.setattr(managed_hosts, "launch_managed_host", launch)
+    executor = {"type": "zof-neutral", "config": {"harness": harness}}
+    agent = await create_test_agent(env.client, name="startup-probe", executor=executor)
+    response = await env.client.post(
+        "/v1/sessions",
+        json={"agent_id": agent["id"], "host_type": "managed", "initial_input": _INPUT},
+    )
+    assert response.status_code == 201, response.text
+    session_id = response.json()["id"]
+    async with asyncio.timeout(10):
+        while not env.conv_store.list_items(session_id).data:
+            await asyncio.sleep(0.02)
+    [error] = env.conv_store.list_items(session_id).data
+    assert isinstance(error.data, ErrorData)
+    if harness == "codex":
+        assert provisioned.is_set()
+        assert error.data.code == "startup_input_failed"
+        assert error.data.title == "Sandbox launch failed"
+    else:
+        assert not provisioned.is_set()
+        assert error.data.code == "claude_key_missing"
+        assert error.data.message == CLAUDE_KEY_MISSING_MESSAGE

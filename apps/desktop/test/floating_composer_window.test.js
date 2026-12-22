@@ -605,10 +605,23 @@ test("a launch's first message is rebuilt from its checked fields, and capped in
 });
 
 test("the panel's links open only the app pages it offers", () => {
-  for (const page of ["/settings/integrations", "/settings/import", "/settings/general"]) {
+  for (const page of [
+    "/settings/integrations",
+    "/settings/integrations?tab=accounts",
+    "/settings/import",
+    "/settings/general",
+  ]) {
     assert.equal(floatingComposerAppPagePath(page), page);
   }
-  for (const bad of ["/settings", "/settings/general?x=1", "/settings/account", "/", 7, null]) {
+  for (const bad of [
+    "/settings",
+    "/settings/general?x=1",
+    "/settings/integrations?tab=x",
+    "/settings/account",
+    "/",
+    7,
+    null,
+  ]) {
     assert.equal(floatingComposerAppPagePath(bad), null, String(bad));
   }
 });

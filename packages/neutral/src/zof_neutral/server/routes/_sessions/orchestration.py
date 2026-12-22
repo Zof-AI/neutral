@@ -83,6 +83,7 @@ from zof_neutral.native.native_coding_agents import (
 )
 from zof_neutral.native.permission_modes import opencode_mode_labels
 from zof_neutral.native.turn_identity import PERSON_INPUT_FIELD
+from zof_neutral.onboarding.sandboxes.types import CLAUDE_KEY_MISSING_MESSAGE
 from zof_neutral.planes.api import RoleSessionRequest
 from zof_neutral.policies.types import (
     ElicitationRequest,
@@ -5815,6 +5816,12 @@ async def _run_managed_launch(
             sandbox_config,
             saved_conversation.inference_snapshot,
         )
+        if await _launch_lacks_claude(
+            saved_conversation, sandbox_config, provider, relaunch_host, owner, agent_store
+        ):
+            tracker.fail(session_id, CLAUDE_KEY_MISSING_MESSAGE)
+            _publish_sandbox_status(session_id, "failed", CLAUDE_KEY_MISSING_MESSAGE)
+            return
 
     agent_name: str | None = None
     if agent_store is not None and agent_id is not None:
@@ -5870,6 +5877,33 @@ async def _run_managed_launch(
             sandbox_profile=profile,
             held_runner_id=held_runner_id,
         )
+
+
+async def _launch_lacks_claude(
+    conv: Conversation,
+    sandbox_config: ManagedSandboxDeployment,
+    provider: str | None,
+    relaunch_host: Host | None,
+    owner: str,
+    agent_store: AgentStore | None,
+) -> bool:
+    """Whether this launch would make a box only to refuse Claude Code for want of a credential."""
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import is_claude_harness
+    from zof_neutral.server.managed_hosts import box_lacks_claude
+
+    try:
+        harness = await asyncio.to_thread(_resolve_harness, conv, agent_store=agent_store)
+        if not is_claude_harness(harness):
+            return False
+        if relaunch_host is not None:
+            entry = sandbox_config.recorded(relaunch_host.sandbox_provider)
+            owner = relaunch_host.user_id
+        else:
+            entry = sandbox_config.for_provider(provider)
+        return entry is not None and await box_lacks_claude(entry, sandbox_config, owner)
+    except Exception:  # noqa: BLE001 - the launch reports its own fault; the runner start rechecks
+        _logger.warning("Could not check for a Claude credential before launch", exc_info=True)
+        return False
 
 
 class _SessionReboundDuringProvision(Exception):

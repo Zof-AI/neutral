@@ -1964,6 +1964,32 @@ describe("chatStore — navigate-first first send (B1/B2 regressions)", () => {
     ).toBe(false);
   });
 
+  it("stops working when the create's launch had already failed at first bind", async () => {
+    seedSession("conv_refused");
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = defaultFetchHandler(input, init);
+      if (!/^\/v1\/sessions\/conv_refused(?:\?.*)?$/.test(String(input))) return response;
+      return mockResponse({ ...(await response.json()), status: "failed" });
+    });
+    const { tempConvId, pendingMsgTempId } = beginLocalConversation("hello there", undefined)!;
+    expect(useChatStore.getState().status).toBe("streaming");
+    hydrateLocalConversation(
+      tempConvId,
+      "conv_refused",
+      "agent_xyz",
+      "hello there",
+      undefined,
+      pendingMsgTempId,
+      null,
+      () => {},
+      undefined,
+      undefined,
+      true,
+    );
+    await vi.waitFor(() => expect(useChatStore.getState().sessionStatus).toBe("failed"));
+    await vi.waitFor(() => expect(useChatStore.getState().status).toBe("idle"));
+  });
+
   it("a pinned background send does not consume the visible conversation's retry id", async () => {
     seedSession("conv_target");
     seedSession("conv_visible");

@@ -31,6 +31,14 @@ class SandboxAuthError(SandboxError):
 # What a person sees when every sandbox is in use; no settings names.
 SANDBOXES_BUSY_MESSAGE = "All sandboxes are busy. Try again when one frees up."
 
+# What a person sees when Claude Code has no way to sign in. The web app matches it, so keep
+# ``CLAUDE_KEY_MISSING_MESSAGE`` in ``apps/web/src/lib/sandboxStatus.ts`` the same.
+CLAUDE_KEY_MISSING_MESSAGE = (
+    "Claude Code needs a Claude key to run in this sandbox. Add yours in Settings > "
+    "Integrations > Accounts, or ask an admin to set one for this server. Then start a new "
+    "session."
+)
+
 
 class SandboxCapacityError(SandboxError):
     """The provider runs as many sandboxes as it allows, so a start was refused.

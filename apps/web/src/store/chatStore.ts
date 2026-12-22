@@ -114,7 +114,7 @@ import type {
 } from "@/lib/events";
 import { createPresenceIdleTracker } from "@/lib/presenceIdle";
 import { randomUUID } from "@/lib/randomUUID";
-import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
+import { CLAUDE_KEY_MISSING_MESSAGE, SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { provesNotDelivered } from "@/lib/sendRefusal";
 import { awaitReconnectDelay } from "@/lib/reconnectBackoff";
 import {
@@ -663,6 +663,13 @@ export function hydrateLocalConversation(
       .then(() => ensureBoundSession(agentId, useChatStore.getState, undefined, realId))
       .then(() => {
         if (!initialInputAccepted || restoredDraft) return;
+        // A launch refused at once fails before this stream opens, so no later status
+        // edge would end the create's optimistic "streaming".
+        setterFor(realId)((state) =>
+          state.sessionStatus === "failed" && state.activeResponse === null
+            ? { status: "idle", sendLatchedAt: null }
+            : {},
+        );
         // A managed create may have committed a direct reply before the room had
         // a stream. Its first snapshot is the receipt for our optimistic prompt.
         setterFor(realId)((state) => {
@@ -1879,7 +1886,7 @@ function waitForInitialDispatch(conversationId: string, tempId: string): Promise
         finish(
           false,
           new Error(
-            reason === SANDBOXES_BUSY_MESSAGE
+            reason === SANDBOXES_BUSY_MESSAGE || reason === CLAUDE_KEY_MISSING_MESSAGE
               ? reason
               : `The session's managed sandbox failed to launch${reason ? `: ${reason}` : "."}`,
           ),

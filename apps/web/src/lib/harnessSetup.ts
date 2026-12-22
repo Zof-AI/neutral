@@ -494,3 +494,26 @@ export function resolveSetupSteps(
   const trackable = resolved.filter((s) => s.status !== "unknown");
   return trackable.length > 0 ? trackable : resolved;
 }
+
+/** Why New session passed over the remembered agent, naming the agent and the machine. */
+export function harnessFallbackReason(
+  agentName: string,
+  hostName: string,
+  reason: HarnessReadinessReason,
+): string {
+  switch (reason) {
+    case "version-too-low":
+      return `${agentName} on ${hostName} needs an update`;
+    case "version-too-high":
+      return `${agentName} on ${hostName} is newer than supported`;
+    case "binary-missing":
+      return `${agentName} isn't installed on ${hostName}`;
+    case "needs-auth":
+    case "unconfigured":
+      return `${agentName} isn't set up on ${hostName}`;
+    case "cli-unresponsive":
+      return `${agentName} on ${hostName} isn't responding`;
+    default:
+      return `${agentName} isn't available on ${hostName}`;
+  }
+}

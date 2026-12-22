@@ -181,4 +181,18 @@ describe("RunnerStartingIndicator", () => {
     renderWithContext("row", null);
     expect(screen.getByTestId("sandbox-failed-indicator")).toBeInTheDocument();
   });
+
+  it("shows one card when the transcript words the same reason its own way", () => {
+    const reason = "no engine";
+    const error: AnyBlock = {
+      type: "error",
+      ctx: { agent: null, depth: 0, turn: 0, timestamp: 0, responseId: "startup", itemId: "e1" },
+      message: `The message could not be delivered: ${reason}`,
+      source: "execution",
+      code: "startup_input_failed",
+    };
+    useChatStore.setState({ sandboxStatus: { stage: "failed", error: reason }, blocks: [error] });
+    const { container } = renderWithContext("row", null);
+    expect(container).toBeEmptyDOMElement();
+  });
 });
