@@ -126,7 +126,11 @@ export function SetupPage() {
               disabled={submitting}
               required
               minLength={MIN_PASSWORD_LENGTH}
+              aria-describedby="setup-password-hint"
             />
+            <p id="setup-password-hint" className="text-sm text-muted-foreground">
+              At least {MIN_PASSWORD_LENGTH} characters.
+            </p>
           </div>
 
           <div className="space-y-1.5">
