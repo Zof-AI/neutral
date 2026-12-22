@@ -54,7 +54,11 @@ from urllib.parse import quote, urlsplit
 import click
 
 from zof_neutral.host.identity import HOST_ID_ENV_VAR, HOST_NAME_ENV_VAR, HOST_TOKEN_ENV_VAR
-from zof_neutral.host.identity_env import GIT_PROXY_URL_ENV_VAR, MANAGED_SANDBOX_ENV_VAR
+from zof_neutral.host.identity_env import (
+    GIT_PROXY_URL_ENV_VAR,
+    MANAGED_BOX_ENV_VAR,
+    MANAGED_SANDBOX_ENV_VAR,
+)
 from zof_neutral.inner.local_credential_proxy import Upstream
 from zof_neutral.onboarding.sandboxes.base import DEFAULT_HOST_IMAGE, SandboxHostLauncher
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
@@ -205,6 +209,7 @@ _RESERVED_ENV_NAMES: frozenset[str] = frozenset(
     {
         "HOME",
         MANAGED_SANDBOX_ENV_VAR,
+        MANAGED_BOX_ENV_VAR,
         HOST_ID_ENV_VAR,
         HOST_NAME_ENV_VAR,
         HOST_TOKEN_ENV_VAR,
@@ -1318,6 +1323,7 @@ class DockerSandboxLauncher(SandboxHostLauncher):
         env = passthrough | {
             "HOME": _HOME_DIR,
             MANAGED_SANDBOX_ENV_VAR: "1",
+            MANAGED_BOX_ENV_VAR: "1",
             HOST_ID_ENV_VAR: host_id,
             HOST_NAME_ENV_VAR: host_name,
             HOST_TOKEN_ENV_VAR: token,

@@ -835,6 +835,7 @@ def test_build_job_manifest_forwards_config_home_to_init_container() -> None:
         "ZOF_NEUTRAL_CONFIG_HOME",
         "PLAIN_CONFIG",
     }
+    assert {"name": "ZOF_NEUTRAL_MANAGED_BOX", "value": "1"} in host_env
 
 
 @pytest.mark.parametrize(
@@ -1262,6 +1263,8 @@ def test_resolve_sandbox_env_rejects_reserved_and_credential_and_missing(
     }
     with pytest.raises(click.ClickException, match="reserved"):
         KubernetesSandboxLauncher(env=["HOME"])._resolve_sandbox_env()
+    with pytest.raises(click.ClickException, match="reserved"):
+        KubernetesSandboxLauncher(env=["ZOF_NEUTRAL_MANAGED_BOX"])._resolve_sandbox_env()
     with pytest.raises(click.ClickException, match="credential"):
         KubernetesSandboxLauncher(env=["MY_API_KEY"])._resolve_sandbox_env()
     with pytest.raises(click.ClickException, match="not set"):

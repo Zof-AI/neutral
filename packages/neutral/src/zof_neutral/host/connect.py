@@ -696,6 +696,8 @@ _RUNNER_ENV_ALLOWLIST: frozenset[str] = frozenset(
         # and sandbox containers run as root — without it the
         # claude-sdk harness cannot start inside managed sandboxes.
         "IS_SANDBOX",
+        # Our launchers' box marker (identity_env.MANAGED_BOX_ENV_VAR); not a secret.
+        "ZOF_NEUTRAL_MANAGED_BOX",
         # Databricks config selectors are not bearer secrets. They must
         # reach host-spawned runners so native harnesses resolve the same
         # profile/config file the host resolved (e.g. a spec-declared
