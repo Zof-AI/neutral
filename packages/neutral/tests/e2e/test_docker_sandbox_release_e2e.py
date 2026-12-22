@@ -231,7 +231,7 @@ def boxes(
             "default": True,
             "openai": {
                 "base_url": f"{isolated_mock_llm_server_url}/v1",
-                "api_key": "fake-model-key",
+                "api_key_ref": "env:BOX_E2E_MODEL_KEY",
             },
         }
         sandbox = {
@@ -255,7 +255,11 @@ def boxes(
         with server_runner(
             root,
             server_bootstrap=_SERVER,
-            server_env={"ZOF_NEUTRAL_FEATURES": "session_timers", "BOX_HOLDS": str(holds)},
+            server_env={
+                "ZOF_NEUTRAL_FEATURES": "session_timers",
+                "BOX_HOLDS": str(holds),
+                "BOX_E2E_MODEL_KEY": "fake-model-key",
+            },
             server_args=["--host", "0.0.0.0", "--config", str(config)],
             wait_ready=False,
         ) as stack:
@@ -339,8 +343,10 @@ def test_a_paused_box_wakes_as_it_was_with_new_credentials(boxes: _Boxes) -> Non
     boxes.shell(
         session_id,
         "git init -q app && echo draft > app/notes.txt && echo gone > /tmp/scratch && "
-        "echo 'exit 7' > ~/.bash_profile && test -n \"$(dmesg | grep -i gvisor)\"",
+        "echo 'exit 7' > ~/.bash_profile",
     )
+    # Its own kernel, not this machine's.
+    assert boxes.shell(session_id, "cat /proc/version") != Path("/proc/version").read_text()
     before = _limits(boxes.inspect(box))
     assert before["Runtime"] == "runsc"
     old_url, old_token = _box_model(boxes, session_id)
