@@ -1389,6 +1389,38 @@ describe("AssistantBubble error retry", () => {
   });
 });
 
+describe("resuming a session that never got its message", () => {
+  it("shows the message as waiting while the sandbox starts", async () => {
+    const content = [{ type: "input_text" as const, text: "Summarize the open PRs" }];
+    useChatStore.setState({
+      failedInputs: [{ pendingId: "pending_first", content }],
+      pendingUserMessages: [],
+    });
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? jsonResponse({ queued: true, recovered: true, recovery: "sandbox_starting" })
+        : jsonResponse({
+            id: "conv_retry",
+            agent_id: "agent_xyz",
+            status: "launching",
+            created_at: 0,
+            items: [],
+            labels: { "zof_neutral.startup": "pending" },
+            pending_inputs: [{ pending_id: "pending_first", content }],
+            failed_inputs: [],
+          }),
+    );
+    render(<BubbleView bubble={errorBubble("sandbox_at_capacity")} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume session" }));
+
+    await waitFor(() => expect(useChatStore.getState().failedInputs).toEqual([]));
+    expect(useChatStore.getState().pendingUserMessages).toMatchObject([
+      { tempId: "pending_first", content, replayed: true },
+    ]);
+  });
+});
+
 describe("AssistantBubble error-only role", () => {
   // The reconnect journey counts [data-role="assistant"] bubbles as Claude
   // replies. An undelivered-message notice is a standalone error item with no

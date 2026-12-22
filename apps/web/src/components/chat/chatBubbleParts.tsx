@@ -113,7 +113,12 @@ import { TERMINAL_PROMPT_BLOCKED_ON } from "@/lib/events";
 import { QueryClientContext } from "@tanstack/react-query";
 import { ApiError, continueFailedTurn, retrySession } from "@/lib/sessionsApi";
 import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
-import { useChatStore, withoutFailedInputs, type PendingUserMessage } from "@/store/chatStore";
+import {
+  refreshFailedInputs,
+  useChatStore,
+  withoutFailedInputs,
+  type PendingUserMessage,
+} from "@/store/chatStore";
 import { conversationRegistry } from "@/store/conversationRegistry";
 import { supersedePlanStop } from "@/store/planStops";
 import { ZofCheckAction, ZofResultMessage } from "./ZofCheckAction";
@@ -1803,6 +1808,8 @@ function AssistantBubble({
         if (!result.recovered) {
           throw new Error("The session is already connected; no recovery was performed");
         }
+        // The undelivered message now waits for the sandbox, so show it as sending.
+        if (result.queued) void refreshFailedInputs(conversationId);
       } catch (error) {
         // Resume can seal a lost side chat; refresh its read-only state immediately.
         if (error instanceof ApiError && error.code === "conflict") {
