@@ -41,6 +41,7 @@ import {
   useWorkspaceFileSearch,
   type WorkspaceFile,
 } from "@/hooks/useWorkspaceChangedFiles";
+import { useChatStore } from "@/store/chatStore";
 import { requestFileFinder, useFileFinderAvailable } from "@/store/fileFinder";
 import { usePaletteCommands } from "@/store/paletteCommands";
 import { breadcrumbSegments, workspaceFolderName } from "@/shell/breadcrumbPaths";
@@ -201,6 +202,9 @@ export function FilesPageTree({
   // The wire form: "" for the workspace root, relative inside it, absolute outside.
   const location = relativizeToWorkspace(browsed, workspaceRoot);
   const { session } = useSession(conversationId);
+  const sandboxFailed = useChatStore(
+    (s) => s.conversationId === conversationId && s.sandboxStatus?.stage === "failed",
+  );
   const canBrowseOutside = isOwnerLevel(session?.permissionLevel ?? null);
   const files = useWorkspaceAllFiles(conversationId, { hideIgnored: !showIgnored }, location);
   // Until this listing answers, assume its host can leave ignored files out, so none show early.
@@ -561,7 +565,11 @@ export function FilesPageTree({
   };
 
   const treeBody = () => {
-    if (files.isPending) return <TreeMessage>Loading files…</TreeMessage>;
+    if (files.isPending) {
+      // Without a sandbox the listing never runs, so it would load forever.
+      if (sandboxFailed) return <TreeMessage>The sandbox didn’t start.</TreeMessage>;
+      return <TreeMessage>Loading files…</TreeMessage>;
+    }
     if (files.isError) {
       return files.error instanceof RunnerOfflineError ? (
         <TreeMessage>The session’s machine is offline. Send a message to reconnect it.</TreeMessage>

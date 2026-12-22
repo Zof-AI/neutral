@@ -3622,6 +3622,30 @@ async def _claude_key_source(
     return CachedClaudeKey(read, present)
 
 
+async def box_lacks_claude(
+    entry: ManagedSandboxConfig, deployment: ManagedSandboxDeployment, owner: str
+) -> bool:
+    """Whether *owner*'s box on *entry* would start with no way for Claude Code to sign in.
+
+    Uses the inputs the launcher itself checks, so it can be answered before a box exists.
+    """
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        PROXIED_SANDBOX_PROVIDERS,
+        box_has_claude_setup,
+    )
+
+    if entry.provider not in PROXIED_SANDBOX_PROVIDERS:
+        return False
+    launcher = build_owner_launcher(entry, deployment, owner)
+    env_names = getattr(launcher, "passthrough_env_names", None)
+    if env_names is None or not _uses_credential_proxy(launcher):
+        return False
+    credential = await _claude_key_source(launcher, owner, deployment.owner_credentials)
+    return not box_has_claude_setup(
+        entry.host_config, env_names(), credential=credential is not None
+    )
+
+
 async def _register_and_start_host(
     *,
     launcher: SandboxHostLauncher,

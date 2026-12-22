@@ -2,13 +2,20 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as SessionsApiModule from "@/lib/sessionsApi";
 import { copyText } from "@/lib/clipboard";
-import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
+import { MemoryRouter } from "react-router-dom";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useSession } from "@/hooks/useSession";
+import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
+import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
+import { CLAUDE_KEY_MISSING_MESSAGE, SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
 import { getSessionSignInLink } from "@/lib/sessionsApi";
 import { useChatStore } from "@/store/chatStore";
 import { ConversationScopeContext } from "@/components/chat/conversationScope";
 import { ForkDialogContextProvider } from "@/shell/ForkDialogContext";
 import { ErrorBanner, RoutingDecisionCard } from "./StatusBlocks";
 
+vi.mock("@/hooks/useSession", () => ({ useSession: vi.fn(() => ({ session: null })) }));
+vi.mock("@/hooks/useIsAdmin", () => ({ useIsAdmin: vi.fn(() => false) }));
 vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/sessionsApi", async (importOriginal) => ({
   ...(await importOriginal<typeof SessionsApiModule>()),
@@ -48,6 +55,89 @@ const RATE_LIMIT_ERROR = [
 
 describe("ErrorBanner", () => {
   beforeEach(() => vi.mocked(copyText).mockClear());
+
+  it.each([
+    [
+      true,
+      false,
+      "Add your key in Settings, then start a new session. Or ask your admin to set one for everyone.",
+    ],
+    [
+      true,
+      true,
+      "Add your key in Settings, then start a new session. Or set one for everyone with sandbox.claude in the server config.",
+    ],
+    [false, false, "Ask your admin to set one for this server, then start a new session."],
+    [
+      false,
+      true,
+      "Set one for everyone with sandbox.claude in the server config, then start a new session.",
+    ],
+  ])("says how to get Claude a key (own keys %s, admin %s)", (ownKeys, admin, advice) => {
+    vi.mocked(useIsAdmin).mockReturnValue(admin);
+    render(
+      <CapabilitiesProvider
+        info={{ ...SERVER_INFO_OFFLINE_FALLBACK, enabled_connections: ownKeys ? ["claude"] : [] }}
+      >
+        <MemoryRouter>
+          <ErrorBanner
+            message={CLAUDE_KEY_MISSING_MESSAGE}
+            source="execution"
+            code="claude_key_missing"
+          />
+        </MemoryRouter>
+      </CapabilitiesProvider>,
+    );
+    expect(screen.getByTestId("error-headline")).toHaveTextContent(
+      "Claude Code needs a Claude key",
+    );
+    expect(screen.getByTestId("error-claude-key").textContent).toBe(advice);
+    expect(screen.queryByText(CLAUDE_KEY_MISSING_MESSAGE)).toBeNull();
+    const link = screen.queryByRole("link", { name: "Add your key in Settings" });
+    if (ownKeys) expect(link).toHaveAttribute("href", "/settings/integrations?tab=accounts");
+    else expect(link).toBeNull();
+  });
+
+  it.each([
+    [false, "This session's owner needs to add a Claude key, then start a new session."],
+    [
+      true,
+      "This session's owner needs to add a Claude key, then start a new session. Or set one for everyone with sandbox.claude in the server config.",
+    ],
+  ])("points a non-owner at the session's owner, with no link (admin %s)", (admin, advice) => {
+    vi.mocked(useIsAdmin).mockReturnValue(admin);
+    vi.mocked(useSession).mockReturnValueOnce({
+      session: { permissionLevel: 2 },
+    } as ReturnType<typeof useSession>);
+    render(
+      <CapabilitiesProvider
+        info={{ ...SERVER_INFO_OFFLINE_FALLBACK, enabled_connections: ["claude"] }}
+      >
+        <MemoryRouter>
+          <ErrorBanner
+            message={CLAUDE_KEY_MISSING_MESSAGE}
+            source="execution"
+            code="claude_key_missing"
+          />
+        </MemoryRouter>
+      </CapabilitiesProvider>,
+    );
+    expect(screen.getByTestId("error-claude-key").textContent).toBe(advice);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("opens a failed launch's message without a click", () => {
+    render(
+      <ErrorBanner
+        message="The message could not be delivered: no engine"
+        source="execution"
+        code="startup_input_failed"
+        title="Sandbox launch failed"
+      />,
+    );
+    expect(screen.getByTestId("error-headline")).toHaveTextContent("Sandbox launch failed");
+    expect(screen.getByText("The message could not be delivered: no engine")).toBeVisible();
+  });
 
   it("renders compact by default and expands labeled message content", () => {
     render(
@@ -544,9 +634,7 @@ describe("ErrorBanner", () => {
   it("says a sandbox was paused to make room without anything to expand", () => {
     const message =
       "Paused to make room for another session. Your files are safe. Programs left running were stopped, and /tmp was cleared. Send a message to start it again.";
-    render(
-      <ErrorBanner message={message} source="execution" code="sandbox_paused" level="info" />,
-    );
+    render(<ErrorBanner message={message} source="execution" code="sandbox_paused" level="info" />);
     fireEvent.click(screen.getByTestId("error-headline"));
     expect(screen.getAllByText(message)).toHaveLength(1);
     expect(screen.getByTestId("error-pill")).toHaveAttribute("data-level", "info");

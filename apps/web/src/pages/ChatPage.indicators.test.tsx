@@ -42,10 +42,9 @@ afterEach(() => {
 describe("SandboxFailedIndicator", () => {
   it("surfaces the recorded failure reason in the pill so a dead launch explains itself", () => {
     // WHY: a silently dead chat is the bug this pill exists to prevent — the
-    // reason must reach the DOM, reachable in the pill's expandable body.
+    // reason must show without a click.
     render(<SandboxFailedIndicator status={{ stage: "failed", error: "out of quota" }} />);
     expect(screen.getByTestId("error-headline")).toHaveTextContent("Sandbox launch failed");
-    fireEvent.click(screen.getByTestId("error-pill"));
     expect(screen.getByTestId("error-message-content")).toHaveTextContent("out of quota");
   });
 

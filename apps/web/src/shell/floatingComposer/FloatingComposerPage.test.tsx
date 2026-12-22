@@ -53,7 +53,8 @@ vi.mock("@/shell/NewChatDialog", async () => {
           <button
             type="button"
             onClick={() =>
-              presentation.kind === "floating" && presentation.openAppPage("/settings/integrations")
+              presentation.kind === "floating" &&
+              presentation.openAppPage("/settings/integrations?tab=accounts")
             }
           >
             Integrations
@@ -271,8 +272,26 @@ describe("FloatingComposerPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "Integrations" }));
     });
 
-    expect(bridge.openInMainWindow).toHaveBeenCalledWith("/settings/integrations");
+    expect(bridge.openInMainWindow).toHaveBeenCalledWith("/settings/integrations?tab=accounts");
     expect(screen.getByTestId("floating-launch-error")).toHaveTextContent(OPEN_PAGE_ERROR);
+  });
+
+  it("opens Integrations without the tab on a desktop app that refuses it", async () => {
+    bridge.openInMainWindow
+      .mockReset()
+      .mockResolvedValueOnce({ ok: false, error: "bad-path" })
+      .mockResolvedValueOnce({ ok: true });
+    render(<FloatingComposerPage />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Integrations" }));
+    });
+
+    expect(bridge.openInMainWindow.mock.calls).toEqual([
+      ["/settings/integrations?tab=accounts"],
+      ["/settings/integrations"],
+    ]);
+    expect(screen.queryByTestId("floating-launch-error")).toBeNull();
   });
 
   it("ignores an older launch that settles after a newer one", async () => {

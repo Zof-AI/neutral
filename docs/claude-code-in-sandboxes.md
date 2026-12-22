@@ -6,7 +6,7 @@ on the server and never enters the sandbox.
 ## Add your key
 
 1. Create an API key in the [Claude Console](https://platform.claude.com/).
-2. In Neutral, open **Settings > Accounts** and find **Claude**.
+2. In Neutral, open **Settings > Integrations > Accounts** and find **Claude**.
 3. Paste the key and choose **Save key**.
 
 New sandboxes you start use it for Claude Code. Sandboxes that were already running keep their

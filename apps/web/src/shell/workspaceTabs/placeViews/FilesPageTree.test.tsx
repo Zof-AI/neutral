@@ -38,6 +38,7 @@ import {
 } from "@/shell/filesPane/useTreeFilters";
 import { useFileActionStore } from "@/shell/fileCommands/fileActionStore";
 import { FileViewerContext } from "@/shell/FileViewerContext";
+import { useChatStore } from "@/store/chatStore";
 import { useFileFinderStore } from "@/store/fileFinder";
 import { usePaletteCommandsStore } from "@/store/paletteCommands";
 
@@ -250,6 +251,17 @@ describe("FilesPageTree", () => {
   it("says it's loading until the listing arrives", () => {
     renderTree({ isPending: true });
     expect(screen.getByRole("status")).toHaveTextContent("Loading files…");
+  });
+
+  it("stops loading once the session's sandbox failed to launch", () => {
+    useChatStore.setState({
+      conversationId: "conv_1",
+      sandboxStatus: { stage: "failed", error: "no engine" },
+    });
+    renderTree({ isPending: true });
+    expect(screen.queryByText("Loading files…")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("The sandbox didn’t start.");
+    useChatStore.setState({ conversationId: null, sandboxStatus: null });
   });
 
   it("asks for a message to reconnect an offline machine, and alerts on any other failure", () => {

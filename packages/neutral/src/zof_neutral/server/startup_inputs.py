@@ -21,7 +21,10 @@ from zof_neutral.db.account_authority import account_authority_scope, account_ge
 from zof_neutral.db.db_models import current_workspace_id, workspace_scope
 from zof_neutral.errors import ErrorCode, StaleCursorError, ZofNeutralError
 from zof_neutral.inner._subprocess_lifecycle import await_joined, to_thread_joined
-from zof_neutral.onboarding.sandboxes.types import SANDBOXES_BUSY_MESSAGE
+from zof_neutral.onboarding.sandboxes.types import (
+    CLAUDE_KEY_MISSING_MESSAGE,
+    SANDBOXES_BUSY_MESSAGE,
+)
 from zof_neutral.runtime import pending_inputs
 from zof_neutral.server.feature_flags import Feature, factory_may_be_enabled, resolve_feature_flags
 from zof_neutral.server.host_registry import HostConnection, HostRegistry
@@ -725,6 +728,7 @@ class ManagedStartupInputs:
                 "launch_failed",
                 reason if busy else f"The message could not be delivered: {reason[:1000]}",
                 code="sandbox_at_capacity" if busy else "startup_input_failed",
+                title=None if busy else "Sandbox launch failed",
             )
         return reason
 
@@ -1252,6 +1256,7 @@ class ManagedStartupInputs:
                     session_id,
                     f"launch_{attempt.runner_id}",
                     f"The agent could not start on the sandbox: {reason[:1000]}",
+                    title="The agent couldn't start",
                 )
             return True
         if state is not None and not items:
@@ -1726,8 +1731,12 @@ class ManagedStartupInputs:
         *,
         publish_status: bool = True,
         code: str = "startup_input_failed",
+        title: str | None = None,
     ) -> None:
         """Record and broadcast a startup failure, and by default fail the session."""
+        if CLAUDE_KEY_MISSING_MESSAGE in message:
+            # The card links to where the key is added, so it needs its own code.
+            code, message, title = "claude_key_missing", CLAUDE_KEY_MISSING_MESSAGE, None
         from zof_neutral.server.routes.sessions import (
             _publish_external_conversation_item,
             _publish_sandbox_status,
@@ -1750,7 +1759,7 @@ class ManagedStartupInputs:
                     stable_id=uuid5(
                         NAMESPACE_URL, f"startup-failure:{session_id}:{failure_id}"
                     ).hex,
-                    data=ErrorData(source="execution", code=code, message=message),
+                    data=ErrorData(source="execution", code=code, message=message, title=title),
                 )
             ],
         )

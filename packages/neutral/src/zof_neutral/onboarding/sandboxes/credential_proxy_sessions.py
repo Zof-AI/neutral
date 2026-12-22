@@ -27,7 +27,7 @@ from zof_neutral.inner.local_credential_proxy import (
     Upstream,
     UpstreamAuth,
 )
-from zof_neutral.onboarding.sandboxes.types import SandboxConfigError
+from zof_neutral.onboarding.sandboxes.types import CLAUDE_KEY_MISSING_MESSAGE, SandboxConfigError
 
 if TYPE_CHECKING:
     from zof_neutral.onboarding.provider_config import ProviderEntry
@@ -673,11 +673,11 @@ def _config_has_claude(config: dict[str, object]) -> bool:
         return True
 
 
-_NO_CLAUDE_MESSAGE: Final = (
-    "Claude Code in this sandbox has no Claude credential. Add your own Claude API key in "
-    "Settings > Accounts, or ask the server's admin to set sandbox.claude, then start a new "
-    "session."
-)
+def is_claude_harness(harness: str | None) -> bool:
+    """Whether *harness* is Claude Code, under any of its names."""
+    from zof_neutral.models.inference_config import normalize_inference_harness
+
+    return harness is not None and normalize_inference_harness(harness) in _CLAUDE_HARNESSES
 
 
 def require_box_claude(
@@ -688,17 +688,13 @@ def require_box_claude(
     :raises ZofNeutralError: ``HARNESS_NOT_CONFIGURED`` with what to do, instead of the box's
         "Not logged in".
     """
-    from zof_neutral.models.inference_config import normalize_inference_harness
-
-    if host_id is None or harness is None or not PROXIES.claude_missing(host_id):
-        return
-    if normalize_inference_harness(harness) not in _CLAUDE_HARNESSES:
+    if host_id is None or not PROXIES.claude_missing(host_id) or not is_claude_harness(harness):
         return
     if runtime_config is not None and _config_has_claude(runtime_config):
         return
     from zof_neutral.errors import ErrorCode, ZofNeutralError
 
-    raise ZofNeutralError(_NO_CLAUDE_MESSAGE, code=ErrorCode.HARNESS_NOT_CONFIGURED)
+    raise ZofNeutralError(CLAUDE_KEY_MISSING_MESSAGE, code=ErrorCode.HARNESS_NOT_CONFIGURED)
 
 
 def port_of(proxy: LocalCredentialProxy) -> int:
@@ -729,6 +725,7 @@ __all__ = [
     "box_runtime_config",
     "git_proxy_config",
     "github_repository",
+    "is_claude_harness",
     "model_routes",
     "own_claude_route",
     "port_of",

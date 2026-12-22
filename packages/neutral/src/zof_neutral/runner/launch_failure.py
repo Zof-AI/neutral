@@ -754,6 +754,7 @@ def diagnose_codex_compaction_model_failure(
 # or editing a code.
 _FAILURE_CODE_DESCRIPTIONS: dict[str, str] = {
     "sandbox_at_capacity": "All sandboxes are busy. Try again when one frees up.",
+    "claude_key_missing": "Claude Code needs a Claude key",
     "required_terminal_exited": (
         "The agent's terminal exited unexpectedly, so the session can't continue."
     ),
