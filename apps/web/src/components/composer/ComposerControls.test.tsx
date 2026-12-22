@@ -146,6 +146,35 @@ describe("shared composer controls", () => {
     );
   });
 
+  it("names the agent first and shows the model as secondary text", () => {
+    render(
+      <ComposerHarnessTrigger
+        label="Claude Code, Model Sonnet, Effort High"
+        agent="Claude Code"
+        model="Sonnet"
+        effort="High"
+        icon={<span data-testid="product-icon" />}
+      />,
+    );
+    const name = screen.getByTestId("composer-agent-name-value");
+    const details = screen.getByTestId("composer-agent-details-value");
+    expect(name).toHaveTextContent("Claude Code");
+    expect(name).toHaveClass("shrink-0", "truncate", "font-medium", "text-foreground");
+    expect(details).toHaveTextContent("· Sonnet High");
+    expect(details).toHaveAttribute("title", "Sonnet High");
+    // The model truncates before the agent name in a narrow composer.
+    expect(details).toHaveClass("min-w-0", "truncate", "text-xs", "text-muted-foreground");
+    expect(name.compareDocumentPosition(details)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId("composer-agent-model-value")).toHaveTextContent("Sonnet");
+    expect(screen.getByTestId("composer-agent-effort-value")).toHaveTextContent("High");
+  });
+
+  it("shows only the agent name when no model is known", () => {
+    render(<ComposerHarnessTrigger label="Codex" agent="Codex" model="" />);
+    expect(screen.getByTestId("composer-agent-name-value")).toHaveTextContent("Codex");
+    expect(screen.queryByTestId("composer-agent-details-value")).toBeNull();
+  });
+
   it("keeps an icon-less model label visible when the action row collapses", () => {
     render(<ComposerHarnessTrigger label="Agent" model="No agents" />);
     expect(screen.getByTestId("composer-agent-config-value")).not.toHaveClass(

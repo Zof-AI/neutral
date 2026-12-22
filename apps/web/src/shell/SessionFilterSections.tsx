@@ -124,7 +124,7 @@ export function SessionFilterSections({
       </Section>
       <DropdownMenuSeparator />
       <Section
-        label="Harness"
+        label="Agent"
         value={value.harness === null ? "all" : `harness:${value.harness}`}
         onValueChange={(next) =>
           onChange({ harness: next.startsWith("harness:") ? next.slice("harness:".length) : null })

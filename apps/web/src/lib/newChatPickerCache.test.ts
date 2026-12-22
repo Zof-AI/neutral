@@ -26,6 +26,7 @@ const NOW = new Date("2026-09-13T12:00:00Z").getTime();
 const DAY_MS = 24 * 60 * 60 * 1000;
 const preview: NewChatPickerPreview = {
   agent: { name: "claude-native-ui", harness: "claude-native" },
+  agentLabel: "Claude Code",
   label: "Claude Code, Model Fable 5.1, Effort Max",
   model: "Fable 5.1",
   effort: "Max",
@@ -186,6 +187,12 @@ describe("newChatPickerCache", () => {
     const routed = { ...preview, model: "Smart Routing", effort: "", smartRouting: true };
     writeNewChatPickerCache(key, routed);
     expect(readNewChatPickerCache(key)).toEqual(routed);
+  });
+
+  it("ignores an older preview saved without the agent name", () => {
+    const { agentLabel: _agentLabel, ...legacy } = preview;
+    writeNewChatPickerCache(key, legacy as NewChatPickerPreview);
+    expect(readNewChatPickerCache(key)).toBeNull();
   });
 
   it("returns no preview for an unwritten key", () => {

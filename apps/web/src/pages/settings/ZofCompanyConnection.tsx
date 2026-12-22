@@ -12,6 +12,7 @@ import {
   type ZofStatus,
 } from "@/lib/zofTests";
 import { SettingsEntryLabel, SettingsItem } from "./search/SettingsItem";
+import { SettingsOwner } from "./search/settingsOwnership";
 import { ZOF_COMPANY_CONNECTION_ENTRY as entry } from "./search/catalog/integrations";
 import { settingsControlProps } from "./search/settingsControl";
 
@@ -45,7 +46,9 @@ export function ZofCompanyConnection() {
         </p>
       ) : isAdmin && zofNeedsCredentialStore(status) ? (
         <p role="status" className="text-sm text-muted-foreground">
-          <ZofConnectFailure code="credential_store_not_configured" />
+          <SettingsOwner entry={entry} part="setupGuide">
+            <ZofConnectFailure code="credential_store_not_configured" />
+          </SettingsOwner>
         </p>
       ) : isAdmin ? (
         <ConnectWorkspace note={note ?? ""} />
@@ -74,9 +77,17 @@ function ConnectWorkspace({ note }: { note: string }) {
   };
   return (
     <>
-      <p role={failed ? "alert" : "status"} className="text-sm text-muted-foreground">
-        {failed ? <ZofConnectFailure code={failed} /> : note}
-      </p>
+      {failed ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          <SettingsOwner entry={entry} part="setupGuide">
+            <ZofConnectFailure code={failed} />
+          </SettingsOwner>
+        </p>
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {note}
+        </p>
+      )}
       <Button
         size="sm"
         disabled={busy}

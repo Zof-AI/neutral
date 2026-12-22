@@ -793,7 +793,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     actions: [
       {
         name: "harness list",
-        open: () => userEvent.click(screen.getByRole("combobox", { name: "Harness" })),
+        open: () => userEvent.click(screen.getByRole("combobox", { name: "Coding agent" })),
         witness: { option: "Claude SDK" },
       },
       {
@@ -1348,6 +1348,34 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
       ...SEVERAL_TABS,
       "zof-workspace-connection": ["not connected"],
       "zof-company-connection": ["can connect"],
+    },
+  },
+  {
+    section: "integrations",
+    scenario: "web › Zof set up, server needs a credential store key",
+    path: "/settings/integrations?tab=accounts",
+    info: { enabled_connections: ["zof"] },
+    hides: {
+      "github-connection": NO_CONNECTIONS,
+      "databricks-connection": NO_CONNECTIONS,
+      ...ACCOUNTS_SHOWN,
+    },
+    routes: [
+      { url: "/v1/connections/zof/status", body: { enabled: true, connected: false } },
+      {
+        url: "/v1/zof/status",
+        body: {
+          connected: false,
+          state: "not_connected",
+          reason: "credential_store_not_configured",
+        },
+      },
+    ],
+    ready: ["See the setup guide", "Connect Zof workspace"],
+    states: {
+      ...SEVERAL_TABS,
+      "zof-workspace-connection": ["not connected"],
+      "zof-company-connection": ["needs a credential store key"],
     },
   },
   { section: "shortcuts", scenario: "web", ready: ["Speed up common actions with the keyboard."] },

@@ -166,7 +166,7 @@ export function ImportSessionsPanel() {
 
       <div className="border-b border-border py-4">
         <SettingsItem entry={IMPORT_HARNESS_ENTRY} className={ROW_CLASS}>
-          <span className="text-ui font-normal md:font-medium">Harness</span>
+          <span className="text-ui font-normal md:font-medium">Agent</span>
           <Select
             value={source}
             onValueChange={(v) => setSource(v as ImportSourceSelector)}

@@ -469,7 +469,7 @@ export function MainTerminalView({
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
               <div className="space-y-1">
                 <p className="font-medium text-foreground text-ui">
-                  {sandboxOffline ? "The sandbox is offline." : "The harness is not running."}
+                  {sandboxOffline ? "The sandbox is offline." : "The agent is not running."}
                 </p>
                 {failureCauseMessage ? (
                   <p

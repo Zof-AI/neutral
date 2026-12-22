@@ -67,12 +67,12 @@ beforeEach(() => {
 const withConnectors = { enabled_connections: ["mcp"] } as ServerInfo;
 const withoutConnectors = { enabled_connections: ["github"] } as ServerInfo;
 
-function renderMenu(canEdit = true, info = withConnectors) {
+function renderMenu(canEdit = true, info = withConnectors, disabled = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <CapabilitiesContext.Provider value={info}>
       <QueryClientProvider client={client}>
-        <ComposerConnectorsMenu sessionId="s1" canEdit={canEdit} />
+        <ComposerConnectorsMenu sessionId="s1" canEdit={canEdit} disabled={disabled} />
       </QueryClientProvider>
     </CapabilitiesContext.Provider>,
   );
@@ -238,6 +238,15 @@ describe("ComposerConnectorsMenu", () => {
     const tracker = await openMenu(1);
     expect(tracker).toBeDisabled();
     expect(screen.getByText("Only the session owner can change connectors.")).toBeInTheDocument();
+  });
+
+  it("is disabled in a view-only session but still counts what is on", async () => {
+    attached = ["tracker"];
+    renderMenu(false, withConnectors, true);
+    const chip = await screen.findByRole("button", { name: "Connectors: 1 on" });
+    expect(chip).toBeDisabled();
+    await userEvent.click(chip);
+    expect(screen.queryByTestId("composer-connectors-menu")).toBeNull();
   });
 
   it("works from the keyboard and closes on Escape", async () => {

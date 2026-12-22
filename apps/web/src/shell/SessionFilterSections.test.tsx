@@ -62,7 +62,7 @@ describe("SessionFilterSections", () => {
     renderSections();
     expect(screen.getByText("Pull request")).toBeInTheDocument();
     expect(screen.getByText("Status")).toBeInTheDocument();
-    expect(screen.getByText("Harness")).toBeInTheDocument();
+    expect(screen.getByText("Agent")).toBeInTheDocument();
     expect(screen.getByText("Project")).toBeInTheDocument();
     expect(checked()).toEqual(["All sessions", "Any status", "Any harness", "Any project"]);
     expect(screen.getAllByTestId("session-harness-filter").map((item) => item.textContent)).toEqual(
@@ -91,7 +91,7 @@ describe("SessionFilterSections", () => {
   });
 
   it("offers sessions without a harness as a choice of their own", () => {
-    const harnesses = [...HARNESSES, { key: "", name: "Unknown harness" }];
+    const harnesses = [...HARNESSES, { key: "", name: "Unknown agent" }];
     const onChange = vi.fn();
     render(
       <DropdownMenu open>
@@ -107,10 +107,10 @@ describe("SessionFilterSections", () => {
         </DropdownMenuContent>
       </DropdownMenu>,
     );
-    expect(checked()).toContain("Unknown harness");
+    expect(checked()).toContain("Unknown agent");
     fireEvent.click(screen.getByText("Codex SDK"));
     expect(onChange).toHaveBeenLastCalledWith({ harness: "codex" });
-    fireEvent.click(screen.getByText("Unknown harness"));
+    fireEvent.click(screen.getByText("Unknown agent"));
     expect(onChange).toHaveBeenLastCalledWith({ harness: "" });
   });
 

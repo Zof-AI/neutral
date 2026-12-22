@@ -141,7 +141,7 @@ export function skipPermissionModes(harness: string | null | undefined): NativeH
 export const AUTO_PERMISSION_MODE = {
   value: CLAUDE_NATIVE_DEFAULT_PERMISSION_MODE,
   label: "Default",
-  description: "The picked harness keeps its own configured permissions",
+  description: "The picked agent keeps its own configured permissions",
 } as const;
 export const AUTO_PERMISSION_MODE_OPTIONS = [AUTO_PERMISSION_MODE] as const;
 

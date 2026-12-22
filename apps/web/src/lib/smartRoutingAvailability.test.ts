@@ -231,7 +231,7 @@ describe("smartRoutingDroppedMessage", () => {
   it("blames the server's router set when only the built-in judge is configured", () => {
     const message = smartRoutingDroppedMessage({ kind: "external-router-required" }, context);
     expect(message).toBe(
-      "Smart Routing across harnesses needs the workspace Unity Gateway router on this server — switched to Claude Code.",
+      "Smart Routing across agents needs the workspace Unity Gateway router on this server — switched to Claude Code.",
     );
     expect(message).not.toContain("machine-2");
   });

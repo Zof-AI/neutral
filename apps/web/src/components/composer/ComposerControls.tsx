@@ -428,6 +428,8 @@ export const ComposerHarnessTrigger = forwardRef<
   HTMLButtonElement,
   Omit<ComponentPropsWithoutRef<typeof Button>, "children"> & {
     label: string;
+    /** Agent name shown first; the model and effort then follow as smaller secondary text. */
+    agent?: string;
     model: string;
     loading?: boolean;
     pending?: boolean;
@@ -440,6 +442,7 @@ export const ComposerHarnessTrigger = forwardRef<
 >(function ComposerHarnessTrigger(
   {
     label,
+    agent,
     model,
     effort,
     icon,
@@ -496,22 +499,48 @@ export const ComposerHarnessTrigger = forwardRef<
         )}
         data-testid={`${testIdPrefix}-agent-config-value`}
       >
-        {model && (
-          <span
-            className="min-w-0 truncate text-left text-ui leading-5 font-medium text-foreground"
-            title={model}
-            data-testid={`${testIdPrefix}-agent-model-value`}
-          >
-            {model}
-          </span>
-        )}
-        {effort && (
-          <span
-            className="shrink-0 text-ui leading-5 font-normal text-muted-foreground"
-            data-testid={`${testIdPrefix}-agent-effort-value`}
-          >
-            {effort}
-          </span>
+        {agent ? (
+          <>
+            <span
+              className="max-w-full shrink-0 truncate text-left text-ui leading-5 font-medium text-foreground"
+              title={agent}
+              data-testid={`${testIdPrefix}-agent-name-value`}
+            >
+              {agent}
+            </span>
+            {(model || effort) && (
+              <span
+                className="min-w-0 truncate text-left text-xs leading-5 font-normal text-muted-foreground"
+                title={[model, effort].filter(Boolean).join(" ")}
+                data-testid={`${testIdPrefix}-agent-details-value`}
+              >
+                <span aria-hidden="true">· </span>
+                {model && <span data-testid={`${testIdPrefix}-agent-model-value`}>{model}</span>}
+                {model && effort && " "}
+                {effort && <span data-testid={`${testIdPrefix}-agent-effort-value`}>{effort}</span>}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            {model && (
+              <span
+                className="min-w-0 truncate text-left text-ui leading-5 font-medium text-foreground"
+                title={model}
+                data-testid={`${testIdPrefix}-agent-model-value`}
+              >
+                {model}
+              </span>
+            )}
+            {effort && (
+              <span
+                className="shrink-0 text-ui leading-5 font-normal text-muted-foreground"
+                data-testid={`${testIdPrefix}-agent-effort-value`}
+              >
+                {effort}
+              </span>
+            )}
+          </>
         )}
       </span>
       {appearance !== "header" && <ChevronDownIcon className="size-4 shrink-0 opacity-60" />}

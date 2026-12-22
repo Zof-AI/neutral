@@ -29024,6 +29024,94 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/edit-access-request": {
+      "get": {
+        "description": "Report whether the caller's request for edit access is still pending.",
+        "operationId": "get_edit_access_request_v1_sessions__session_id__edit_access_request_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Edit Access Request V1 Sessions  Session Id  Edit Access Request Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Edit Access Request",
+        "tags": [
+          "inbox_items"
+        ]
+      },
+      "post": {
+        "description": "Post one card to the session owner's Inbox asking them to grant the caller Edit.",
+        "operationId": "request_edit_access_v1_sessions__session_id__edit_access_request_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Request Edit Access V1 Sessions  Session Id  Edit Access Request Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Edit Access",
+        "tags": [
+          "inbox_items"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/items": {
       "get": {
         "description": "List items in a session with cursor-based pagination.\n\nDelegates to the conversation items store \u2014 session_id is\nthe conversation_id. Same pagination contract as\n`GET /v1/conversations/{id}/items`.\n\n**Returns:** A page of flattened conversation items, documented as `SessionItemList`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 404 if no session exists.",
@@ -30009,7 +30097,7 @@
         ]
       },
       "put": {
-        "description": "Grant or update a permission on a session.\n\nRequires manage-level access. Upserts the grant \u2014 can\nupgrade or downgrade an existing level unless `ensure_minimum`\npreserves stronger access. Auto-creates the\ngrantee user if they don't exist yet.\n\n**Parameters**\n\n- `body` \u2014 The grant request with `user_id` and `level`.\n\n**Returns:** The resulting `PermissionObject`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 404 if no session or no access, 401 if unauthenticated.",
+        "description": "Grant or update a permission on a session.\n\nRequires manage-level access. Upserts the grant \u2014 can\nupgrade or downgrade an existing level unless `ensure_minimum`\npreserves stronger access. On an accounts server a new\ngrant needs a registered account; other modes create the grantee on demand.\n\n**Parameters**\n\n- `body` \u2014 The grant request with `user_id` and `level`.\n\n**Returns:** The resulting `PermissionObject`.\n\n**Raises**\n\n- `ZofNeutralError` \u2014 404 if no session or no access, 401 if unauthenticated, 400 for a name with no account.",
         "operationId": "grant_permission_v1_sessions__session_id__permissions_put",
         "parameters": [
           {

@@ -107,7 +107,7 @@ export function useScheduledHarnessSettings(
   const unsupported = sandbox && sandboxCatalogOffered && previewIsUnsupported(sandboxModels);
   const blockedReason = unsupported
     ? sandboxData?.error ||
-      `No models are available for ${agent?.display_name ?? "this harness"} in this sandbox. Choose another harness.`
+      `No models are available for ${agent?.display_name ?? "this agent"} in this sandbox. Choose another agent.`
     : null;
   // Claude aliases cover older servers. Fusion rows require a separate editor;
   // saved concrete model IDs remain available in the field even without a catalog.

@@ -151,7 +151,7 @@ export function smartRoutingDroppedMessage(
     case "routing-disabled":
       return `${SMART_ROUTING_LABEL} is turned off on this server — switched to ${to}.`;
     case "external-router-required":
-      return `${SMART_ROUTING_LABEL} across harnesses needs the workspace Unity Gateway router on this server — switched to ${to}.`;
+      return `${SMART_ROUTING_LABEL} across agents needs the workspace Unity Gateway router on this server — switched to ${to}.`;
     case "wrappers-missing":
       return `${SMART_ROUTING_LABEL} needs the ${armList(SMART_ROUTING_ARMS)} agents registered on this server — switched to ${to}.`;
     case "harnesses-unready":

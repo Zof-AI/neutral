@@ -505,6 +505,22 @@ describe("Composer focus handle", () => {
   });
 });
 
+describe("Composer for a view-only member", () => {
+  it("disables its controls and says how to get edit access", () => {
+    render(<Composer {...composerProps({ permissionLevel: 1 })} />);
+
+    expect(screen.getByText("View only. Ask the owner for edit access.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("shows no view-only hint to an editor", () => {
+    render(<Composer {...composerProps({ permissionLevel: 2 })} />);
+
+    expect(screen.queryByText("View only. Ask the owner for edit access.")).toBeNull();
+  });
+});
+
 describe("Composer over a full screen space", () => {
   beforeEach(() => {
     clearSessionDrafts();
@@ -4004,7 +4020,7 @@ describe("Composer model/effort label", () => {
     expect(label()).toHaveTextContent("Opus");
     fireEvent.keyDown(screen.getByTestId("composer-config-gear"), { key: "ArrowDown" });
     const menu = within(screen.getByTestId("composer-agent-menu"));
-    expect(menu.queryByText("Harnesses")).toBeNull();
+    expect(menu.queryByText("Coding agents")).toBeNull();
     expect(menu.queryByText("Edit")).toBeNull();
     expect(menu.getAllByRole("menuitem")).toHaveLength(1);
     const row = menu.getByRole("menuitem", { name: "Claude Code: Opus" });
@@ -10820,7 +10836,7 @@ describe("Composer config gear", () => {
     // Radix tooltips open on focus; focusing the trigger reveals the content.
     fireEvent.focus(gear()!);
     const tip = await screen.findByTestId("composer-config-gear-tooltip");
-    expect(tip.textContent).toContain("Harness:");
+    expect(tip.textContent).toContain("Agent:");
     expect(tip.textContent).toContain("Model:");
     expect(tip.textContent).toContain("Effort:");
     // Effort is switchable in-session; permission mode is not, so it must be absent.

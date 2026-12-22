@@ -121,7 +121,7 @@ export function settingsNavGroups(
 ): SettingsNavGroup[] {
   const harnesses: SettingsNavItem = {
     id: "harnesses",
-    label: "Harnesses",
+    label: "Coding agents",
     icon: VectorSquareIcon,
   };
   const general: SettingsNavItem[] = [

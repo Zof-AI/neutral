@@ -115,7 +115,7 @@ describe("the session list's view in ⌘K", () => {
     );
     expectSetting(viewCommands(), "Session List: Group by", {
       current: "Default",
-      choices: ["Default", "Status", "Harness", "Created", "Updated"],
+      choices: ["Default", "Status", "Agent", "Created", "Updated"],
     });
     expectSetting(viewCommands(), "Sidebar: Owner", { current: "Me and Others" });
     expectSetting(viewCommands(), "Session List: Sort by", {
@@ -127,7 +127,7 @@ describe("the session list's view in ⌘K", () => {
     expectSetting(viewCommands(), "Session List: Property visibility: Repo", onOff);
     expectSetting(viewCommands(), "Session List: Property visibility: Branch", onOff);
 
-    chooseView("Session List: Group by", "Harness");
+    chooseView("Session List: Group by", "Agent");
     await waitFor(() => expect(screen.queryByTestId("project-list-actions")).toBeNull());
     expect(labels()).not.toContain("Sort Projects");
   });

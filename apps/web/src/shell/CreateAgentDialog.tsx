@@ -458,7 +458,7 @@ function AgentFormFields({
       {/* Harness */}
       <div className="flex flex-col gap-1.5">
         <label className="text-sm font-medium text-muted-foreground">
-          Harness <span className="text-destructive">*</span>
+          Coding agent <span className="text-destructive">*</span>
         </label>
         <Select
           value={harness}

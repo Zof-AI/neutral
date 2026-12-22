@@ -110,7 +110,7 @@ export function UsageBreakdownCharts({ sessions, animate = true }: Props) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div>
-        <h3 className="mb-2 text-sm font-medium text-muted-foreground">Cost by harness</h3>
+        <h3 className="mb-2 text-sm font-medium text-muted-foreground">Cost by agent</h3>
         <HorizontalBarChart data={byHarness} animate={animate} />
       </div>
       <div>

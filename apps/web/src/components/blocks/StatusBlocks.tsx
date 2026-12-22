@@ -118,7 +118,7 @@ const FAILURE_CODE_DESCRIPTIONS: Record<string, string> = {
   content_policy_refusal:
     "The model's safeguards refused this message. Start a new session and rephrase it without the flagged content.",
   host_disk_full: "The host's disk is full, so the agent can't save the conversation.",
-  harness_not_configured: "The harness isn't set up on the host, so this session can't start.",
+  harness_not_configured: "The agent isn't set up on the host, so this session can't start.",
 };
 
 const COMPACTION_MODEL_FAILED_CODE = "codex_compaction_model_failed";

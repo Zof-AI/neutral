@@ -84,7 +84,6 @@ import {
   composeSandboxWorkspace,
   composeSandboxWorkspaces,
   composerWorktreeHeaderState,
-  deriveHomeDir,
   deriveRepoName,
   describeCreateError,
   displayNameForHost,
@@ -1080,30 +1079,6 @@ describe("sandbox repository helpers", () => {
   });
 });
 
-// deriveHomeDir resolves the working-directory default for a first-ever
-// session on a host. It reads the parent of the first home-listing entry, so
-// these pin the cases the seed depends on: a normal entry, a top-level entry,
-// and the one case it can't resolve (empty home → null → blank field).
-describe("deriveHomeDir", () => {
-  it("returns the parent directory of the first entry", () => {
-    expect(deriveHomeDir([fsEntry("/Users/you/projects"), fsEntry("/Users/you/Desktop")])).toBe(
-      "/Users/you",
-    );
-  });
-
-  it("returns root for a top-level entry", () => {
-    // A home directly under root (e.g. "/root") yields "/" — not "" — so the
-    // seeded value is still a valid absolute path.
-    expect(deriveHomeDir([fsEntry("/etc")])).toBe("/");
-  });
-
-  it("returns null for an empty listing", () => {
-    // Nothing to take a parent of → caller leaves the field blank rather
-    // than seeding a wrong path.
-    expect(deriveHomeDir([])).toBeNull();
-  });
-});
-
 // A failed POST /v1/sessions must surface a reason, not silently
 // reset the button. These pin the message the screen shows.
 describe("describeCreateError", () => {
@@ -1393,7 +1368,7 @@ function setupLandingMocks() {
   clearSessionDrafts();
   localStorage.clear();
   // host_1's most-recent workspace seeds the field (so submit can enable
-  // without manual picks). Tests that exercise the home fallback clear this.
+  // without manual picks). First-run tests clear this.
   localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/Users/you/repo"] }));
   useDirectorySessionsMock.mockReturnValue({
     data: [],
@@ -2684,6 +2659,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
     const snapshot = {
       key: getNewChatPickerCacheKey(""),
       label: picker.getAttribute("aria-label"),
+      agentLabel: within(picker).getByTestId("new-chat-landing-agent-name-value").textContent,
       model: within(picker).getByTestId("new-chat-landing-agent-model-value").textContent,
       effort: within(picker).getByTestId("new-chat-landing-agent-effort-value").textContent,
       icon: within(picker).getByTestId("new-chat-landing-agent-icon").innerHTML,
@@ -2691,6 +2667,7 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(snapshot.key).not.toBeNull();
     expect(readNewChatPickerCache(snapshot.key)).toEqual({
       agent: { name: "claude-native-ui", harness: "claude-native" },
+      agentLabel: snapshot.agentLabel,
       label: snapshot.label,
       model: snapshot.model,
       effort: snapshot.effort,
@@ -2707,6 +2684,9 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(picker).toBeEnabled();
     expect(picker).toHaveAttribute("aria-busy", "true");
     expect(picker).toHaveAttribute("aria-label", snapshot.label);
+    expect(within(picker).getByTestId("new-chat-landing-agent-name-value").textContent).toBe(
+      snapshot.agentLabel,
+    );
     expect(within(picker).getByTestId("new-chat-landing-agent-model-value").textContent).toBe(
       snapshot.model,
     );
@@ -3489,90 +3469,61 @@ describe("NewChatLandingScreen cached picker preview", () => {
     expect(authenticatedFetchMock).not.toHaveBeenCalled();
   });
 
-  it("spins through home-directory discovery without painting temporary directory or permission defaults", () => {
+  it("asks for a project folder on first run without waiting on the home directory", () => {
     localStorage.removeItem(RECENT_KEY);
     localStorage.setItem(
       HARNESS_OPTIONS_KEY,
       JSON.stringify({ "claude-native": { mode: "plan" } }),
     );
-    mockAgents(undefined);
-    mockHosts(undefined);
-    useHostFilesystemMock.mockReturnValue({ ...PENDING_QUERY_STATE, data: undefined } as ReturnType<
-      typeof useHostFilesystem
-    >);
+    useHostFilesystemMock.mockReturnValue({
+      ...SUCCESS_QUERY_STATE,
+      data: {
+        entries: [fsEntry("/home/tester/projects")],
+        truncated: false,
+        directory: "/home/tester",
+      },
+    } as unknown as ReturnType<typeof useHostFilesystem>);
     const directories: string[] = [];
-    const permissions: string[] = [];
     renderLanding({}, "/", () => {
       const directory = screen.queryByTestId("new-chat-landing-workspace-chip");
-      const permission = screen.queryByTestId("new-chat-landing-permission-chip");
       if (directory) directories.push(directory.getAttribute("aria-label")!);
-      if (permission) permissions.push(permission.textContent!);
     });
-    expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
-    expect(screen.getByRole("status", { name: "Loading permissions" })).toBeVisible();
-    mockAgents(DEFAULT_LANDING_AGENTS);
-    mockHosts([host("online")]);
-    const input = screen.getByTestId("new-chat-landing-input");
-    fireEvent.change(input, { target: { value: "Wait for home" } });
-    expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
+    fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
+      target: { value: "Fix the login bug" },
+    });
+    const chip = screen.getByTestId("new-chat-landing-workspace-chip");
+    expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
+    expect(chip).toBeEnabled();
+    expect(chip).toHaveTextContent("Pick a project folder");
+    expect(chip).toHaveAccessibleName("Working directory: Not selected");
+    expect(directories.some((directory) => directory.includes("/home/tester"))).toBe(false);
+    expect(useHostFilesystemMock).not.toHaveBeenCalledWith("host_1", "");
     expect(screen.getByTestId("new-chat-landing-permission-chip")).toHaveTextContent("Plan");
     expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-    useHostFilesystemMock.mockReturnValue({
-      ...SUCCESS_QUERY_STATE,
-      data: { entries: [fsEntry("/home/tester/projects")], truncated: false },
-    } as ReturnType<typeof useHostFilesystem>);
-    fireEvent.change(input, { target: { value: "Home directory resolved" } });
-    expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-      "Working directory: /home/tester",
-    );
-    expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
-    expect(directories.length).toBeGreaterThan(0);
-    expect(directories.every((directory) => directory === "Working directory: /home/tester")).toBe(
-      true,
-    );
-    expect(permissions.length).toBeGreaterThan(0);
-    expect(permissions.every((permission) => permission === "Plan")).toBe(true);
+    expect(readNewChatWorkspaceCache(getNewChatPickerCacheKey(""))).toBeNull();
   });
 
-  it.each(["empty", "error"] as const)(
-    "ends directory loading after an %s home-directory response",
-    (result) => {
-      localStorage.removeItem(RECENT_KEY);
-      useHostFilesystemMock.mockReturnValue({
-        ...PENDING_QUERY_STATE,
-        data: undefined,
-      } as ReturnType<typeof useHostFilesystem>);
-      renderLanding();
-      expect(screen.getByRole("status", { name: "Loading working directory" })).toBeVisible();
-      useHostFilesystemMock.mockReturnValue({
-        ...SUCCESS_QUERY_STATE,
-        data: result === "empty" ? { entries: [], truncated: false } : undefined,
-        isError: result === "error",
-        error: result === "error" ? new Error("unavailable") : null,
-      } as unknown as ReturnType<typeof useHostFilesystem>);
-      fireEvent.change(screen.getByTestId("new-chat-landing-input"), {
-        target: { value: "Choose a directory manually" },
-      });
-      expect(screen.queryByRole("status", { name: "Loading working directory" })).toBeNull();
-      expect(screen.getByTestId("new-chat-landing-workspace-chip")).toBeEnabled();
-      expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-        "Working directory: Not selected",
-      );
-      expect(screen.getByTestId("new-chat-landing-submit")).toBeDisabled();
-      expect(readNewChatWorkspaceCache(getNewChatPickerCacheKey(""))).toBeNull();
-    },
-  );
-
-  it("starts in the host's default folder even when that folder is empty", () => {
+  it("explains the missing project folder in the folder menu", () => {
     localStorage.removeItem(RECENT_KEY);
+    renderLanding();
+    fireEvent.click(screen.getByTestId("new-chat-landing-workspace-chip"));
+    expect(screen.getByTestId("new-chat-landing-workspace-hint")).toHaveTextContent(
+      "Pick the project you want the agent to work in.",
+    );
+    expect(screen.getByTestId("new-chat-landing-workspace-open-folder")).toBeVisible();
+  });
+
+  it("keeps the last used folder over the home directory", () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ host_1: ["/work/app", "/work/old"] }));
     useHostFilesystemMock.mockReturnValue({
       ...SUCCESS_QUERY_STATE,
-      data: { entries: [], truncated: false, directory: "/workspace" },
+      data: { entries: [], truncated: false, directory: "/home/tester" },
     } as unknown as ReturnType<typeof useHostFilesystem>);
     renderLanding();
     expect(screen.getByTestId("new-chat-landing-workspace-chip")).toHaveAccessibleName(
-      "Working directory: /workspace",
+      "Working directory: /work/app",
     );
+    expect(screen.queryByTestId("new-chat-landing-workspace-hint")).toBeNull();
   });
 
   it("remembers an explicitly picked recent folder on a fresh visit", () => {
@@ -4983,7 +4934,7 @@ describe("NewChatLandingScreen", () => {
     renderLanding();
 
     const picker = screen.getByTestId("new-chat-landing-agent-select");
-    expect(picker).not.toHaveTextContent("Claude Code");
+    expect(picker).toHaveTextContent("Claude Code· Opus 4.8");
     expect(picker).not.toHaveTextContent("Default");
     expect(picker).toHaveAccessibleName("Claude Code, Model Opus 4.8");
     // The hover summary is a styled tooltip with bold keys, never the
@@ -4991,7 +4942,7 @@ describe("NewChatLandingScreen", () => {
     expect(picker).not.toHaveAttribute("title");
     fireEvent.focus(picker);
     const pickerTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(pickerTooltip).toHaveTextContent("Harness: Claude Code");
+    expect(pickerTooltip).toHaveTextContent("Agent: Claude Code");
     expect(pickerTooltip).toHaveTextContent("Model: Default (Opus 4.8)");
     expect(pickerTooltip).not.toHaveTextContent("Effort:");
     for (const key of within(pickerTooltip).getAllByText(/^(Harness|Model|Effort):$/)) {
@@ -5013,14 +4964,23 @@ describe("NewChatLandingScreen", () => {
       "items-baseline",
       "gap-1",
     );
-    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveTextContent("Opus 4.8");
-    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveClass(
-      "min-w-0",
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveTextContent(
+      "Claude Code",
+    );
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveClass(
+      "shrink-0",
       "truncate",
       "text-ui",
       "leading-5",
       "font-medium",
       "text-foreground",
+    );
+    expect(screen.getByTestId("new-chat-landing-agent-model-value")).toHaveTextContent("Opus 4.8");
+    expect(screen.getByTestId("new-chat-landing-agent-details-value")).toHaveClass(
+      "min-w-0",
+      "truncate",
+      "text-xs",
+      "text-muted-foreground",
     );
     expect(screen.queryByTestId("new-chat-landing-config-gear")).toBeNull();
     expect(screen.queryByTestId("new-chat-landing-agent-effort-value")).toBeNull();
@@ -5054,16 +5014,9 @@ describe("NewChatLandingScreen", () => {
 
     fireEvent.click(screen.getByTestId("new-chat-landing-agent-effort-high"));
     expect(screen.getByTestId("new-chat-landing-agent-config-value")).toHaveTextContent(
-      "Opus 4.8High",
+      "Claude Code· Opus 4.8 High",
     );
     expect(screen.getByTestId("new-chat-landing-agent-effort-value")).toHaveTextContent("High");
-    expect(screen.getByTestId("new-chat-landing-agent-effort-value")).toHaveClass(
-      "shrink-0",
-      "text-ui",
-      "leading-5",
-      "font-normal",
-      "text-muted-foreground",
-    );
     expect(screen.getByTestId("new-chat-landing-agent-effort-value")).not.toHaveClass("hidden");
     expect(picker).toHaveAccessibleName("Claude Code, Model Opus 4.8, Effort High");
   });
@@ -5586,9 +5539,11 @@ describe("NewChatLandingScreen", () => {
     expect(picker).toHaveClass("w-auto", "max-w-full", "px-2", "py-0");
     expect(picker).not.toHaveClass("max-w-[7.25rem]", "md:max-w-40");
     expect(picker).not.toHaveClass("sm:max-w-[14rem]", "md:max-w-[17rem]", "pr-0");
-    expect(model).toHaveClass("min-w-0", "truncate");
-    expect(model).toHaveAttribute("title", "Extraordinarily Long Claude Model Name");
+    const details = screen.getByTestId("new-chat-landing-agent-details-value");
+    expect(details).toHaveClass("min-w-0", "truncate");
+    expect(details).toHaveAttribute("title", "Extraordinarily Long Claude Model Name");
     expect(model).toHaveTextContent("Extraordinarily Long Claude Model Name");
+    expect(screen.getByTestId("new-chat-landing-agent-name-value")).toHaveClass("shrink-0");
     expect(voice).toHaveClass("shrink-0", "size-8", "md:size-7");
     expect(submit.parentElement).toHaveClass("shrink-0");
   });
@@ -6379,7 +6334,7 @@ describe("NewChatLandingScreen", () => {
           target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] },
         });
       }
-      const reason = "Please choose a host and working directory";
+      const reason = "Pick the project you want the agent to work in.";
       expect(screen.queryByText(reason)).not.toBeInTheDocument();
       const submit = screen.getByTestId("new-chat-landing-submit");
       const trigger = submit.parentElement!;
@@ -6884,7 +6839,9 @@ describe("NewChatLandingScreen", () => {
     renderLanding();
     fireEvent.pointerDown(screen.getByTestId("new-chat-landing-agent-select"), { button: 0 });
     expect(screen.queryByTestId("new-chat-landing-agent-a_pi")).toBeNull();
-    expect(screen.getByTestId("new-chat-landing-harness-more")).toHaveTextContent("Other...");
+    expect(screen.getByTestId("new-chat-landing-harness-more")).toHaveTextContent(
+      "More coding agents...",
+    );
     fireEvent.click(screen.getByTestId("new-chat-landing-harness-more"));
     expect(screen.getByTestId("new-chat-landing-agent-a_pi")).toBeTruthy();
   });
@@ -6946,23 +6903,6 @@ describe("NewChatLandingScreen", () => {
     // directory" and submit stuck disabled.
     await waitFor(() =>
       expect(screen.getByTestId("new-chat-landing-workspace-chip").textContent).toContain("repo"),
-    );
-  });
-
-  it("falls back to the host's home directory when there is no recent", async () => {
-    // No recents for this host → the field seeds from the home listing
-    // (parent of the first entry), so a first-ever session is still one click.
-    localStorage.clear();
-    useHostFilesystemMock.mockReturnValue({
-      data: { entries: [fsEntry("/home/corey/projects")], truncated: false },
-      isLoading: false,
-      error: null,
-      isPlaceholderData: false,
-    } as unknown as ReturnType<typeof useHostFilesystem>);
-    renderLanding();
-    // deriveHomeDir("/home/corey/projects") → "/home/corey" → chip basename.
-    await waitFor(() =>
-      expect(screen.getByTestId("new-chat-landing-workspace-chip").textContent).toContain("corey"),
     );
   });
 
@@ -11358,7 +11298,7 @@ describe("NewChatLandingScreen agent picker + Edit settings", () => {
     expect(picker).not.toHaveAttribute("title");
     fireEvent.focus(picker);
     const pickerTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(pickerTooltip).toHaveTextContent("Harness: Claude Code");
+    expect(pickerTooltip).toHaveTextContent("Agent: Claude Code");
     expect(pickerTooltip).toHaveTextContent("Model: Default");
     expect(pickerTooltip).not.toHaveTextContent("Effort:");
     expect(pickerTooltip).toHaveTextContent("Connection: Claude subscription");
@@ -12291,7 +12231,7 @@ describe("NewChatLandingScreen Auto harness", () => {
     openSelect("new-chat-landing-config-harness");
     const auto = screen.getByTestId("new-chat-landing-harness-auto");
     expect(auto.textContent).toContain("Smart Routing");
-    expect(auto.textContent).toContain("Harness and model picked per task by smart routing");
+    expect(auto.textContent).toContain("Agent and model picked per task by smart routing");
   });
 
   it("keeps naming the agent on the composer chip — the routed brain is its knob", () => {
@@ -12395,7 +12335,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
 
   function expectSmartRoutingHidden(visibleAgent = "a1"): void {
     expect(screen.queryByTestId(SMART_ROUTING_ROW)).toBeNull();
-    const heading = screen.getByText("Harnesses");
+    const heading = screen.getByText("Coding agents");
     expect(
       heading.closest('[role="menu"]')?.querySelector("[data-harness-menu-section-label]"),
     ).toBe(heading);
@@ -12418,7 +12358,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
     const row = screen.getByTestId(SMART_ROUTING_ROW);
     expect(row.textContent).toBe("Smart RoutingHarness + model");
     // The row leads the menu, above the "Harnesses" heading and its rows.
-    const heading = screen.getByText("Harnesses");
+    const heading = screen.getByText("Coding agents");
     expect(row.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).not.toHaveAttribute("data-disabled");
     expect(row.nextElementSibling).toHaveAttribute("role", "separator");
@@ -12613,7 +12553,7 @@ describe("NewChatLandingScreen Smart Routing harness row", () => {
     fireEvent.pointerEnter(chip);
     fireEvent.focus(chip);
     const chipTooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
-    expect(chipTooltip).toHaveTextContent("Harness and model picked per task by smart routing");
+    expect(chipTooltip).toHaveTextContent("Agent and model picked per task by smart routing");
     fireEvent.blur(chip);
     // Two rows lit at once would misreport what runs.
     openPicker();
@@ -13020,7 +12960,7 @@ describe("NewChatLandingScreen bundle-agent Smart Routing", () => {
     saveConfig();
 
     const chip = screen.getByTestId("new-chat-landing-agent-select");
-    expect(chip).toHaveTextContent("PollyCodex");
+    expect(chip).toHaveTextContent("Polly· Codex");
     fireEvent.pointerEnter(chip);
     fireEvent.focus(chip);
     const tooltip = await screen.findByTestId("new-chat-landing-agent-tooltip");
@@ -13045,7 +12985,7 @@ describe("NewChatLandingScreen bundle-agent Smart Routing", () => {
       openSelect("new-chat-landing-config-harness");
       const auto = screen.getByTestId("new-chat-landing-harness-auto");
       expect(auto.textContent).toContain("Smart Routing");
-      expect(auto.textContent).toContain("Harness and model picked per task by smart routing");
+      expect(auto.textContent).toContain("Agent and model picked per task by smart routing");
       // Leads the list — it's the recommended pick, not a footnote.
       const sdk = screen.getByTestId("new-chat-landing-harness-claude-sdk");
       expect(auto.compareDocumentPosition(sdk) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -14575,7 +14515,7 @@ describe("NewChatLandingScreen picker curation", () => {
     expect(row("a2")).toHaveAttribute("data-active", "true");
     expect(row("a1")).not.toHaveAttribute("data-active");
     expect(screen.queryByTestId("new-chat-landing-curated")).toBeNull();
-    expect(screen.getByText("Harnesses")).toBeVisible();
+    expect(screen.getByText("Coding agents")).toBeVisible();
   });
 
   it("drops a remembered Smart Routing pick the curated menu cannot show", async () => {
@@ -14650,7 +14590,7 @@ describe("NewChatLandingScreen picker curation", () => {
     openPicker();
     expect(row("a1")).toBeNull();
     expect(row("a2")).not.toBeNull();
-    expect(screen.queryByText("Harnesses")).toBeNull();
+    expect(screen.queryByText("Coding agents")).toBeNull();
   });
 });
 

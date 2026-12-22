@@ -387,7 +387,7 @@ import { useRecentHarnesses } from "@/hooks/useRecentHarnesses";
 import { useRecentWorkspaces } from "@/hooks/useRecentWorkspaces";
 import { useDirectorySessions } from "@/hooks/useDirectorySessions";
 import { useRunnerHealthRegistration } from "@/hooks/RunnerHealthProvider";
-import { useHostFilesystem, type HostFilesystemEntry } from "@/hooks/useHostFilesystem";
+import { useHostFilesystem } from "@/hooks/useHostFilesystem";
 import {
   matchWorktree,
   useHostWorktrees,
@@ -627,6 +627,9 @@ function ConnectingText({ className }: { className?: string }) {
 /** Shown, and given as Send's reason, while no computer can run a session. */
 export const NO_COMPUTER_CONNECTED_MESSAGE =
   "No computer is connected yet. Connect this computer, or ask your admin to connect one.";
+
+/** Shown, and given as Send's reason, while no project folder is picked. */
+const PICK_PROJECT_FOLDER_HINT = "Pick the project you want the agent to work in.";
 
 export function ConnectHostInstructions({
   serverUrl,
@@ -1075,26 +1078,6 @@ export function matchSkillInvocation(
 }
 
 /**
- * Derive a host's home directory from a listing of its home contents.
- *
- * The filesystem endpoint returns home's entries with absolute paths (e.g.
- * ``"/Users/you/projects"``), so home is the parent of any entry. Returns
- * ``null`` for an empty listing — a literally empty home dir is the one case
- * this can't resolve, and the caller falls back to a blank field (the picker
- * still opens straight onto home).
- *
- * @param entries Entries from listing the host's home directory.
- * @returns The home directory path, or ``null`` when it can't be derived.
- */
-export function deriveHomeDir(entries: HostFilesystemEntry[]): string | null {
-  const first = entries[0];
-  if (!first) return null;
-  const slash = first.path.lastIndexOf("/");
-  if (slash < 0) return null;
-  return slash === 0 ? "/" : first.path.slice(0, slash);
-}
-
-/**
  * The home-page ("/") landing composer.
  *
  * Owns session creation end-to-end: the textarea is the first message and the
@@ -1177,7 +1160,7 @@ type ModelCatalogAvailability = "available" | "unavailable" | "unknown";
 // A deployment that seeds none of these (ZOF_NEUTRAL_SEEDED_AGENTS) backfills the
 // list from whatever is launchable rather than showing an empty group.
 const PRIMARY_HARNESS_ORDER: readonly string[] = ["claude", "cursor", "codex"];
-// Preferred order within the "Other..." submenu.
+// Preferred order within the "More coding agents..." submenu.
 const SECONDARY_HARNESS_ORDER: readonly string[] = ["opencode", "pi"];
 // How many rows the backfill promotes — matches the inline list's usual size.
 const INLINE_HARNESS_FALLBACK = PRIMARY_HARNESS_ORDER.length;
@@ -1430,13 +1413,10 @@ export function AgentHarnessPicker({
   ]
     .filter(Boolean)
     .join(", ");
-  const triggerText = triggerSdk
-    ? agentLabel
-    : visibleModelText ||
-      (triggerModel === undefined ? (hasAgents ? agentLabel : "No agents") : "");
-  const triggerSecondaryText = triggerSdk
-    ? compactModelTriggerLabel(triggerSdk.value)
-    : visibleEffortText;
+  // The agent leads (as the README describes it); model and effort follow as detail.
+  const triggerAgentText = hasAgents ? agentLabel : "No agents";
+  const triggerText = triggerSdk ? compactModelTriggerLabel(triggerSdk.value) : visibleModelText;
+  const triggerSecondaryText = triggerSdk ? "" : visibleEffortText;
   const previewOnly = loading && !interactiveWhileLoading;
   const cachedPreview = previewOnly ? readNewChatPickerCache(cacheKey) : null;
   const visibleCachedPreview =
@@ -1450,6 +1430,7 @@ export function AgentHarnessPicker({
       modelCatalogAvailability !== "unknown"
         ? {
             agent: { name: selectedEntry.name, harness: selectedEntry.harness },
+            agentLabel: triggerAgentText,
             label: triggerAccessibleName,
             model: triggerText,
             effort: triggerSecondaryText,
@@ -1461,6 +1442,7 @@ export function AgentHarnessPicker({
       hasAgents,
       selectedUnavailable,
       modelCatalogAvailability,
+      triggerAgentText,
       triggerAccessibleName,
       triggerText,
       triggerSecondaryText,
@@ -1629,7 +1611,7 @@ export function AgentHarnessPicker({
       if (unavailable) unavailableIds.add(agent.id);
       const key = nativeCodingAgentForAvailableAgent(agent)?.iconKind ?? "";
       const primary = PRIMARY_HARNESS_ORDER.includes(key) || agent.id === promotedHarnessId;
-      // Unavailable primaries demote to "Other..." — the main list stays
+      // Unavailable primaries demote to "More coding agents..." — the main list stays
       // launch-ready; the selected harness always keeps its slot.
       if (primary && (selected || !unavailable)) {
         ready.push(agent);
@@ -1704,7 +1686,7 @@ export function AgentHarnessPicker({
           detail:
             curatedServerEntries?.length === 0
               ? "This deployment limits which agents New Chat offers."
-              : "The offered harnesses are not set up on this host and are hidden by your settings.",
+              : "The offered coding agents are not set up on this host and are hidden by your settings.",
         };
   // What a menu open prefetches sandbox support for: every harness row it shows.
   const prefetchIds = useMemo(
@@ -1730,11 +1712,11 @@ export function AgentHarnessPicker({
   const selectedOtherHarness = moreHarnessEntries.find((agent) => agent.id === effectiveAgentId);
   const otherHarnessLabel =
     selectedOtherHarness && !autoHarnessActive
-      ? `Other... (${selectedOtherHarness.display_name})`
-      : "Other...";
+      ? `More coding agents... (${selectedOtherHarness.display_name})`
+      : "More coding agents...";
 
   // Split the agents group: built-in bundle agents (Polly / Debby) stay inline
-  // in the main list; user-registered custom agents fold into an "Other..."
+  // in the main list; user-registered custom agents fold into a "Custom agents..."
   // submenu so a long roster doesn't crowd out the recommended picks.
   const { builtins: bundleEntries, customs: customEntries } = useMemo(
     () => partitionAgentsByKind(agentEntries.filter((agent) => !isHiddenEntry(agent))),
@@ -1744,7 +1726,7 @@ export function AgentHarnessPicker({
   // Curated deployments get one flat list in config order.
   const curated = curatedEntries !== undefined;
 
-  // Existing custom / pending agents fold into an "Other..." submenu so a
+  // Existing custom / pending agents fold into a "Custom agents..." submenu so a
   // long roster doesn't crowd the recommended picks. When there are none, the
   // submenu would hold only the create action — which is a poor place to
   // discover it — so we surface "Create custom agent" as a top-level row
@@ -1853,6 +1835,10 @@ export function AgentHarnessPicker({
         disabled: disabledLabel !== undefined || previewOnly || (!hasAgents && !curated),
         "aria-busy": loading || undefined,
         label: disabledLabel ?? visibleCachedPreview?.label ?? triggerAccessibleName,
+        agent:
+          disabledLabel === undefined
+            ? (visibleCachedPreview?.agentLabel ?? triggerAgentText)
+            : undefined,
         model: disabledLabel ?? visibleCachedPreview?.model ?? triggerText,
         effort:
           disabledLabel === undefined
@@ -2052,10 +2038,10 @@ export function AgentHarnessPicker({
             </>
           )}
           {/* Primary harnesses and the selected harness stay inline;
-            the remaining harnesses fold into Other. */}
+            the remaining harnesses fold into "More coding agents...". */}
           {(readyHarnessEntries.length > 0 || moreHarnessEntries.length > 0) && (
             <>
-              <PickerSectionHeader>Harnesses</PickerSectionHeader>
+              <PickerSectionHeader>Coding agents</PickerSectionHeader>
               {readyHarnessEntries.map(renderEntry)}
               {moreHarnessEntries.length > 0 &&
                 (isMobile ? (
@@ -2111,12 +2097,12 @@ export function AgentHarnessPicker({
             </>
           )}
           {/* Agents group — bundle agents inline; header only when the group
-            has content, like "Harnesses" above. */}
+            has content, like "Coding agents" above. */}
           {(bundleEntries.length > 0 || hasCustomGroup) && (
             <PickerSectionHeader>Agents</PickerSectionHeader>
           )}
           {bundleEntries.map(renderEntry)}
-          {/* Existing custom agents fold into an "Other..." submenu (with
+          {/* Existing custom agents fold into a "Custom agents..." submenu (with
             the pending upload and the create action). With no custom agents the
             submenu would hold only "Create custom agent", so we surface that as
             a top-level row instead — otherwise creation is invisible on a fresh
@@ -2132,7 +2118,7 @@ export function AgentHarnessPicker({
                 }}
                 className="mobile-touch-target items-center"
               >
-                <HarnessMenuNavigationLabel>Other...</HarnessMenuNavigationLabel>
+                <HarnessMenuNavigationLabel>Custom agents...</HarnessMenuNavigationLabel>
                 <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70" />
               </DropdownMenuItem>
             ) : (
@@ -2142,7 +2128,7 @@ export function AgentHarnessPicker({
                   data-testid="new-chat-landing-custom-agents"
                   className="mobile-touch-target cursor-pointer items-center"
                 >
-                  <HarnessMenuNavigationLabel>Other...</HarnessMenuNavigationLabel>
+                  <HarnessMenuNavigationLabel>Custom agents...</HarnessMenuNavigationLabel>
                 </DropdownMenuSubTrigger>
                 <HarnessPickerSubContent
                   sideOffset={-4}
@@ -3619,29 +3605,6 @@ function NewChatLandingContent({
     panelHostId,
   ]);
 
-  // Fall back to the host's home directory when it has no recorded recents, so
-  // the working-directory field is pre-filled and the user can send in one
-  // click. Derived from the same home listing the picker uses (entries carry
-  // absolute paths); only fetched when there's no recent to fall back to.
-  const needsHomeFallback = selectedHostId !== null && recent.length === 0;
-  const {
-    data: homeListing,
-    isLoading: homeListingLoading,
-    isPlaceholderData: homeListingIsPlaceholder,
-  } = useHostFilesystem(selectedHostId, needsHomeFallback ? "" : null);
-  // The hook serves the PREVIOUS query's data as a placeholder while a new
-  // fetch is in flight (an anti-flicker nicety for the picker), so right
-  // after a host switch the listing briefly belongs to the old host.
-  // Deriving home from it would seed the old host's path and lock the
-  // once-per-host guard below — treat placeholder data as not-yet-loaded.
-  const derivedHome = useMemo(
-    () =>
-      homeListingIsPlaceholder
-        ? null
-        : (homeListing?.directory ?? deriveHomeDir(homeListing?.entries ?? [])),
-    [homeListing, homeListingIsPlaceholder],
-  );
-
   // Fill the branch field with a unique auto-generated name so the user can
   // spin up a throwaway worktree without inventing one. Uses the secure-context-
   // safe UUID helper (a plain-http self-hosted origin has no `crypto.randomUUID`);
@@ -3657,10 +3620,10 @@ function NewChatLandingContent({
   // falls through to the global one, then to blank (fork from current branch).
   const projectBaseBranch = storedProjectConfig?.base_branch?.trim() || null;
 
-  // The path the once-per-host auto-seed WOULD land on: the most-recent path,
-  // else the derived home. Exposed as a memo so we can probe its repo for
-  // worktrees before committing to it (see the fork-fresh redirect below).
-  const autoSeedCandidate = useMemo(() => recent[0] ?? derivedHome ?? null, [recent, derivedHome]);
+  // The path the once-per-host auto-seed WOULD land on: the last used folder.
+  // With none, the field stays empty and asks for a project; the home
+  // directory is never a default, since an agent there sees all of it.
+  const autoSeedCandidate = recent[0] ?? null;
   // "Fork fresh from default": when the project defines a default base branch,
   // a fresh new-chat must NOT silently continue in the last-used worktree — it
   // should fork a new branch off that default. The auto-seed can land on a
@@ -3712,9 +3675,8 @@ function NewChatLandingContent({
   ]);
 
   // Seed the working directory once per host, into an empty field only, so an
-  // explicit pick isn't clobbered. Prefer the most-recent path; else the
-  // derived home (which can arrive a render later, hence the dep). Holds
-  // off while a project prefill is deciding on a workspace of its own.
+  // explicit pick isn't clobbered. Holds off while a project prefill is
+  // deciding on a workspace of its own.
   useEffect(() => {
     if (!prefillSettled) return;
     if (selectedHostId === null) return;
@@ -5694,7 +5656,7 @@ function NewChatLandingContent({
     if (!sandboxSelected && !workspaceValid) {
       return "Choose a working directory to discover skills.";
     }
-    if (!skillsHarness) return "Choose a harness to discover host skills.";
+    if (!skillsHarness) return "Choose an agent to discover host skills.";
     return undefined;
   }
   const skillsUnavailableMessage = getSkillsUnavailableMessage();
@@ -5944,8 +5906,7 @@ function NewChatLandingContent({
       (workspaceSettling &&
         selectedHostId !== null &&
         workspaceTrimmed === "" &&
-        (autoSeedCandidate !== null ||
-          (needsHomeFallback && (homeListingLoading || homeListingIsPlaceholder)))));
+        autoSeedCandidate !== null));
   const workspaceDataLoading =
     workspaceStartLoading || (!sandboxSelected && workspaceSettling && worktreeDiscoveryPending);
   // Directory and worktree defaults settle independently of the model catalog.
@@ -6097,6 +6058,9 @@ function NewChatLandingContent({
       if (!selectedHostId && noComputerConnected) {
         return { field: "other", message: NO_COMPUTER_CONNECTED_MESSAGE };
       }
+      if (selectedHostId && workspaceTrimmed === "") {
+        return { field: "other", message: PICK_PROJECT_FOLDER_HINT };
+      }
       if (!selectedHostId || !workspaceValid) {
         return { field: "other", message: "Please choose a host and working directory" };
       }
@@ -6231,7 +6195,7 @@ function NewChatLandingContent({
   // tooltip shows. Rows only render for native-harness picks (a Model/Effort
   // detail exists), where the agent label names the harness.
   const harnessTriggerTooltipRows = [
-    { label: selectedAgentHasAdvancedSettings ? "Agent" : "Harness", value: agentLabel },
+    { label: "Agent", value: agentLabel },
     ...harnessTriggerDetails,
     ...configSummary.filter((detail) => detail.label === "Connection"),
   ];
@@ -7377,7 +7341,13 @@ function NewChatLandingContent({
   const workspaceChip = (
     <ComposerWorkspaceTrigger
       kind="directory"
-      label={noExecutionTargetSelected ? "No host selected" : visibleWorktreeHeader.repositoryLabel}
+      label={
+        noExecutionTargetSelected
+          ? "No host selected"
+          : visibleWorkspace
+            ? visibleWorktreeHeader.repositoryLabel
+            : "Pick a project folder"
+      }
       iconOnly={noExecutionTargetSelected}
       icon={
         workspaceIsGit ? (
@@ -7566,6 +7536,14 @@ function NewChatLandingContent({
               collisionPadding={isMobileViewport ? 16 : undefined}
               className="w-[31rem] max-w-[calc(100vw-2rem)] gap-1 p-1.5 max-md:w-[calc(100vw-2rem)]"
             >
+              {workspaceTrimmed === "" && (
+                <p
+                  className="px-2 py-1 text-xs text-muted-foreground"
+                  data-testid="new-chat-landing-workspace-hint"
+                >
+                  {PICK_PROJECT_FOLDER_HINT}
+                </p>
+              )}
               {recent.length > 0 && (
                 <>
                   <div className="px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -8804,9 +8782,9 @@ function NewChatLandingContent({
               <TriangleAlertIcon className="size-3.5 shrink-0" />
               <span>
                 {automaticHarnessFallback.rejectedPreference.readiness.explanation?.label ??
-                  "Preferred harness unavailable"}
+                  "Preferred agent unavailable"}
                 . Using {automaticHarnessFallback.candidate.value.display_name} instead. You can
-                choose another harness from the picker.
+                choose another agent from the picker.
               </span>
             </p>
           )}

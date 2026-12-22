@@ -5982,7 +5982,7 @@ describe("editing template prompts", () => {
 
   it.each([
     // Claude's mode, written by hand into a Codex worker call.
-    ["auto", "Matching sessions are set to start in auto, which this harness doesn't offer here"],
+    ["auto", "Matching sessions are set to start in auto, which this agent doesn't offer here"],
     // Codex's own default is valid; it overrides the agent's opt-ins, so nothing to warn about.
     ["default", null],
   ])(

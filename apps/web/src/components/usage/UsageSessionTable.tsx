@@ -14,7 +14,7 @@ type SortDir = "asc" | "desc";
 
 const COLUMNS: { key: SortKey; label: string; align?: "right" }[] = [
   { key: "title", label: "Session" },
-  { key: "harness", label: "Harness" },
+  { key: "harness", label: "Agent" },
   { key: "costUsd", label: "Cost", align: "right" },
   { key: "updatedAt", label: "Last active", align: "right" },
 ];

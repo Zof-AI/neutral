@@ -217,7 +217,7 @@ describe("sessionHarnessKey and its choices", () => {
     expect(sessionHarnessName("native:claude", LABELS)).toBe("Claude Code");
     expect(sessionHarnessName("codex", LABELS)).toBe("Codex SDK");
     expect(sessionHarnessName("acp:custom", LABELS)).toBe("acp:custom");
-    expect(sessionHarnessName("", LABELS)).toBe("Unknown harness");
+    expect(sessionHarnessName("", LABELS)).toBe("Unknown agent");
   });
 
   it("offers the loaded sessions' harnesses once each, by name, and the chosen one though none uses it", () => {
@@ -242,9 +242,14 @@ describe("sessionProjectId", () => {
 
   it("reads the project id first, then a legacy label naming a project", () => {
     expect(
-      sessionProjectId({ project_id: "p-beta", labels: { zof_neutral_project: "Alpha" } }, PROJECTS),
+      sessionProjectId(
+        { project_id: "p-beta", labels: { zof_neutral_project: "Alpha" } },
+        PROJECTS,
+      ),
     ).toBe("p-beta");
-    expect(sessionProjectId({ labels: { zof_neutral_project: "Alpha" } }, PROJECTS)).toBe("p-alpha");
+    expect(sessionProjectId({ labels: { zof_neutral_project: "Alpha" } }, PROJECTS)).toBe(
+      "p-alpha",
+    );
   });
 
   it("is none without either, or with a label naming no project", () => {

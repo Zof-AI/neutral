@@ -43,12 +43,12 @@ export const HARNESS_DESCRIPTIONS: Readonly<Record<NativeHarnessId, string>> = {
 export const HARNESSES_GRID_ENTRY = settingsEntry({
   id: "harnesses",
   section: "harnesses",
-  label: "Harnesses",
-  description: "Which agent harnesses are set up on a machine, and setting them up.",
+  label: "Coding agents",
+  description: "Which coding agents are set up on a machine, and setting them up.",
   keywords: ["harness", "agent", "machine", "host", "install", "setup"],
   parts: {
-    search: "Search agent harnesses",
-    filter: "Harness filter",
+    search: "Search coding agents",
+    filter: "Coding agent filter",
     machine: "Machine",
   },
   partChoices: { filter: ["All", "Configured"] },
@@ -306,7 +306,7 @@ export const HARNESS_DETAIL_ENTRIES = settingsEntryFamily({
         ? `${name} on a machine: its MCP servers, skills and plugins, and its setup.`
         : `${name} on a machine, and how to set it up.`,
       keywords: ["harness", "agent", "setup"],
-      parts: { back: "Back to Harnesses", fixAction: "Set up", ...FIX_DIALOG_PARTS },
+      parts: { back: "Back to Coding agents", fixAction: "Set up", ...FIX_DIALOG_PARTS },
       partChoices: FIX_DIALOG_PART_CHOICES,
       nameAlternatives: {
         fixAction: {

@@ -173,7 +173,7 @@ export const NeedsSetupBadges: Story = {
       ...readyHost,
       configured_harnesses: {
         // SDK agents (polly/debby) stay available; the intended badges are the
-        // native codex/cursor rows, which demote to the "Other..." flyout when
+        // native codex/cursor rows, which demote to the "More coding agents..." flyout when
         // they can't launch on the host.
         "claude-sdk": true,
         "claude-native": true,
@@ -216,7 +216,7 @@ export const ReadOnlyPermissionSummary: Story = {
       { label: "Permission mode", value: "Plan" },
     ],
     triggerTooltipRows: [
-      { label: "Harness", value: "Claude Code" },
+      { label: "Agent", value: "Claude Code" },
       { label: "Model", value: "Opus 4.6" },
       { label: "Permission mode", value: "Plan" },
     ],
@@ -277,7 +277,7 @@ export const OtherHarnessSelected: Story = {
     await openPicker(canvasElement);
     await expect(
       await within(canvasElement.ownerDocument.body).findByTestId("new-chat-landing-harness-more"),
-    ).toHaveTextContent("Other... (OpenCode Experimental Extended Harness)");
+    ).toHaveTextContent("More coding agents... (OpenCode Experimental Extended Harness)");
   },
 };
 

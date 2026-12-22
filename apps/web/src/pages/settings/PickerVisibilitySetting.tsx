@@ -64,7 +64,7 @@ export function PickerVisibilitySetting() {
     const { harnesses, agents: rest } = partitionPickerEntries(selectable);
     const { builtins, customs } = partitionAgentsByKind(rest);
     return [
-      { label: "Harnesses", entries: harnesses },
+      { label: "Coding agents", entries: harnesses },
       { label: "Agents", entries: [...builtins, ...customs] },
     ].filter((group) => group.entries.length > 0);
   }, [agents]);

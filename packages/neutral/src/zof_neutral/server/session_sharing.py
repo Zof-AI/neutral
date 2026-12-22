@@ -17,10 +17,13 @@ from zof_neutral.server.auth import (
     LEVEL_READ,
     RESERVED_USER_LOCAL,
     RESERVED_USER_PUBLIC,
+    AuthProvider,
     SharingMode,
+    auth_mode,
     workspace_sharing_blocked,
 )
 from zof_neutral.server.sharing_settings import PublicSharingMaxLevel
+from zof_neutral.stores.entities import Account
 
 # Levels a read-only sharing mode allows. Downstream deployments may patch this to add levels.
 READ_ONLY_MODE_LEVELS: frozenset[int] = frozenset({LEVEL_READ})
@@ -57,6 +60,32 @@ def is_reserved_grantee(user_id: str) -> bool:
     A database collation can match more variants, such as accented ones on MySQL.
     """
     return user_id.strip().casefold() in (RESERVED_USER_LOCAL, RESERVED_USER_PUBLIC)
+
+
+def require_grantee_has_account(
+    provider: AuthProvider | None, grantee: str, account: Account | None
+) -> None:
+    """Refuse a share to a name no one has registered on an accounts server.
+
+    A grant to a typo would wait for whoever registers that name later. Other modes
+    can't know their people ahead of sign-in, so they keep granting by ID.
+
+    :param provider: The app's auth provider, or ``None`` when auth is off.
+    :param grantee: The canonical grantee ID, e.g. ``"alice"``.
+    :param account: The grantee's account from the permission store, or ``None``.
+    :raises ZofNeutralError: ``INVALID_INPUT`` when no signed-up account has that name.
+    """
+    # Imported here because client_credentials imports the auth module.
+    from zof_neutral.server.routes.client_credentials import configured_machine_sub
+
+    if auth_mode(provider) != "accounts" or grantee == RESERVED_USER_PUBLIC:
+        return
+    if grantee == configured_machine_sub() or (account is not None and account.has_password):
+        return
+    raise ZofNeutralError(
+        f"No member named “{grantee}”. Check the spelling, or invite them first.",
+        code=ErrorCode.INVALID_INPUT,
+    )
 
 
 def _sharing_mode(state: Any) -> SharingMode:

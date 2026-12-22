@@ -3,6 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ZOF_SETUP_GUIDE_URL } from "@/lib/zofThirdEye";
 import {
+  SETTINGS_NO_TOOLTIP,
+  useSettingsOwnership,
+} from "@/pages/settings/search/settingsOwnership";
+import {
   cancelZofConnect,
   fetchZofConnectPending,
   openZofConsole,
@@ -16,6 +20,8 @@ import { ZofConnectAction } from "./ThirdEyeInviteCard";
 const PILL = "min-h-11 rounded-full px-4 text-sm font-medium";
 
 export function ZofConnectFailure({ code }: { code: string }) {
+  // In Settings the guide link is its row's part, so search can find it.
+  const owned = useSettingsOwnership();
   if (code === "forbidden") {
     return <>Only an admin can connect Zof.</>;
   }
@@ -25,6 +31,7 @@ export function ZofConnectFailure({ code }: { code: string }) {
         This server needs a credential store key before it can connect. Set{" "}
         <code>ZOF_NEUTRAL_CREDENTIAL_CIPHER</code> first.{" "}
         <a
+          {...owned.control(SETTINGS_NO_TOOLTIP)}
           href={ZOF_SETUP_GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
