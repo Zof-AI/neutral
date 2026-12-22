@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const fetchMock = vi.hoisted(() => vi.fn());
@@ -6,10 +6,17 @@ vi.mock("@/lib/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/identity")>()),
   authenticatedFetch: fetchMock,
 }));
-vi.mock("./ZofLiveView", () => ({ ZofLiveView: () => <div data-testid="live-view" /> }));
+const live = vi.hoisted(() => ({ end: () => {} }));
+vi.mock("./ZofLiveView", () => ({
+  ZofLiveView: ({ onEnded }: { onEnded: () => void }) => {
+    live.end = onEnded;
+    return <div data-testid="live-view" />;
+  },
+}));
 
-const { ZofRunAnswerView, ZofRunLauncher } = await import("./ZofRun");
-const { readZofRunAnswer } = await import("@/lib/zofRuns");
+const { ZofRoomRunCard, ZofRunAnswerView, ZofRunLauncher, ZofRunWatch } = await import("./ZofRun");
+const { renderWithQueryClient } = await import("@/test/renderWithQueryClient");
+const { readZofRunAnswer, readZofRunResult } = await import("@/lib/zofRuns");
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -19,18 +26,208 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
+const row = (id: string, name: string, extra: object = {}) => ({
+  routine_id: id,
+  name,
+  site: "shop.example.test",
+  environment: "staging",
+  last_result: "Passed",
+  paused: false,
+  can_run: true,
+  ...extra,
+});
+
 describe("ZofRunLauncher", () => {
-  it("starts a free run as the person and shows it live, then its result", async () => {
+  it("offers only the website routines that can run, and starts the picked one", async () => {
     fetchMock
-      .mockResolvedValueOnce(json(200, { outcome: "started", message: "Started.", run_id: "jrun_1", run_kind: "routine", label: "Run Checkout" }))
-      .mockResolvedValueOnce(json(200, { state: "failed", summary: "1 step failed.", failures: ["Pay button"], report_url: "https://console.example.test/r" }));
-    render(<ZofRunLauncher kind="routine" />);
-    fireEvent.change(screen.getByLabelText("Routine"), { target: { value: "checkout" } });
+      .mockResolvedValueOnce(
+        json(200, {
+          truncated: false,
+          routines: [
+            row("jrn_a", "Checkout"),
+            row("jrn_b", "Sign in", { paused: true, last_result: undefined }),
+            row("jrn_c", "Ledger", { target: "desktop" }),
+            row("jrn_d", "No steps yet", { can_run: false }),
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        json(200, {
+          outcome: "started",
+          message: "Started.",
+          run_id: "jrun_1",
+          run_kind: "routine",
+          label: "Run Checkout",
+        }),
+      )
+      .mockResolvedValueOnce(
+        json(200, {
+          state: "failed",
+          summary: "The button was gone.",
+          failures: ["Failed at step 3: Click"],
+        }),
+      );
+    renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    await screen.findByRole("radio", { name: /Checkout/ });
+    expect(fetchMock.mock.calls[0]![0]).toBe("/v1/zof/routines");
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("shop.example.test · Staging · Last run: Passed")).toBeTruthy();
+    expect(
+      screen.getByText("shop.example.test · Staging · Not run yet · Schedule paused"),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Run" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Checkout/ }));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(screen.getByTestId("zof-run-result")).toBeTruthy());
-    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ request: { kind: "routine", name: "checkout" } });
-    expect(fetchMock.mock.calls[1]![0]).toBe("/v1/zof/runs/jrun_1?kind=routine");
-    expect(screen.getByText("Pay button")).toBeTruthy();
+    await screen.findByTestId("zof-run-result");
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
+      request: { kind: "routine", target: "web", routine_id: "jrn_a" },
+    });
+    expect(fetchMock.mock.calls[2]![0]).toBe("/v1/zof/runs/jrun_1?kind=routine");
+  });
+
+  it("keeps the list up when Zof refuses the pick, so the person can pick another", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { truncated: false, routines: [row("jrn_a", "Ledger")] }))
+      .mockResolvedValueOnce(
+        json(200, {
+          outcome: "refused",
+          message: "That routine tests a desktop app, not a website. Pick another one.",
+        }),
+      );
+    renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Ledger/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText(/tests a desktop app/)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Ledger/ })).toBeTruthy();
+  });
+
+  it("takes a name when the list can't be read, or is cut short", async () => {
+    fetchMock.mockResolvedValueOnce(json(503, {}));
+    const first = renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    expect(await screen.findByLabelText("Routine name")).toBeTruthy();
+    first.unmount();
+    fetchMock
+      .mockResolvedValueOnce(json(200, { truncated: true, routines: [row("jrn_a", "Checkout")] }))
+      .mockResolvedValueOnce(json(200, { outcome: "paused", message: "Zof didn’t answer." }));
+    renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Checkout/ }));
+    fireEvent.change(screen.getByLabelText("Not listed? Type its name"), {
+      target: { value: "refunds" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByText("Zof didn’t answer.");
+    expect(JSON.parse(fetchMock.mock.calls[2]![1].body)).toEqual({
+      request: { kind: "routine", target: "web", name: "refunds" },
+    });
+  });
+
+  it("says so when no website routine can run", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, { truncated: false, routines: [row("jrn_c", "Ledger", { target: "desktop" })] }),
+    );
+    renderWithQueryClient(<ZofRunLauncher kind="routine" />);
+    expect(
+      await screen.findByText("No website routine is ready to run. Create one in Zof."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  });
+
+  it("still takes an app's name on the desktop card", () => {
+    renderWithQueryClient(<ZofRunLauncher kind="desktop" />);
+    expect(screen.getByLabelText("Desktop app")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("a run's result", () => {
+  const show = (result: object) =>
+    render(
+      <ZofRoomRunCard
+        roomId="room-1"
+        run={{ kind: "result", runId: "jrun_1", result: readZofRunResult(result)! }}
+      />,
+    );
+
+  it("reads status, sentence, steps, failed step, with the code behind Details", () => {
+    show({
+      state: "failed",
+      status_word: "Failed",
+      summary: "Your app no longer has what this step uses.",
+      steps: { passed: 10, total: 19 },
+      failures: ["Failed at step 11: Click"],
+      more: "Record this step again.",
+      code: "NOT_FOUND",
+    });
+    const card = screen.getByTestId("zof-run-result");
+    expect(card.textContent).toBe(
+      "FailedYour app no longer has what this step uses.10 of 19 steps passedFailed at step 11: ClickDetailsRecord this step again.Failure code: NOT_FOUND",
+    );
+    expect(screen.getByText("Failure code: NOT_FOUND").closest("details")!.open).toBe(false);
+    expect(card.dataset.tone).toBe("failed");
+  });
+
+  it("uses Zof's own word for a run that never started: neither failed nor passed", () => {
+    show({
+      state: "unknown",
+      status_word: "Stopped on our side",
+      summary: "Zof couldn’t get a machine.",
+      failures: [],
+    });
+    const card = screen.getByTestId("zof-run-result");
+    expect(card.textContent).toBe("Stopped on our sideZof couldn’t get a machine.");
+    expect(card.dataset.tone).toBe("unknown");
+  });
+
+  it("reads an older server's result, which has no word or steps", () => {
+    show({ state: "failed", summary: "1 step failed.", failures: ["Pay"] });
+    expect(screen.getByTestId("zof-run-result").textContent).toBe("Failed1 step failed.Pay");
+  });
+});
+
+describe("a room's run card once the result is posted", () => {
+  const run = {
+    kind: "run",
+    runId: "jrun_1",
+    runKind: "routine",
+    label: "Run Checkout",
+    askedBy: "a@example.test",
+    watchUrl: null,
+  } as const;
+
+  it("shows a member with no Zof link the posted result, without asking Zof", async () => {
+    fetchMock.mockResolvedValue(
+      json(200, { outcome: "link_zof_account", message: "Link your Zof account to run tests." }),
+    );
+    const { rerender } = render(<ZofRoomRunCard roomId="room-1" run={run} />);
+    await screen.findByText("Link your Zof account to run tests.");
+    fetchMock.mockClear();
+    const posted = readZofRunResult({ state: "failed", summary: "It broke." })!;
+    rerender(<ZofRoomRunCard roomId="room-1" run={run} posted={posted} />);
+    expect(screen.getAllByTestId("zof-run-result")).toHaveLength(1);
+    expect(screen.getByText("Run Checkout")).toBeTruthy();
+    expect(screen.getByText("It broke.")).toBeTruthy();
+    expect(screen.queryByTestId("live-view")).toBeNull();
+    expect(screen.queryByText("Link your Zof account to run tests.")).toBeNull();
+    cleanup();
+    render(<ZofRoomRunCard roomId="room-1" run={run} posted={posted} />);
+    expect(screen.getByText("It broke.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ZofRunWatch", () => {
+  it("drops the live view once it ends, says the result is coming, and asks for it at once", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { state: "running", summary: "Running." }));
+    render(<ZofRunWatch runId="jrun_1" runKind="routine" label="Run Checkout" />);
+    expect(screen.getByText("Running…")).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fetchMock.mockResolvedValueOnce(json(200, { state: "running", summary: "Running." }));
+    act(() => live.end());
+    expect(screen.queryByTestId("live-view")).toBeNull();
+    expect(screen.queryByText("Running…")).toBeNull();
+    expect(screen.getByText("The run has ended. Getting the result…")).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -43,24 +240,48 @@ describe("ZofRunAnswerView", () => {
   });
 
   it("lets the asker pick, and sends the pick in place of the words", async () => {
-    fetchMock.mockResolvedValueOnce(json(200, { outcome: "refused", message: "Verify the site first." }));
-    render(<ZofRunAnswerView answer={choice} request={{ kind: "routine", name: "checkout" }} sessionId="room-1" canAct />);
+    fetchMock.mockResolvedValueOnce(
+      json(200, { outcome: "refused", message: "Verify the site first." }),
+    );
+    render(
+      <ZofRunAnswerView
+        answer={choice}
+        request={{ kind: "routine", name: "checkout" }}
+        sessionId="room-1"
+        canAct
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Checkout" }));
     await waitFor(() => expect(screen.getByText("Verify the site first.")).toBeTruthy());
-    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ request: { kind: "routine", routine_id: "jrn_a" }, session_id: "room-1" });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
+      request: { kind: "routine", routine_id: "jrn_a" },
+      session_id: "room-1",
+    });
   });
 
   it("shows no pick and no approval to anyone else in the room", () => {
     const approval = readZofRunAnswer({
       outcome: "needs_approval",
       message: "Costs 5 credits.",
-      missing: [{ code: "needs_approval", detail: "Costs 5 credits.", fix_url: "https://console.example.test/routines/jrn_a" }],
+      missing: [
+        {
+          code: "needs_approval",
+          detail: "Costs 5 credits.",
+          fix_url: "https://console.example.test/routines/jrn_a",
+        },
+      ],
     });
-    const { rerender } = render(<ZofRunAnswerView answer={choice} request={{ kind: "routine" }} canAct={false} />);
+    const { rerender } = render(
+      <ZofRunAnswerView answer={choice} request={{ kind: "routine" }} canAct={false} />,
+    );
     expect(screen.queryByRole("button", { name: "Checkout" })).toBeNull();
-    rerender(<ZofRunAnswerView key="b" answer={approval} request={{ kind: "routine" }} canAct={false} />);
+    rerender(
+      <ZofRunAnswerView key="b" answer={approval} request={{ kind: "routine" }} canAct={false} />,
+    );
     expect(screen.queryByRole("link", { name: /Approve in Zof/ })).toBeNull();
     rerender(<ZofRunAnswerView key="c" answer={approval} request={{ kind: "routine" }} canAct />);
-    expect(screen.getByRole("link", { name: /Approve in Zof/ }).getAttribute("href")).toBe("https://console.example.test/routines/jrn_a");
+    expect(screen.getByRole("link", { name: /Approve in Zof/ }).getAttribute("href")).toBe(
+      "https://console.example.test/routines/jrn_a",
+    );
   });
 });

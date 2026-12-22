@@ -1,15 +1,19 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, CheckCircle2Icon, CircleAlertIcon, CircleHelpIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARD_SURFACE } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { useViewerId } from "@/hooks/useViewerId";
 import { cn } from "@/lib/utils";
 import {
+  fetchZofRoutines,
   readZofRun,
   startZofRun,
   withChoice,
+  type ZofRoutine,
   type ZofRoomRun,
   type ZofRunAnswer,
   type ZofRunKind,
@@ -33,25 +37,49 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   );
 }
 
-function ResultLine({ result }: { result: ZofRunResult }) {
-  const Icon =
-    result.state === "passed" ? CheckCircle2Icon : result.state === "failed" ? CircleAlertIcon : CircleHelpIcon;
-  const word = result.state === "passed" ? "Passed" : result.state === "failed" ? "Failed" : "Result unclear";
+const RESULT_LOOK = {
+  passed: { icon: CheckCircle2Icon, word: "Passed", tone: "text-success" },
+  failed: { icon: CircleAlertIcon, word: "Failed", tone: "text-destructive" },
+  unknown: { icon: CircleHelpIcon, word: "Result unclear", tone: "text-muted-foreground" },
+} as const;
+
+/** How a run ended: Zof's word for it, one sentence, steps passed, then the step that failed. */
+function RunResultSummary({ result }: { result: ZofRunResult }) {
+  const state = result.state === "running" ? "unknown" : result.state;
+  const { icon: Icon, word, tone } = RESULT_LOOK[state];
+  const [failure, ...otherFailures] = result.failures;
   return (
-    <div className="flex flex-col gap-2" data-testid="zof-run-result">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        <Icon aria-hidden="true" className={cn("size-4", result.state === "passed" && "text-success")} />
-        {word}
-        {result.summary && <span className="font-normal text-muted-foreground">· {result.summary}</span>}
+    <div
+      className="flex min-w-0 flex-col items-start gap-2 text-sm"
+      data-testid="zof-run-result"
+      data-tone={state}
+    >
+      <p className="flex items-center gap-2 text-base font-medium">
+        <Icon aria-hidden="true" className={cn("size-5 shrink-0", tone)} />
+        {result.statusWord ?? word}
       </p>
-      {result.failures.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground">
-          {result.failures.map((failure) => (
-            <li key={failure}>{failure}</li>
-          ))}
-        </ul>
+      {result.summary && <p className="break-words">{result.summary}</p>}
+      {result.steps && (
+        <p className="text-muted-foreground">
+          {`${result.steps.passed} of ${result.steps.total} steps passed`}
+        </p>
       )}
-      {result.reportUrl && <ExternalLink href={result.reportUrl}>Open the report in Zof</ExternalLink>}
+      {failure && <p className="break-words text-muted-foreground">{failure}</p>}
+      {(result.more || result.code || otherFailures.length > 0) && (
+        <details className="w-full text-muted-foreground">
+          <summary className="w-fit cursor-pointer py-1">Details</summary>
+          <div className="flex flex-col gap-1 break-words pt-1">
+            {result.more && <p>{result.more}</p>}
+            {otherFailures.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            {result.code && <p>{`Failure code: ${result.code}`}</p>}
+          </div>
+        </details>
+      )}
+      {result.reportUrl && (
+        <ExternalLink href={result.reportUrl}>Open the report in Zof</ExternalLink>
+      )}
     </div>
   );
 }
@@ -62,16 +90,22 @@ export function ZofRunWatch({
   runKind,
   label,
   sessionId = null,
+  posted = null,
   pollMs = RESULT_POLL_MS,
 }: {
   runId: string;
   runKind: ZofRunReadKind;
   label: string | null;
   sessionId?: string | null;
+  /** The result the server posted in the room; it needs no read as this person. */
+  posted?: ZofRunResult | null;
   pollMs?: number;
 }) {
-  const [result, setResult] = useState<ZofRunResult | null>(null);
+  const [read, setRead] = useState<ZofRunResult | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [liveEnded, setLiveEnded] = useState(false);
+  const onLiveEnded = useCallback(() => setLiveEnded(true), []);
+  const result = posted ?? read;
   const finished = result !== null && result.state !== "running";
 
   useEffect(() => {
@@ -79,14 +113,14 @@ export function ZofRunWatch({
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const poll = async () => {
-      const read = await readZofRun(runId, runKind, sessionId, controller.signal);
+      const answer = await readZofRun(runId, runKind, sessionId, controller.signal);
       if (controller.signal.aborted) return;
-      if (read && "state" in read) {
-        setResult(read);
+      if (answer && "state" in answer) {
+        setRead(answer);
         setNote(null);
-        if (read.state !== "running") return;
-      } else if (read && "outcome" in read && read.outcome !== "paused") {
-        setNote(read.message);
+        if (answer.state !== "running") return;
+      } else if (answer && "outcome" in answer && answer.outcome !== "paused") {
+        setNote(answer.message);
         return;
       }
       timer = setTimeout(() => void poll(), pollMs);
@@ -96,23 +130,32 @@ export function ZofRunWatch({
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [runId, runKind, sessionId, pollMs, finished]);
+    // `liveEnded` restarts the poll: the result is usually ready as soon as the screen is gone.
+  }, [runId, runKind, sessionId, pollMs, finished, liveEnded]);
 
   return (
     <div className="flex flex-col gap-3" data-testid="zof-run-watch">
       <p className="text-sm font-medium">{label ?? "Zof test"}</p>
-      {!finished && runKind === "routine" && (
-        <ZofLiveView runId={runId} sessionId={sessionId} title="Watching live" />
+      {!finished && !liveEnded && runKind === "routine" && (
+        <ZofLiveView
+          runId={runId}
+          sessionId={sessionId}
+          title="Watching live"
+          onEnded={onLiveEnded}
+        />
       )}
       {!finished && runKind === "mobile" && (
-        <p className="text-sm text-muted-foreground">Running on a phone. The result is posted here.</p>
+        <p className="text-sm text-muted-foreground">
+          Running on a phone. The result is posted here.
+        </p>
       )}
       {!finished && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner aria-hidden="true" /> {note ?? "Running…"}
+          <Spinner aria-hidden="true" />{" "}
+          {note ?? (liveEnded ? "The run has ended. Getting the result…" : "Running…")}
         </p>
       )}
-      {finished && result && <ResultLine result={result} />}
+      {finished && result && <RunResultSummary result={result} />}
     </div>
   );
 }
@@ -145,7 +188,12 @@ export function ZofRunAnswerView({
 
   if (answer.outcome === "started" && answer.runId && answer.runKind)
     return (
-      <ZofRunWatch runId={answer.runId} runKind={answer.runKind} label={answer.label} sessionId={sessionId} />
+      <ZofRunWatch
+        runId={answer.runId}
+        runKind={answer.runKind}
+        label={answer.label}
+        sessionId={sessionId}
+      />
     );
   const approve = answer.missing.find((m) => m.code === "needs_approval")?.fixUrl ?? null;
   return (
@@ -193,65 +241,193 @@ export function ZofRunAnswerView({
   );
 }
 
-const PROMPTS: Record<ZofRunKind, { field: "name" | "app" | "build"; label: string; hint: string }> = {
-  routine: { field: "name", label: "Routine", hint: "Which routine, e.g. Checkout" },
-  desktop: { field: "app", label: "Desktop app", hint: "Which app, e.g. Ledger" },
+const PROMPTS: Record<
+  ZofRunKind,
+  { field: "name" | "app" | "build"; label: string; hint: string }
+> = {
+  routine: { field: "name", label: "Routine name", hint: "e.g. Checkout" },
+  desktop: { field: "app", label: "Desktop app", hint: "Which app; leave empty to choose" },
   mobile: { field: "build", label: "Android build", hint: "Which build; leave empty to choose" },
 };
+
+const ENVIRONMENTS: Record<string, string> = { prod: "Production", staging: "Staging" };
+
+function routineFacts(routine: ZofRoutine): string {
+  return [
+    routine.site,
+    routine.environment && ENVIRONMENTS[routine.environment],
+    routine.lastResult ? `Last run: ${routine.lastResult}` : "Not run yet",
+    routine.paused && "Schedule paused",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The website routines to pick from; one Zof doesn't label stays, and the server checks it. */
+function RoutinePicker({
+  routines,
+  picked,
+  onPick,
+}: {
+  routines: ZofRoutine[];
+  picked: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <RadioGroup
+      aria-label="Routine"
+      value={picked}
+      onValueChange={onPick}
+      className="max-h-[min(18rem,40dvh)] gap-1 overflow-y-auto"
+    >
+      {routines.map((routine) => (
+        <label
+          key={routine.id}
+          className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted has-data-[state=checked]:bg-muted"
+        >
+          <RadioGroupItem value={routine.id} className="mt-0.5" />
+          <span className="flex min-w-0 flex-col break-words">
+            <span className="font-medium">{routine.name}</span>
+            <span className="text-xs text-muted-foreground">{routineFacts(routine)}</span>
+          </span>
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
 
 /** A Tests card's Run: say which one, start it as yourself, then watch it here. */
 export function ZofRunLauncher({ kind }: { kind: ZofRunKind }) {
   const [words, setWords] = useState("");
+  const [picked, setPicked] = useState("");
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ answer: ZofRunAnswer; request: ZofRunRequest } | null>(null);
   const prompt = PROMPTS[kind];
+  const { data: list, isPending } = useQuery({
+    queryKey: ["zof-routines"],
+    queryFn: ({ signal }) => fetchZofRoutines(signal),
+    enabled: kind === "routine",
+    gcTime: 0,
+    retry: false,
+  });
+  const routines = (list?.routines ?? []).filter((r) => r.canRun && r.target !== "desktop");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const request: ZofRunRequest = { kind };
+    const request: ZofRunRequest = kind === "routine" ? { kind, target: "web" } : { kind };
     if (words.trim()) request[prompt.field] = words.trim();
+    else if (picked) request.routine_id = picked;
     if (kind === "mobile" && goal.trim()) request.goals = [goal.trim()];
     setBusy(true);
     setSent({ answer: await startZofRun(request), request });
     setBusy(false);
   };
 
-  if (sent)
+  // A refusal leaves the form up, so the person can pick something else.
+  if (sent && sent.answer.outcome !== "refused")
     return (
       <div className={cn(CARD_SURFACE, "flex flex-col gap-3 p-4")}>
         <ZofRunAnswerView answer={sent.answer} request={sent.request} canAct />
       </div>
     );
+  if (kind === "routine" && isPending)
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner aria-hidden="true" /> Getting your routines…
+      </p>
+    );
+  if (list && !list.truncated && routines.length === 0)
+    return (
+      <p className="text-sm text-muted-foreground">
+        No website routine is ready to run. Create one in Zof.
+      </p>
+    );
+  const typed = !list || list.truncated;
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
-      <label className="flex flex-col gap-1 text-sm">
-        {prompt.label}
-        <Input value={words} placeholder={prompt.hint} maxLength={200} onChange={(e) => setWords(e.target.value)} />
-      </label>
+      {routines.length > 0 && (
+        <RoutinePicker
+          routines={routines}
+          picked={words.trim() ? "" : picked}
+          onPick={(id) => {
+            setPicked(id);
+            setWords("");
+          }}
+        />
+      )}
+      {typed && (
+        <label className="flex flex-col gap-1 text-sm">
+          {routines.length > 0 ? "Not listed? Type its name" : prompt.label}
+          <Input
+            value={words}
+            placeholder={prompt.hint}
+            maxLength={200}
+            onChange={(e) => setWords(e.target.value)}
+          />
+        </label>
+      )}
       {kind === "mobile" && (
         <label className="flex flex-col gap-1 text-sm">
           What to check
-          <Input value={goal} placeholder="e.g. Sign in and open the cart" maxLength={300} onChange={(e) => setGoal(e.target.value)} />
+          <Input
+            value={goal}
+            placeholder="e.g. Sign in and open the cart"
+            maxLength={300}
+            onChange={(e) => setGoal(e.target.value)}
+          />
         </label>
       )}
-      <Button type="submit" className="min-h-11 self-start rounded-full px-4" disabled={busy}>
+      {sent && (
+        <div role="alert">
+          <ZofRunAnswerView
+            key={sent.answer.message}
+            answer={sent.answer}
+            request={sent.request}
+            canAct
+          />
+        </div>
+      )}
+      <Button
+        type="submit"
+        className="min-h-11 self-start rounded-full px-4"
+        disabled={busy || (routines.length > 0 && !picked && !words.trim())}
+      >
         {busy ? "Starting…" : "Run"}
       </Button>
-      <p className="text-xs text-muted-foreground">Free runs start now. A paid run asks you to approve it in Zof.</p>
+      <p className="text-xs text-muted-foreground">
+        Free runs start now. A paid run asks you to approve it in Zof.
+      </p>
     </form>
   );
 }
 
 /** A room's Zof run item: the run being watched, the asker's card, or the posted result. */
-export function ZofRoomRunCard({ run, roomId }: { run: ZofRoomRun; roomId: string }) {
+export function ZofRoomRunCard({
+  run,
+  roomId,
+  posted,
+}: {
+  run: ZofRoomRun;
+  roomId: string;
+  posted?: ZofRunResult;
+}) {
   const viewerId = useViewerId();
   return (
-    <div className={cn(CARD_SURFACE, "flex flex-col gap-3 p-4")} data-testid={`zof-room-${run.kind}`}>
+    <div
+      className={cn(CARD_SURFACE, "flex flex-col gap-3 p-4")}
+      data-testid={`zof-room-${run.kind}`}
+    >
       {run.kind === "run" && (
-        <ZofRunWatch runId={run.runId} runKind={run.runKind} label={run.label} sessionId={roomId} />
+        <ZofRunWatch
+          runId={run.runId}
+          runKind={run.runKind}
+          label={run.label}
+          sessionId={roomId}
+          posted={posted}
+        />
       )}
-      {run.kind === "result" && <ResultLine result={run.result} />}
+      {run.kind === "result" && <RunResultSummary result={run.result} />}
       {run.kind === "request" && (
         <ZofRunAnswerView
           answer={run.answer}

@@ -50,6 +50,48 @@ function ctx(opts?: {
   };
 }
 
+describe("a room's Zof run and its posted result", () => {
+  const item = (id: string, resource_type: string, resource: Record<string, unknown>) =>
+    ({
+      id,
+      type: "resource_event",
+      response_id: id,
+      event_type: "zof.test_run",
+      resource_type,
+      resource_id: "jrun_1",
+      resource: { run_id: "jrun_1", ...resource },
+    }) as unknown as ConversationItem;
+  const started = item("i_run", "zof_test_run", { run_kind: "routine", label: "Run Checkout" });
+  const posted = item("i_result", "zof_test_result", { state: "failed", summary: "It broke." });
+  const cards = (bubbles: Bubble[]) => bubbles.filter((b) => b.kind === "zof_test_run");
+
+  it("is one card holding the result after a reload", () => {
+    const bubbles = cards(buildBubbles(itemsToBlocks([started, posted], "room-1"), null));
+    expect(bubbles).toHaveLength(1);
+    expect(bubbles[0]).toMatchObject({
+      itemId: "i_run",
+      run: { kind: "run", label: "Run Checkout" },
+      posted: { state: "failed", summary: "It broke." },
+    });
+  });
+
+  it("stays one card when the result arrives while the room is open, and re-renders it", () => {
+    const cache = createBubbleCache();
+    const before = itemsToBlocks([started], "room-1");
+    const running = cards(buildBubbles(before, null, cache));
+    const after = [...before, ...itemsToBlocks([posted], "room-1")];
+    const done = cards(buildBubbles(after, null, cache));
+    expect(done).toHaveLength(1);
+    expect(bubblesEqual(running[0]!, done[0]!)).toBe(false);
+    expect(bubblesEqual(done[0]!, cards(buildBubbles(after, null, cache))[0]!)).toBe(true);
+  });
+
+  it("shows the posted result by itself when the start isn't loaded", () => {
+    const bubbles = cards(buildBubbles(itemsToBlocks([posted], "room-1"), null));
+    expect(bubbles).toMatchObject([{ itemId: "i_result", run: { kind: "result" } }]);
+  });
+});
+
 function mkExec(name: string, callId: string): ToolExecution {
   return {
     name,
