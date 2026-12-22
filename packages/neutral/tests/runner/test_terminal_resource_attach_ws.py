@@ -75,9 +75,10 @@ def _patch_control_attach(
         tmux_target: str,
         read_only: bool,
         on_client_interaction: object = None,
+        on_typed: object = None,
         why_typing_ended: object = None,
     ) -> None:
-        del websocket, on_client_interaction, why_typing_ended
+        del websocket, on_client_interaction, on_typed, why_typing_ended
         on_attach(socket_path, tmux_target, read_only)
         raise RuntimeError("bridge stopped")
 

@@ -39,15 +39,17 @@ class TerminalLine:
         because a program may have read the first ones, as a pager reads ``q``.
     :param escaped: Whether Escape was pressed last with text on the line: a shell may then
         run the line on a plain letter.
+    :param mark: Tells unknown lines apart; ``0`` is one no terminal reported.
     """
 
     parts: tuple[str, ...] | None = None
     escaped: bool = False
+    mark: int = 0
 
     def to_wire(self) -> dict[str, object]:
         """Return the line as the runner sends it to the server."""
         parts = None if self.parts is None else list(self.parts)
-        return {"parts": parts, "escaped": self.escaped}
+        return {"parts": parts, "escaped": self.escaped, "mark": self.mark}
 
     @classmethod
     def from_wire(cls, value: object) -> TerminalLine:
@@ -56,7 +58,8 @@ class TerminalLine:
             return UNKNOWN_LINE
         parts, escaped = value.get("parts"), value.get("escaped") is True
         if not isinstance(parts, list) or not all(isinstance(part, str) for part in parts):
-            return cls(None, escaped)
+            mark = value.get("mark")
+            return cls(None, escaped, mark if type(mark) is int else 0)
         return cls(tuple(parts), escaped)
 
 

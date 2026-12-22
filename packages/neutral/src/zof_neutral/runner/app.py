@@ -8338,6 +8338,7 @@ def create_runner_app(
                                             zof_input_item_id=dispatch.zof_input_item_id
                                             if dispatch
                                             else None,
+                                            terminal_registry=terminal_registry,
                                             # A scaffold turn is one response; native turns
                                             # are tracked by their own hooks instead.
                                             turn_id=None

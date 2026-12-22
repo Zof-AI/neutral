@@ -865,11 +865,11 @@ class SysTerminalSendTool(Tool):
         # the lock, two concurrent sends interleave their commands
         # and corrupt the shell input.
         with resolved.lock:
-            if resolved.instance.changed_since_judged(text, keys):
+            if not resolved.instance.may_send(text, keys, ctx.judged_terminal_line):
                 return json.dumps(
                     {
-                        "error": "nothing was sent: the terminal's line changed since this was "
-                        "checked. Send one thing at a time, then send this again."
+                        "error": "nothing was sent: this wasn't checked together with what is on "
+                        "the terminal's line now. Send one thing at a time, then send this again."
                     }
                 )
             try:

@@ -29,6 +29,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -1839,6 +1840,39 @@ async def test_only_the_sessions_runner_reports_a_terminals_line(
     response = await client.post(url, json=body, headers=headers)
     assert response.status_code == 200, response.text
     assert ("whole" in response.text) is from_runner
+
+
+@pytest.mark.parametrize("from_runner", [True, False])
+async def test_runner_gets_back_the_line_a_send_was_judged_with(
+    client: httpx.AsyncClient, db_uri: str, monkeypatch: pytest.MonkeyPatch, from_runner: bool
+) -> None:
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    token = "made-up-tunnel-token"
+    SqlAlchemyConversationStore(db_uri).replace_runner_id(session_id, token_bound_runner_id(token))
+    executed: list[dict[str, Any]] = []
+
+    def runner(request: httpx.Request) -> httpx.Response:
+        executed.append(json.loads(request.content)["params"])
+        return httpx.Response(200, json={"result": {"output": "ok"}})
+
+    transport = httpx.MockTransport(runner)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as runner_client:
+        monkeypatch.setattr(
+            "zof_neutral.server.routes.sessions._get_runner_client",
+            AsyncMock(return_value=runner_client),
+        )
+        line = TerminalLine(("ec",)).to_wire()
+        for name in ("sys_terminal_send", "sys_terminal_read"):
+            params = {"name": name, "arguments": {}, TERMINAL_LINE_PARAM: line}
+            await client.post(
+                f"/v1/sessions/{session_id}/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params},
+                headers={RUNNER_TUNNEL_TOKEN_HEADER: token} if from_runner else {},
+            )
+    send, read = executed
+    assert send[TERMINAL_LINE_PARAM] == (line if from_runner else TerminalLine().to_wire())
+    assert TERMINAL_LINE_PARAM not in read
 
 
 @pytest.mark.parametrize("route", ["evaluate", "mcp"])

@@ -19,14 +19,11 @@ def terminal_line_for(
         return None
     given = arguments if isinstance(arguments, Mapping) else {}
     terminal, session = given.get("terminal"), given.get("session")
-    text, keys = given.get("text"), given.get("keys", "Enter")
     if (
         registry is None
         or not isinstance(terminal, str)
         or not isinstance(session, str)
-        or not isinstance(text, str | None)
-        or not isinstance(keys, str)
         or (instance := registry.get(conversation_id, terminal, session)) is None
     ):
         return UNKNOWN_LINE.to_wire()
-    return instance.line_to_judge(text, keys).to_wire()
+    return instance.line.to_wire()

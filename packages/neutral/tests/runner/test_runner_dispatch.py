@@ -16555,5 +16555,5 @@ async def test_only_the_runner_says_what_a_terminal_send_adds_to() -> None:
             data={"name": name, "arguments": call, "terminal_line": claimed},
             terminal_registry=None,
         )
-    assert sent[0]["terminal_line"] == {"parts": None, "escaped": False}
+    assert sent[0]["terminal_line"] == {"parts": None, "escaped": False, "mark": 0}
     assert "terminal_line" not in sent[1]

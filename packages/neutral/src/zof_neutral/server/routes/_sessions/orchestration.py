@@ -530,6 +530,7 @@ from zof_neutral.telemetry.surface import CLIENT_SURFACE_LABEL_KEY, resolve_sess
 from zof_neutral.terminal_line import (
     TERMINAL_LINE_KEY,
     TERMINAL_LINE_PARAM,
+    TerminalLine,
     is_terminal_send,
     without_typed_text,
 )
@@ -15853,6 +15854,16 @@ async def _handle_mcp_tools_call(
     line_content: dict[str, Any] = {}
     if raw_line is not None and request is not None and runner_authorized(request, conv):
         line_content[TERMINAL_LINE_KEY] = raw_line
+    # The runner types a terminal send only on the line it was judged with.
+    judged_line: dict[str, Any] = (
+        {
+            TERMINAL_LINE_PARAM: TerminalLine.from_wire(
+                line_content.get(TERMINAL_LINE_KEY)
+            ).to_wire()
+        }
+        if is_terminal_send(namespaced_name)
+        else {}
+    )
 
     spec = await asyncio.to_thread(_load_agent_spec_for_session, conv, agent_store)
     if spec is None:
@@ -16220,7 +16231,7 @@ async def _handle_mcp_tools_call(
             exec_resp = await runner_client.post(
                 f"/v1/sessions/{session_id}/mcp/execute",
                 json=_runner_execute_body(
-                    {"name": namespaced_name, "arguments": arguments},
+                    {"name": namespaced_name, "arguments": arguments, **judged_line},
                     step="initial",
                 ),
                 # ``sys_session_send`` returns a launch handle immediately; this

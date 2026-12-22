@@ -47,6 +47,7 @@ from zof_neutral.runner.resource_registry import SessionResourceRegistry
 from zof_neutral.runtime.harnesses.process_manager import HarnessProcessManager, NoLiveHarnessError
 from zof_neutral.spec.types import AgentSpec
 from zof_neutral.telemetry.debug_logging import runner_primary_session_id
+from zof_neutral.terminal_line import TERMINAL_LINE_PARAM
 from zof_neutral.util.json_types import JsonObject as _JsonObject
 
 _logger = logging.getLogger("zof_neutral.runner.app")
@@ -368,6 +369,7 @@ def register_mcp_routes(
                         wake_on_async_result=wake_on_async_result,
                         request_compaction=request_origin_compaction,
                         session_workspace=await _session_explicit_workspace(session_id),
+                        judged_terminal_line=params.get(TERMINAL_LINE_PARAM),
                     )
                 except Exception as exc:
                     _logger.exception(
