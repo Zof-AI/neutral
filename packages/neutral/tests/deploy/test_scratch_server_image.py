@@ -56,7 +56,7 @@ def healthy():
 def test_server_image():
     (DOCKER / ".env").write_text(
         "POSTGRES_PASSWORD=example\nZOF_NEUTRAL_IMAGE=neutral-server-check\nZOF_NEUTRAL_IMAGE_TAG=t\n"
-        f"ZOF_NEUTRAL_AUTH_ENABLED=0\nZOF_NEUTRAL_ACCOUNTS_BASE_URL={BASE}\n"
+        f"ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD=example-password-1\nZOF_NEUTRAL_ACCOUNTS_BASE_URL={BASE}\n"
     )
     (DOCKER / "zof.env").write_text(
         "ZOF_CONSOLE_ORIGIN=https://console.example.com\nZOF_CONTROL_PLANE_URL=http://127.0.0.1:9999\n"
@@ -66,11 +66,12 @@ def test_server_image():
         compose("build", "zof-neutral")
         compose("up", "-d", "--no-build")
         healthy()
-        status = json.load(urllib.request.urlopen(BASE + "/v1/zof/status"))
+        web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        web.open(urllib.request.Request(BASE + "/auth/login", data=json.dumps({"username": "admin", "password": "example-password-1"}).encode(), headers={"Origin": BASE, "Content-Type": "application/json"}))
+        status = json.load(web.open(BASE + "/v1/zof/status"))
         assert (status["state"], status["reason"]) == ("not_connected", "instance_not_connected"), status
         compose("exec", "-d", "zof-neutral", "python", "-c", FAKE)
         time.sleep(3)
-        web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         ask = urllib.request.Request(BASE + "/v1/zof/connect", data=b"{}", headers={"Origin": BASE, "Content-Type": "application/json"})
         try:
             started = json.load(web.open(ask))
@@ -90,7 +91,7 @@ def test_server_image():
         assert compose("exec", "-T", "zof-neutral", "sha256sum", "/data/credential-key") == key
         compose("exec", "-d", "zof-neutral", "python", "-c", FAKE)
         time.sleep(3)
-        status = json.load(urllib.request.urlopen(BASE + "/v1/zof/status"))
+        status = json.load(web.open(BASE + "/v1/zof/status"))
         assert status["state"] == "connected", status
         assert "can't be read" not in compose("logs", "--no-color", "zof-neutral")
         print("GATE server image connected, restarted, still connected")
