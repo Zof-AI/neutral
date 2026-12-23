@@ -116,6 +116,7 @@ jobs:
         run: |
           git log -1 --format='commit %H'
           docker build -q -t neutral-host-e2e:test --target host -f deploy/docker/Dockerfile .
+          echo "GATE host image $(docker run --rm --entrypoint codex neutral-host-e2e:test --version)"
           docker image prune -f >/dev/null; df -h / | tail -1
       - run: |
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
