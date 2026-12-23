@@ -92,6 +92,8 @@ def main() -> None:
             result = {"thread": {"id": "t"}}
         elif method == "turn/start":
             result = {"turn": {"id": "u"}}
+        if method == "turn/start":
+            script = json.loads((here / "script.json").read_text())
         calls = script["calls"] if method == "turn/start" else []
         # Written together, so that Neutral finds them in this order.
         turn = [start_command(tool_input) for name, tool_input in calls if name == "early"]

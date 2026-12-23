@@ -215,10 +215,10 @@ def reconcile_codex_native_process_registry(*, registry_path: Path | None = None
                 continue
             if not matches_entry:
                 continue
-            if not _terminate_process_group(entry):
-                survivors.append(entry)
-                continue
-            _reap_tmux_session(entry.tmux_session_name)
+            # Kept until it is gone: only the record proves that Neutral started it.
+            survivors.append(entry)
+            if _terminate_process_group(entry):
+                _reap_tmux_session(entry.tmux_session_name)
         _write_registry(path, survivors)
 
 
@@ -494,6 +494,8 @@ def _live_codex_app_server_processes(state_dir: Path) -> dict[int, int] | None:
     """
     Map live Codex app-server pids to pgids for *state_dir*'s session.
 
+    This only reads what a command says, which a person's own may say too, so
+    it is never enough to stop a process.
     Identity is the session state dir baked into the app-server command
     line (its ``-c`` config overrides name the bridge dir), which — unlike
     the argv0 crash tag — survives the npm shim's ``exec``.
@@ -563,6 +565,18 @@ def codex_native_process_alive_for_state_dir(state_dir: Path) -> bool:
     return live is None or bool(live)
 
 
+def _recorded_process_groups(pgids: set[int]) -> set[int]:
+    """Return those of *pgids* whose recorded process still runs, by its id and start time."""
+    return {
+        entry.pgid
+        for entry in _read_registry(codex_native_process_registry_path())
+        if entry.pgid in pgids
+        and entry.process_start_identity is not None
+        and _process_matches_entry(entry)
+        and _process_group_matches_entry(entry)
+    }
+
+
 def reap_codex_native_processes_for_state_dir(
     state_dir: Path,
     *,
@@ -576,9 +590,10 @@ def reap_codex_native_processes_for_state_dir(
     session, survives, and keeps holding the codex thread's writer lock —
     so every later ``thread/resume`` for the session is refused with
     "already has an active writer". Launch time is when that matters, so
-    the launch path calls this first. Matches (see
-    :func:`_live_codex_app_server_processes` for the identity) are killed
-    by process group, taking their bridge/hook children with them.
+    the launch path calls this first. The command line tells which session a
+    process serves; it is stopped only if it is in the group of a process that
+    the registry recorded, with the same start time. The group takes its
+    bridge/hook children with it.
 
     :param state_dir: The session's codex-native state dir, e.g.
         ``~/.zof-neutral/codex-native/<sha256(session)[:32]>``.
@@ -586,17 +601,31 @@ def reap_codex_native_processes_for_state_dir(
         survivors to SIGKILL, e.g. ``1.5``.
     :returns: Number of matched processes signalled.
     """
-    victims = _live_codex_app_server_processes(state_dir)
+    matches = _live_codex_app_server_processes(state_dir)
+    if not matches:
+        return 0
+    recorded = _recorded_process_groups(set(matches.values()))
+    # A recorded wrapper may end before its app-server, so each is known by its own start time.
+    victims = {
+        pid: (pgid, identity)
+        for pid, pgid in matches.items()
+        if pgid in recorded and (identity := _process_start_identity(pid)) is not None
+    }
+    if len(victims) < len(matches):
+        _logger.info(
+            "left %d process(es) that Neutral has no record of starting",
+            len(matches) - len(victims),
+        )
     if not victims:
         return 0
-    for pgid in sorted(set(victims.values())):
+    for pgid in sorted({pgid for pgid, _identity in victims.values()}):
         with contextlib.suppress(OSError):
             os.killpg(pgid, signal.SIGTERM)
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline and any(_pid_alive(pid) for pid in victims):
         time.sleep(0.05)
-    for pid, pgid in victims.items():
-        if _pid_alive(pid):
+    for pid, (pgid, identity) in victims.items():
+        if _pid_alive(pid) and _process_start_identity(pid) == identity:
             with contextlib.suppress(OSError):
                 os.killpg(pgid, signal.SIGKILL)
     _logger.warning(

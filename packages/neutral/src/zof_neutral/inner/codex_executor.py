@@ -3332,6 +3332,12 @@ _UNCHECKED_COMMAND = (
 )
 
 
+_PREVIOUS_CODEX_NOT_CLOSED = (
+    "Neutral couldn't close the previous Codex, so it didn't start a new one. Send your message "
+    "again. If this keeps happening, restart Neutral on the computer that runs this session."
+)
+
+
 class _UncheckedCommandError(Exception):
     """Codex started a command that the policies didn't allow, so Neutral is stopping it."""
 
@@ -3923,13 +3929,23 @@ class _CodexAppServerSession:
     async def report_unchecked_stop(self) -> ExecutorError:
         """Wait until Codex is stopped, and return what to tell the person."""
         if self._unchecked_stop_task is not None:
-            await asyncio.shield(self._unchecked_stop_task)
+            # Doesn't raise what the task raised, so that a failed stop is still reported.
+            await asyncio.wait({self._unchecked_stop_task})
         self.unchecked_stop = False
         return ExecutorError(message=_UNCHECKED_COMMAND, retryable=False)
 
     async def _interrupt_and_close(self) -> None:
-        await self._interrupt_failed_turn("unchecked-command")
-        await self.close()
+        try:
+            await self._interrupt_failed_turn("unchecked-command")
+            await self.close()
+        except BaseException as exc:
+            logger.warning("Closing Codex failed; killing it", exc_info=True)
+            # The next turn then closes this session again before it starts a new Codex.
+            self._closing = True
+            self._cleaned = False
+            _kill_process_tree(self._proc)
+            if not isinstance(exc, Exception):
+                raise
 
     async def _discard_early_exit_worker(self) -> None:
         """Reap a pre-initialize worker while retaining its prepared sandbox and signer."""
@@ -5976,9 +5992,12 @@ class CodexExecutor(Executor):
                 return state.app_session
             if state.app_session is None:
                 break
-            closed_session = await self._close_state_app_session(state)
+            try:
+                closed_session = await self._close_state_app_session(state)
+            except Exception as exc:
+                raise RuntimeError(_PREVIOUS_CODEX_NOT_CLOSED) from exc
             if closed_session is not None and not getattr(closed_session, "cleaned", True):
-                raise RuntimeError("previous Codex session cleanup is incomplete")
+                raise RuntimeError(_PREVIOUS_CODEX_NOT_CLOSED)
             if (
                 self._session_states.get(session_key) is state
                 and state.app_session is closed_session

@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Generator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,6 +41,15 @@ def _registry_payload(path: Path) -> list[dict[str, object]]:
     :returns: Parsed registry entries.
     """
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _assert_forgotten_once_gone(path: Path, monkeypatch) -> None:
+    """The record stays while the process may still run, as nothing else proves whose it is."""
+    assert _registry_payload(path) != []
+    monkeypatch.setattr(registry, "_pid_alive", lambda _pid: False)
+    monkeypatch.setattr(registry, "_process_start_identity", lambda _pid: None)
+    registry.reconcile_codex_native_process_registry(registry_path=path)
+    assert _registry_payload(path) == []
 
 
 def test_registry_add_remove_round_trip(tmp_path: Path) -> None:
@@ -92,7 +102,7 @@ def test_reconciliation_reaps_alive_tagged_process(tmp_path: Path, monkeypatch) 
     registry.reconcile_codex_native_process_registry(registry_path=path)
 
     assert killed == [(456, signal.SIGTERM)]
-    assert _registry_payload(path) == []
+    _assert_forgotten_once_gone(path, monkeypatch)
 
 
 def test_reconciliation_skips_pid_reuse_without_matching_tag(tmp_path: Path, monkeypatch) -> None:
@@ -136,7 +146,7 @@ def test_reconciliation_uses_process_start_identity_after_argv0_is_lost(
     registry.reconcile_codex_native_process_registry(registry_path=path)
 
     assert killed == [(456, signal.SIGTERM)]
-    assert _registry_payload(path) == []
+    _assert_forgotten_once_gone(path, monkeypatch)
 
 
 def test_reconciliation_skips_reused_pid_with_different_process_start_identity(
@@ -244,6 +254,7 @@ def test_reconciliation_reaps_real_process_after_argv0_marker_is_lost(
         registry.reconcile_codex_native_process_registry(registry_path=path)
 
         victim.wait(timeout=5.0)
+        registry.reconcile_codex_native_process_registry(registry_path=path)
         assert _registry_payload(path) == []
     finally:
         with contextlib.suppress(ProcessLookupError):
@@ -356,7 +367,14 @@ def test_reconciliation_reaps_crash_leftover_model_probe_app_server(
         registry.reconcile_codex_native_process_registry()
 
         poll_until(lambda: _process_has_exited(probe_pid), timeout_s=10.0, interval_s=0.05)
-        assert registry._read_registry(registry_path) == []
+        poll_until(
+            lambda: (
+                registry.reconcile_codex_native_process_registry()
+                or registry._read_registry(registry_path) == []
+            ),
+            timeout_s=10.0,
+            interval_s=0.05,
+        )
     finally:
         with contextlib.suppress(ProcessLookupError):
             launcher.kill()
@@ -454,7 +472,7 @@ def test_reconciliation_reaps_when_owner_lock_is_not_held(tmp_path: Path, monkey
     registry.reconcile_codex_native_process_registry(registry_path=path)
 
     assert killed == [(456, signal.SIGTERM)]
-    assert _registry_payload(path) == []
+    _assert_forgotten_once_gone(path, monkeypatch)
 
 
 def test_reconciliation_drops_dead_pids(tmp_path: Path, monkeypatch) -> None:
@@ -518,7 +536,7 @@ def test_tmux_session_reaped_only_when_recorded_name_exists(tmp_path: Path, monk
     registry.reconcile_codex_native_process_registry(registry_path=path)
 
     assert killed_tmux == ["zof-neutral-codex-live"]
-    assert _registry_payload(path) == []
+    _assert_forgotten_once_gone(path, monkeypatch)
 
 
 def test_owner_lock_liveness_round_trip(tmp_path: Path, monkeypatch) -> None:
@@ -543,37 +561,121 @@ def test_registry_lock_serializes_read_modify_write(tmp_path: Path) -> None:
             registry.os.close(fd)
 
 
-def test_reap_state_dir_kills_matching_app_server_and_spares_others(tmp_path: Path) -> None:
-    """
-    Reaping by state dir kills only processes carrying dir + "app-server".
+@pytest.fixture
+def _real_processes(tmp_path: Path, monkeypatch) -> Generator[Callable[..., subprocess.Popen]]:
+    """Start real processes, and use the real identity checks on them."""
+    monkeypatch.setattr(registry, "_process_start_identity", _REAL_PROCESS_START_IDENTITY)
+    monkeypatch.setattr(
+        registry, "_process_group_matches_entry", _REAL_PROCESS_GROUP_MATCHES_ENTRY
+    )
+    monkeypatch.setattr(registry, "_codex_native_state_root", lambda: tmp_path)
+    started: list[subprocess.Popen] = []
 
-    The stale-holder incident shape: an app-server from a dead runner still
-    runs with the session state dir in its command line. A process carrying
-    the dir WITHOUT the "app-server" marker (e.g. the pytest process's own
-    tree) must survive.
-    """
+    def start(*args: str, code: str = "", record: bool = False) -> subprocess.Popen:
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                f"{code}\nprint(flush=True)\nimport time; time.sleep(300)",
+                *args,
+            ],
+            stdout=subprocess.PIPE,
+            start_new_session=True,
+        )
+        started.append(proc)
+        assert proc.stdout is not None
+        proc.stdout.readline()
+        if record:
+            registry.register_codex_native_process(
+                pid=proc.pid, pgid=proc.pid, session_tag=f"tag-{proc.pid}", owner_lock_path=None
+            )
+        return proc
+
+    yield start
+    for proc in started:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate(timeout=5.0)
+
+
+_IGNORES_SIGTERM = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN)"
+
+
+@pytest.mark.parametrize("code", ["", _IGNORES_SIGTERM], ids=["ends", "ignores-sigterm"])
+def test_reap_state_dir_stops_only_what_neutral_started(
+    tmp_path: Path, _real_processes, code: str
+) -> None:
+    """A person's own process stays, even when its command reads like the app-server's."""
     state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
-    sleeper = "import time; time.sleep(300)"
-    victim = subprocess.Popen(
-        [sys.executable, "-c", sleeper, str(state_dir), "app-server"],
-        start_new_session=True,
+    ours = _real_processes(str(state_dir), "app-server", code=code, record=True)
+    other_session = _real_processes(str(tmp_path / "other"), "app-server", record=True)
+    theirs = _real_processes(str(state_dir), "app-server")
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.5) == 1
+
+    ours.wait(timeout=5.0)
+    assert theirs.poll() is None
+    assert other_session.poll() is None
+
+
+def test_reap_state_dir_spares_a_process_that_reused_a_recorded_pid(
+    tmp_path: Path, monkeypatch, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    with monkeypatch.context() as patched:
+        patched.setattr(registry, "_process_start_identity", lambda _pid: "earlier")
+        theirs = _real_processes(str(state_dir), "app-server", record=True)
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 0
+    assert theirs.poll() is None
+
+
+def test_reap_state_dir_needs_a_recorded_start_time(
+    tmp_path: Path, monkeypatch, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    with monkeypatch.context() as patched:
+        patched.setattr(registry, "_process_start_identity", lambda _pid: None)
+        unknown = _real_processes(str(state_dir), "app-server", record=True)
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 0
+    assert unknown.poll() is None
+
+
+def test_reap_state_dir_stops_the_app_server_behind_a_recorded_wrapper(
+    tmp_path: Path, _real_processes
+) -> None:
+    """The recorded process may be a wrapper that ends before the server it started."""
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    child = (
+        f"import subprocess, sys\nchild = subprocess.Popen([sys.executable, '-c', "
+        f"{_IGNORES_SIGTERM + '; print(flush=True); import time; time.sleep(300)'!r}, "
+        f"{str(state_dir)!r}, 'app-server'], stdout=subprocess.PIPE)\n"
+        f"child.stdout.readline()\nprint(child.pid, end='')"
     )
-    bystander = subprocess.Popen(
-        [sys.executable, "-c", sleeper, str(state_dir)],
-        start_new_session=True,
-    )
-    try:
-        reaped = registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=1.0)
-        assert reaped == 1, f"expected exactly the victim to match, got {reaped}"
-        # SIGTERM (or the SIGKILL escalation) must actually end the process.
-        victim.wait(timeout=5.0)
-        assert bystander.poll() is None, "process without the app-server marker was killed"
-    finally:
-        for proc in (victim, bystander):
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
-            with contextlib.suppress(Exception):
-                proc.wait(timeout=5.0)
+    wrapper = _real_processes("wrapper", code=child, record=True)
+    matches = registry._live_codex_app_server_processes(state_dir) or {}
+    (server,) = matches.keys() - {wrapper.pid}
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.5) == 2
+
+    wrapper.wait(timeout=5.0)
+    poll_until(lambda: _process_has_exited(server), timeout_s=5.0, interval_s=0.05)
+
+
+def test_reap_state_dir_still_ends_a_process_that_reconciliation_could_not(
+    tmp_path: Path, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    ours = _real_processes(str(state_dir), "app-server", code=_IGNORES_SIGTERM, record=True)
+    registry.reconcile_codex_native_process_registry()
+    assert ours.poll() is None
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 1
+
+    ours.wait(timeout=5.0)
+    registry.reconcile_codex_native_process_registry()
+    assert registry._read_registry(registry.codex_native_process_registry_path()) == []
 
 
 def test_reap_state_dir_without_matches_is_a_noop(tmp_path: Path) -> None:
