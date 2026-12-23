@@ -138,6 +138,11 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("bearer_token", re.compile(r"(?i)(\bbearer\s+)\S+")),
     # URL userinfo (``scheme://user:pass@host``): keep the "@" and the host.
     ("url_userinfo", re.compile(r"(://)[^\s/?#@]+(?=@)")),
+    # A pending Zof connect or link, named by its one-time nonce in the path.
+    (
+        "connect_nonce",
+        re.compile(r"(/(?:enrollments|connect-intents|member-link-intents)/)[^/\s?#\"']+"),
+    ),
     # Common provider-specific token shapes.
     ("sk_api_key", re.compile(r"\bsk-[A-Za-z0-9_-]{10,}\b")),
     ("databricks_token", re.compile(r"\bdapi[A-Za-z0-9]{10,}\b")),
@@ -363,6 +368,15 @@ class RedactingLogFormatter(TerminalLogFormatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return redact_log_text(super().format(record))
+
+
+def configure_container_logging() -> None:
+    """Log to stderr only, with secrets removed, where the platform collects that output."""
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(RedactingLogFormatter(use_colors=False))
+    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
+    # Its INFO line names every URL called, one-time values in the path included.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def data_dir() -> Path:

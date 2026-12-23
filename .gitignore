@@ -60,6 +60,7 @@ run-zof-neutral.sh
 # `bootstrap.sh` / `cp .env.example .env`. Only .env.example is tracked.
 .env
 **/.env
+deploy/docker/zof.env
 
 # Local server databases — created by ap/zof-neutral server runs in
 # this directory, should never be committed.

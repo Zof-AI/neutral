@@ -165,6 +165,24 @@ def _load_config(path: str | None) -> dict[str, Any]:  # type: ignore[explicit-a
         return yaml.safe_load(f) or {}
 
 
+def _shared_preferences_authority(cfg: Mapping[str, Any]) -> str | None:
+    """The config's ``shared_preferences_authority_id``, checked, or ``None`` when unset."""
+    authority_id = cfg.get("shared_preferences_authority_id")
+    if authority_id is None:
+        return None
+    from pydantic import TypeAdapter, ValidationError
+
+    from zof_neutral.stores.preference_sync import Name
+
+    try:
+        return TypeAdapter(Name).validate_python(authority_id)
+    except ValidationError:
+        raise click.ClickException(
+            "Invalid shared_preferences_authority_id: expected a nonempty string "
+            "of at most 128 characters without surrounding whitespace."
+        ) from None
+
+
 def _resolve_server_configuration(
     config_path: str | None,
     database_uri: str | None,
@@ -179,19 +197,7 @@ def _resolve_server_configuration(
     )
 
     cfg = _load_config(config_path)
-    authority_id = cfg.get("shared_preferences_authority_id")
-    if authority_id is not None:
-        from pydantic import TypeAdapter, ValidationError
-
-        from zof_neutral.stores.preference_sync import Name
-
-        try:
-            authority_id = TypeAdapter(Name).validate_python(authority_id)
-        except ValidationError:
-            raise click.ClickException(
-                "Invalid shared_preferences_authority_id: expected a nonempty string "
-                "of at most 128 characters without surrounding whitespace."
-            ) from None
+    authority_id = _shared_preferences_authority(cfg)
     server_config: dict[str, Any] | None = cfg
     if config_path is None:
         # Without -c, create_app gets the resolved server config (ZOF_NEUTRAL_CONFIG
