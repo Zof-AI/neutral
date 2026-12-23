@@ -17,6 +17,7 @@ import pytest
 
 from tests.policies.builtins.helpers import tool_call_event
 from tests.policies.builtins.test_shell_call_shapes import _BLOCKED, _SHAPES, _UNREADABLE
+from zof_neutral.inner import codex_executor
 from zof_neutral.inner.codex_executor import CodexExecutor
 from zof_neutral.inner.codex_policy_gate import CodexPolicyGate, gate_supported
 from zof_neutral.inner.codex_worker import prepare_codex_worker
@@ -232,6 +233,54 @@ async def test_a_command_between_turns_stops_codex_and_the_next_turn_says_so(
     outcomes, events = await codex.turn(_ALLOW, _LS)
     assert outcomes == ["ran"]
     assert isinstance(events[-1], TurnComplete)
+
+
+def _closing_fails(monkeypatch: pytest.MonkeyPatch, *, times: int) -> None:
+    """Make closing raise before Codex is stopped, the first *times* times."""
+    close, failures = codex_executor._CodexAppServerSession._close_same_loop, iter(range(times))
+
+    async def failing(session: Any) -> None:
+        if next(failures, None) is not None:
+            raise OSError("no")
+        await close(session)
+
+    monkeypatch.setattr(codex_executor._CodexAppServerSession, "_close_same_loop", failing)
+
+
+@pytest.mark.parametrize("moment", ["late", "idle"])
+async def test_a_stop_that_fails_is_still_reported_and_leaves_no_codex_running(
+    codex: _Codex, monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
+    _, events = await codex.turn(_ALLOW, then_close=False)
+    process = _session(codex)._proc
+    _closing_fails(monkeypatch, times=1)
+    # The running Codex reads its script again for each turn.
+    _, events = await codex.turn(_ALLOW, [moment, "child"], then_close=False)
+    if moment == "idle":
+        process.send_signal(signal.SIGUSR1)
+        await asyncio.wait_for(process.wait(), 20)
+        _, events = await codex.turn(_ALLOW, _LS, then_close=False)
+
+    assert "before Neutral could check it" in _errors(events)
+    await asyncio.wait_for(process.wait(), 20)
+    outcomes, events = await codex.turn(_ALLOW, _LS)
+    assert outcomes == ["ran"]
+    assert isinstance(events[-1], TurnComplete)
+
+
+async def test_while_the_old_codex_cannot_be_closed_each_message_says_what_to_do(
+    codex: _Codex, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patched:
+        _closing_fails(patched, times=99)
+        _, events = await codex.turn(_ALLOW, ["late", "child"], then_close=False)
+        assert "before Neutral could check it" in _errors(events)
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="restart Neutral on the computer"):
+                await codex.turn(_ALLOW, _LS, then_close=False)
+
+    outcomes, _ = await codex.turn(_ALLOW, _LS)
+    assert outcomes == ["ran"]
 
 
 @pytest.mark.parametrize("version", ["0.142.0", "0.148.9", "0.149.0", "0.153.4"])

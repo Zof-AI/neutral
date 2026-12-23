@@ -6,12 +6,13 @@ import contextlib
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import time
 import uuid
-from collections.abc import Generator
-from dataclasses import asdict, dataclass
+from collections.abc import Generator, Mapping
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from zof_neutral.harnesses.codex_native.state import _codex_native_state_root
@@ -24,6 +25,9 @@ except ImportError:  # pragma: no cover - Windows has no flock.
 _logger = logging.getLogger(__name__)
 _REGISTRY_FILE = "process-registry.json"
 _OWNER_LOCK_DIR = "process-owners"
+_PROC_ROOT = Path("/proc")
+_MAX_PID = 2**31 - 1
+_CLOCK_SECONDS = re.compile(r"\d\d:\d\d:(\d\d)")
 _TAG_ARG_PREFIX = "zof_neutral_crash_teardown_tag="
 
 
@@ -42,6 +46,8 @@ class CodexNativeProcessEntry:
     :param owner_lock_path: Lock file held by the parent while it owns
         the child. If the lock is still held during reconciliation, the
         child is a live sibling and must not be reaped.
+    :param members: The other processes of the group, each with its birth
+        identity. A wrapper may end before the app-server it started.
     """
 
     pid: int
@@ -50,6 +56,7 @@ class CodexNativeProcessEntry:
     session_tag: str
     process_start_identity: str | None = None
     owner_lock_path: str | None = None
+    members: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass
@@ -177,7 +184,7 @@ def unregister_codex_native_process(
     registry_path: Path | None = None,
 ) -> None:
     """
-    Remove one native Codex process registry entry.
+    Remove one native Codex process registry entry, unless some of it still runs.
 
     :param session_tag: Unique per-process registry tag.
     :param registry_path: Test override for the registry file path.
@@ -187,7 +194,32 @@ def unregister_codex_native_process(
         return
     path = registry_path or codex_native_process_registry_path()
     with _registry_lock(path):
-        entries = [entry for entry in _read_registry(path) if entry.session_tag != session_tag]
+        entries = [
+            entry
+            for entry in _read_registry(path)
+            if entry.session_tag != session_tag or _process_matches_entry(entry) is not False
+        ]
+        _write_registry(path, entries)
+
+
+def record_codex_native_process_members(
+    session_tag: str,
+    *,
+    registry_path: Path | None = None,
+) -> None:
+    """
+    Record what a started child has started, such as the server behind a wrapper.
+
+    :param session_tag: Unique per-process registry tag.
+    :param registry_path: Test override for the registry file path.
+    :returns: None.
+    """
+    path = registry_path or codex_native_process_registry_path()
+    with _registry_lock(path):
+        entries = [
+            _with_members(entry) if entry.session_tag == session_tag else entry
+            for entry in _read_registry(path)
+        ]
         _write_registry(path, entries)
 
 
@@ -215,10 +247,11 @@ def reconcile_codex_native_process_registry(*, registry_path: Path | None = None
                 continue
             if not matches_entry:
                 continue
-            if not _terminate_process_group(entry):
-                survivors.append(entry)
-                continue
-            _reap_tmux_session(entry.tmux_session_name)
+            # Kept until it is gone: only the record proves that Neutral started it.
+            entry = _with_members(entry)
+            survivors.append(entry)
+            if _terminate_process_group(entry):
+                _reap_tmux_session(entry.tmux_session_name)
         _write_registry(path, survivors)
 
 
@@ -269,19 +302,29 @@ def _read_registry(path: Path) -> list[CodexNativeProcessEntry]:
     except OSError:
         _logger.warning("codex-native process registry read failed", exc_info=True)
         return []
+    except UnicodeDecodeError:
+        return _set_aside_damaged(path)
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError:
-        _logger.warning("codex-native process registry JSON is malformed; ignoring")
-        return []
+    except ValueError:
+        return _set_aside_damaged(path)
     if not isinstance(payload, list):
-        return []
+        return _set_aside_damaged(path)
     entries: list[CodexNativeProcessEntry] = []
     for item in payload:
         entry = _entry_from_json(item)
         if entry is not None:
             entries.append(entry)
     return entries
+
+
+def _set_aside_damaged(path: Path) -> list[CodexNativeProcessEntry]:
+    """Move an unreadable registry away, so that it is reported once and stops nobody."""
+    damaged = path.with_suffix(".damaged.json")
+    with contextlib.suppress(OSError):
+        os.replace(path, damaged)
+    _logger.warning("codex-native process registry is damaged; moved it to %s", damaged)
+    return []
 
 
 def _write_registry(path: Path, entries: list[CodexNativeProcessEntry]) -> None:
@@ -292,6 +335,8 @@ def _write_registry(path: Path, entries: list[CodexNativeProcessEntry]) -> None:
             item = asdict(entry)
             if entry.process_start_identity is None:
                 item.pop("process_start_identity")
+            if not entry.members:
+                item.pop("members")
             payload.append(item)
         tmp = path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -309,9 +354,9 @@ def _entry_from_json(item: object) -> CodexNativeProcessEntry | None:
     process_start_identity = item.get("process_start_identity")
     tmux_session_name = item.get("tmux_session_name")
     owner_lock_path = item.get("owner_lock_path")
-    if not isinstance(pid, int) or pid <= 0:
+    if not isinstance(pid, int) or not 0 < pid <= _MAX_PID:
         return None
-    if not isinstance(pgid, int) or pgid <= 0:
+    if not isinstance(pgid, int) or not 0 < pgid <= _MAX_PID:
         return None
     if not isinstance(session_tag, str) or not session_tag:
         return None
@@ -321,6 +366,16 @@ def _entry_from_json(item: object) -> CodexNativeProcessEntry | None:
         tmux_session_name = None
     if owner_lock_path is not None and not isinstance(owner_lock_path, str):
         owner_lock_path = None
+    raw_members = item.get("members")
+    members = tuple(
+        (member[0], member[1])
+        for member in (raw_members if isinstance(raw_members, list) else [])
+        if isinstance(member, list)
+        and len(member) == 2
+        and isinstance(member[0], int)
+        and 0 < member[0] <= _MAX_PID
+        and isinstance(member[1], str)
+    )
     return CodexNativeProcessEntry(
         pid=pid,
         pgid=pgid,
@@ -328,6 +383,7 @@ def _entry_from_json(item: object) -> CodexNativeProcessEntry | None:
         session_tag=session_tag,
         process_start_identity=process_start_identity,
         owner_lock_path=owner_lock_path,
+        members=members,
     )
 
 
@@ -370,11 +426,19 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _process_matches_entry(entry: CodexNativeProcessEntry) -> bool | None:
+    """Whether a recorded process still runs, or ``None`` when that isn't certain."""
+    leader = _leader_matches_entry(entry)
+    # A group's id is never given to a new process, so a reused one means that the group ended.
+    if leader is not False or _pid_alive(entry.pid):
+        return leader
+    if not _process_group_exists(entry.pgid):
+        return False
+    return True if _recorded_pid_in_group(entry) is not None else None
+
+
+def _leader_matches_entry(entry: CodexNativeProcessEntry) -> bool | None:
     if entry.process_start_identity is not None:
-        current_identity = _process_start_identity(entry.pid)
-        if current_identity is None:
-            return None if _pid_alive(entry.pid) else False
-        return current_identity == entry.process_start_identity
+        return _started_as(entry.pid, entry.process_start_identity)
     if not _pid_alive(entry.pid):
         return False
     cmdline = _process_cmdline(entry.pid)
@@ -383,8 +447,79 @@ def _process_matches_entry(entry: CodexNativeProcessEntry) -> bool | None:
     return codex_native_session_tag_cmdline_arg(entry.session_tag) in cmdline
 
 
+def _started_as(pid: int, recorded: str) -> bool | None:
+    """Whether *pid* is the process with the *recorded* birth identity, if that is certain."""
+    current = _process_start_identity(pid)
+    if current is None:
+        return None if _pid_alive(pid) else False
+    if current == recorded:
+        return True
+    if recorded.startswith("ps:"):
+        # Written by an older version, in the language and time zone it ran with.
+        local = _ps_start_time(pid, os.environ)
+        if local == recorded.removeprefix("ps:"):
+            return True
+        before, now = (_CLOCK_SECONDS.search(text or "") for text in (recorded, local))
+        # No language or time zone changes the seconds.
+        return False if before and now and before[1] != now[1] else None
+    return False if current.split(":")[0] == recorded.split(":")[0] else None
+
+
+def _process_group_exists(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _recorded_pid_in_group(entry: CodexNativeProcessEntry) -> int | None:
+    """Return a recorded process that certainly still runs in the entry's group."""
+    leader = (entry.pid, entry.process_start_identity)
+    for pid, identity in (leader, *entry.members):
+        if identity is None or _started_as(pid, identity) is not True:
+            continue
+        with contextlib.suppress(OSError):
+            if os.getpgid(pid) == entry.pgid:
+                return pid
+    return None
+
+
+def _with_members(entry: CodexNativeProcessEntry) -> CodexNativeProcessEntry:
+    """Return *entry* with the processes that its group has now, if it is certainly its group."""
+    if os.name != "posix":
+        return entry
+    try:
+        listing = subprocess.run(
+            ["ps", "-ax", "-o", "pid=,pgid="],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5.0,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return entry
+    members = []
+    for line in listing.splitlines():
+        pid_text, _, pgid_text = line.strip().partition(" ")
+        if pgid_text.strip() != str(entry.pgid) or pid_text == str(entry.pid):
+            continue
+        pid = int(pid_text)
+        identity = _process_start_identity(pid)
+        with contextlib.suppress(OSError):
+            if identity is not None and os.getpgid(pid) == entry.pgid:
+                members.append((pid, identity))
+    # Checked last: the group was then the recorded one while its processes were read.
+    if _recorded_pid_in_group(entry) is None:
+        return entry
+    return replace(entry, members=tuple(members))
+
+
 def _process_start_identity(pid: int) -> str | None:
-    proc_stat = Path("/proc") / str(pid) / "stat"
+    proc_stat = _PROC_ROOT / str(pid) / "stat"
     with contextlib.suppress(OSError, IndexError):
         raw = proc_stat.read_text(encoding="utf-8")
         fields_after_name = raw.rsplit(")", 1)[1].split()
@@ -392,19 +527,26 @@ def _process_start_identity(pid: int) -> str | None:
         boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
         if boot_id:
             return f"linux:{boot_id}:{start_ticks}"
+    # Its text depends on the language and time zone, which differ between a shell and a service.
+    started_at = _ps_start_time(pid, {**os.environ, "LC_ALL": "C", "TZ": "UTC"})
+    return f"ps-utc:{started_at}" if started_at else None
+
+
+def _ps_start_time(pid: int, env: Mapping[str, str]) -> str | None:
     try:
         proc = subprocess.run(
             ["ps", "-p", str(pid), "-ww", "-o", "lstart="],
             check=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=2.0,
+            env=env,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
-    started_at = proc.stdout.strip()
-    return f"ps:{started_at}" if proc.returncode == 0 and started_at else None
+    return proc.stdout.strip() or None if proc.returncode == 0 else None
 
 
 def _process_cmdline_has_tag(pid: int, session_tag: str) -> bool:
@@ -414,7 +556,7 @@ def _process_cmdline_has_tag(pid: int, session_tag: str) -> bool:
 
 
 def _process_cmdline(pid: int) -> str:
-    proc_cmdline = Path("/proc") / str(pid) / "cmdline"
+    proc_cmdline = _PROC_ROOT / str(pid) / "cmdline"
     with contextlib.suppress(OSError):
         raw = proc_cmdline.read_bytes()
         if raw:
@@ -447,15 +589,14 @@ def _terminate_process_group(entry: CodexNativeProcessEntry) -> bool:
 
 
 def _process_group_matches_entry(entry: CodexNativeProcessEntry) -> bool:
-    if os.name != "posix" or entry.pgid <= 1:
+    if os.name != "posix" or entry.pgid <= 1 or entry.pgid == os.getpgrp():
         return False
+    if entry.process_start_identity is not None:
+        return _recorded_pid_in_group(entry) is not None
     try:
-        current_pgid = os.getpgid(entry.pid)
-    except ProcessLookupError:
+        return os.getpgid(entry.pid) == entry.pgid
+    except OSError:
         return False
-    except (PermissionError, OSError):
-        return False
-    return current_pgid == entry.pgid and current_pgid != os.getpgrp()
 
 
 def _reap_tmux_session(tmux_session_name: str | None) -> None:
@@ -494,6 +635,8 @@ def _live_codex_app_server_processes(state_dir: Path) -> dict[int, int] | None:
     """
     Map live Codex app-server pids to pgids for *state_dir*'s session.
 
+    This only reads what a command says, which a person's own may say too, so
+    it is never enough to stop a process.
     Identity is the session state dir baked into the app-server command
     line (its ``-c`` config overrides name the bridge dir), which — unlike
     the argv0 crash tag — survives the npm shim's ``exec``.
@@ -563,6 +706,21 @@ def codex_native_process_alive_for_state_dir(state_dir: Path) -> bool:
     return live is None or bool(live)
 
 
+def _recorded_process_groups(pgids: set[int]) -> set[int]:
+    """Return those of *pgids* with a recorded process that still runs, by id and start time."""
+    path = codex_native_process_registry_path()
+    with _registry_lock(path):
+        entries = _read_registry(path)
+    return {
+        entry.pgid
+        for entry in entries
+        if entry.pgid in pgids
+        and entry.process_start_identity is not None
+        and _process_matches_entry(entry) is True
+        and _process_group_matches_entry(entry)
+    }
+
+
 def reap_codex_native_processes_for_state_dir(
     state_dir: Path,
     *,
@@ -576,9 +734,10 @@ def reap_codex_native_processes_for_state_dir(
     session, survives, and keeps holding the codex thread's writer lock —
     so every later ``thread/resume`` for the session is refused with
     "already has an active writer". Launch time is when that matters, so
-    the launch path calls this first. Matches (see
-    :func:`_live_codex_app_server_processes` for the identity) are killed
-    by process group, taking their bridge/hook children with them.
+    the launch path calls this first. The command line tells which session a
+    process serves; it is stopped only if it is in the group of a process that
+    the registry recorded, with the same start time. The group takes its
+    bridge/hook children with it.
 
     :param state_dir: The session's codex-native state dir, e.g.
         ``~/.zof-neutral/codex-native/<sha256(session)[:32]>``.
@@ -586,17 +745,31 @@ def reap_codex_native_processes_for_state_dir(
         survivors to SIGKILL, e.g. ``1.5``.
     :returns: Number of matched processes signalled.
     """
-    victims = _live_codex_app_server_processes(state_dir)
+    matches = _live_codex_app_server_processes(state_dir)
+    if not matches:
+        return 0
+    recorded = _recorded_process_groups(set(matches.values()))
+    # A recorded wrapper may end before its app-server, so each is known by its own start time.
+    victims = {
+        pid: (pgid, identity)
+        for pid, pgid in matches.items()
+        if pgid in recorded and (identity := _process_start_identity(pid)) is not None
+    }
+    if len(victims) < len(matches):
+        _logger.info(
+            "left %d process(es) that Neutral has no record of starting",
+            len(matches) - len(victims),
+        )
     if not victims:
         return 0
-    for pgid in sorted(set(victims.values())):
+    for pgid in sorted({pgid for pgid, _identity in victims.values()}):
         with contextlib.suppress(OSError):
             os.killpg(pgid, signal.SIGTERM)
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline and any(_pid_alive(pid) for pid in victims):
         time.sleep(0.05)
-    for pid, pgid in victims.items():
-        if _pid_alive(pid):
+    for pid, (pgid, identity) in victims.items():
+        if _pid_alive(pid) and _process_start_identity(pid) == identity:
             with contextlib.suppress(OSError):
                 os.killpg(pgid, signal.SIGKILL)
     _logger.warning(

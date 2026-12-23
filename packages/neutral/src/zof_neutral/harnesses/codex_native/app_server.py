@@ -84,6 +84,7 @@ from zof_neutral.harnesses.codex_native.process_registry import (
     codex_native_process_alive_for_state_dir,
     codex_native_session_tag_cmdline_arg,
     reconcile_codex_native_process_registry,
+    record_codex_native_process_members,
     register_codex_native_process,
     unregister_codex_native_process,
 )
@@ -2660,6 +2661,7 @@ class CodexNativeAppServer:
     listen_url: str | None = None
     proc: asyncio.subprocess.Process | None = None
     stderr_task: asyncio.Task[None] | None = None
+    record_members_task: asyncio.Task[None] | None = None
     recent_stderr: list[str] | None = None
     policy_hook_disabled_reason: str | None = None
     policy_notice_pending: bool = False
@@ -3397,6 +3399,8 @@ class CodexNativeAppServer:
 
         :returns: None.
         """
+        if self.record_members_task is not None:
+            await asyncio.wait({self.record_members_task}, timeout=1.0)
         if self.proc is not None and self.proc.returncode is None:
             _terminate_process_tree(self.proc)
             try:
@@ -3423,6 +3427,7 @@ class CodexNativeAppServer:
                 diagnostics, self._stderr_diagnostics = self._stderr_diagnostics, None
                 self.proc = None
                 self.stderr_task = None
+                self.record_members_task = None
                 self.process_registry_tag = None
                 self.process_owner_lock = None
                 if diagnostics is not None:
@@ -3480,6 +3485,13 @@ class CodexNativeAppServer:
                     )
                 async with asyncio.timeout_at(deadline):
                     await client.connect()
+                if self.process_registry_tag is not None and self.process_owner_lock is not None:
+                    # In the background, as listing processes would delay the terminal.
+                    self.record_members_task = asyncio.create_task(
+                        asyncio.to_thread(
+                            record_codex_native_process_members, self.process_registry_tag
+                        )
+                    )
                 return client
             except asyncio.CancelledError:
                 if client is not None:

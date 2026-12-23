@@ -32,6 +32,10 @@ Unreleased until it ships to `main`.
 
 ### Fixed
 
+- When Neutral cleans up after a Codex terminal that didn't close, it stops only
+  processes it recorded starting, never one that merely has a similar command.
+- If Neutral can't close Codex after stopping it for an unchecked command, it
+  ends Codex, and your next message starts a new one or says what to do.
 - A sub-agent that still waited for an approval when the turn ended could keep
   the session busy for up to a day. It is now denied, and its card goes away.
 
