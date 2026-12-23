@@ -33,7 +33,6 @@ OAUTH_TOKEN = "sk-ant-oat01-SERVER-fake-subscription-token-000111222333"
 
 @pytest.fixture(autouse=True)
 def _loopback_proxies(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    docker_sbx.reset_sweep_state_for_tests()
     monkeypatch.setattr(
         docker_sbx,
         "proxy_placement",
