@@ -2,21 +2,34 @@
 
 Its script is a JSON file beside it: ``{"calls": [[tool, input], ...], "version": "0.163.0",
 "trust": true, "hooks": [...]}``. A call ``["command", id]`` starts a command without asking
-the hook. *hooks* are the person's own, as ``hooks/list`` gives them; one that runs changes the
-command. ``@ours`` in the command of one stands for the command Neutral registered.
+the hook; ``[when, id]`` does so at another moment: ``early`` before the turn is answered,
+``late`` just before the turn's last messages, ``after`` once it is over, and ``idle`` when told
+to with SIGUSR1. *hooks* are the person's own, as ``hooks/list`` gives them; one that runs
+changes the command. ``@ours`` in the command of one stands for the command Neutral registered.
 """
 
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
+_MOMENTS = ("early", "late", "after", "idle")
 
-def send(message: object) -> None:
-    print(json.dumps(message), flush=True)
+
+def send(*messages: object) -> None:
+    print(*map(json.dumps, messages), sep="\n", flush=True)
+
+
+def start_command(who: object, call_id: str = "unasked") -> dict[str, object]:
+    item = {"type": "commandExecution", "id": call_id, "command": "x", "cwd": "/"}
+    item["source"] = "agent"
+    # A sub-agent's turn has its own id.
+    turn = "child" if who == "child" else "u"
+    return {"method": "item/started", "params": {"turnId": turn, "item": item}}
 
 
 def main() -> None:
@@ -79,12 +92,18 @@ def main() -> None:
             result = {"thread": {"id": "t"}}
         elif method == "turn/start":
             result = {"turn": {"id": "u"}}
+        calls = script["calls"] if method == "turn/start" else []
+        # Written together, so that Neutral finds them in this order.
+        turn = [start_command(tool_input) for name, tool_input in calls if name == "early"]
         if "id" in request:
-            send({"id": request["id"], "result": result})
+            turn.append({"id": request["id"], "result": result})
+        send(*turn)
         if method != "turn/start":
             continue
         outcomes = []
-        for index, (name, tool_input) in enumerate(script["calls"]):
+        for index, (name, tool_input) in enumerate(calls):
+            if name in _MOMENTS:
+                continue
             call_id = f"call_{index}"
             blocked = "" if name == "command" else hook_blocks(name, tool_input, call_id)
             changed = any(
@@ -96,14 +115,19 @@ def main() -> None:
             outcomes.append(blocked or ("ran something else" if changed else "ran"))
             (here / "outcomes.json").write_text(json.dumps(outcomes))
             if not blocked and name in ("Bash", "command"):
-                item = {"type": "commandExecution", "id": call_id, "command": "x", "cwd": "/"}
-                item["source"] = "agent"
-                # A sub-agent's turn has its own id.
-                turn = "child" if tool_input == "child" else "u"
-                send({"method": "item/started", "params": {"turnId": turn, "item": item}})
+                send(start_command(tool_input, call_id))
         message = {"type": "agentMessage", "id": "m", "text": "done", "phase": "final_answer"}
-        send({"method": "item/completed", "params": {"turnId": "u", "item": message}})
-        send({"method": "turn/completed", "params": {"turn": {"id": "u", "status": "completed"}}})
+        unasked = {name: start_command(who) for name, who in calls if name in _MOMENTS}
+        end = [
+            unasked.get("late"),
+            {"method": "item/completed", "params": {"turnId": "u", "item": message}},
+            {"method": "turn/completed", "params": {"turn": {"id": "u", "status": "completed"}}},
+            unasked.get("after"),
+        ]
+        if "idle" in unasked:
+            idle = unasked["idle"]
+            signal.signal(signal.SIGUSR1, lambda *_, idle=idle: send(idle))
+        send(*filter(None, end))
 
 
 if __name__ == "__main__":

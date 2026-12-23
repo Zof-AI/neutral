@@ -25,6 +25,7 @@ import threading
 import time
 import tomllib
 from collections.abc import (
+    AsyncGenerator,
     AsyncIterator,
     Awaitable,
     Callable,
@@ -34,7 +35,7 @@ from collections.abc import (
     MutableMapping,
     Sequence,
 )
-from contextlib import nullcontext, suppress
+from contextlib import aclosing, nullcontext, suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -3331,6 +3332,10 @@ _UNCHECKED_COMMAND = (
 )
 
 
+class _UncheckedCommandError(Exception):
+    """Codex started a command that the policies didn't allow, so Neutral is stopping it."""
+
+
 def _trusted_pre_tool_hooks(config_path: Path) -> set[str]:
     """Return the keys of the hooks before a tool that a Codex config has trusted."""
     try:
@@ -3399,6 +3404,9 @@ class _CodexAppServerSession:
         self._worker_census_task: asyncio.Task[None] | None = None
         self._pending_requests: dict[int, asyncio.Future[CodexMessage]] = {}
         self._events: asyncio.Queue[CodexMessage | HarnessTransportClosedError] = asyncio.Queue()
+        # Set until a turn has reported that Neutral stopped Codex.
+        self.unchecked_stop = False
+        self._unchecked_stop_task: asyncio.Task[None] | None = None
         self._transport_error: HarnessTransportClosedError | None = None
         self._closing = False
         self._native_progress_observed = False
@@ -3481,6 +3489,8 @@ class _CodexAppServerSession:
                 await self._close_signer()
 
     async def _start_unchecked(self) -> None:
+        if self.unchecked_stop:
+            raise _UncheckedCommandError
         if self._started:
             return
         self._codex_config_overrides = list(self._base_codex_config_overrides)
@@ -3888,7 +3898,7 @@ class _CodexAppServerSession:
 
     def _ran_unchecked(self, params: CodexParams) -> bool:
         """Whether Codex started a command that the policy gate didn't let run."""
-        item = params.get("item")
+        item = params.get("item") if isinstance(params, dict) else None
         if self._policy_gate is None or not isinstance(item, dict):
             return False
         # Others are the person's own command, or a read of one that was checked.
@@ -3898,6 +3908,28 @@ class _CodexAppServerSession:
             and started
             and not self._policy_gate.allowed(item.get("id"))
         )
+
+    def _stop_unchecked(self) -> None:
+        """Stop Codex and its commands now, and wake whatever waits for it."""
+        if self.unchecked_stop or self._closing:
+            return
+        logger.warning("Codex started a command before Neutral could check it; stopping Codex")
+        self.unchecked_stop = True
+        for future in self._pending_requests.values():
+            if not future.done():
+                future.set_exception(_UncheckedCommandError())
+        self._unchecked_stop_task = asyncio.create_task(self._interrupt_and_close())
+
+    async def report_unchecked_stop(self) -> ExecutorError:
+        """Wait until Codex is stopped, and return what to tell the person."""
+        if self._unchecked_stop_task is not None:
+            await asyncio.shield(self._unchecked_stop_task)
+        self.unchecked_stop = False
+        return ExecutorError(message=_UNCHECKED_COMMAND, retryable=False)
+
+    async def _interrupt_and_close(self) -> None:
+        await self._interrupt_failed_turn("unchecked-command")
+        await self.close()
 
     async def _discard_early_exit_worker(self) -> None:
         """Reap a pre-initialize worker while retaining its prepared sandbox and signer."""
@@ -4428,6 +4460,46 @@ class _CodexAppServerSession:
         approval_policy: str = "never",
         approval_handler: CodexApprovalHandler | None = None,
     ) -> AsyncIterator[ExecutorEvent]:
+        turn = self._run_turn(
+            messages=messages,
+            tools=tools,
+            system_prompt=system_prompt,
+            model=model,
+            cwd=cwd,
+            sandbox=sandbox,
+            reasoning_effort=reasoning_effort,
+            approval_policy=approval_policy,
+            approval_handler=approval_handler,
+        )
+        try:
+            async with aclosing(turn):
+                async for event in turn:
+                    if self.unchecked_stop:
+                        break
+                    yield event
+                    if isinstance(event, TurnComplete):
+                        # A stop from here on is the next turn's to report.
+                        return
+        except Exception:
+            # Stopping Codex fails the turn in whichever way it was waiting.
+            if not self.unchecked_stop:
+                raise
+        if self.unchecked_stop:
+            yield await self.report_unchecked_stop()
+
+    async def _run_turn(
+        self,
+        *,
+        messages: list[Message],
+        tools: list[ToolSpec],
+        system_prompt: str,
+        model: str | None,
+        cwd: str,
+        sandbox: str,
+        reasoning_effort: str | None,
+        approval_policy: str,
+        approval_handler: CodexApprovalHandler | None,
+    ) -> AsyncGenerator[ExecutorEvent]:
         await self.start()
         assert self._proc is not None
         asks = approval_policy == CODEX_ASKING_APPROVAL_POLICY
@@ -4698,7 +4770,7 @@ class _CodexAppServerSession:
                 try:
                     while True:
                         done, _ = await asyncio.wait({event_task}, timeout=poll_interval)
-                        if event_task in done:
+                        if event_task in done or self.unchecked_stop:
                             break
                         # The stderr loop sets this once the CLI has exhausted
                         # its retries on an auth-class gateway rejection. Fail
@@ -4728,6 +4800,9 @@ class _CodexAppServerSession:
                         message=fatal_gateway_error.detail(model=model), retryable=False
                     )
                     return
+                if self.unchecked_stop:
+                    event_task.cancel()
+                    raise _UncheckedCommandError
                 message = event_task.result()
                 if isinstance(message, HarnessTransportClosedError):
                     raise message
@@ -4739,12 +4814,6 @@ class _CodexAppServerSession:
                 params = message.get("params", {})
 
                 if method == "item/started":
-                    if self._ran_unchecked(params):
-                        # Stops the command too, whichever agent started it.
-                        await self._interrupt_failed_turn("unchecked-command")
-                        await self.close()
-                        yield ExecutorError(message=_UNCHECKED_COMMAND, retryable=False)
-                        return
                     if not _event_turn_matches(params):
                         continue
                     item = params.get("item", {})
@@ -5173,6 +5242,8 @@ class _CodexAppServerSession:
             return {"error": str(exc)}
 
     async def _request(self, method: str, params: CodexParams) -> CodexMessage:
+        if self.unchecked_stop and method != "turn/interrupt":
+            raise _UncheckedCommandError
         if self._transport_error is not None:
             raise self._transport_error
         request_id = self._next_id
@@ -5309,6 +5380,12 @@ class _CodexAppServerSession:
                         future.set_result(message)
                     continue
                 self._note_native_activity(message)
+                # Checked here because a turn skips events that aren't its own, and a sub-agent
+                # may still be working when no turn is there to read them.
+                if message.get("method") == "item/started" and self._ran_unchecked(
+                    message.get("params", {})
+                ):
+                    self._stop_unchecked()
                 await self._events.put(message)
             self._note_transport_closed("Codex app-server closed stdout", clean_eof=True)
         except asyncio.CancelledError:
@@ -5985,6 +6062,12 @@ class CodexExecutor(Executor):
             )
         except ValueError as exc:
             yield ExecutorError(message=describe_exception(exc), retryable=False)
+            return
+
+        stopped = state.app_session
+        if stopped is not None and getattr(stopped, "unchecked_stop", False) is True:
+            # It happened while no turn was running, so nobody was told yet.
+            yield await stopped.report_unchecked_stop()
             return
 
         app_session = await self._ensure_app_session(

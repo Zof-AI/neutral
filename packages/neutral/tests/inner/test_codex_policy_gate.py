@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import signal
 import sys
 import tomllib
 from collections.abc import Awaitable, Callable
@@ -95,6 +96,18 @@ def codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Codex:
     return _Codex(home)
 
 
+def _session(codex: _Codex) -> Any:
+    assert codex.executor is not None
+    return codex.executor._session_states["s"].app_session
+
+
+async def _stopped(codex: _Codex) -> None:
+    """Wait until Codex is stopped, with no turn there to stop it."""
+    async with asyncio.timeout(20):
+        while _session(codex)._proc is not None:
+            await asyncio.sleep(0.01)
+
+
 def _errors(events: list[ExecutorEvent]) -> str:
     return " ".join(event.message for event in events if isinstance(event, ExecutorError))
 
@@ -180,6 +193,45 @@ async def test_a_command_that_skipped_the_check_stops_codex(codex: _Codex, who: 
 
     assert "before Neutral could check it" in _errors(events)
     assert not any(isinstance(event, TurnComplete) for event in events)
+
+
+@pytest.mark.parametrize("who", ["itself", "child"])
+@pytest.mark.parametrize("moment", ["early", "late"])
+async def test_a_turn_ends_with_the_stop_whenever_the_unchecked_command_starts(
+    codex: _Codex, moment: str, who: str
+) -> None:
+    _, events = await codex.turn(_ALLOW, [moment, who])
+
+    assert "before Neutral could check it" in _errors(events)
+    assert not any(isinstance(event, TurnComplete) for event in events)
+
+
+async def test_a_command_that_arrives_with_the_end_of_the_turn_stops_codex(codex: _Codex) -> None:
+    _, events = await codex.turn(_ALLOW, ["after", "child"], then_close=False)
+    if not _errors(events):
+        await _stopped(codex)
+        _, events = await codex.turn(_ALLOW, then_close=False)
+
+    assert _errors(events).count("before Neutral could check it") == 1
+    _, events = await codex.turn(_ALLOW, _LS)
+    assert isinstance(events[-1], TurnComplete)
+
+
+async def test_a_command_between_turns_stops_codex_and_the_next_turn_says_so(
+    codex: _Codex,
+) -> None:
+    _, events = await codex.turn(_ALLOW, ["idle", "child"], then_close=False)
+    assert isinstance(events[-1], TurnComplete)
+
+    _session(codex)._proc.send_signal(signal.SIGUSR1)
+    await _stopped(codex)
+
+    outcomes, events = await codex.turn(_ALLOW, _LS, then_close=False)
+    assert outcomes == []
+    assert "before Neutral could check it" in _errors(events)
+    outcomes, events = await codex.turn(_ALLOW, _LS)
+    assert outcomes == ["ran"]
+    assert isinstance(events[-1], TurnComplete)
 
 
 @pytest.mark.parametrize("version", ["0.142.0", "0.148.9", "0.149.0", "0.153.4"])
