@@ -15,6 +15,7 @@ on:
       docker_k: { description: "pytest -k filter for those", default: "" }
       desktop: { description: "run the desktop app tests (yes/no)", default: "no" }
       only: { description: "run only this shard number", default: "" }
+      build: { description: "build the web app for production and print first-load sizes (yes/no)", default: "no" }
 permissions:
   contents: read
 env: { SHA: "${{ inputs.sha }}", TYPES: "${{ inputs.types }}", WEB: "${{ inputs.web }}", PY: "${{ inputs.py }}", REPEAT: "${{ inputs.repeat }}", NODE_OPTIONS: "--max-old-space-size=12288" }
@@ -81,6 +82,48 @@ jobs:
           exit $worst
         shell: bash {0}
         env: { ZOF_NEUTRAL_SKIP_WEB_UI: "true" }
+  build:
+    if: inputs.build == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 22 }
+      - run: git log -1 --format='commit %H' && pnpm install --frozen-lockfile --filter web
+      - name: Build with the app's own config, plus a size report
+        working-directory: apps/web
+        run: |
+          cat > vite.sizes.config.ts <<'TS'
+          import { writeFileSync } from "node:fs";
+          import { gzipSync } from "node:zlib";
+          import { defineConfig, mergeConfig } from "vite";
+          import app from "./vite.config";
+          const rel = (id: string) => id.replace(process.cwd() + "/", "").replace(/^.*node_modules\/(?!\.pnpm)/, "npm:");
+          export default defineConfig((env) => mergeConfig((app as any)(env), { plugins: [{
+            name: "sizes", apply: "build",
+            writeBundle(_: unknown, bundle: any) {
+              const chunks = Object.values(bundle).filter((c: any) => c.type === "chunk") as any[];
+              const entry = chunks.find((c) => c.isEntry && /index/.test(c.fileName));
+              const first = new Set<string>(); const q = [entry.fileName];
+              while (q.length) { const f = q.pop()!; if (first.has(f) || !bundle[f]) continue; first.add(f); q.push(...bundle[f].imports); }
+              const gz = (f: string) => gzipSync(bundle[f].code, { level: 9 }).length;
+              const rows = [...first].map((f) => [gz(f), bundle[f].code.length, f] as const).sort((a, b) => b[0] - a[0]);
+              console.log(`FIRSTLOAD files=${rows.length} raw=${rows.reduce((n, r) => n + r[1], 0)} gzip=${rows.reduce((n, r) => n + r[0], 0)} entry=${gz(entry.fileName)}`);
+              for (const r of rows.slice(0, 25)) console.log("CHUNK", ...r);
+              const info: any = {};
+              for (const id of (this as any).getModuleIds()) { const m = (this as any).getModuleInfo(id); info[rel(id)] = { s: m.importedIds.map(rel), d: m.dynamicallyImportedIds.map(rel) }; }
+              writeFileSync("sizes.json", JSON.stringify({ modules: info, chunks: chunks.map((c) => ({ f: c.fileName, first: first.has(c.fileName), gz: gz(c.fileName), raw: c.code.length, imports: c.imports, dyn: c.dynamicImports, m: Object.fromEntries(Object.entries(c.modules).map(([k, v]: any) => [rel(k), v.renderedLength])) })) }));
+            },
+          }] }));
+          TS
+          pnpm exec vite build --config vite.sizes.config.ts > build.log 2>&1; s=$?
+          grep -E '^(FIRSTLOAD|CHUNK)|built in|rror' build.log; [ $s = 0 ] || tail -40 build.log; echo "GATE build exit=$s"; exit $s
+        shell: bash {0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: web-sizes, path: apps/web/sizes.json, retention-days: 5 }
   desktop:
     if: inputs.desktop == 'yes'
     runs-on: ubuntu-24.04
