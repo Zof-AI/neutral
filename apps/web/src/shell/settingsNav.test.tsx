@@ -43,7 +43,7 @@ vi.mock("@/lib/CapabilitiesContext", () => ({
   }),
 }));
 // Admin gating is now mode-agnostic, sourced from `/v1/me` via useIsAdmin
-// (not the accounts-only `/auth/me` useMe hook), so the Admin group appears
+// (not the accounts-only `/auth/me` endpoint), so the Admin group appears
 // under OIDC too.
 vi.mock("@/hooks/useIsAdmin", () => ({
   useIsAdmin: () => mocks.isAdmin,
