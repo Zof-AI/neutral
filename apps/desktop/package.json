@@ -37,7 +37,7 @@
     "@jsquash/webp": "1.5.0",
     "@resvg/resvg-wasm": "2.6.2",
     "electron": "^45.2.1",
-    "electron-builder": "^26.0.0",
+    "electron-builder": "^26.18.0",
     "jsdom": "^29.1.1",
     "playwright": "^1.62.1"
   },
