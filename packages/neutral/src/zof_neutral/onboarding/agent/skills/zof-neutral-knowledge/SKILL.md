@@ -54,7 +54,7 @@ executor:
 
   # Only for type: zof-neutral — pick the harness that runs the loop.
   # One of: claude-native | claude-sdk | codex-native | codex |
-  #         openai-agents | open-responses | pi
+  #         openai-agents | pi
   # config:
   #   harness: claude-native
   #   permission_mode: bypassPermissions   # claude-native headless
@@ -134,7 +134,6 @@ sub-agents; it **requires** a `config.harness`:
 | `claude-sdk` | Claude Agent SDK loop |
 | `codex-native` / `codex` | Codex CLI / harness |
 | `openai-agents` | OpenAI Agents harness (any gateway model) |
-| `open-responses` | OpenResponses-compatible harness |
 | `pi` | Headless multi-model worker (bridged `sys_os_*` tools) |
 
 ## AGENTS.md Format
