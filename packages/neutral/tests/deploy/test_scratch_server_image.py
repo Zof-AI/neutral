@@ -38,7 +38,7 @@ HTTPServer(("127.0.0.1", 9999), H).serve_forever()
 
 
 def compose(*args, timeout=3000):
-    ran = subprocess.run(["docker", "compose", *args], cwd=DOCKER, capture_output=True, text=True, timeout=timeout)
+    ran = subprocess.run(["docker", "compose", *args], cwd=DOCKER, env={n: os.environ[n] for n in ("PATH", "HOME")}, capture_output=True, text=True, timeout=timeout)
     assert ran.returncode == 0, ran.stdout[-3000:] + ran.stderr[-6000:]
     return ran.stdout
 
@@ -95,5 +95,7 @@ def test_server_image():
         assert status["state"] == "connected", status
         assert "can't be read" not in compose("logs", "--no-color", "zof-neutral")
         print("GATE server image connected, restarted, still connected")
+    except urllib.error.HTTPError as error:
+        raise AssertionError(f"{error.url} {error.code} {error.read()!r} " + compose("logs", "--no-color", "zof-neutral")[-5000:]) from None
     finally:
         compose("down", "-v")
