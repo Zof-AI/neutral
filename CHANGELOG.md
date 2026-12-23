@@ -7,6 +7,10 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-23] — 0.29.0: Command policies for the codex agent
+
+Update Codex to 0.154 or later, and update the server and every host together.
+
 ### Upgrade notes
 
 - Codex 0.154 or later is now required, also for Codex in the terminal. Setup
@@ -38,6 +42,17 @@ Unreleased until it ships to `main`.
   ends Codex, and your next message starts a new one or says what to do.
 - A sub-agent that still waited for an approval when the turn ended could keep
   the session busy for up to a day. It is now denied, and its card goes away.
+- The sign-in page shows only sign-in, and says when a server restart signed
+  you out.
+- Someone who can only view a session is told so in plain words, with a
+  pointer to ask its owner for edit access.
+- One damaged entry among waiting approvals no longer stops sessions from
+  opening or being created.
+- The "All sandboxes are busy" card shows its whole message, and goes away
+  once the agent has answered.
+- Resuming a session keeps your message on screen while the sandbox starts.
+- `sandbox docker-check` run inside a server container uses the server's
+  sandbox settings, and never shows a password from the Docker address.
 
 ## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
 
