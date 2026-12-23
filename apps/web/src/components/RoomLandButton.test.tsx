@@ -487,6 +487,18 @@ describe("RoomLandButton", () => {
       expect(landCalls(fetch)).toHaveLength(0);
     });
 
+    it("never offers to connect Zof where it's already connected for tests or @Zof", async () => {
+      mockServer({ ...baseMembers, zof: true }, accepted(), () => Response.json(work));
+      renderButton();
+      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(
+        dialog.getByText("Not checked by Zof. Only conflicts were checked."),
+      ).toBeInTheDocument();
+      expect(dialog.queryByRole("button", { name: "Connect Zof for a full check" })).toBeNull();
+      expect(dialog.getByRole("button", { name: "Land" })).toBeEnabled();
+    });
+
     it("shows the conflict instead of asking for an OK", async () => {
       const sentence = "Nothing landed. Codex and Claude Code both changed app.py lines 3–5.";
       mockServer({ ...baseMembers, zof: false }, accepted(), () =>

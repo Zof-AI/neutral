@@ -1394,7 +1394,7 @@ async def test_land_needs_manage(collaboration, accounts_app, db_uri, monkeypatc
         # The owner passes the permission check and reaches the next refusal, never a 500.
         owner = await client.post(f"{base}/land", headers=cookies["admin"])
         assert owner.status_code == 409, owner.text
-        assert "Zof isn't connected to this room, so Land needs your OK." in owner.text
+        assert "Zof won't check this work, so Land needs your OK." in owner.text
 
 
 async def test_the_owner_previews_then_confirms_a_land_without_zof(
