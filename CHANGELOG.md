@@ -23,6 +23,10 @@ Update Codex to 0.154 or later, and update the server and every host together.
   can't run commands.
 - Update the host as well as the server. Until then, a `codex` session says
   that its commands aren't checked.
+- The `codex` agent can't use interactive prompts any more, such as a Python
+  shell, and its background sub-agents can't run commands between turns. This
+  applies to every `codex` session, with or without a policy. The session says
+  so.
 
 ### Changed
 
@@ -30,9 +34,6 @@ Update Codex to 0.154 or later, and update the server and every host together.
   before each command, file change and tool call, and so do the sub-agents it
   starts. Without an answer, the call doesn't run. On Windows its commands
   still aren't checked, and the session says so.
-- The `codex` agent can't use interactive prompts any more, such as a Python
-  shell, and its background sub-agents can't run commands between turns. The
-  session says so.
 
 ### Fixed
 
