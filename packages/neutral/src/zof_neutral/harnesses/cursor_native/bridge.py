@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import secrets
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -42,7 +43,14 @@ _BRIDGE_CONFIG_FILE = "bridge.json"
 _MCP_CONFIG_FILE = "mcp.json"
 _HOOKS_CONFIG_FILE = "hooks.json"
 #: Module invoked by Zof Neutral's usage ``stop`` hook; marks entries we own.
-_USAGE_HOOK_MODULE = "zof_neutral.harnesses.cursor_native.usage"
+# What comes between the Python and the bridge directory.
+_USAGE_HOOK_ARGS = (
+    "-I",
+    "-m",
+    "zof_neutral.harnesses.cursor_native.usage",
+    "record-usage",
+    "--bridge-dir",
+)
 _MCP_SERVER_NAME = "zof-neutral"
 _CURSOR_AUTO_APPROVE_TOOLS = [
     "list_comments",
@@ -382,18 +390,12 @@ def build_hooks_config(bridge_dir: Path, *, python_executable: str | None = None
     badge). Bakes the absolute ``--bridge-dir`` so the recorder writes where the
     forwarder reads, regardless of the hook's working directory.
     """
-    import shlex
-
     python = python_executable or sys.executable
     command = " ".join(
         shlex.quote(part)
         for part in (
             python,
-            "-I",
-            "-m",
-            _USAGE_HOOK_MODULE,
-            "record-usage",
-            "--bridge-dir",
+            *_USAGE_HOOK_ARGS,
             str(bridge_dir),
         )
     )
@@ -423,7 +425,11 @@ def _is_zof_neutral_usage_hook(entry: object) -> bool:
     """
     if not isinstance(entry, dict):
         return False
-    return _USAGE_HOOK_MODULE in str(entry.get("command", ""))
+    try:
+        argv = shlex.split(str(entry.get("command", "")))
+    except ValueError:
+        return False
+    return tuple(argv[1:-1]) == _USAGE_HOOK_ARGS
 
 
 def write_hooks_config(

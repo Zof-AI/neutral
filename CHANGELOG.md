@@ -7,6 +7,54 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-23] — 0.29.0: Command policies for the codex agent
+
+Update Codex to 0.154 or later, and update the server and every host together.
+
+### Upgrade notes
+
+- Codex 0.154 or later is now required, also for Codex in the terminal. Setup
+  asks to update an older one. The `codex` agent doesn't start with it, and says
+  which version it found.
+- While a policy applies to a `codex` session, your own Codex hooks that run
+  before a tool are off, because they could change a command after it was
+  checked. The session says so. Without a policy they run as before.
+- If your organization requires such hooks, `codex` sessions with a policy
+  can't run commands.
+- Update the host as well as the server. Until then, a `codex` session says
+  that its commands aren't checked.
+- The `codex` agent can't use interactive prompts any more, such as a Python
+  shell, and its background sub-agents can't run commands between turns. This
+  applies to every `codex` session, with or without a policy. The session says
+  so.
+
+### Changed
+
+- Command policies now apply to the `codex` agent. It checks with Neutral
+  before each command, file change and tool call, and so do the sub-agents it
+  starts. Without an answer, the call doesn't run. On Windows its commands
+  still aren't checked, and the session says so.
+
+### Fixed
+
+- When Neutral cleans up after a Codex terminal that didn't close, it stops only
+  processes it recorded starting, never one that merely has a similar command.
+- If Neutral can't close Codex after stopping it for an unchecked command, it
+  ends Codex, and your next message starts a new one or says what to do.
+- A sub-agent that still waited for an approval when the turn ended could keep
+  the session busy for up to a day. It is now denied, and its card goes away.
+- The sign-in page shows only sign-in, and says when a server restart signed
+  you out.
+- Someone who can only view a session is told so in plain words, with a
+  pointer to ask its owner for edit access.
+- One damaged entry among waiting approvals no longer stops sessions from
+  opening or being created.
+- The "All sandboxes are busy" card shows its whole message, and goes away
+  once the agent has answered.
+- Resuming a session keeps your message on screen while the sandbox starts.
+- `sandbox docker-check` run inside a server container uses the server's
+  sandbox settings, and never shows a password from the Docker address.
+
 ## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
 
 Update the server and every host together: the command policies need both.

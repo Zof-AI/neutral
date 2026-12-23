@@ -7868,6 +7868,7 @@ def create_runner_app(
             _response_data: _JsonObject = {}
             _terminal_response_type: str | None = None
             _dispatch_tasks: list[_asyncio.Task[object]] = []
+            _policy_tasks: list[_asyncio.Task[None]] = []
             _stream_failed_error: _JsonObject | None = None
             # A sign-in refusal kept from the chat while its message waits to be resent.
             _held_refusal: _JsonObject | None = None
@@ -7886,6 +7887,12 @@ def create_runner_app(
             async def _finish_harness_stream() -> _JsonObject | None:
                 """Settle the owned outcome after stream close and pending dispatches."""
                 nonlocal _held_refusal
+                if _policy_tasks:
+                    # The turn no longer waits for these. Hanging up withdraws their cards.
+                    _, _unanswered = await _asyncio.wait(_policy_tasks, timeout=1.0)
+                    for _policy_task in _unanswered:
+                        _policy_task.cancel()
+                    await _asyncio.gather(*_policy_tasks, return_exceptions=True)
                 if _dispatch_tasks:
                     await _asyncio.gather(*_dispatch_tasks, return_exceptions=True)
                 if not _owns_live_turn():
@@ -8428,7 +8435,7 @@ def create_runner_app(
                                     _eval_id = event.get("evaluation_id", "")
                                     _eval_phase = event.get("phase", "")
                                     _eval_data = event.get("data") or {}
-                                    _dispatch_tasks.append(
+                                    _policy_tasks.append(
                                         _asyncio.create_task(
                                             _evaluate_policy_via_zof_neutral(
                                                 server_client=server_client,

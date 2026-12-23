@@ -1389,6 +1389,38 @@ describe("AssistantBubble error retry", () => {
   });
 });
 
+describe("resuming a session that never got its message", () => {
+  it("shows the message as waiting while the sandbox starts", async () => {
+    const content = [{ type: "input_text" as const, text: "Summarize the open PRs" }];
+    useChatStore.setState({
+      failedInputs: [{ pendingId: "pending_first", content }],
+      pendingUserMessages: [],
+    });
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? jsonResponse({ queued: true, recovered: true, recovery: "sandbox_starting" })
+        : jsonResponse({
+            id: "conv_retry",
+            agent_id: "agent_xyz",
+            status: "launching",
+            created_at: 0,
+            items: [],
+            labels: { "zof_neutral.startup": "pending" },
+            pending_inputs: [{ pending_id: "pending_first", content }],
+            failed_inputs: [],
+          }),
+    );
+    render(<BubbleView bubble={errorBubble("sandbox_at_capacity")} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume session" }));
+
+    await waitFor(() => expect(useChatStore.getState().failedInputs).toEqual([]));
+    expect(useChatStore.getState().pendingUserMessages).toMatchObject([
+      { tempId: "pending_first", content, replayed: true },
+    ]);
+  });
+});
+
 describe("AssistantBubble error-only role", () => {
   // The reconnect journey counts [data-role="assistant"] bubbles as Claude
   // replies. An undelivered-message notice is a standalone error item with no
@@ -1717,6 +1749,38 @@ describe("AssistantBubble read aloud", () => {
     expect((speak.mock.calls[0]![0] as { text: string }).text).toBe("Findings A bold claim.");
     act(() => stopReadAloud());
     vi.unstubAllGlobals();
+  });
+});
+
+describe("a start failure the session got past", () => {
+  const reply: Bubble = {
+    ...errorBubble(),
+    responseId: "resp_reply",
+    stableId: "reply",
+    lifecycle: "completed",
+    items: [{ kind: "text", itemId: "reply", text: "Done.", final: true }],
+  };
+  const user: Bubble = { kind: "user", itemId: "user_1", content: [] };
+  const shown = (committed: Bubble[], failed: PendingInput[] = []) =>
+    withUncommittedUserBubbles(committed, [], failed, null);
+  const busy = errorBubble("sandbox_at_capacity");
+
+  it("is gone once the agent has answered", () => {
+    expect(shown([busy, user, reply])).toEqual([user, reply]);
+  });
+
+  it("stays while nothing has answered, or a message is still undelivered", () => {
+    const current = [reply, user, busy];
+    expect(shown(current)).toBe(current);
+    const waiting = [busy, user];
+    expect(shown(waiting)).toBe(waiting);
+    const lost = { pendingId: "pending_first", content: [] };
+    expect(shown([busy, user, reply], [lost])).toContain(busy);
+  });
+
+  it("leaves other errors in the history", () => {
+    const committed = [errorBubble("startup_input_failed"), user, reply];
+    expect(shown(committed)).toBe(committed);
   });
 });
 

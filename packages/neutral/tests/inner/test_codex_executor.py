@@ -1715,7 +1715,7 @@ class TestCodexExecutor(unittest.TestCase):
             )
             executor._session_states["s1"] = state
 
-            with self.assertRaisesRegex(RuntimeError, "cleanup is incomplete"):
+            with self.assertRaisesRegex(RuntimeError, "couldn't close the previous Codex"):
                 await executor._ensure_app_session(
                     "s1",
                     state,

@@ -112,7 +112,13 @@ import { getCurrentAuthorId, getCurrentUserId } from "@/lib/identity";
 import { TERMINAL_PROMPT_BLOCKED_ON } from "@/lib/events";
 import { QueryClientContext } from "@tanstack/react-query";
 import { ApiError, continueFailedTurn, retrySession } from "@/lib/sessionsApi";
-import { useChatStore, withoutFailedInputs, type PendingUserMessage } from "@/store/chatStore";
+import { SANDBOXES_BUSY_MESSAGE } from "@/lib/sandboxStatus";
+import {
+  refreshFailedInputs,
+  useChatStore,
+  withoutFailedInputs,
+  type PendingUserMessage,
+} from "@/store/chatStore";
 import { conversationRegistry } from "@/store/conversationRegistry";
 import { supersedePlanStop } from "@/store/planStops";
 import { ZofCheckAction, ZofResultMessage } from "./ZofCheckAction";
@@ -380,6 +386,32 @@ function isStartupFailureBubble(bubble: Bubble): boolean {
   );
 }
 
+// The server titles a failed sandbox launch this way; its code also covers other notices.
+const LAUNCH_FAILED_TITLE = "Sandbox launch failed";
+
+function isStartFailure(item: RenderItem): boolean {
+  if (item.kind !== "error" || item.relatedErrors) return false;
+  return (
+    item.code === "sandbox_at_capacity" ||
+    item.message === SANDBOXES_BUSY_MESSAGE ||
+    item.title === LAUNCH_FAILED_TITLE
+  );
+}
+
+/** Drop the sandbox start failures the agent has since answered past, which no longer hold. */
+function withoutResolvedStartFailures(committed: Bubble[]): Bubble[] {
+  const answered = committed.findLastIndex(
+    (bubble) =>
+      bubble.kind === "assistant" &&
+      bubble.items.some((item) => item.kind === "text" || item.kind === "tool"),
+  );
+  const resolved = (bubble: Bubble, index: number) =>
+    index < answered && bubble.kind === "assistant" && bubble.items.every(isStartFailure);
+  return committed.some(resolved)
+    ? committed.filter((bubble, index) => !resolved(bubble, index))
+    : committed;
+}
+
 interface BubbleSpan {
   first: number;
   last: number;
@@ -525,7 +557,8 @@ export function withUncommittedUserBubbles(
   loadedItemIds?: string[],
 ): Bubble[] {
   const withUndelivered = placeUndeliveredBubbles(
-    committed,
+    // An undelivered message still needs its reason beside it.
+    failedInputs.length > 0 ? committed : withoutResolvedStartFailures(committed),
     failedInputs,
     selfAuthor,
     loadedItemIds,
@@ -1775,6 +1808,8 @@ function AssistantBubble({
         if (!result.recovered) {
           throw new Error("The session is already connected; no recovery was performed");
         }
+        // The undelivered message now waits for the sandbox, so show it as sending.
+        if (result.queued) void refreshFailedInputs(conversationId);
       } catch (error) {
         // Resume can seal a lost side chat; refresh its read-only state immediately.
         if (error instanceof ApiError && error.code === "conflict") {

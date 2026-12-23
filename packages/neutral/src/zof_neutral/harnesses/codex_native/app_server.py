@@ -84,6 +84,7 @@ from zof_neutral.harnesses.codex_native.process_registry import (
     codex_native_process_alive_for_state_dir,
     codex_native_session_tag_cmdline_arg,
     reconcile_codex_native_process_registry,
+    record_codex_native_process_members,
     register_codex_native_process,
     unregister_codex_native_process,
 )
@@ -99,7 +100,6 @@ from zof_neutral.harnesses.codex_native.timeouts import (
 from zof_neutral.inner import _proc
 from zof_neutral.inner._subprocess_lifecycle import subprocess_exited
 from zof_neutral.inner.codex_executor import (
-    _CODEX_ROUTER_HOOK_MODULE,
     CODEX_PROVIDER_KEY_ENV,
     _clean_codex_env,
     _codex_cli_version,
@@ -111,6 +111,7 @@ from zof_neutral.inner.codex_executor import (
     _populate_codex_home_config,
     _provider_codex_config_overrides,
     codex_extended_catalog_requested,
+    codex_hook_commands,
     codex_minimal_config_requested,
     codex_router_bridge_dir,
     codex_router_hooks_settings,
@@ -205,6 +206,10 @@ _POLICY_HOOK_TIMEOUT_SECONDS = 86400
 _TRUSTED_HOOK_STATUSES = frozenset({"trusted", "managed"})
 # ``hooks/list`` source of a hook from a workspace ``.codex`` folder.
 _PROJECT_HOOK_SOURCE = "project"
+# Hooks from the ``hooks.json`` in the session's Codex home, where Neutral writes its own.
+_HOME_HOOK_SOURCE = "user"
+# Hooks given with ``-c`` when Neutral starts Codex.
+_FLAG_HOOK_SOURCE = "sessionFlags"
 # Minimum codex CLI version whose ``hooks/list`` returns the
 # ``currentHash`` / ``trustStatus`` fields the trust handshake needs.
 # Below this codex never exposes those fields, so the policy hook can
@@ -2656,6 +2661,7 @@ class CodexNativeAppServer:
     listen_url: str | None = None
     proc: asyncio.subprocess.Process | None = None
     stderr_task: asyncio.Task[None] | None = None
+    record_members_task: asyncio.Task[None] | None = None
     recent_stderr: list[str] | None = None
     policy_hook_disabled_reason: str | None = None
     policy_notice_pending: bool = False
@@ -2668,6 +2674,8 @@ class CodexNativeAppServer:
     trust_project: bool = False
     trust_all_hooks: bool = False
     router_hooks_registered: bool = False
+    policy_hook_commands: frozenset[str] = frozenset()
+    router_hook_commands: frozenset[str] = frozenset()
     reconcile_process_registry: bool = True
     config_profile: str | None = None
     session_id: str | None = None
@@ -2941,7 +2949,7 @@ class CodexNativeAppServer:
             # needs go in the bridge dir's policy_hook.json; without
             # ap_server_url the hook is still registered + trusted but
             # no-ops.
-            _write_codex_policy_hooks_file(
+            self.policy_hook_commands, self.router_hook_commands = _write_codex_policy_hooks_file(
                 self.codex_home,
                 self.bridge_dir,
                 self.python_executable,
@@ -3271,14 +3279,18 @@ class CodexNativeAppServer:
         try:
             if owns_client:
                 await client.connect()
-            await trust_native_policy_hooks(client, cwd=str(self.cwd))
-            # Routing hooks live in the same generated file but under a
-            # different module, so they need their own trust pass. Best
+            await trust_native_policy_hooks(
+                client, cwd=str(self.cwd), commands=self.policy_hook_commands
+            )
+            # Routing hooks live in the same generated file but run another
+            # command, so they need their own trust pass. Best
             # effort: a routing-trust failure must not disable the policy
             # gate, so it is logged instead of raised.
             if self.router_hooks_registered:
                 try:
-                    await trust_codex_router_hooks(client.request, cwd=str(self.cwd))
+                    await trust_codex_router_hooks(
+                        client.request, cwd=str(self.cwd), commands=self.router_hook_commands
+                    )
                 except Exception:
                     _logger.warning(
                         "codex subagent-routing hook trust failed; routing will not be enforced",
@@ -3387,6 +3399,8 @@ class CodexNativeAppServer:
 
         :returns: None.
         """
+        if self.record_members_task is not None:
+            await asyncio.wait({self.record_members_task}, timeout=1.0)
         if self.proc is not None and self.proc.returncode is None:
             _terminate_process_tree(self.proc)
             try:
@@ -3413,6 +3427,7 @@ class CodexNativeAppServer:
                 diagnostics, self._stderr_diagnostics = self._stderr_diagnostics, None
                 self.proc = None
                 self.stderr_task = None
+                self.record_members_task = None
                 self.process_registry_tag = None
                 self.process_owner_lock = None
                 if diagnostics is not None:
@@ -3470,6 +3485,13 @@ class CodexNativeAppServer:
                     )
                 async with asyncio.timeout_at(deadline):
                     await client.connect()
+                if self.process_registry_tag is not None and self.process_owner_lock is not None:
+                    # In the background, as listing processes would delay the terminal.
+                    self.record_members_task = asyncio.create_task(
+                        asyncio.to_thread(
+                            record_codex_native_process_members, self.process_registry_tag
+                        )
+                    )
                 return client
             except asyncio.CancelledError:
                 if client is not None:
@@ -3674,14 +3696,11 @@ def _codex_route_turn_hook(bridge_dir: Path, python_executable: str | None) -> _
     """
     Build the ``UserPromptSubmit`` entry for first-message model routing.
 
-    A second command alongside the policy gate rather than a module of its
-    own: codex trusts hooks by command, and the trust pass filters on
-    :data:`_POLICY_HOOK_MODULE`, so keeping the subcommand there rides the
-    existing handshake. It no-ops (exit 0, no output) unless the runner has
-    advertised a ``route-turn`` endpoint and nothing has pinned the
-    session's model yet; when it does route, it blocks the prompt and the
-    runner replays it on the routed model. See
-    :mod:`zof_neutral.runner.turn_routing`.
+    A second command alongside the policy gate, trusted with it. It no-ops
+    (exit 0, no output) unless the runner has advertised a ``route-turn``
+    endpoint and nothing has pinned the session's model yet; when it does
+    route, it blocks the prompt and the runner replays it on the routed model.
+    See :mod:`zof_neutral.runner.turn_routing`.
 
     :param bridge_dir: Native Codex bridge directory, holding both the
         endpoint advertisement and the marker file.
@@ -3718,7 +3737,7 @@ def _write_codex_policy_hooks_file(
     router_session_id: str | None = None,
     user_hooks_source: Path | None = None,
     turn_routing: bool = False,
-) -> None:
+) -> tuple[frozenset[str], frozenset[str]]:
     """
     Write ``hooks.json`` into the private CODEX_HOME (atomically).
 
@@ -3740,44 +3759,25 @@ def _write_codex_policy_hooks_file(
     :param turn_routing: ``True`` when the session launched with Smart Routing
         on, which registers the ``UserPromptSubmit`` first-message routing
         hook.
-    :returns: None.
+    :returns: The commands of the policy hooks and of the routing hooks.
     """
-    payloads: list[Mapping[str, object]] = [
-        _codex_policy_hooks_settings(bridge_dir, python_executable, turn_routing=turn_routing)
-    ]
+    policy = _codex_policy_hooks_settings(bridge_dir, python_executable, turn_routing=turn_routing)
+    payloads: list[Mapping[str, object]] = [policy]
+    router: Mapping[str, object] = {}
     if router_bridge_dir is not None:
-        payloads.append(
-            codex_router_hooks_settings(
-                router_bridge_dir,
-                session_id=router_session_id,
-                harness="codex-native",
-                python_executable=python_executable,
-            )
+        router = codex_router_hooks_settings(
+            router_bridge_dir,
+            session_id=router_session_id,
+            harness="codex-native",
+            python_executable=python_executable,
         )
+        payloads.append(router)
     _ = write_codex_hooks_file(codex_home, payloads, user_hooks_source=user_hooks_source)
+    return codex_hook_commands(policy), codex_hook_commands(router)
 
 
-def _our_hooks_from_list(listed: _JsonObject, cwd: str, module: str | None) -> list[_JsonObject]:
-    """
-    Extract the hooks for *cwd*, optionally only those running *module*.
-
-    Filtering by module keeps a trust step from ever touching hooks the
-    user's own ``hooks.json`` contributed to the merged file. Our hooks live
-    in the private ``CODEX_HOME``, so a workspace (``project``) hook whose
-    command merely names *module* is never one of them. Pass
-    ``module=None`` to return every hook for *cwd* (used by the
-    runner-owned trust-all pass, which deliberately covers user hooks —
-    see :func:`trust_all_codex_hooks`).
-
-    :param listed: Parsed ``hooks/list`` response envelope, with
-        ``result.data`` a list of ``{cwd, hooks: [...]}`` entries.
-    :param cwd: The cwd whose hook set to read, e.g.
-        ``"/home/user/repo"``.
-    :param module: Hook-script module marker to filter on, e.g.
-        ``"zof_neutral.harnesses.codex_native.hook"``; ``None`` returns all hooks.
-    :returns: The matching hook metadata dicts (possibly empty), each
-        with ``key``, ``currentHash``, ``trustStatus``.
-    """
+def _hooks_from_list(listed: _JsonObject, cwd: str) -> list[_JsonObject]:
+    """Return every hook for *cwd* in a ``hooks/list`` response, whoever's it is."""
     result = _string_object_dict(listed.get("result"))
     if result is None:
         result = listed
@@ -3786,34 +3786,29 @@ def _our_hooks_from_list(listed: _JsonObject, cwd: str, module: str | None) -> l
         entry = _string_object_dict(raw_entry)
         if entry is not None and entry.get("cwd") == cwd:
             hooks = _object_list(entry.get("hooks")) or []
-            return [
-                hook
-                for raw_hook in hooks
-                if (hook := _string_object_dict(raw_hook)) is not None
-                and (
-                    module is None
-                    or (
-                        module in str(hook.get("command", ""))
-                        and hook.get("source") != _PROJECT_HOOK_SOURCE
-                    )
-                )
-            ]
+            return [hook for raw in hooks if (hook := _string_object_dict(raw)) is not None]
     return []
 
 
-def _our_policy_hooks_from_list(listed: _JsonObject, cwd: str) -> list[_JsonObject]:
+def _is_ours(hook: _JsonObject, commands: Collection[str], source: str) -> bool:
     """
-    Extract *our* policy hooks for *cwd* from a ``hooks/list`` response.
+    Whether Neutral registered *hook* for this session.
 
-    :param listed: Parsed ``hooks/list`` response envelope.
-    :param cwd: The cwd whose hook set to read, e.g.
-        ``"/home/user/repo"``.
-    :returns: The matching Zof Neutral policy-hook metadata dicts.
+    :param commands: The exact commands Neutral built. Anything else, even one that names the
+        same script, is someone else's.
+    :param source: Where Neutral registered them, as Codex calls it.
     """
-    return _our_hooks_from_list(listed, cwd, _POLICY_HOOK_MODULE)
+    return hook.get("source") == source and hook.get("command") in commands
 
 
-def _hooks_list_diagnostics(listed: _JsonObject, cwd: str) -> str:
+def _our_hooks_from_list(
+    listed: _JsonObject, cwd: str, commands: Collection[str], source: str = _HOME_HOOK_SOURCE
+) -> list[_JsonObject]:
+    """Return the hooks for *cwd* that Neutral registered; see :func:`_is_ours`."""
+    return [hook for hook in _hooks_from_list(listed, cwd) if _is_ours(hook, commands, source)]
+
+
+def _hooks_list_diagnostics(listed: _JsonObject, cwd: str, commands: Collection[str]) -> str:
     """
     Summarize a ``hooks/list`` response for a discovery-failure error.
 
@@ -3826,12 +3821,12 @@ def _hooks_list_diagnostics(listed: _JsonObject, cwd: str) -> str:
       and codex fell back to defaults;
     - **cwd mismatch** — entries came back but none for the queried
       *cwd*;
-    - **module mismatch** — an entry matched but no hook command
-      references :data:`_POLICY_HOOK_MODULE` (e.g. a stale / renamed
-      module from an out-of-date install).
+    - **command mismatch** — an entry matched but none of its hooks runs
+      one of *commands*.
 
     :param listed: Parsed ``hooks/list`` response envelope.
     :param cwd: The cwd that was queried, e.g. ``"/home/user/repo"``.
+    :param commands: The commands Neutral registered.
     :returns: A one-line diagnostic, e.g.
         ``"hooks/list returned no hooks (codex loaded none — likely an "
         "invalid per-session config.toml)"``.
@@ -3854,7 +3849,7 @@ def _hooks_list_diagnostics(listed: _JsonObject, cwd: str) -> str:
             1
             for raw_hook in hooks
             if (hook := _string_object_dict(raw_hook)) is not None
-            and _POLICY_HOOK_MODULE in str(hook.get("command", ""))
+            and _is_ours(hook, commands, _HOME_HOOK_SOURCE)
         )
         parts.append(f"cwd={entry.get('cwd')!r}: {len(hooks)} hook(s), {ours} ours")
     prefix = "" if matched_cwd else f"no entry matched queried cwd {cwd!r}; "
@@ -3933,7 +3928,9 @@ async def _persist_hook_trust(
     )
 
 
-async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list[str]:
+async def trust_codex_router_hooks(
+    request: CodexRequestFn, *, cwd: str, commands: Collection[str]
+) -> list[str]:
     """
     Trust the generated subagent-routing hooks so codex runs them.
 
@@ -3943,8 +3940,8 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
     ``exec`` paths, not this one), so the handshake is the only way in.
 
     The routing gate (``PreToolUse`` on the spawn tool) lives in the same
-    generated ``hooks.json`` as the policy hook but under a different
-    module, so the policy trust pass leaves it ``untrusted``. Same
+    generated ``hooks.json`` as the policy hook but runs another
+    command, so the policy trust pass leaves it ``untrusted``. Same
     ``hooks/list`` → ``config/batchWrite`` flow, but best-effort: a
     routing-trust failure must not disable policy enforcement, so it is
     reported instead of raised.
@@ -3953,16 +3950,17 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
         ``client.request`` (or the SDK executor's ``_request``).
     :param cwd: The session cwd the hooks are scoped to, e.g.
         ``"/home/user/repo"``.
+    :param commands: The exact routing commands registered for this session.
     :returns: Keys of routing hooks still untrusted afterwards; empty when
         every routing hook is trusted (or none are registered).
     """
     listed = await request("hooks/list", {"cwds": [cwd]})
-    ours = _our_hooks_from_list(listed, cwd, _CODEX_ROUTER_HOOK_MODULE)
+    ours = _our_hooks_from_list(listed, cwd, commands)
     if not ours:
         _logger.info(
             "codex subagent-routing hooks: none discovered for cwd %s (%s)",
             cwd,
-            _hooks_list_diagnostics(listed, cwd),
+            _hooks_list_diagnostics(listed, cwd, commands),
         )
         return []
     untrusted = [h for h in ours if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES]
@@ -3975,7 +3973,7 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
     relisted = await request("hooks/list", {"cwds": [cwd]})
     still_untrusted = [
         h
-        for h in _our_hooks_from_list(relisted, cwd, _CODEX_ROUTER_HOOK_MODULE)
+        for h in _our_hooks_from_list(relisted, cwd, commands)
         if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES
     ]
     if still_untrusted:
@@ -3992,6 +3990,60 @@ async def trust_codex_router_hooks(request: CodexRequestFn, *, cwd: str) -> list
         ", ".join(sorted(str(h.get("eventName")) for h in ours)),
     )
     return []
+
+
+async def trust_policy_gate_hook(request: CodexRequestFn, *, cwd: str, command: str) -> bool:
+    """
+    Trust the SDK harness's policy hook, which Neutral registered as *command*.
+
+    :returns: Whether Codex will run it.
+    """
+    listed = await request("hooks/list", {"cwds": [cwd]})
+    ours = _our_hooks_from_list(listed, cwd, {command}, _FLAG_HOOK_SOURCE)
+    await _persist_hook_trust(request, ours)
+    relisted = await request("hooks/list", {"cwds": [cwd]})
+    return any(
+        hook.get("trustStatus") in _TRUSTED_HOOK_STATUSES and hook.get("enabled") is not False
+        for hook in _our_hooks_from_list(relisted, cwd, {command}, _FLAG_HOOK_SOURCE)
+    )
+
+
+async def other_pre_tool_hooks(
+    request: CodexRequestFn, *, cwd: str, command: str, router_commands: Collection[str]
+) -> tuple[set[str], set[str]]:
+    """
+    Find the hooks that Codex runs before a tool.
+
+    :param command: The SDK harness's policy hook.
+    :param router_commands: The routing hooks of this session.
+    :returns: The keys of those that aren't Neutral's, and of Neutral's own.
+    """
+    listed = await request("hooks/list", {"cwds": [cwd]})
+    neutral = {
+        str(hook.get("key"))
+        for hook in (
+            *_our_hooks_from_list(listed, cwd, {command}, _FLAG_HOOK_SOURCE),
+            *_our_hooks_from_list(listed, cwd, router_commands),
+        )
+    }
+    others = {
+        str(hook.get("key"))
+        for hook in _hooks_from_list(listed, cwd)
+        if hook.get("eventName") == "preToolUse"
+        and hook.get("enabled") is not False
+        and hook.get("trustStatus") in _TRUSTED_HOOK_STATUSES
+    }
+    return others - neutral, neutral
+
+
+async def turn_off_hooks(request: CodexRequestFn, keys: Iterable[str]) -> None:
+    """Turn off the hooks with these *keys* in the session's own Codex home."""
+    edit = {
+        "keyPath": "hooks.state",
+        "mergeStrategy": "upsert",
+        "value": {key: {"enabled": False} for key in keys},
+    }
+    await request("config/batchWrite", {"edits": [edit], "reloadUserConfig": True})
 
 
 async def trust_all_codex_hooks(
@@ -4048,7 +4100,7 @@ async def trust_all_codex_hooks(
         return hook.get("trustStatus") not in _TRUSTED_HOOK_STATUSES
 
     listed = await request("hooks/list", {"cwds": [cwd]})
-    pending = [h for h in _our_hooks_from_list(listed, cwd, None) if _unsettled(h)]
+    pending = [h for h in _hooks_from_list(listed, cwd) if _unsettled(h)]
     if not pending:
         return []
     await _persist_hook_trust(
@@ -4057,14 +4109,16 @@ async def trust_all_codex_hooks(
         disabled=[h for h in pending if _is_project(h)],
     )
     relisted = await request("hooks/list", {"cwds": [cwd]})
-    still_unsettled = [h for h in _our_hooks_from_list(relisted, cwd, None) if _unsettled(h)]
+    still_unsettled = [h for h in _hooks_from_list(relisted, cwd) if _unsettled(h)]
     if still_unsettled:
         return [str(h.get("key")) for h in still_unsettled]
     _logger.info("codex hook trust-all: settled %d hook(s) for cwd %s", len(pending), cwd)
     return []
 
 
-async def trust_native_policy_hooks(client: CodexAppServerClient, *, cwd: str) -> None:
+async def trust_native_policy_hooks(
+    client: CodexAppServerClient, *, cwd: str, commands: Collection[str]
+) -> None:
     """
     Trust the Zof Neutral policy hook so codex actually runs it.
 
@@ -4077,6 +4131,7 @@ async def trust_native_policy_hooks(client: CodexAppServerClient, *, cwd: str) -
     :param client: A connected Codex app-server client.
     :param cwd: The session cwd the hooks are scoped to, e.g.
         ``"/home/user/repo"``.
+    :param commands: The exact policy commands registered for this session.
     :returns: None.
     :raises RuntimeError: If no Zof Neutral hook is discovered (it was
         not registered or not loaded) or if a hook remains untrusted
@@ -4084,12 +4139,12 @@ async def trust_native_policy_hooks(client: CodexAppServerClient, *, cwd: str) -
         gate, so it must fail loud.
     """
     listed = await client.request("hooks/list", {"cwds": [cwd]})
-    ours = _our_policy_hooks_from_list(listed, cwd)
+    ours = _our_hooks_from_list(listed, cwd, commands)
     if not ours:
         raise RuntimeError(
             f"Zof Neutral policy hook was not discovered for cwd {cwd!r}; "
             "tool-call policy enforcement would silently not run. "
-            f"{_hooks_list_diagnostics(listed, cwd)}."
+            f"{_hooks_list_diagnostics(listed, cwd, commands)}."
         )
     untrusted = [h for h in ours if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES]
     if not untrusted:
@@ -4098,7 +4153,7 @@ async def trust_native_policy_hooks(client: CodexAppServerClient, *, cwd: str) -
     relisted = await client.request("hooks/list", {"cwds": [cwd]})
     still_untrusted = [
         h
-        for h in _our_policy_hooks_from_list(relisted, cwd)
+        for h in _our_hooks_from_list(relisted, cwd, commands)
         if h.get("trustStatus") not in _TRUSTED_HOOK_STATUSES
     ]
     if still_untrusted:

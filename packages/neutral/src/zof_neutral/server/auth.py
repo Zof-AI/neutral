@@ -753,6 +753,26 @@ class UnifiedAuthProvider(AuthProvider):
             return True
         return isinstance(grant_id, str) and not self._grant_revoked(grant_id)
 
+    def ended_by_restart(self, request: HTTPConnection) -> bool:
+        """Whether only a server restart ended the browser sign-in *request* carries.
+
+        An expired, forged or revoked sign-in is not, so the answer reveals no account.
+        """
+        import jwt
+
+        from zof_neutral.server import browser_session_key
+
+        credential = self._credential(request)
+        if credential is None:
+            return False
+        token, secret = credential
+        try:
+            claims = jwt.decode(token, secret, algorithms=["HS256"])
+        except jwt.InvalidTokenError:
+            return False
+        # Sign-in refused such a cookie before reading the account, so this is the one read.
+        return browser_session_key.ended_by_restart(claims) and self.still_signed_in(request)
+
     def _check_cookie(self, request: HTTPConnection) -> str | None:
         """Validate the session cookie or Bearer token and return the
         user ID.

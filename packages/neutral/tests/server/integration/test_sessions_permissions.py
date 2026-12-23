@@ -2511,6 +2511,7 @@ async def test_patch_session_requires_edit_access(
     error_msg = resp.json()["error"]["message"]
     assert "owner" in error_msg.lower(), "403 message should mention owner requirement."
     assert f"--fork {session_id}" in error_msg, "403 message should suggest the fork CLI command."
+    assert error_msg.count(session_id) == 1, "Only the command to run needs the id."
 
 
 @pytest.mark.parametrize(

@@ -310,10 +310,11 @@ def create_session_policies_router(
         :param session_id: The session to query, e.g.
             ``"conv_abc123"``.
         :returns: ``{"object": "list", "data": [...], "command_check": ...}``.
-            ``command_check`` is ``null`` when policies see every command
-            before it runs. Otherwise ``policy_notice`` says what a policy
-            on commands can't do here, and ``session_notice`` says it for
-            the session, ``null`` unless one is in force.
+            ``command_check`` is ``null`` when there is nothing to say.
+            Otherwise ``policy_notice`` says what a policy on commands can't
+            do here, and ``session_notice`` says it for the policies in
+            force, and what an agent can't do because it is checked. Either
+            may be ``null``.
         :raises ZofNeutralError: 401/403 if the user lacks read
             permission, 404 if the session is not found.
         """

@@ -410,7 +410,10 @@ class TestHooksConfig:
             "version": 1,
             "hooks": {
                 "preToolUse": [{"command": "./scripts/pre-tool-guard.sh"}],
-                "stop": [{"command": "./scripts/notify-done.sh"}],
+                "stop": [
+                    {"command": "./scripts/notify-done.sh"},
+                    {"command": "./log.sh zof_neutral.harnesses.cursor_native.usage"},
+                ],
             },
         }
         path.write_text(json.dumps(pre_existing), encoding="utf-8")
@@ -422,6 +425,7 @@ class TestHooksConfig:
         assert payload["hooks"]["preToolUse"] == [{"command": "./scripts/pre-tool-guard.sh"}]
         stop_commands = [entry["command"] for entry in payload["hooks"]["stop"]]
         assert "./scripts/notify-done.sh" in stop_commands
+        assert "./log.sh zof_neutral.harnesses.cursor_native.usage" in stop_commands
         # ...and Zof Neutral's usage stop hook is registered alongside them.
         assert any(
             "zof_neutral.harnesses.cursor_native.usage" in command for command in stop_commands

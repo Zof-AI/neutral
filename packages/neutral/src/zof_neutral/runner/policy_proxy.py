@@ -117,6 +117,8 @@ async def _evaluate_policy_via_zof_neutral(
         else None
     )
     verdict_data: _JsonObject | None = None
+    # Only the server's clear no counts.
+    policy_applies = True
 
     # Only the runner's own word on the line counts, not the harness's.
     data = {key: value for key, value in data.items() if key != TERMINAL_LINE_KEY}
@@ -157,6 +159,7 @@ async def _evaluate_policy_via_zof_neutral(
             verdict_action = result.get("result", _default_action)
             verdict_reason = result.get("reason")
             verdict_data = result.get("data")
+            policy_applies = result.get("policy_applies") is not False
         else:
             _logger.warning(
                 "AP policy evaluate returned %d for %s; defaulting to %s",
@@ -184,6 +187,8 @@ async def _evaluate_policy_via_zof_neutral(
         verdict_body["reason"] = verdict_reason
     if verdict_data is not None:
         verdict_body["data"] = verdict_data
+    if not policy_applies:
+        verdict_body["policy_applies"] = False
 
     # Retry once on dead-channel / timeout / non-2xx; any unacknowledged verdict
     # eventually calls on_delivery_failure to cancel the wedged turn. Track the

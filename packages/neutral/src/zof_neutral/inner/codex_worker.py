@@ -8,6 +8,7 @@ from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .codex_policy_gate import hook_runtime_roots
 from .credential_proxy import CODEX_GATEWAY_TOKEN_ENV, prepare_credential_proxy_runtime
 from .datamodel import CredentialProxySpec, OSEnvSpec
 from .egress.controller import EgressProxyHandle, apply_egress_env, start_egress_proxy
@@ -131,6 +132,7 @@ def prepare_codex_worker(
     spawn_env_names: Sequence[str],
     signer_readiness: SignerReadiness | None = None,
     worker_env: MutableMapping[str, str] | None = None,
+    policy_socket: Path | None = None,
 ) -> CodexWorkerLaunch:
     """Prepare a contained worker or propagate the containment failure."""
     brokered_gateway = worker_env is not None and worker_env.get(BROKERED_CODEX_ENV) == "1"
@@ -204,6 +206,9 @@ def prepare_codex_worker(
         if skills_dir is not None:
             policy = with_additional_read_roots(policy, [skills_dir])
         policy = with_additional_write_roots(policy, [codex_home])
+        if policy_socket is not None:
+            policy = with_additional_read_roots(policy, hook_runtime_roots())
+            policy = replace(policy, policy_socket_path=str(policy_socket))
         if signer_readiness is not None:
             if signer_readiness.ca_bundle_path.parent != signer_readiness.socket_path.parent:
                 raise ValueError("signer relay and public CA must share one public directory")

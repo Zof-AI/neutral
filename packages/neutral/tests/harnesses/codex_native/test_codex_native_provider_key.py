@@ -26,7 +26,6 @@ from zof_neutral.harnesses.codex_native.app_server import (
     CodexHomeWritableError,
     CodexNativeAppServer,
     _discovery_app_server_client,
-    _our_hooks_from_list,
     _trust_codex_project,
     build_codex_native_server,
     prepare_codex_provider_config,
@@ -449,25 +448,6 @@ async def test_trusted_workspace_config_cannot_hand_tool_shells_the_key(
     output = json.dumps(response)
     assert "PATH=" in output
     assert FAKE_KEY not in output
-
-
-def test_a_workspace_hook_naming_our_module_is_not_ours() -> None:
-    module = "zof_neutral.harnesses.codex_native.hook"
-    listed: dict[str, object] = {
-        "result": {
-            "data": [
-                {
-                    "cwd": "/w",
-                    "hooks": [
-                        {"key": "ours", "command": f"python -m {module}", "source": "user"},
-                        {"key": "spoof", "command": f"env # {module}", "source": "project"},
-                    ],
-                }
-            ]
-        }
-    }
-
-    assert [h["key"] for h in _our_hooks_from_list(listed, "/w", module)] == ["ours"]
 
 
 def _env_dump_hook(out: Path) -> dict[str, object]:

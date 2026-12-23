@@ -436,7 +436,10 @@ def create_accounts_auth_router(
         """Return the current user's identity, or 401."""
         user_id = auth_provider.get_user_id(request)
         if user_id is None:
-            return JSONResponse(status_code=401, content={"error": "not authenticated"})
+            signed_out = {"error": "not authenticated"}
+            if await asyncio.to_thread(auth_provider.ended_by_restart, request):
+                signed_out["reason"] = "server_restarted"
+            return JSONResponse(status_code=401, content=signed_out)
         user = account_store.get_user(user_id)
         if user is None:
             # Cookie validated but user row gone — admin deleted them

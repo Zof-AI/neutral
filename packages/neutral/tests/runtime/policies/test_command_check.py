@@ -57,8 +57,8 @@ def test_every_unchecked_agent_is_named(harness: str) -> None:
     ("harness", "expected"),
     [
         (
-            "codex",
-            "Codex SDK doesn't check with Neutral before running commands, "
+            "kimi",
+            "Kimi SDK doesn't check with Neutral before running commands, "
             "so this policy can't stop them.",
         ),
         ("goose", "This policy applies only when Goose asks permission."),
@@ -88,13 +88,18 @@ def test_several_agents_get_one_line_without_names() -> None:
         return policy_notice_for_all(map(RunningAgent, harnesses))
 
     assert notice("claude-native", "pi") is None
-    assert notice("claude-native", "codex") == policy_notice("codex")
-    assert notice("codex", "goose", "acp") == SEVERAL_AGENTS_NOTICE
+    assert notice("claude-native", "kimi") == policy_notice("kimi")
+    assert notice("kimi", "goose", "acp") == SEVERAL_AGENTS_NOTICE
 
 
 @pytest.mark.parametrize(
     ("harness", "name"),
-    [("codex-native", "Codex"), ("cursor", "Cursor"), ("hermes", "Hermes")],
+    [
+        ("codex", "Codex SDK"),
+        ("codex-native", "Codex"),
+        ("cursor", "Cursor"),
+        ("hermes", "Hermes"),
+    ],
 )
 def test_a_checked_agent_whose_hook_is_off_gets_the_notice(harness: str, name: str) -> None:
     line = f"{name} doesn't check with Neutral before running commands"
@@ -119,18 +124,18 @@ def test_a_hook_that_may_fail_is_not_called_off() -> None:
     ("harnesses", "expected"),
     [
         (
-            ["claude-sdk", "codex", "codex"],
-            "Codex SDK doesn't check with Neutral before running commands, "
+            ["claude-sdk", "kimi", "kimi"],
+            "Kimi SDK doesn't check with Neutral before running commands, "
             "so this policy can't stop them.",
         ),
         (
-            ["codex", "goose-native", "claude-sdk", "kimi"],
-            "Codex SDK, Goose CLI and Kimi SDK don't check with Neutral before running commands, "
-            "so this policy can't stop them.",
+            ["qwen-native", "goose-native", "claude-sdk", "kimi"],
+            "Goose CLI, Kimi SDK and Qwen Code CLI don't check with Neutral before running "
+            "commands, so this policy can't stop them.",
         ),
         (
-            ["codex", "goose"],
-            "Codex SDK doesn't check with Neutral before running commands, "
+            ["kimi", "goose"],
+            "Kimi SDK doesn't check with Neutral before running commands, "
             "so this policy can't stop them. "
             "This policy applies only when Goose asks permission.",
         ),

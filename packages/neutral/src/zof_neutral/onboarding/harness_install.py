@@ -59,7 +59,7 @@ from zof_neutral.harness_availability import (
     HARNESS_VERSION_TOO_LOW,
     HarnessUnavailableReason,
 )
-from zof_neutral.harness_install_spec import HarnessInstallSpec, SetupStep
+from zof_neutral.harness_install_spec import CODEX_MIN_VERSION, HarnessInstallSpec, SetupStep
 from zof_neutral.harnesses.opencode_native.client import (
     OPENCODE_MAX_VERSION_EXCLUSIVE,
     OPENCODE_MIN_VERSION,
@@ -118,12 +118,8 @@ KIRO_KEY = "kiro"
 # - claude: `--mcp-config` (required by the native bridge) introduced long
 #   before 2026-06-01. The first Claude Code release after the cutoff is
 #   2.1.161, so use that as the supported floor.
-# - codex: native policy hook requires >= 0.129.0, but that shipped before
-#   2026-06-01. The first Codex release after the cutoff is 0.137.0. The
-#   subagent-router ``PreToolUse`` hook needs 0.145.0, but that is enforced
-#   where the hook is registered
-#   (``codex_native_app_server._CODEX_ROUTING_HOOK_MIN_VERSION``) so an older
-#   CLI loses only smart-routing spawn gating, not the ability to launch.
+# - codex: ``harness_install_spec.CODEX_MIN_VERSION``, which the ``codex`` agent
+#   also checks when it starts.
 # - cursor: Cursor's CLI uses ``YYYY.MM.DD[-build]`` date versions. Default
 #   to the day after 2026-06-01 so we don't support stale pre-June builds.
 # - kimi: the harness drives Moonshot's ``kimi-code`` CLI (the ``kimi`` binary
@@ -133,7 +129,6 @@ KIRO_KEY = "kiro"
 # - hermes: parent_session_id schema introduced in v0.17.0. Hermes reports a
 #   semver version with the build date alongside it
 #   (``Hermes Agent v0.19.1 (2026.7.30)``), so the floor is that semver.
-_CODEX_MIN_VERSION = "0.137.0"
 _PI_MIN_VERSION = "0.84.2"
 _QWEN_MIN_VERSION = "0.18.1"
 _GOOSE_MIN_VERSION = "1.38.0"
@@ -234,12 +229,7 @@ _HARNESS_INSTALL: dict[str, HarnessInstallSpec] = {
         login_args=("login",),
         logout_args=("logout",),
         status_args=("login", "status"),
-        # The native Codex policy hook requires ``codex >= 0.129.0``;
-        # anything older silently disables tool-call enforcement. Setup
-        # enforces the same floor up-front. Smart Routing's spawn hook wants
-        # 0.145.0, but it is gated at its own registration site so it degrades
-        # to "no spawn gate" instead of blocking every codex launch.
-        min_version=_CODEX_MIN_VERSION,
+        min_version=CODEX_MIN_VERSION,
     ),
     PI_KEY: HarnessInstallSpec(
         "Pi",

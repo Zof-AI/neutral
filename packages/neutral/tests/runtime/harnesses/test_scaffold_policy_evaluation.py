@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from zof_neutral.runtime.harnesses._scaffold import (
+    HarnessApp,
     PolicyVerdictEvent,
     PolicyVerdictPayload,
     TurnContext,
@@ -141,6 +142,26 @@ async def test_cancel_pending_cancels_policy_evaluations(_turn_ctx: TurnContext)
     # The task should raise CancelledError.
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, timeout=2.0)
+
+
+@pytest.mark.asyncio()
+async def test_a_call_still_waiting_when_the_turn_ends_is_denied(
+    _turn_ctx: TurnContext,
+) -> None:
+    """A sub-agent may outlive the turn; its approval can't arrive any more."""
+    ctx = _turn_ctx
+    waiting = asyncio.create_task(ctx.evaluate_policy("poleval_a", "PHASE_TOOL_CALL", {}))
+    await asyncio.sleep(0)
+
+    await HarnessApp()._teardown_turn(ctx, None, None)
+
+    late = ctx.evaluate_policy("poleval_b", "PHASE_TOOL_CALL", {})
+    for verdict in (
+        await asyncio.wait_for(waiting, timeout=2.0),
+        await asyncio.wait_for(late, timeout=2.0),
+    ):
+        assert verdict.action == "POLICY_ACTION_DENY"
+        assert verdict.reason == "The turn ended before this was approved, so it didn't run."
 
 
 @pytest.mark.asyncio()

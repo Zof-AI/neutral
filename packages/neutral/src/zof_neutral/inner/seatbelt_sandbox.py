@@ -1142,6 +1142,11 @@ def _build_profile(
         lines.append(
             f"(allow network-outbound (remote unix-socket (path-literal {_quote(tcp_socket)})))"
         )
+    if policy.policy_socket_path is not None:
+        policy_socket = str(Path(policy.policy_socket_path).resolve(strict=False))
+        lines.append(
+            f"(allow network-outbound (remote unix-socket (path-literal {_quote(policy_socket)})))"
+        )
 
     # ----------------------------------------------------------------
     # AF_UNIX control-socket denials.

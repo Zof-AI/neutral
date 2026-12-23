@@ -4943,7 +4943,7 @@ def register_core_routes(
                 conversation_store,
             ):
                 raise ZofNeutralError(
-                    f"Only the session owner can attach a runner to session {session_id!r}. "
+                    "Only this session's owner can attach a runner to it. "
                     f"To fork this session instead, run: zof-neutral run --fork {session_id}",
                     code=ErrorCode.FORBIDDEN,
                 )

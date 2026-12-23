@@ -18,7 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from zof_neutral.harnesses.codex_native.app_server import _POLICY_HOOK_MODULE, _our_hooks_from_list
+from zof_neutral.harnesses.codex_native.app_server import (
+    _POLICY_HOOK_MODULE,
+    _write_codex_policy_hooks_file,
+)
 from zof_neutral.native.tool_observer_hook import hook_settings, main
 
 _TOKEN = "relay-token"
@@ -289,11 +292,6 @@ def test_reports_a_missing_relay_on_stderr_and_still_exits_0(tmp_path: Path) -> 
 
 
 def test_codex_still_trusts_the_hook(tmp_path: Path) -> None:
-    hook = hook_settings(tmp_path, "/venv/bin/python", _POLICY_HOOK_MODULE)
-    listed = {
-        "result": {"data": [{"cwd": "/w", "hooks": [{"key": "k", "command": hook["command"]}]}]}
-    }
+    ours, _ = _write_codex_policy_hooks_file(tmp_path, tmp_path, "/venv/bin/python")
 
-    assert _our_hooks_from_list(listed, "/w", _POLICY_HOOK_MODULE) == [
-        {"key": "k", "command": hook["command"]}
-    ]
+    assert hook_settings(tmp_path, "/venv/bin/python", _POLICY_HOOK_MODULE)["command"] in ours
