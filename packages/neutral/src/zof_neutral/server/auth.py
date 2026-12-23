@@ -763,14 +763,15 @@ class UnifiedAuthProvider(AuthProvider):
         from zof_neutral.server import browser_session_key
 
         credential = self._credential(request)
-        if credential is None or not self.still_signed_in(request):
+        if credential is None:
             return False
         token, secret = credential
         try:
             claims = jwt.decode(token, secret, algorithms=["HS256"])
         except jwt.InvalidTokenError:
             return False
-        return browser_session_key.ended_by_restart(claims)
+        # Sign-in refused such a cookie before reading the account, so this is the one read.
+        return browser_session_key.ended_by_restart(claims) and self.still_signed_in(request)
 
     def _check_cookie(self, request: HTTPConnection) -> str | None:
         """Validate the session cookie or Bearer token and return the

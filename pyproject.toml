@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zof-neutral"
 # Keep in sync with packages/neutral/src/zof_neutral/version.py's VERSION constant.
-version = "0.28.1.dev0"
+version = "0.29.0.dev0"
 description = "Zof Neutral: declarative agent authoring and runtime framework"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -26,8 +26,8 @@ dependencies = [
     # one version, so a published `zof-neutral==X` must resolve the SDK wheels
     # built alongside it (release-zof-neutral.yml verifies these pins match the
     # release tag). Local/editable installs still resolve via tool.uv.sources.
-    "zof-neutral-client==0.28.1.dev0",
-    "zof-neutral-ui-sdk==0.28.1.dev0",
+    "zof-neutral-client==0.29.0.dev0",
+    "zof-neutral-ui-sdk==0.29.0.dev0",
     "pyyaml>=6.0,<7",
     # OpenClaw stores its wrapped acpx registry as JSON5.
     "json5>=0.10,<1",
@@ -260,7 +260,7 @@ nimble = ["nimble-python>=1.2.0,<2"]
 # (`zof-neutral-client`, `zof-neutral-ui-sdk`) and the sub-package's own
 # `[project].version` in `packages/slack/pyproject.toml`.
 slack = [
-    "zof-neutral-slack==0.28.1.dev0",
+    "zof-neutral-slack==0.29.0.dev0",
 ]
 # PostgreSQL storage backend. The server builds a psycopg engine whenever
 # the database URI is Postgres (``ZOF_NEUTRAL_DATABASE_URI=postgresql+psycopg://…``
