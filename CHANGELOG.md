@@ -7,10 +7,22 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
+
+**Upgrade notes (Docker Compose):**
+
+- The compose file now needs Docker Compose 2.24 or newer.
+- Put Zof and credential-key settings in `deploy/docker/zof.env` (copy
+  `zof.env.example`). Settings you pass from your own override file still apply.
+- Agents can now post Inbox items on Docker servers, as they already could
+  elsewhere. Set `ZOF_NEUTRAL_FEATURES=-user_inbox` to turn that off.
+- With `ZOF_NEUTRAL_CREDENTIAL_CIPHER=local`, back up the key file
+  (`/data/credential-key` by default): without it, saved credentials can't be read.
+
 ### Fixed
 
-- A server run from the Docker image can connect to Zof from the app. It said it
-  needed a credential store key even when one was set.
+- **Connect to Zof** works on a server run from the Docker image. It no longer
+  says it needs a credential store key when one is set.
 - `ZOF_NEUTRAL_CREDENTIAL_CIPHER=local` works in Docker without a key path: the
   key is kept with the server's data. If no lasting folder is known, the server
   says which setting to add instead of starting.
@@ -20,10 +32,6 @@ Unreleased until it ships to `main`.
 - Docker and Databricks logs no longer show the one-time codes used to connect to
   Zof or sign in, and local server logs no longer name a pending Zof connect.
 - If this server has no https address, **Connect to Zof** says which setting to add.
-
-**Upgrade note (Docker Compose):** the compose file now needs Docker Compose 2.24
-or newer. Zof and credential-key settings go in a new optional
-`deploy/docker/zof.env`; settings you pass from your own override file still apply.
 
 ## [2026-12-23] — 0.29.1: docker-check leaves running sandboxes alone
 
