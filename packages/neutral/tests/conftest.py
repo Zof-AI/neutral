@@ -429,6 +429,28 @@ def _restore_package_loggers() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
+def _restore_environ_and_modules() -> Generator[None, None, None]:
+    """Put back os.environ and any module a test dropped, so file order can't change a result.
+
+    In-process CLI runs write os.environ directly, and import tests purge sys.modules; either
+    leaks into a later test on the same worker that reads the env or holds the old module.
+    """
+    environ = dict(os.environ)
+    modules = dict(sys.modules)
+    yield
+    if dict(os.environ) != environ:
+        os.environ.clear()
+        os.environ.update(environ)
+    for name, module in modules.items():
+        if module is None or sys.modules.get(name) is module:
+            continue
+        sys.modules[name] = module
+        parent, _, child = name.rpartition(".")
+        if parent and parent in modules:
+            setattr(modules[parent], child, module)
+
+
+@pytest.fixture(autouse=True)
 def _forget_cached_gh_accounts() -> Generator[None, None, None]:
     """Start and end each test without the PR panel's cached ``gh`` accounts and sign-ins."""
     _forget_gh_accounts_if_loaded()
