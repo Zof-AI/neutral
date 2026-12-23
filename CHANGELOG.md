@@ -9,8 +9,9 @@ Unreleased until it ships to `main`.
 
 ### Upgrade notes
 
-- The `codex` agent now needs Codex 0.154 or later. With an older one it
-  doesn't start, and says which version it found and to update Codex.
+- Codex 0.154 or later is now required, also for Codex in the terminal. Setup
+  asks to update an older one. The `codex` agent doesn't start with it, and says
+  which version it found.
 - While a policy applies to a `codex` session, your own Codex hooks that run
   before a tool are off, because they could change a command after it was
   checked. The session says so. Without a policy they run as before.

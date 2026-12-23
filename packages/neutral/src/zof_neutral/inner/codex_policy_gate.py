@@ -18,6 +18,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol
 
+from packaging.version import Version
+
+from zof_neutral.harness_install_spec import CODEX_MIN_VERSION
 from zof_neutral.inner.codex_policy_gate_hook import UNCHECKED
 from zof_neutral.util.command_check import POLICY_LOOKUP_PHASE
 
@@ -40,7 +43,7 @@ _CODEX_MCP_PREFIX = "mcp__"
 # Codex doesn't ask its hook about text typed into a running command, so that is off.
 CONFIG_OVERRIDES = ("features.hooks=true", "features.unified_exec_tty=false")
 # The first that asks about every command, whatever its other settings say.
-_MIN_VERSION = (0, 154, 0)
+_MIN_VERSION = Version(CODEX_MIN_VERSION).release
 
 
 class OtherHooks(Enum):
@@ -95,8 +98,7 @@ def require_checkable_version(version: tuple[int, int, int] | None) -> None:
         else "Neutral couldn't tell which version of Codex this is"
     )
     raise CodexPolicyGateError(
-        f"{found}, so it didn't start. "
-        f"Update Codex to {'.'.join(map(str, _MIN_VERSION))} or later."
+        f"{found}, so it didn't start. Update Codex to {CODEX_MIN_VERSION} or later."
     )
 
 
@@ -136,13 +138,18 @@ class CodexPolicyGate:
         return _policy_applies(verdict)
 
     @property
-    def config_override(self) -> str:
-        """The ``-c`` value that registers the hook, beside any the user has."""
+    def hook_command(self) -> str:
+        """The command Codex runs, which also tells this hook from everyone else's."""
         python = str(Path(sys.executable))
         hook = shlex.join([python, "-I", "-S", str(HOOK_SCRIPT), str(self.socket_path)])
         # Also says no when Python itself can't start. The user's shell may not be a POSIX one.
         script = f"{hook} || {{ [ $? -eq 2 ] || echo {shlex.quote(UNCHECKED)} >&2; exit 2; }}"
-        command = json.dumps(shlex.join(["/bin/sh", "-c", script]))
+        return shlex.join(["/bin/sh", "-c", script])
+
+    @property
+    def config_override(self) -> str:
+        """The ``-c`` value that registers the hook, beside any the user has."""
+        command = json.dumps(self.hook_command)
         entry = f'{{type="command",command={command},timeout={_HOOK_TIMEOUT_S}}}'
         return f"hooks.PreToolUse=[{{hooks=[{entry}]}}]"
 

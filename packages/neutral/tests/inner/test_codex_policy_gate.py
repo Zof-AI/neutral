@@ -242,6 +242,38 @@ async def test_with_a_policy_no_other_hook_can_change_a_checked_command(codex: _
     assert state == {"mine": {"enabled": False}}
 
 
+_LOOKALIKES = {
+    "user": {"command": "@ours", "source": "user"},
+    "repo": {"command": "@ours", "source": "project"},
+    "plugin": {"command": "@ours", "source": "plugin"},
+    "extra-argument": {"command": "@ours x", "source": "sessionFlags"},
+    "named-as-argument": {
+        "command": "/bin/sh mine.sh codex_policy_gate_hook.py",
+        "source": "user",
+    },
+    "copied-path": {
+        "command": "/usr/bin/python3 /copy/codex_policy_gate_hook.py /tmp/policy.sock",
+        "source": "sessionFlags",
+    },
+    "router-name": {
+        "command": "/bin/sh mine.sh zof_neutral.inner.hook_scripts.codex_router_hook",
+        "source": "user",
+    },
+}
+
+
+@pytest.mark.parametrize("fields", _LOOKALIKES.values(), ids=list(_LOOKALIKES))
+async def test_a_hook_that_only_looks_like_neutrals_is_someone_elses(
+    codex: _Codex, fields: dict[str, str]
+) -> None:
+    outcomes, _ = await codex.turn(_policies(True), _LS, hooks=(_hook(**fields),))
+    assert outcomes == ["ran"]
+
+    untrusted = _hook(trustStatus="untrusted", **fields)
+    outcomes, _ = await codex.turn(_policies(False), _LS, hooks=(untrusted,))
+    assert outcomes == ["ran"]
+
+
 async def test_a_server_that_does_not_say_counts_as_having_a_policy(codex: _Codex) -> None:
     outcomes, _ = await codex.turn(_ALLOW, _LS, hooks=(_hook(),))
 

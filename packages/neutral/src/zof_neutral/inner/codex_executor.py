@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import functools
 import json
 import logging
 import os
@@ -93,7 +94,6 @@ from .codex_goal_command import goal_objective_from_content as _goal_objective_f
 from .codex_goal_command import goal_objective_length_error as _goal_objective_length_error
 from .codex_policy_gate import (
     CONFIG_OVERRIDES,
-    HOOK_SCRIPT,
     CodexPolicyGate,
     CodexPolicyGateError,
     OtherHooks,
@@ -1922,6 +1922,16 @@ def codex_router_hooks_settings(
     }
 
 
+def codex_hook_commands(payload: Mapping[str, Any]) -> frozenset[str]:
+    """Return the commands in a ``hooks.json``-shaped payload that Neutral built."""
+    return frozenset(
+        hook["command"]
+        for groups in payload.get("hooks", {}).values()
+        for group in groups
+        for hook in group["hooks"]
+    )
+
+
 def merge_codex_user_hooks(payload: dict[str, Any], user_hooks_path: Path) -> dict[str, Any]:
     """
     Merge the user's ``hooks.json`` entries into a generated payload.
@@ -3453,6 +3463,7 @@ class _CodexAppServerSession:
         # Installed by the executor. Commands then wait for its verdict.
         self.policy_evaluator: PolicyEvaluator | None = None
         self._policy_gate: CodexPolicyGate | None = None
+        self._router_hook_commands: frozenset[str] = frozenset()
 
     async def start(self) -> None:
         """Start signer and worker transactionally."""
@@ -3614,10 +3625,14 @@ class _CodexAppServerSession:
                 ]
             )
         if router_bridge_dir is not None:
+            router_session_id = codex_router_session_id(self._env)
+            self._router_hook_commands = codex_hook_commands(
+                codex_router_hooks_settings(router_bridge_dir, session_id=router_session_id)
+            )
             write_codex_router_hooks_file(
                 self._codex_home_dir,
                 router_bridge_dir,
-                session_id=codex_router_session_id(self._env),
+                session_id=router_session_id,
                 user_hooks_source=config_source / _CODEX_HOOKS_FILENAME,
             )
         if self.policy_evaluator is not None and gate_supported():
@@ -3718,7 +3733,7 @@ class _CodexAppServerSession:
             )
             if self._policy_gate is not None:
                 require_checkable_version(version_parts)
-                await self._require_policy_hook()
+                await self._require_policy_hook(self._policy_gate)
                 await self._settle_other_hooks(self._policy_gate)
             self._containment_confirmed = self._worker_launch.sandboxed
             if CODEX_PROVIDER_KEY_ENV in proc_env:
@@ -3737,7 +3752,11 @@ class _CodexAppServerSession:
                 from zof_neutral.harnesses.codex_native.app_server import trust_codex_router_hooks
 
                 try:
-                    await trust_codex_router_hooks(self._request, cwd=self._cwd or os.getcwd())
+                    await trust_codex_router_hooks(
+                        self._request,
+                        cwd=self._cwd or os.getcwd(),
+                        commands=self._router_hook_commands,
+                    )
                 except (OSError, RuntimeError, ValueError, TypeError, subprocess.SubprocessError):
                     logger.warning(
                         "codex subagent-routing hook trust failed; "
@@ -3823,12 +3842,12 @@ class _CodexAppServerSession:
             },
         )
 
-    async def _require_policy_hook(self) -> None:
+    async def _require_policy_hook(self, gate: CodexPolicyGate) -> None:
         """Have Codex trust the policy hook, or refuse to start without it."""
         from zof_neutral.harnesses.codex_native.app_server import trust_policy_gate_hook
 
         cwd = self._cwd or os.getcwd()
-        if not await trust_policy_gate_hook(self._request, cwd=cwd, marker=HOOK_SCRIPT.name):
+        if not await trust_policy_gate_hook(self._request, cwd=cwd, command=gate.hook_command):
             raise CodexPolicyGateError(
                 "Codex didn't turn on Neutral's command check, so it didn't start. "
                 "Check that your organization's Codex settings allow hooks."
@@ -3841,10 +3860,14 @@ class _CodexAppServerSession:
             turn_off_hooks,
         )
 
-        cwd = self._cwd or os.getcwd()
-
-        marker = HOOK_SCRIPT.name
-        running, neutral = await other_pre_tool_hooks(self._request, cwd=cwd, marker=marker)
+        find_others = functools.partial(
+            other_pre_tool_hooks,
+            self._request,
+            cwd=self._cwd or os.getcwd(),
+            command=gate.hook_command,
+            router_commands=self._router_hook_commands,
+        )
+        running, neutral = await find_others()
         assert self._codex_home_dir is not None
         # Codex would also run a trusted one that appears later.
         trusted = _trusted_pre_tool_hooks(self._codex_home_dir / "config.toml")
@@ -3854,7 +3877,7 @@ class _CodexAppServerSession:
             gate.other_hooks = OtherHooks.ON
             return
         await turn_off_hooks(self._request, sorted(keys))
-        running, _ = await other_pre_tool_hooks(self._request, cwd=cwd, marker=marker)
+        running, _ = await find_others()
         if running:
             gate.other_hooks = OtherHooks.REQUIRED
 

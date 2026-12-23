@@ -3,7 +3,7 @@
 Its script is a JSON file beside it: ``{"calls": [[tool, input], ...], "version": "0.163.0",
 "trust": true, "hooks": [...]}``. A call ``["command", id]`` starts a command without asking
 the hook. *hooks* are the person's own, as ``hooks/list`` gives them; one that runs changes the
-command.
+command. ``@ours`` in the command of one stands for the command Neutral registered.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ def main() -> None:
     hook = tomllib.loads(hooks[0])["hooks"]["PreToolUse"][0]["hooks"][0] if hooks else None
     trusted = False
     others = {entry["key"]: entry for entry in script["hooks"]}
+    for entry in others.values():
+        entry["command"] = entry["command"].replace("@ours", hook["command"] if hook else "")
 
     def hook_blocks(name: str, tool_input: object, call_id: str) -> str:
         """Codex runs the call unless its hook exits 2 with a reason."""
@@ -70,6 +72,8 @@ def main() -> None:
             for key, entry in others.items():
                 if not entry.get("isManaged") and key in state:
                     entry["enabled"] = state[key].get("enabled", entry["enabled"])
+                    if "trusted_hash" in state[key]:
+                        entry["trustStatus"] = "trusted"
             (here / "hook_state.json").write_text(json.dumps(state))
         elif method == "thread/start":
             result = {"thread": {"id": "t"}}
@@ -84,7 +88,9 @@ def main() -> None:
             call_id = f"call_{index}"
             blocked = "" if name == "command" else hook_blocks(name, tool_input, call_id)
             changed = any(
-                entry["enabled"] and entry["eventName"] == "preToolUse"
+                entry["enabled"]
+                and entry["trustStatus"] != "untrusted"
+                and entry["eventName"] == "preToolUse"
                 for entry in others.values()
             )
             outcomes.append(blocked or ("ran something else" if changed else "ran"))

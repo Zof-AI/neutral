@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# The first Codex whose commands can all be checked, for setup and for starting an agent.
+CODEX_MIN_VERSION = "0.154.0"
+
 
 @dataclass(frozen=True)
 class HarnessInstallSpec:
