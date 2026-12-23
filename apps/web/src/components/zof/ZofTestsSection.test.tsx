@@ -382,10 +382,17 @@ describe("ZofTestsSection", () => {
         await waitFor(() => expect(openConsole).toHaveBeenCalledWith(approval));
       });
 
-      it("says when linking couldn't start", async () => {
+      it.each([
+        ["instance_credential_required", 409, "Couldn’t link your Zof account. Try again."],
+        [
+          "return_url_not_configured",
+          503,
+          "Set ZOF_NEUTRAL_ACCOUNTS_BASE_URL to this server’s https address",
+        ],
+      ])("says when linking couldn't start (%s)", async (code, status, copy) => {
         fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
           if (url === "/v1/zof/link" && init?.method === "POST") {
-            return Response.json({ code: "instance_credential_required" }, { status: 409 });
+            return Response.json({ code }, { status });
           }
           if (url === "/v1/zof/test-availability") {
             return Response.json({ ...ALL_STATES, actor_status: "not_linked" });
@@ -394,7 +401,7 @@ describe("ZofTestsSection", () => {
         });
         renderSection();
         fireEvent.click(await screen.findByRole("button", { name: "Link your Zof account" }));
-        expect(await screen.findByText("Couldn’t link your Zof account. Try again.")).toBeTruthy();
+        await waitFor(() => expect(document.body.textContent).toContain(copy));
         expect(openConsole).not.toHaveBeenCalled();
       });
 
