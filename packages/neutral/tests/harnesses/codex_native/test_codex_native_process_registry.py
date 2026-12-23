@@ -24,6 +24,8 @@ from zof_neutral.harnesses.codex_native import process_registry as registry
 fcntl = pytest.importorskip("fcntl")
 _REAL_PROCESS_START_IDENTITY = registry._process_start_identity
 _REAL_PROCESS_GROUP_MATCHES_ENTRY = registry._process_group_matches_entry
+_REAL_PROCESS_GROUP_EXISTS = registry._process_group_exists
+_REAL_PID_ALIVE = registry._pid_alive
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +33,8 @@ def _fake_processes_have_no_kernel_identity(monkeypatch) -> None:
     """Keep synthetic PID fixtures independent of processes on the test host."""
     monkeypatch.setattr(registry, "_process_start_identity", lambda _pid: None)
     monkeypatch.setattr(registry, "_process_group_matches_entry", lambda _entry: True)
+    monkeypatch.setattr(registry, "_process_group_exists", lambda _pgid: False)
+    monkeypatch.setattr(registry, "_pid_alive", lambda _pid: False)
 
 
 def _registry_payload(path: Path) -> list[dict[str, object]]:
@@ -561,6 +565,9 @@ def test_registry_lock_serializes_read_modify_write(tmp_path: Path) -> None:
             registry.os.close(fd)
 
 
+_WRAPPED_SERVERS: list[tuple[int, str | None]] = []
+
+
 @pytest.fixture
 def _real_processes(tmp_path: Path, monkeypatch) -> Generator[Callable[..., subprocess.Popen]]:
     """Start real processes, and use the real identity checks on them."""
@@ -568,6 +575,8 @@ def _real_processes(tmp_path: Path, monkeypatch) -> Generator[Callable[..., subp
     monkeypatch.setattr(
         registry, "_process_group_matches_entry", _REAL_PROCESS_GROUP_MATCHES_ENTRY
     )
+    monkeypatch.setattr(registry, "_process_group_exists", _REAL_PROCESS_GROUP_EXISTS)
+    monkeypatch.setattr(registry, "_pid_alive", _REAL_PID_ALIVE)
     monkeypatch.setattr(registry, "_codex_native_state_root", lambda: tmp_path)
     started: list[subprocess.Popen] = []
 
@@ -592,9 +601,13 @@ def _real_processes(tmp_path: Path, monkeypatch) -> Generator[Callable[..., subp
         return proc
 
     yield start
+    for pid, identity in _WRAPPED_SERVERS:
+        if _REAL_PROCESS_START_IDENTITY(pid) == identity:
+            os.kill(pid, signal.SIGKILL)
+    _WRAPPED_SERVERS.clear()
     for proc in started:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGKILL)
+        # Its own handle, as the id of one that ended may be someone else's by now.
+        proc.kill()
         proc.communicate(timeout=5.0)
 
 
@@ -647,15 +660,7 @@ def test_reap_state_dir_stops_the_app_server_behind_a_recorded_wrapper(
 ) -> None:
     """The recorded process may be a wrapper that ends before the server it started."""
     state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
-    child = (
-        f"import subprocess, sys\nchild = subprocess.Popen([sys.executable, '-c', "
-        f"{_IGNORES_SIGTERM + '; print(flush=True); import time; time.sleep(300)'!r}, "
-        f"{str(state_dir)!r}, 'app-server'], stdout=subprocess.PIPE)\n"
-        f"child.stdout.readline()\nprint(child.pid, end='')"
-    )
-    wrapper = _real_processes("wrapper", code=child, record=True)
-    matches = registry._live_codex_app_server_processes(state_dir) or {}
-    (server,) = matches.keys() - {wrapper.pid}
+    wrapper, server = _start_wrapped_server(state_dir, _real_processes)
 
     assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.5) == 2
 
@@ -675,7 +680,204 @@ def test_reap_state_dir_still_ends_a_process_that_reconciliation_could_not(
 
     ours.wait(timeout=5.0)
     registry.reconcile_codex_native_process_registry()
-    assert registry._read_registry(registry.codex_native_process_registry_path()) == []
+    assert _records() == []
+
+
+@pytest.fixture
+def _ps_only(tmp_path: Path, monkeypatch) -> None:
+    """Read start times from ``ps``, as on macOS."""
+    monkeypatch.setattr(registry, "_PROC_ROOT", tmp_path / "no-proc")
+
+
+@pytest.mark.usefixtures("_ps_only")
+def test_reap_state_dir_does_not_depend_on_language_or_time_zone(
+    tmp_path: Path, monkeypatch, _real_processes
+) -> None:
+    """A record written by a service is read by a shell with other settings."""
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    with monkeypatch.context() as patched:
+        patched.setenv("LC_ALL", "de_DE.UTF-8")
+        patched.setenv("TZ", "Asia/Tokyo")
+        ours = _real_processes(str(state_dir), "app-server", record=True)
+
+    monkeypatch.setenv("LC_ALL", "C")
+    monkeypatch.setenv("TZ", "America/New_York")
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.5) == 1
+    ours.wait(timeout=5.0)
+
+
+def _record_as_before(pid: int, started_at: str) -> None:
+    path = registry.codex_native_process_registry_path()
+    entry = registry.CodexNativeProcessEntry(
+        pid=pid,
+        pgid=pid,
+        tmux_session_name=None,
+        session_tag="old",
+        process_start_identity=f"ps:{started_at}",
+    )
+    registry._write_registry(path, [entry])
+
+
+def _records() -> list[registry.CodexNativeProcessEntry]:
+    return registry._read_registry(registry.codex_native_process_registry_path())
+
+
+@pytest.mark.usefixtures("_ps_only")
+def test_a_record_from_an_older_version_still_matches(tmp_path: Path, _real_processes) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    ours = _real_processes(str(state_dir), "app-server")
+    command = ["ps", "-p", str(ours.pid), "-ww", "-o", "lstart="]
+    _record_as_before(ours.pid, subprocess.check_output(command, text=True).strip())
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.5) == 1
+    ours.wait(timeout=5.0)
+
+
+@pytest.mark.usefixtures("_ps_only")
+def test_an_older_record_in_another_time_zone_is_kept_and_stops_nothing(
+    tmp_path: Path, monkeypatch, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    maybe_ours = _real_processes(str(state_dir), "app-server")
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    command = ["ps", "-p", str(maybe_ours.pid), "-ww", "-o", "lstart="]
+    _record_as_before(maybe_ours.pid, subprocess.check_output(command, text=True).strip())
+    monkeypatch.setenv("TZ", "UTC")
+
+    registry.reconcile_codex_native_process_registry()
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 0
+
+    assert maybe_ours.poll() is None
+    assert len(_records()) == 1
+
+
+@pytest.mark.usefixtures("_ps_only")
+def test_an_older_record_of_a_process_with_other_seconds_is_dropped(
+    tmp_path: Path, _real_processes
+) -> None:
+    theirs = _real_processes("app-server")
+    command = ["ps", "-p", str(theirs.pid), "-ww", "-o", "lstart="]
+    clock = subprocess.check_output(command, text=True).split()[3]
+    seconds = (int(clock[-2:]) + 30) % 60
+    _record_as_before(theirs.pid, f"Wed Dec 23 {clock[:-2]}{seconds:02d} 2026")
+
+    registry.reconcile_codex_native_process_registry()
+
+    assert theirs.poll() is None
+    assert _records() == []
+
+
+def _start_wrapped_server(state_dir: Path, start: Callable[..., subprocess.Popen]):
+    """Start a wrapper that has started an app-server; returns it and the server's id."""
+    server = f"{_IGNORES_SIGTERM}; print(flush=True); import time; time.sleep(300)"
+    code = (
+        f"import subprocess, sys\nchild = subprocess.Popen([sys.executable, '-c', {server!r}, "
+        f"{str(state_dir)!r}, 'app-server'], stdout=subprocess.PIPE)\nchild.stdout.readline()"
+    )
+    wrapper = start("wrapper", code=code, record=True)
+    matches = registry._live_codex_app_server_processes(state_dir) or {}
+    (pid,) = matches.keys() - {wrapper.pid}
+    _WRAPPED_SERVERS.append((pid, registry._process_start_identity(pid)))
+    return wrapper, pid
+
+
+def test_reap_state_dir_stops_a_server_whose_wrapper_was_killed(
+    tmp_path: Path, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    wrapper, server = _start_wrapped_server(state_dir, _real_processes)
+    registry.record_codex_native_process_members(f"tag-{wrapper.pid}")
+    wrapper.kill()
+    wrapper.wait(timeout=5.0)
+
+    # Closing the session keeps what still runs, and so does the next start.
+    registry.unregister_codex_native_process(f"tag-{wrapper.pid}")
+    registry.reconcile_codex_native_process_registry()
+    assert len(_records()) == 1
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.3) == 1
+
+    poll_until(lambda: _process_has_exited(server), timeout_s=5.0, interval_s=0.05)
+    registry.reconcile_codex_native_process_registry()
+    assert _records() == []
+
+
+def test_a_group_that_no_recorded_process_is_in_is_spared_but_remembered(
+    tmp_path: Path, _real_processes
+) -> None:
+    """The same group number alone doesn't show who started what is in it."""
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    wrapper, server = _start_wrapped_server(state_dir, _real_processes)
+    wrapper.kill()
+    wrapper.wait(timeout=5.0)
+
+    registry.reconcile_codex_native_process_registry()
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 0
+    assert not _process_has_exited(server)
+    assert len(_records()) == 1
+
+
+def test_a_reused_member_id_does_not_show_whose_group_it_is(
+    tmp_path: Path, _real_processes
+) -> None:
+    state_dir = tmp_path / "deadbeefdeadbeefdeadbeefdeadbeef"
+    wrapper, server = _start_wrapped_server(state_dir, _real_processes)
+    registry.record_codex_native_process_members(f"tag-{wrapper.pid}")
+    path = registry.codex_native_process_registry_path()
+    payload = _registry_payload(path)
+    kind = payload[0]["members"][0][1].split(":")[0]
+    payload[0]["members"] = [[server, f"{kind}:earlier"]]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    wrapper.kill()
+    wrapper.wait(timeout=5.0)
+
+    registry.reconcile_codex_native_process_registry()
+
+    assert registry.reap_codex_native_processes_for_state_dir(state_dir, grace_s=0.1) == 0
+    assert not _process_has_exited(server)
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe[", b"[{", b"{}"], ids=["bytes", "json", "shape"])
+def test_a_damaged_registry_is_set_aside_and_reported_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, content: bytes
+) -> None:
+    path = tmp_path / "registry.json"
+    path.write_bytes(content)
+
+    registry.reconcile_codex_native_process_registry(registry_path=path)
+    registry.register_codex_native_process(
+        pid=123, pgid=456, session_tag="tag", owner_lock_path=None, registry_path=path
+    )
+
+    assert len(_registry_payload(path)) == 1
+    assert (tmp_path / "registry.damaged.json").read_bytes() == content
+    assert len([record for record in caplog.records if "damaged" in record.message]) == 1
+
+
+def test_a_started_app_server_records_what_its_wrapper_started(
+    tmp_path: Path, monkeypatch
+) -> None:
+    recorded: list[str] = []
+    monkeypatch.setattr(app_server, "record_codex_native_process_members", recorded.append)
+
+    class _Client:
+        def __init__(self, *_args: object, **_kwargs: object) -> None: ...
+
+        async def connect(self) -> None: ...
+
+    monkeypatch.setattr(app_server, "CodexAppServerClient", _Client)
+
+    async def _ready() -> None:
+        server = object.__new__(app_server.CodexNativeAppServer)
+        server.proc = server.listen_url = server.stderr_task = server.recent_stderr = None
+        server.socket_path = tmp_path / "s"
+        server.process_registry_tag = "tag"
+        server.process_owner_lock = SimpleNamespace()
+        await server._wait_until_ready()
+        await server.record_members_task
+
+    asyncio.run(_ready())
+    assert recorded == ["tag"]
 
 
 def test_reap_state_dir_without_matches_is_a_noop(tmp_path: Path) -> None:
