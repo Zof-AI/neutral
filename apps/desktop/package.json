@@ -1,7 +1,7 @@
 {
   "name": "zof-neutral-desktop-electron",
   "productName": "Neutral",
-  "version": "0.29.0",
+  "version": "0.29.1",
   "description": "Neutral desktop shell (Electron edition) \u2014 a thin native wrapper around the server-served web UI.",
   "private": true,
   "main": "src/main.js",
