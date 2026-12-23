@@ -33,7 +33,6 @@ REAL_MODEL_KEY = "sk-REAL-fake-model-key-7b-000111"
 
 @pytest.fixture(autouse=True)
 def _loopback_proxies(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    docker_sbx.reset_sweep_state_for_tests()
     monkeypatch.setattr(
         docker_sbx,
         "proxy_placement",

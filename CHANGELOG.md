@@ -7,6 +7,17 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-23] — 0.29.1: docker-check leaves running sandboxes alone
+
+Update the server before you run `zof-neutral sandbox docker-check` again.
+
+### Fixed
+
+- In 0.29.0, `sandbox docker-check` run beside the server could stop running
+  sandboxes. Their files were kept, and the next message started them again.
+  Update before you run the check: it now leaves every other sandbox alone, and
+  says so when no place is free for its test.
+
 ## [2026-12-23] — 0.29.0: Command policies for the codex agent
 
 Update Codex to 0.154 or later, and update the server and every host together.

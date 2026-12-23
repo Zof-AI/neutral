@@ -32,7 +32,6 @@ SERVER_KEY = "sk-SERVER-fake-openai-key-000999888777"
 
 @pytest.fixture(autouse=True)
 def _loopback_proxies(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    docker_sbx.reset_sweep_state_for_tests()
     monkeypatch.setattr(
         docker_sbx,
         "proxy_placement",
