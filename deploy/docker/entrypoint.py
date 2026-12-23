@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from zof_neutral.server.managed_hosts import ManagedSandboxDeployment
     from zof_neutral.stores.artifact_store import ArtifactStore
+    from zof_neutral.stores.space_store import SpaceStore
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr, force=True)
 logger = logging.getLogger("zof-neutral-docker")
@@ -268,6 +269,59 @@ def _select_artifact_store(resolved_config: _ResolvedConfig) -> ArtifactStore:
     return LocalArtifactStore(str(resolved_config.artifact_dir))
 
 
+def _persistent_data_dir(resolved_config: _ResolvedConfig) -> Path | None:
+    """The folder that outlives this container, or ``None`` when no local one is known to.
+
+    With a remote artifact store ``artifact_dir`` is only scratch space, so nothing that must
+    survive a restart may go there.
+    """
+    if os.environ.get("ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH", "").strip():
+        from zof_neutral.server.admin_list import resolve_data_dir
+
+        return resolve_data_dir()
+    return None if resolved_config.artifact_store_uri else resolved_config.artifact_dir
+
+
+def _default_local_key_file(host: str, data_dir: Path | None) -> None:
+    """Give the ``local`` credential cipher a key file that a restart keeps."""
+    from zof_neutral.stores.credential_store.local_cipher import (
+        CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR,
+        apply_local_cipher_default,
+    )
+    from zof_neutral.stores.credential_store.secret_cipher import CREDENTIAL_CIPHER_ENV_VAR
+
+    if data_dir is not None:
+        apply_local_cipher_default(host, data_dir)
+        return
+    selected = os.environ.get(CREDENTIAL_CIPHER_ENV_VAR, "").strip().lower()
+    if selected == "local" and not os.environ.get(CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR, "").strip():
+        raise RuntimeError(
+            f"{CREDENTIAL_CIPHER_ENV_VAR}=local needs {CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR}: this "
+            "server keeps its artifacts in S3, so it has no local folder known to survive a "
+            "restart. Set it to a path on a persistent volume."
+        )
+
+
+def _space_store(cfg: dict[str, Any], data_dir: Path | None) -> SpaceStore | None:
+    """Spaces on this server's volume, or ``None`` with nowhere lasting to keep them."""
+    from zof_neutral.cli import _space_location
+    from zof_neutral.server.feature_flags import Feature, resolve_feature_flags
+    from zof_neutral.server.server_config import resolve_config_path
+    from zof_neutral.stores.space_store.local import LocalSpaceStore
+
+    location = cfg.get("space_location") or (str(data_dir / "spaces") if data_dir else None)
+    enabled = resolve_feature_flags().enabled(Feature.SPACES)
+    if location is None:
+        if enabled:
+            logger.error("Spaces are off: set space_location to a folder on a persistent volume.")
+        return None
+    config_path = resolve_config_path()
+    resolved = _space_location(
+        {**cfg, "space_location": location}, str(config_path) if config_path else None
+    )
+    return LocalSpaceStore(resolved, maintain=enabled)
+
+
 def _resolve_execution_timeout(cfg: dict[str, Any]) -> int:
     """Return the configured execution limit or the RuntimeCaps default."""
     return int(cfg.get("execution_timeout") or 7200)
@@ -334,11 +388,13 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     )
     from zof_neutral.stores.file_store.sqlalchemy_store import SqlAlchemyFileStore
     from zof_neutral.stores.host_store import HostStore
-    from zof_neutral.stores.memory_store.sqlalchemy_store import SqlAlchemyMemoryStore
+    from zof_neutral.stores.inbox_item_store.sqlalchemy_store import SqlAlchemyInboxItemStore
     from zof_neutral.stores.permission_store.sqlalchemy_store import (
         SqlAlchemyPermissionStore,
     )
     from zof_neutral.stores.policy_store.sqlalchemy_store import SqlAlchemyPolicyStore
+    from zof_neutral.stores.preference_store.sqlalchemy_store import SqlAlchemyPreferenceStore
+    from zof_neutral.stores.proactive_agent_settings_store import ProactiveAgentSettingsStore
     from zof_neutral.stores.project_store.sqlalchemy_store import SqlAlchemyProjectStore
     from zof_neutral.stores.scheduled_task_store.sqlalchemy_store import (
         SqlAlchemyScheduledTaskStore,
@@ -355,7 +411,8 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     policy_store = SqlAlchemyPolicyStore(database_url)
     scheduled_task_store = SqlAlchemyScheduledTaskStore(database_url)
     project_store = SqlAlchemyProjectStore(database_url)
-    memory_store = SqlAlchemyMemoryStore(database_url)
+    inbox_item_store = SqlAlchemyInboxItemStore(database_url)
+    proactive_agent_settings_store = ProactiveAgentSettingsStore(database_url)
     # Fail startup loud on a malformed `sandbox:` section (an operator
     # typo should not surface as a runtime 502 on the first managed
     # session); the startup catch-all below logs it.
@@ -375,8 +432,18 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     # built-in judge are built as a pair, not as alternatives.
     from zof_neutral.cli import (
         _build_routing_backends,
+        _create_memory_store,
         _parse_native_hook_allow_cache_seconds,
+        _shared_preferences_authority,
         parse_routing_settings,
+    )
+
+    memory_store = _create_memory_store(None, database_url, cfg.get("memory"))
+    authority_id = _shared_preferences_authority(cfg)
+    preference_store = (
+        SqlAlchemyPreferenceStore(database_url, authority_id=authority_id)
+        if authority_id is not None
+        else None
     )
 
     routing_settings = parse_routing_settings(cfg.get("routing"))
@@ -427,6 +494,10 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
     # env vars are set.
     from zof_neutral.server.github_app import GitHubAppConfig
 
+    data_dir = _persistent_data_dir(resolved_config)
+    # Before anything below reads the cipher.
+    _default_local_key_file(resolved_config.host, data_dir)
+
     github_config = GitHubAppConfig.from_env()
     github_store = None
     if github_config is not None:
@@ -461,10 +532,15 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
 
             databricks_store = DatabricksConnectionStore(database_url, dbx_cipher)
 
+    from zof_neutral.server import zof_instance_credential
+    from zof_neutral.server.claude_key import build_claude_key_store
     from zof_neutral.server.mcp_registry import build_mcp_registry_from_env
     from zof_neutral.server.zof_console_connection import build_zof_console_connection
 
     mcp_registry = build_mcp_registry_from_env(database_url)
+    zof_instance_credential.configure(
+        zof_instance_credential.build_instance_credential_store(database_url)
+    )
 
     app = create_app(
         host_session_recovery=True,
@@ -480,6 +556,11 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
         scheduled_task_store=scheduled_task_store,
         project_store=project_store,
         memory_store=memory_store,
+        inbox_item_store=inbox_item_store,
+        proactive_agent_settings_store=proactive_agent_settings_store,
+        preference_store=preference_store,
+        space_store=_space_store(cfg, data_dir),
+        claude_key_store=build_claude_key_store(database_url),
         auth_provider=auth_provider,
         account_store=account_store,
         policy_modules=cfg.get("policy_modules"),

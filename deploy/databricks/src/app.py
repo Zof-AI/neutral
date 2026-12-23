@@ -337,6 +337,10 @@ try:
 
             databricks_store = DatabricksConnectionStore(DB_URI, dbx_cipher)
 
+    zof_instance_credential.configure(
+        zof_instance_credential.build_instance_credential_store(DB_URI)
+    )
+
     app = create_app(
         host_session_recovery=True,
         agent_store=agent_store,

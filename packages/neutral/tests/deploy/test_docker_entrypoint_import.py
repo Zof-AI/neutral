@@ -11,17 +11,21 @@ blow up if called during import).
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NoReturn
 from unittest.mock import MagicMock
 
 import pytest
+from click import ClickException
 from fastapi import FastAPI
 from pydantic import ValidationError
 
 from tests._helpers.providers import isolate_provider_resolution
+from zof_neutral.server.zof_status import ZofStatus, workspace_status
 from zof_neutral.stores.artifact_store.local import LocalArtifactStore
 from zof_neutral.stores.artifact_store.s3 import S3ArtifactStore
 
@@ -301,6 +305,126 @@ def test_resolve_execution_timeout(cfg: dict[str, int], expected_timeout: int) -
     from deploy.docker.entrypoint import _resolve_execution_timeout
 
     assert _resolve_execution_timeout(cfg) == expected_timeout
+
+
+# ── credential store ──────────────────────────────────────────────────────
+
+_CIPHER = "ZOF_NEUTRAL_CREDENTIAL_CIPHER"
+_KEY_FILE = "ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE"
+_ANCHOR = "ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH"
+
+
+@pytest.fixture
+def _zof_env(_entrypoint_env: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Zof's addresses are set, and nothing else about credentials is."""
+    from zof_neutral.server import zof_instance_credential
+
+    monkeypatch.setenv("ZOF_CONSOLE_ORIGIN", "https://console.example.com")
+    monkeypatch.setenv("ZOF_CONTROL_PLANE_URL", "https://control.example.com")
+    for name in (
+        _CIPHER,
+        _ANCHOR,
+        "ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL",
+        "ZOF_CONTROL_PLANE_TOKEN",
+        "ZOF_NEUTRAL_CREDENTIAL_KMS_KEY_ID",
+        "ZOF_NEUTRAL_CREDENTIAL_VAULT_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    # Set and removed again, so the value the entrypoint fills in is undone too.
+    monkeypatch.setenv(_KEY_FILE, "")
+    yield
+    zof_instance_credential.configure(None)
+
+
+def _zof_status() -> ZofStatus:
+    return asyncio.run(workspace_status())
+
+
+def test_the_tests_page_can_connect_with_a_local_credential_key(
+    _zof_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    key_file = tmp_path / "keys" / "credential-key"
+    monkeypatch.setenv(_CIPHER, "local")
+    monkeypatch.setenv(_KEY_FILE, str(key_file))
+    app = _build_app_from_config(monkeypatch, tmp_path, "{}\n")
+    status = _zof_status()
+    assert (status.state, status.reason) == ("not_connected", "instance_not_connected")
+    assert key_file.is_file()
+    assert app.state.claude_keys is not None
+
+
+def test_the_tests_page_names_the_missing_key_without_a_cipher(
+    _zof_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    app = _build_app_from_config(monkeypatch, tmp_path, "{}\n")
+    status = _zof_status()
+    assert (status.state, status.reason) == ("not_connected", "credential_store_not_configured")
+    assert app.state.claude_keys is None
+
+
+@pytest.mark.parametrize("anchored", [True, False])
+def test_the_local_key_and_a_stored_credential_survive_a_restart(
+    _zof_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, anchored: bool
+) -> None:
+    from zof_neutral.server import zof_instance_credential as instance
+
+    monkeypatch.setenv(_CIPHER, "local")
+    if anchored:
+        monkeypatch.setenv(_ANCHOR, str(tmp_path / "data" / "admin-credentials"))
+    _build_app_from_config(monkeypatch, tmp_path, "{}\n")
+    key_file = tmp_path / ("data" if anchored else "artifacts") / "credential-key"
+    assert key_file.is_file()
+    credential = "zni_" + "a" * 43
+    asyncio.run(instance.save_instance_credential(credential))
+
+    # A new container: this process's state and the filled-in setting are gone.
+    instance.configure(None)
+    monkeypatch.setenv(_KEY_FILE, "")
+    assert not instance.has_instance_credential()
+    _build_app_from_config(monkeypatch, tmp_path, "{}\n")
+    assert asyncio.run(instance.control_plane_bearer()) == credential
+
+
+def test_a_local_key_is_refused_where_a_restart_would_lose_it(
+    _zof_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(_CIPHER, "local")
+    monkeypatch.setenv("ZOF_NEUTRAL_ARTIFACT_URI", "s3://bucket/artifacts")
+    with pytest.raises(RuntimeError, match=_KEY_FILE):
+        _build_app_from_config(monkeypatch, tmp_path, "{}\n")
+    assert not list(tmp_path.rglob("credential-key"))
+
+
+# ── stores `zof-neutral server` has ───────────────────────────────────────
+
+
+def test_build_app_serves_the_inbox_preferences_and_spaces(
+    _entrypoint_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(_ANCHOR, str(tmp_path / "data" / "admin-credentials"))
+    monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "spaces")
+    app = _build_app_from_config(
+        monkeypatch, tmp_path, "shared_preferences_authority_id: example\n"
+    )
+    paths = {getattr(route, "path", "") for route in app.routes}
+    for prefix in ("/v1/inbox", "/v1/preferences/shared", "/v1/spaces", "/v1/proactive"):
+        assert any(path.startswith(prefix) for path in paths), prefix
+    assert (tmp_path / "data" / "spaces").is_dir()
+
+
+def test_a_spaces_folder_is_read_from_the_config(
+    _entrypoint_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ZOF_NEUTRAL_FEATURES", "spaces")
+    _build_app_from_config(monkeypatch, tmp_path, "space_location: shared-spaces\n")
+    assert (tmp_path / "shared-spaces").is_dir()
+
+
+def test_build_app_reads_the_memory_backend_from_the_config(
+    _entrypoint_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    with pytest.raises(ClickException, match="Unknown memory backend"):
+        _build_app_from_config(monkeypatch, tmp_path, "memory: {backend: other}\n")
 
 
 # ── MCP registry wiring ───────────────────────────────────────────────────
