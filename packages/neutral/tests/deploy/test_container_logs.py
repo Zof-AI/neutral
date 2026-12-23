@@ -18,6 +18,7 @@ _NONCE = "nonce-value-0123456789"
 # Boots the real `main()` up to the bind, then logs as the running server would.
 _BOOT = f"""
 import logging
+import os
 from types import SimpleNamespace
 
 import httpx
@@ -25,8 +26,8 @@ import httpx
 from deploy.docker import entrypoint
 from zof_neutral.server import graceful_shutdown
 
-entrypoint._resolve_config = lambda: SimpleNamespace(database_url="sqlite://")
-entrypoint.run_migrations = lambda url: None
+# A new database: its migrations replace the process's log handlers.
+entrypoint._resolve_config = lambda: SimpleNamespace(database_url="sqlite:///" + os.environ["DB"])
 entrypoint.build_app = lambda resolved: SimpleNamespace(app=None, host="127.0.0.1", port=0)
 
 
@@ -59,6 +60,7 @@ def test_the_container_log_never_shows_a_connect_code_or_nonce(tmp_path: Path) -
         env={
             "PATH": os.environ["PATH"],
             "HOME": str(tmp_path),
+            "DB": str(tmp_path / "entrypoint.db"),
             "PYTHONPATH": os.pathsep.join(
                 [str(REPO_ROOT), str(REPO_ROOT / "packages/neutral/src")]
             ),

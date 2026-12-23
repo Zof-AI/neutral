@@ -243,6 +243,8 @@ try:
         max_attempts=int(os.environ.get("AP_MIGRATE_MAX_ATTEMPTS", "8")),
         backoff_seconds=float(os.environ.get("AP_MIGRATE_BACKOFF_SECONDS", "3")),
     )
+    # Migrating replaces the log handlers, and with them the redaction.
+    configure_container_logging()
 
     agent_store = SqlAlchemyAgentStore(DB_URI)
     file_store = SqlAlchemyFileStore(DB_URI)

@@ -608,6 +608,8 @@ def main() -> None:
         # Alembic upgrade runs before the stores boot — the SQLAlchemy
         # stores refuse to start on a stale schema.
         run_migrations(resolved_config.database_url)
+        # Migrating replaces the log handlers, and with them the redaction.
+        configure_container_logging()
 
         resolved = build_app(resolved_config)
 
