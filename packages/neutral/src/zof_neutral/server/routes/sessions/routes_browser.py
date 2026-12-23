@@ -26,8 +26,10 @@ from zof_neutral.server._elicitation_registry import (
 )
 from zof_neutral.server.auth import (
     LEVEL_EDIT,
+    LEVEL_OWNER,
     AuthProvider,
 )
+from zof_neutral.server.mcp_identity import runner_authorized
 from zof_neutral.server.routes._auth_helpers import (
     get_user_id as _get_user_id,
 )
@@ -87,12 +89,21 @@ def register_browser_routes(
         :param body: ``{"action": <str>, "args": <dict>}`` where ``action``
             is the ``browser_`` tool name minus the prefix.
         :returns: The renderer's action-result JSON, or the timeout result.
-        :raises ZofNeutralError: 404 if no session exists.
+        :raises ZofNeutralError: 404 if no session exists; 403 unless the caller is
+            the session's own runner or its owner.
         """
         user_id = _get_user_id(request, auth_provider)
-        await _require_access_and_level(
+        access = await _require_access_and_level(
             user_id, session_id, LEVEL_EDIT, permission_store, conversation_store
         )
+        conv = access.conversation or await asyncio.to_thread(
+            conversation_store.get_conversation, session_id
+        )
+        # Browser actions are tool calls, so they take the same callers.
+        if conv is None or not runner_authorized(request, conv):
+            await _require_access_and_level(
+                user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
+            )
         action = body.get("action")
         args = body.get("args")
         if not isinstance(action, str) or not action:
