@@ -21,6 +21,7 @@ from zof_neutral.inner.codex_policy_gate import CodexPolicyGate, gate_supported
 from zof_neutral.inner.codex_worker import prepare_codex_worker
 from zof_neutral.inner.datamodel import OSEnvSandboxSpec, OSEnvSpec
 from zof_neutral.inner.executor import ExecutorError, ExecutorEvent, TurnComplete
+from zof_neutral.util.command_check import POLICY_LOOKUP_PHASE
 
 pytestmark = pytest.mark.skipif(not gate_supported(), reason="needs Unix sockets")
 
@@ -56,12 +57,15 @@ class _Codex:
         version: str = "0.163.0",
         trust: bool = True,
         tools: tuple[str, ...] = (),
+        hooks: tuple[dict[str, Any], ...] = (),
+        then_close: bool = True,
     ) -> tuple[list[str], list[ExecutorEvent]]:
-        script = {"calls": calls, "version": version, "trust": trust}
+        script = {"calls": calls, "version": version, "trust": trust, "hooks": hooks}
         (self.home / "script.json").write_text(json.dumps(script))
         (self.home / "outcomes.json").write_text("[]")
-        self.executor = CodexExecutor(codex_path=str(self.path), cwd=str(self.home), model="m")
-        self.executor._policy_evaluator = evaluate
+        if self.executor is None:
+            self.executor = CodexExecutor(codex_path=str(self.path), cwd=str(self.home), model="m")
+            self.executor._policy_evaluator = evaluate
         try:
             events = [
                 event
@@ -72,7 +76,9 @@ class _Codex:
                 )
             ]
         finally:
-            await self.executor.close()
+            if then_close:
+                await self.executor.close()
+                self.executor = None
         return json.loads((self.home / "outcomes.json").read_text()), events
 
     @property
@@ -176,12 +182,130 @@ async def test_a_command_that_skipped_the_check_stops_codex(codex: _Codex, who: 
     assert not any(isinstance(event, TurnComplete) for event in events)
 
 
-@pytest.mark.parametrize("version", ["0.136.9", "0.150.0", "0.153.4", "unknown"])
-async def test_a_codex_that_cannot_be_checked_does_not_start(codex: _Codex, version: str) -> None:
+@pytest.mark.parametrize("version", ["0.142.0", "0.148.9", "0.149.0", "0.153.4"])
+async def test_a_codex_that_is_too_old_does_not_start(codex: _Codex, version: str) -> None:
     outcomes, events = await codex.turn(_ALLOW, _LS, version=version)
 
     assert outcomes == []
+    assert f"Codex {version} is too old" in _errors(events)
     assert "Update Codex to 0.154.0 or later." in _errors(events)
+
+
+async def test_a_codex_that_does_not_say_its_version_does_not_start(codex: _Codex) -> None:
+    outcomes, events = await codex.turn(_ALLOW, _LS, version="unknown")
+
+    assert outcomes == []
+    assert "Update Codex to 0.154.0 or later." in _errors(events)
+
+
+async def test_the_oldest_codex_that_can_be_checked_starts(codex: _Codex) -> None:
+    outcomes, _ = await codex.turn(_ALLOW, _LS, version="0.154.0")
+
+    assert outcomes == ["ran"]
+
+
+def _hook(key: str = "mine", **fields: object) -> dict[str, Any]:
+    """One of the person's own hooks, as Codex lists it."""
+    return {
+        "key": key,
+        "currentHash": "x",
+        "eventName": "preToolUse",
+        "command": "./mine.sh",
+        "source": "project",
+        "trustStatus": "trusted",
+        "enabled": True,
+        "isManaged": False,
+    } | fields
+
+
+_MANAGED = _hook("org", isManaged=True, source="system", trustStatus="managed")
+
+
+def _policies(*apply: bool) -> _Evaluator:
+    """Allow every call, each time saying whether a policy applies; the last one repeats."""
+    left = list(apply)
+
+    async def evaluate(_phase: str, _data: dict[str, Any]) -> object:
+        applies = left.pop(0) if len(left) > 1 else left[0]
+        return SimpleNamespace(action="POLICY_ACTION_ALLOW", reason=None, policy_applies=applies)
+
+    return evaluate
+
+
+async def test_with_a_policy_no_other_hook_can_change_a_checked_command(codex: _Codex) -> None:
+    after = _hook("after", eventName="postToolUse")
+
+    outcomes, _ = await codex.turn(_policies(True), _LS, hooks=(_hook(), after))
+
+    assert outcomes == ["ran"]
+    state = json.loads((codex.home / "hook_state.json").read_text())
+    assert state == {"mine": {"enabled": False}}
+
+
+async def test_a_server_that_does_not_say_counts_as_having_a_policy(codex: _Codex) -> None:
+    outcomes, _ = await codex.turn(_ALLOW, _LS, hooks=(_hook(),))
+
+    assert outcomes == ["ran"]
+
+
+async def test_a_server_that_cannot_be_asked_counts_as_having_a_policy(codex: _Codex) -> None:
+    async def evaluate(phase: str, _data: dict[str, Any]) -> object:
+        if phase == POLICY_LOOKUP_PHASE:
+            raise ConnectionError("no server")
+        return SimpleNamespace(action="POLICY_ACTION_ALLOW", reason=None)
+
+    outcomes, _ = await codex.turn(evaluate, _LS, hooks=(_hook(),))
+
+    assert outcomes == ["ran"]
+
+
+async def test_without_a_policy_other_hooks_keep_running(codex: _Codex) -> None:
+    outcomes, _ = await codex.turn(_policies(False), _LS, hooks=(_hook(),))
+
+    assert outcomes == ["ran something else"]
+
+
+async def test_a_trusted_hook_that_is_not_there_yet_is_turned_off_too(
+    codex: _Codex, tmp_path: Path
+) -> None:
+    config = tmp_path / "user-home" / "config.toml"
+    config.parent.mkdir()
+    config.write_text(
+        '[hooks.state."/a/hooks.json:pre_tool_use:0:0"]\ntrusted_hash = "x"\n'
+        '[hooks.state."/a/hooks.json:stop:0:0"]\ntrusted_hash = "x"\n'
+    )
+
+    await codex.turn(_policies(True), _LS)
+
+    state = json.loads((codex.home / "hook_state.json").read_text())
+    assert state == {"/a/hooks.json:pre_tool_use:0:0": {"enabled": False}}
+
+
+async def test_a_policy_added_later_stops_commands_until_codex_restarts(codex: _Codex) -> None:
+    evaluate = _policies(False, False, True)
+
+    first, _ = await codex.turn(evaluate, _LS, _LS, hooks=(_hook(),), then_close=False)
+    second, _ = await codex.turn(evaluate, _LS, hooks=(_hook(),))
+
+    assert first[0] == "ran something else"
+    assert "Send another message" in first[1]
+    assert second == ["ran"]
+
+
+async def test_a_hook_that_cannot_be_turned_off_stops_commands(codex: _Codex) -> None:
+    evaluate = _policies(True)
+
+    first, _ = await codex.turn(evaluate, _LS, hooks=(_MANAGED,), then_close=False)
+    second, _ = await codex.turn(evaluate, _LS, hooks=(_MANAGED,))
+
+    assert "Your organization's Codex hooks" in first[0]
+    assert first == second
+
+
+async def test_without_a_policy_an_organizations_hook_is_no_obstacle(codex: _Codex) -> None:
+    outcomes, _ = await codex.turn(_policies(False), _LS, hooks=(_MANAGED,))
+
+    assert outcomes == ["ran something else"]
 
 
 async def test_a_hook_codex_does_not_trust_stops_the_start(codex: _Codex) -> None:
@@ -196,7 +320,6 @@ async def test_typing_into_a_running_command_is_off(codex: _Codex) -> None:
 
     assert {
         "features.hooks=true",
-        "features.unified_exec=false",
         "features.unified_exec_tty=false",
     } <= set(codex.overrides)
 

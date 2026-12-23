@@ -83,6 +83,7 @@ from zof_neutral.server.schemas import (
     ServerStreamEvent,
     Usage,
 )
+from zof_neutral.util.command_check import POLICY_LOOKUP_PHASE
 
 _logger = logging.getLogger(__name__)
 
@@ -216,11 +217,20 @@ class PolicyVerdictPayload:
         ``None`` on ALLOW.
     :param data: Optional data dict from content-rewriting
         policies. ``None`` when the policy does not rewrite.
+    :param policy_applies: ``False`` only when the server said that the
+        session has no policies.
     """
 
     action: str
     reason: str | None = None
     data: dict[str, Any] | None = None
+    policy_applies: bool = True
+
+
+_TURN_OVER_VERDICT = PolicyVerdictPayload(
+    action="POLICY_ACTION_DENY",
+    reason="The turn ended before this was approved, so it didn't run.",
+)
 
 
 # ── Inbound event schemas (POST /v1/sessions/{id}/events) ─────────
@@ -416,6 +426,8 @@ class PolicyVerdictEvent(BaseModel):
         e.g. ``"Denied by cost-limit policy"``. ``None`` on ALLOW.
     :param data: Optional data dict from content-rewriting
         policies. ``None`` when the policy does not rewrite.
+    :param policy_applies: ``False`` only when the server said that the
+        session has no policies.
     """
 
     type: Literal["policy_verdict"]
@@ -423,6 +435,7 @@ class PolicyVerdictEvent(BaseModel):
     action: str
     reason: str | None = None
     data: dict[str, Any] | None = None
+    policy_applies: bool = True
 
 
 # Discriminated union of every downward event the harness accepts on
@@ -499,6 +512,7 @@ class TurnContext:
         # Populated by ``evaluate_policy``; resolved by the
         # ``policy_verdict`` /events handler.
         self._pending_policy_evaluations: dict[str, asyncio.Future[PolicyVerdictPayload]] = {}
+        self._over = False
         # In-band injections (steering, async completions) the
         # scaffold's ``message`` /events handler pushes here when
         # ``previous_response_id`` matches this turn. Subclass
@@ -556,7 +570,7 @@ class TurnContext:
         if not isinstance(event, HeartbeatEvent):
             if not isinstance(event, RetryEvent) and not (
                 isinstance(event, PolicyEvaluationRequestEvent)
-                and event.phase == "PHASE_LLM_REQUEST"
+                and event.phase in ("PHASE_LLM_REQUEST", POLICY_LOOKUP_PHASE)
             ):
                 self._has_progress = True
             if self._reset_idle_watchdog is not None:
@@ -764,6 +778,8 @@ class TurnContext:
         :returns: The verdict payload from the Zof Neutral server.
         :raises asyncio.CancelledError: If the turn is cancelled.
         """
+        if self._over:
+            return _TURN_OVER_VERDICT
         future: asyncio.Future[PolicyVerdictPayload] = asyncio.get_running_loop().create_future()
         self._pending_policy_evaluations[evaluation_id] = future
         human_gated = phase in _HUMAN_GATED_POLICY_PHASES
@@ -841,6 +857,13 @@ class TurnContext:
             ``previous_response_id`` matched this turn.
         """
         self._injection_queue.put_nowait(request)
+
+    def _end_policy_evaluations(self) -> None:
+        """Deny what still waits for a verdict, which can't arrive once the turn is over."""
+        self._over = True
+        for future in self._pending_policy_evaluations.values():
+            if not future.done():
+                future.set_result(_TURN_OVER_VERDICT)
 
     def _cancel_pending(self) -> None:
         """
@@ -1488,6 +1511,7 @@ class HarnessApp:
             action=body.action,
             reason=body.reason,
             data=body.data,
+            policy_applies=body.policy_applies,
         )
         for ctx in self._in_flight.values():
             if ctx._complete_policy_evaluation(body.evaluation_id, verdict):
@@ -1757,6 +1781,8 @@ class HarnessApp:
             run_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await run_task
+        # A sub-agent may outlive the turn and still wait for a person's approval.
+        ctx._end_policy_evaluations()
         async with self._lock:
             self._in_flight.pop(ctx.response_id, None)
             if self._active_turn_ctx is ctx:

@@ -446,6 +446,37 @@ async def test_normal_stream_close_preserves_terminal_lifecycle(
 
 
 @pytest.mark.asyncio
+async def test_an_approval_nobody_gave_does_not_hold_up_the_end_of_a_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sub-agent may still wait for one when the turn ends."""
+    withdrawn = asyncio.Event()
+
+    async def never_answered(**_kwargs: object) -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            withdrawn.set()
+
+    monkeypatch.setattr("zof_neutral.runner.app._evaluate_policy_via_zof_neutral", never_answered)
+    response = {"id": "resp_1", "model": "plain-agent", "created_at": 1}
+    app = _make_app(
+        frames=[
+            _sse({"type": "response.created", "response": {**response, "status": "in_progress"}}),
+            _sse({"type": "policy_evaluation.requested", "evaluation_id": "e"}),
+            _sse({"type": "response.completed", "response": {**response, "status": "completed"}}),
+        ],
+        drop_at_exit=True,
+        error_type=None,
+    )
+
+    await asyncio.wait_for(_streamed_events(app, _CONV_ID), timeout=10)
+
+    assert withdrawn.is_set()
+    assert _CONV_ID not in app.state.active_turns
+
+
+@pytest.mark.asyncio
 async def test_causeless_failure_names_the_exception_type_and_attaches_pane(
     tmp_path: Path,
 ) -> None:

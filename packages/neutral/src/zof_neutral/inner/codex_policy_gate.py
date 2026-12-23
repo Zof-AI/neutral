@@ -14,10 +14,12 @@ import sys
 import sysconfig
 import tempfile
 from collections.abc import Awaitable, Callable, Iterable
+from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol
 
 from zof_neutral.inner.codex_policy_gate_hook import UNCHECKED
+from zof_neutral.util.command_check import POLICY_LOOKUP_PHASE
 
 logger = logging.getLogger(__name__)
 
@@ -35,16 +37,33 @@ _ALLOWED = frozenset({"POLICY_ACTION_ALLOW", "POLICY_ACTION_UNSPECIFIED"})
 _CODEX_TOOLS = frozenset({"Bash", "apply_patch"})
 _CODEX_MCP_PREFIX = "mcp__"
 
-# With ``unified_exec_tty`` off, or before it ``unified_exec``, an agent can't type into a
-# running command, which Codex doesn't ask its hook about.
-CONFIG_OVERRIDES = (
-    "features.hooks=true",
-    "features.unified_exec=false",
-    "features.unified_exec_tty=false",
-)
-# These keep ``unified_exec`` on whatever the setting, and don't know the other one yet.
-_UNCHECKABLE_VERSIONS = ((0, 150, 0), (0, 154, 0))
-_MIN_VERSION = (0, 137, 0)
+# Codex doesn't ask its hook about text typed into a running command, so that is off.
+CONFIG_OVERRIDES = ("features.hooks=true", "features.unified_exec_tty=false")
+# The first that asks about every command, whatever its other settings say.
+_MIN_VERSION = (0, 154, 0)
+
+
+class OtherHooks(Enum):
+    """Whether Codex runs hooks besides Neutral's, which may change a call after its check."""
+
+    NONE = "none"
+    # They are the person's, and Neutral turns them off when Codex starts under a policy.
+    ON = "on"
+    # An organization requires them, so they stay on.
+    REQUIRED = "required"
+
+
+_BLOCKED_BY_OTHER_HOOKS = {
+    OtherHooks.ON: (
+        "A policy now applies to this session, and your Codex hooks could change this call "
+        "after the check, so it didn't run. Send another message to continue: Neutral then "
+        "restarts Codex with those hooks off."
+    ),
+    OtherHooks.REQUIRED: (
+        "Your organization's Codex hooks could change this call after Neutral checked it, so "
+        "it doesn't run while a policy applies to this session."
+    ),
+}
 
 
 class _Verdict(Protocol):
@@ -68,13 +87,16 @@ def gate_supported() -> bool:
 
 def require_checkable_version(version: tuple[int, int, int] | None) -> None:
     """Refuse a Codex whose commands can't all be checked."""
-    first, fixed = _UNCHECKABLE_VERSIONS
-    if version is not None and version >= _MIN_VERSION and not first <= version < fixed:
+    if version is not None and version >= _MIN_VERSION:
         return
-    name = ".".join(map(str, version)) if version else "of an unknown version"
+    found = (
+        f"Codex {'.'.join(map(str, version))} is too old for Neutral to check its commands"
+        if version
+        else "Neutral couldn't tell which version of Codex this is"
+    )
     raise CodexPolicyGateError(
-        f"Neutral can't check every command of Codex {name}, so it didn't start. "
-        f"Update Codex to {'.'.join(map(str, fixed))} or later."
+        f"{found}, so it didn't start. "
+        f"Update Codex to {'.'.join(map(str, _MIN_VERSION))} or later."
     )
 
 
@@ -100,6 +122,18 @@ class CodexPolicyGate:
         self._allowed_calls: set[str] = set()
         self._neutral_tools: frozenset[str] = frozenset()
         self._in_turn = False
+        self.other_hooks = OtherHooks.NONE
+        # Set once a policy applies while hooks run that a restart turns off.
+        self.needs_restart = False
+
+    async def policy_applies(self) -> bool:
+        """Whether any policy applies to the session; without a clear no, one does."""
+        try:
+            verdict = await self._evaluate(POLICY_LOOKUP_PHASE, {})
+        except Exception:
+            logger.warning("Could not ask whether a policy applies", exc_info=True)
+            return True
+        return _policy_applies(verdict)
 
     @property
     def config_override(self) -> str:
@@ -187,10 +221,18 @@ class CodexPolicyGate:
         )
         if getattr(verdict, "action", None) not in _ALLOWED:
             return getattr(verdict, "reason", None) or "Blocked by a policy."
+        if self.other_hooks is not OtherHooks.NONE and _policy_applies(verdict):
+            self.needs_restart = self.other_hooks is OtherHooks.ON
+            return _BLOCKED_BY_OTHER_HOOKS[self.other_hooks]
         call_id = call.get("tool_use_id")
         if isinstance(call_id, str):
             self._allowed_calls.add(call_id)
         return None
+
+
+def _policy_applies(verdict: object) -> bool:
+    # An older server doesn't say.
+    return getattr(verdict, "policy_applies", True) is not False
 
 
 def _listen(path: Path) -> socket.socket:

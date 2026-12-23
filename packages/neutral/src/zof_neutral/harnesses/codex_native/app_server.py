@@ -4009,6 +4009,44 @@ async def trust_policy_gate_hook(request: CodexRequestFn, *, cwd: str, marker: s
     )
 
 
+async def other_pre_tool_hooks(
+    request: CodexRequestFn, *, cwd: str, marker: str
+) -> tuple[set[str], set[str]]:
+    """
+    Find the hooks that Codex runs before a tool.
+
+    :param marker: What the command of the SDK harness's policy hook has in it.
+    :returns: The keys of those that aren't Neutral's, and of Neutral's own.
+    """
+    listed = await request("hooks/list", {"cwds": [cwd]})
+    neutral = {
+        str(hook.get("key"))
+        for hook in (
+            *_our_hooks_from_list(listed, cwd, marker),
+            *_our_hooks_from_list(listed, cwd, _CODEX_ROUTER_HOOK_MODULE),
+        )
+        if hook.get("source") in ("sessionFlags", "user")
+    }
+    others = {
+        str(hook.get("key"))
+        for hook in _our_hooks_from_list(listed, cwd, None)
+        if hook.get("eventName") == "preToolUse"
+        and hook.get("enabled") is not False
+        and hook.get("trustStatus") in _TRUSTED_HOOK_STATUSES
+    }
+    return others - neutral, neutral
+
+
+async def turn_off_hooks(request: CodexRequestFn, keys: Iterable[str]) -> None:
+    """Turn off the hooks with these *keys* in the session's own Codex home."""
+    edit = {
+        "keyPath": "hooks.state",
+        "mergeStrategy": "upsert",
+        "value": {key: {"enabled": False} for key in keys},
+    }
+    await request("config/batchWrite", {"edits": [edit], "reloadUserConfig": True})
+
+
 async def trust_all_codex_hooks(
     request: CodexRequestFn, *, cwd: str, disable_project_hooks: bool = False
 ) -> list[str]:

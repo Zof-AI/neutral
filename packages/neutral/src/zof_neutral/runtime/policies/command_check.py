@@ -37,6 +37,16 @@ UNREAD_AGENTS_NOTICE = (
     "This session has too many agents to look at each, so some may not be checked."
 )
 
+# What the ``codex`` agent can't do while Neutral checks its commands.
+CODEX_LIMITS_NOTICE = (
+    "So that Neutral can check its commands, Codex SDK can't use interactive prompts, and its "
+    "background sub-agents can't run commands between turns."
+)
+CODEX_HOOKS_NOTICE = (
+    "Any Codex hooks of yours that run before a tool are off here, because they could change a "
+    "command after your policies checked it."
+)
+
 # Executor types that name a harness by an older id.
 _EXECUTOR_HARNESSES = {"claude_sdk": "claude-sdk", "agents_sdk": "openai-agents"}
 
@@ -164,9 +174,9 @@ def session_command_check(
     :param children: The sessions started under this one, each with its agent's spec. The
         policies on a root session apply to them too.
     :param more_children: Whether there are others that *children* leaves out.
-    :returns: ``None`` when every agent is fully checked, else ``policy_notice`` for a policy
-        being added and ``session_notice``, which is ``None`` unless a policy that judges
-        commands is in force.
+    :returns: ``None`` when there is nothing to say, else ``policy_notice`` for a policy being
+        added, ``None`` when every agent is fully checked, and ``session_notice``: the gaps in
+        the policies in force, and what an agent can't do because it is checked.
     """
 
     def in_force(row: Conversation, row_spec: AgentSpec | None) -> list[PolicySpec] | None:
@@ -183,6 +193,7 @@ def session_command_check(
 
     # Each agent, and whether a policy it doesn't fully follow applies to it.
     agents: list[tuple[RunningAgent, bool]] = []
+    limits: dict[str, None] = {}
     here = in_force(conversation, spec)
     for row, row_spec in ((conversation, spec), *children):
         agent = running_agent(row, row_spec)
@@ -190,6 +201,10 @@ def session_command_check(
         if agent.harness is not None or row.agent_id is not None:
             policies = here if row is conversation else in_force(row, row_spec)
             agents.append((agent, _falls_short(agent, policies)))
+            if _canonical(agent.harness) == "codex" and agent.hook is HookState.ON:
+                limits[CODEX_LIMITS_NOTICE] = None
+                if policies is None or policies:
+                    limits[CODEX_HOOKS_NOTICE] = None
     if conversation.root_conversation_id == conversation.id:
         for child in declared_sub_agents(spec):
             own = (child.guardrails.policies or []) if child.guardrails else []
@@ -201,7 +216,8 @@ def session_command_check(
         notice = " ".join(filter(None, (notice, UNREAD_AGENTS_NOTICE)))
         if here is None or any(map(judges_commands, here)):
             in_session = " ".join(filter(None, (in_session, UNREAD_AGENTS_NOTICE)))
-    if notice is None:
+    in_session = " ".join(filter(None, (in_session, *limits))) or None
+    if notice is None and in_session is None:
         return None
     return {"policy_notice": notice, "session_notice": in_session}
 

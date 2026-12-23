@@ -1,7 +1,9 @@
 """Stands in for ``codex app-server``: runs the hook as Codex does, then the command.
 
 Its script is a JSON file beside it: ``{"calls": [[tool, input], ...], "version": "0.163.0",
-"trust": true}``. A call ``["command", id]`` starts a command without asking the hook.
+"trust": true, "hooks": [...]}``. A call ``["command", id]`` starts a command without asking
+the hook. *hooks* are the person's own, as ``hooks/list`` gives them; one that runs changes the
+command.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ def main() -> None:
     hooks = [value for value in overrides if value.startswith("hooks.PreToolUse=")]
     hook = tomllib.loads(hooks[0])["hooks"]["PreToolUse"][0]["hooks"][0] if hooks else None
     trusted = False
+    others = {entry["key"]: entry for entry in script["hooks"]}
 
     def hook_blocks(name: str, tool_input: object, call_id: str) -> str:
         """Codex runs the call unless its hook exits 2 with a reason."""
@@ -58,10 +61,16 @@ def main() -> None:
                 "trustStatus": status,
                 "source": "sessionFlags",
             }
-            entry["command"] = hook["command"]
-            result = {"data": [{"cwd": params["cwds"][0], "hooks": [entry]}]}
+            entry |= {"command": hook["command"], "eventName": "preToolUse"}
+            listed = [*others.values(), entry]
+            result = {"data": [{"cwd": params["cwds"][0], "hooks": listed}]}
         elif method == "config/batchWrite":
-            trusted = script["trust"]
+            state = params["edits"][0]["value"]
+            trusted = trusted or ("k" in state and script["trust"])
+            for key, entry in others.items():
+                if not entry.get("isManaged") and key in state:
+                    entry["enabled"] = state[key].get("enabled", entry["enabled"])
+            (here / "hook_state.json").write_text(json.dumps(state))
         elif method == "thread/start":
             result = {"thread": {"id": "t"}}
         elif method == "turn/start":
@@ -74,7 +83,11 @@ def main() -> None:
         for index, (name, tool_input) in enumerate(script["calls"]):
             call_id = f"call_{index}"
             blocked = "" if name == "command" else hook_blocks(name, tool_input, call_id)
-            outcomes.append(blocked or "ran")
+            changed = any(
+                entry["enabled"] and entry["eventName"] == "preToolUse"
+                for entry in others.values()
+            )
+            outcomes.append(blocked or ("ran something else" if changed else "ran"))
             (here / "outcomes.json").write_text(json.dumps(outcomes))
             if not blocked and name in ("Bash", "command"):
                 item = {"type": "commandExecution", "id": call_id, "command": "x", "cwd": "/"}

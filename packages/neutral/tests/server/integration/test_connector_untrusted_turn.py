@@ -509,7 +509,7 @@ async def test_connector_session_gets_no_native_allow_cache(client, store, upstr
     session_id = await _session_with(client, "notes")
     evaluated = await _hook(client, session_id, "mcp__github__get_issue", turn="t1")
     # A cached ALLOW would let the hooks skip the result events that flag the turn.
-    assert evaluated.json() == {"result": "POLICY_ACTION_ALLOW"}
+    assert evaluated.json() == {"result": "POLICY_ACTION_ALLOW", "policy_applies": False}
 
 
 # ── Carried turns: a new runner turn still answers for the turn it may have continued ──

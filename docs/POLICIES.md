@@ -316,9 +316,17 @@ A policy on a session also applies to the agents it starts, so the session names
 These agents aren't fully checked in some states. The session then says so, as it does for an agent marked No:
 
 - **Codex in the terminal**: when Codex is older than 0.129, or Neutral's hook can't be trusted.
-- **`codex`**: on Windows, or until its host is updated to a version of Neutral that checks it. It doesn't start with Codex 0.150 to 0.153, which can't check every command.
+- **`codex`**: on Windows, or until its host is updated to a version of Neutral that checks it. It needs Codex 0.154 or later and doesn't start with an older one.
 - **`hermes`**: when it runs without a Neutral server URL or a session ID.
 - **`cursor`** on Windows: commands are checked first, but Cursor may run one when the check itself fails.
+
+So that Neutral can check its commands, the `codex` agent works a little differently, and its session says so:
+
+- It can't use interactive prompts, such as a Python shell or a command that asks a question.
+- Sub-agents it leaves in the background can't run commands between turns. One that still waits for your approval when the turn ends is denied.
+- While any policy applies to the session, your own Codex hooks that run before a tool are off, because they could change a command after it was checked. Without a policy they run as usual. If you add a policy while they are on, commands don't run until your next message, when Neutral restarts Codex with those hooks off. Hooks that your organization requires can't be turned off, so commands don't run while a policy applies.
+
+If Codex ever starts a command that wasn't checked, Neutral stops Codex and says so. A very short command may already have finished by then.
 
 ### Safety
 

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -95,6 +96,7 @@ from .codex_policy_gate import (
     HOOK_SCRIPT,
     CodexPolicyGate,
     CodexPolicyGateError,
+    OtherHooks,
     PolicyEvaluator,
     gate_supported,
     require_checkable_version,
@@ -3319,6 +3321,24 @@ _UNCHECKED_COMMAND = (
 )
 
 
+def _trusted_pre_tool_hooks(config_path: Path) -> set[str]:
+    """Return the keys of the hooks before a tool that a Codex config has trusted."""
+    try:
+        document = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set()
+    hooks = document.get("hooks")
+    state = hooks.get("state") if isinstance(hooks, dict) else None
+    return {
+        key
+        for key, entry in (state.items() if isinstance(state, dict) else ())
+        if ":pre_tool_use:" in key
+        and isinstance(entry, dict)
+        and entry.get("trusted_hash")
+        and entry.get("enabled") is not False
+    }
+
+
 class _CodexAppServerSession:
     def __init__(
         self,
@@ -3699,6 +3719,7 @@ class _CodexAppServerSession:
             if self._policy_gate is not None:
                 require_checkable_version(version_parts)
                 await self._require_policy_hook()
+                await self._settle_other_hooks(self._policy_gate)
             self._containment_confirmed = self._worker_launch.sandboxed
             if CODEX_PROVIDER_KEY_ENV in proc_env:
                 from zof_neutral.tools.mcp_disabled_servers import (
@@ -3812,6 +3833,35 @@ class _CodexAppServerSession:
                 "Codex didn't turn on Neutral's command check, so it didn't start. "
                 "Check that your organization's Codex settings allow hooks."
             )
+
+    async def _settle_other_hooks(self, gate: CodexPolicyGate) -> None:
+        """Turn off, under a policy, the hooks that could change a call after its check."""
+        from zof_neutral.harnesses.codex_native.app_server import (
+            other_pre_tool_hooks,
+            turn_off_hooks,
+        )
+
+        cwd = self._cwd or os.getcwd()
+
+        marker = HOOK_SCRIPT.name
+        running, neutral = await other_pre_tool_hooks(self._request, cwd=cwd, marker=marker)
+        assert self._codex_home_dir is not None
+        # Codex would also run a trusted one that appears later.
+        trusted = _trusted_pre_tool_hooks(self._codex_home_dir / "config.toml")
+        if not (keys := (running | trusted) - neutral):
+            return
+        if not await gate.policy_applies():
+            gate.other_hooks = OtherHooks.ON
+            return
+        await turn_off_hooks(self._request, sorted(keys))
+        running, _ = await other_pre_tool_hooks(self._request, cwd=cwd, marker=marker)
+        if running:
+            gate.other_hooks = OtherHooks.REQUIRED
+
+    @property
+    def needs_restart(self) -> bool:
+        """Whether only a new Codex can run commands under the session's policies."""
+        return self._policy_gate is not None and self._policy_gate.needs_restart
 
     def _ran_unchecked(self, params: CodexParams) -> bool:
         """Whether Codex started a command that the policy gate didn't let run."""
@@ -5821,6 +5871,7 @@ class CodexExecutor(Executor):
                 and not state.closing
                 and getattr(state.app_session, "_transport_error", None) is None
                 and not getattr(state.app_session, "_closing", False)
+                and not getattr(state.app_session, "needs_restart", False)
             ):
                 return state.app_session
             if state.app_session is None:

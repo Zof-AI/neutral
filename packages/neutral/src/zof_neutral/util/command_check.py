@@ -13,6 +13,10 @@ HOOK_LABEL_KEY = "zof_neutral.policy_hook_off"
 # What to do about it, for people to read.
 HOOK_REASON_LABEL_KEY = "zof_neutral.policy_hook_off_reason"
 
+# Asks only whether any policy applies to a session. An older server refuses it, and an answer
+# without ``policy_applies`` counts as yes.
+POLICY_LOOKUP_PHASE = "PHASE_POLICY_LOOKUP"
+
 _CAN_FAIL_SUFFIX = ":can-fail"
 _ON_SUFFIX = ":on"
 # Older runners don't check these agents' commands, nor say so. Only a runner's word counts.
