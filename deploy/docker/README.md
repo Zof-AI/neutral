@@ -803,7 +803,9 @@ sandboxes, any leftover gateways, networks or volumes, and what an interrupted
 instance id is random. The server mints it on first start and keeps it in
 its data dir (`/data/docker-sandbox-instance` in compose), so servers that
 share a daemon never sweep each other's sandboxes. Set
-`sandbox.docker.instance` to choose it yourself. To list what a server owns:
+`sandbox.docker.instance` to choose it yourself. Servers that share a daemon
+must each have their own instance, or they stop each other's sandboxes. To
+list what a server owns:
 
 ```bash
 docker ps -a --filter label=neutral.zof.ai/instance=$(docker compose exec zof-neutral cat /data/docker-sandbox-instance)

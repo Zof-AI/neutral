@@ -1275,6 +1275,27 @@ def _objects(engine: FakeEngine) -> Any:
     return copy.deepcopy((engine.containers, engine.networks, engine.volumes))
 
 
+@pytest.mark.parametrize("network", ["none", "egress"])
+def test_the_check_changes_no_sandbox_of_the_running_server(network: str) -> None:
+    engine = FakeEngine()
+    # Not started here, as the server is another process: its proxies are unknown to this one.
+    instance = f"checked-{network}"
+    _orphan(engine, "zof-neutral-live-1", state="running", instance=instance)
+    _orphan(engine, "zof-neutral-dead-1", state="exited", instance=instance)
+    engine.containers["zof-neutral-live-1"]["Labels"]["neutral.zof.ai/credential-proxy"] = (
+        "server-container:4100"
+    )
+    launcher = _launcher(engine, instance=instance, network=network)
+    launcher._ensure_gateway_network(engine, "server-container")
+    before = _objects(engine)
+    engine.exit_after_start = (0, _GOOD_PROBE)
+    results = launcher.diagnose(server_url=SERVER_URL)
+    assert all(ok for ok, _ in results), results
+    live = engine.containers.get("zof-neutral-live-1")
+    assert live is not None and live["State"] == "running"
+    assert _objects(engine) == before
+
+
 def test_the_servers_upkeep_leaves_a_probe_in_progress() -> None:
     class SlowPull(FakeEngine):
         def pull_image(self, image: str) -> None:

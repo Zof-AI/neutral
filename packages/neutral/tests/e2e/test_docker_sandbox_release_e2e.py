@@ -677,10 +677,6 @@ def test_docker_check_leaves_running_boxes_alone(boxes: _Boxes, tmp_path: Path) 
     assert checked.returncode == 0, checked.stdout + checked.stderr
     assert "no direct route out" in checked.stdout
 
-    # A second server process with the same instance runs its upkeep.
-    instance = boxes.inspect(box)["Config"]["Labels"]["neutral.zof.ai/instance"]
-    _launcher(instance).run_maintenance()
-
     other = boxes.session()
     full = _docker_check(config)
     assert full.returncode == 1, full.stdout
