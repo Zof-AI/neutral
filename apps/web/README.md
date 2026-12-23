@@ -104,14 +104,14 @@ The TypeScript reducer at `src/lib/blockStream.ts` is a hand-mirror of
 the Python reducer at
 `packages/sdk-python/zof_neutral_client/_stream.py`. Same for:
 
-| TS file                       | Mirrors                                               |
-| ----------------------------- | ----------------------------------------------------- |
-| `src/lib/blocks.ts`           | `zof_neutral_client/_blocks.py`                       |
-| `src/lib/events.ts`           | `zof_neutral_client/_events.py`                       |
-| `src/lib/types.ts`            | minimal subset of `zof_neutral_client/_types.py`      |
-| `src/lib/sse.ts`              | `zof_neutral_client/_sse.py`                          |
-| `src/lib/blockStream.ts`      | `zof_neutral_client/_stream.py`                       |
-| `src/lib/blockStream.test.ts` | `packages/neutral/tests/frontends/sdk/test_stream.py` |
+| TS file                       | Mirrors                                       |
+| ----------------------------- | --------------------------------------------- |
+| `src/lib/blocks.ts`           | `zof_neutral_client/_blocks.py`                  |
+| `src/lib/events.ts`           | `zof_neutral_client/_events.py`                  |
+| `src/lib/types.ts`            | minimal subset of `zof_neutral_client/_types.py` |
+| `src/lib/sse.ts`              | `zof_neutral_client/_sse.py`                     |
+| `src/lib/blockStream.ts`      | `zof_neutral_client/_stream.py`                  |
+| `src/lib/blockStream.test.ts` | `packages/neutral/tests/frontends/sdk/test_stream.py`          |
 
 There is **no cross-language CI gate** today. When `_stream.py`
 changes for a real bug (e.g. new harness quirk, dedup edge case), the
