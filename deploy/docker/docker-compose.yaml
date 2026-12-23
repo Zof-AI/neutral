@@ -57,6 +57,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Connecting to Zof and the key for saved credentials; see zof.env.example.
+    # A file, not entries below: those would replace an override's env_file.
+    env_file:
+      - path: zof.env
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-zof-neutral}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zof-neutral}
       ARTIFACT_DIR: /data/artifacts

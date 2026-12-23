@@ -10,7 +10,12 @@ For whoever runs this Neutral server. Two steps; restart Neutral after each.
    or in **Settings → Integrations → Accounts**, and Neutral saves the credential it gets.
    Saving it needs the credential store's cipher: set `ZOF_NEUTRAL_CREDENTIAL_CIPHER` to
    `vault`, `kms` or `azure` with that backend's key setting, or to `local` to keep a key file
-   next to Neutral's data. Until it is set, admins see this step instead of **Connect to Zof**.
+   next to Neutral's data. With Docker Compose, put these settings in `deploy/docker/zof.env`
+   (copy `zof.env.example`; needs Docker Compose 2.24 or newer). In Docker, `local` keeps the key at `/data/credential-key`; set
+   `ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE` to a path on a persistent volume to move it (required
+   when artifacts go to S3 and no data folder is set). Until the cipher is set, admins see this
+   step instead of **Connect to Zof**. Back up the `local` key file: without it, saved
+   credentials can't be read.
 2. **Offer personal Zof Console sign-in (optional).** Set `ZOF_CONSOLE_ORIGIN` and
    `ZOF_NEUTRAL_CREDENTIAL_CIPHER` (needs Neutral's accounts sign-in). Each person then connects their own account under
    **Settings → Integrations → Zof**, and approves it in Zof Console.

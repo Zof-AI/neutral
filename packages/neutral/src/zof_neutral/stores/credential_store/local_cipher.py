@@ -165,7 +165,9 @@ def apply_local_cipher_default(host: str, data_dir: str | os.PathLike[str]) -> b
         os.environ[CREDENTIAL_CIPHER_ENV_VAR] = "local"
     elif selected != "local":
         return False
-    os.environ.setdefault(CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR, str(Path(data_dir) / _KEY_FILENAME))
+    # Compose passes an unset value as "", which means unset here too.
+    if not os.environ.get(CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR, "").strip():
+        os.environ[CREDENTIAL_LOCAL_KEY_FILE_ENV_VAR] = str(Path(data_dir) / _KEY_FILENAME)
     return True
 
 

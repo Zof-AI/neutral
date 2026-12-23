@@ -42,6 +42,14 @@ export function ZofConnectFailure({ code }: { code: string }) {
       </>
     );
   }
+  if (code === "return_url_not_configured") {
+    return (
+      <>
+        Set <code>ZOF_NEUTRAL_ACCOUNTS_BASE_URL</code> to this server’s https address, restart it,
+        then try again.
+      </>
+    );
+  }
   return <>Couldn’t connect to Zof. Try again.</>;
 }
 
@@ -147,9 +155,13 @@ export function LinkZofAccount({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-sm text-muted-foreground">
-        {failed
-          ? "Couldn’t link your Zof account. Try again."
-          : "Link your Zof account so the tests you start show as yours."}
+        {failed === "return_url_not_configured" ? (
+          <ZofConnectFailure code={failed} />
+        ) : failed ? (
+          "Couldn’t link your Zof account. Try again."
+        ) : (
+          "Link your Zof account so the tests you start show as yours."
+        )}
       </p>
       <Button variant="outline" className={PILL} disabled={busy} onClick={() => void link()}>
         {busy ? "Linking…" : "Link your Zof account"}

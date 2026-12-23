@@ -675,6 +675,15 @@ def test_redact_log_text_filters_labeled_and_unlabeled_token_shapes(
             ("labeled_secret",),
         ),
         ("bearer abc:def", "abc:def", "bearer [REDACTED]", ("bearer_token",)),
+        *(
+            (
+                f"POST https://cp.test/internal/neutral/{flow}/one-time-nonce/complete 201",
+                "one-time-nonce",
+                f"POST https://cp.test/internal/neutral/{flow}/[REDACTED]/complete 201",
+                ("connect_nonce",),
+            )
+            for flow in ("enrollments", "connect-intents", "member-link-intents")
+        ),
         ("password=;supersecret", ";supersecret", "password=[REDACTED]", ("labeled_secret",)),
         ("password=p@ss,word", "p@ss,word", "password=[REDACTED]", ("labeled_secret",)),
         (
