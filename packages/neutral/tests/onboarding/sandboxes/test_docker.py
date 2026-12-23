@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -246,11 +247,6 @@ def _start(launcher: DockerSandboxLauncher, sandbox_id: str, **kwargs: Any) -> s
         server_url=SERVER_URL,
         **kwargs,
     )
-
-
-@pytest.fixture(autouse=True)
-def _reset_sweep_clock() -> None:
-    docker_sbx.reset_sweep_state_for_tests()
 
 
 # ── hardening ──────────────────────────────────────────
@@ -914,33 +910,14 @@ def test_sweep_is_idempotent_when_resources_vanish_mid_sweep() -> None:
     assert launcher.sweep_orphans(now=time.time()) == []
 
 
-def test_start_host_sweeps_orphans_at_most_once_per_interval() -> None:
+def test_starting_a_box_leaves_every_other_box_to_the_servers_upkeep() -> None:
     engine = FakeEngine()
     _orphan(engine, "zof-neutral-dead-3", state="exited")
     launcher = _launcher(engine)
     _start(launcher, launcher.provision("a"))
+    assert "zof-neutral-dead-3" in engine.containers
+    launcher.run_maintenance()
     assert "zof-neutral-dead-3" not in engine.containers
-    _orphan(engine, "zof-neutral-dead-4", state="exited")
-    _start(launcher, launcher.provision("b"))
-    assert "zof-neutral-dead-4" in engine.containers  # rate-limited
-
-
-def test_start_host_survives_a_failing_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = FakeEngine()
-    real_list = engine.list_containers
-    calls = {"n": 0}
-
-    def fails_once(labels: dict[str, str]) -> list[dict[str, Any]]:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise DockerApiError(500, "list failed")
-        return real_list(labels)
-
-    monkeypatch.setattr(engine, "list_containers", fails_once)
-    launcher = _launcher(engine)
-    sandbox_id = launcher.provision("s")
-    _start(launcher, sandbox_id)
-    assert engine.containers[sandbox_id]["State"] == "running"
 
 
 # ── helpers ────────────────────────────────────────────
@@ -1292,6 +1269,88 @@ def test_probe_fails_with_a_direct_route_out() -> None:
     engine.exit_after_start = (0, "direct-open\nserver-reachable\n")
     failed = [m for ok, m in _launcher(engine).diagnose(server_url=SERVER_URL) if not ok]
     assert failed and "direct route" in failed[0]
+
+
+def _objects(engine: FakeEngine) -> Any:
+    return copy.deepcopy((engine.containers, engine.networks, engine.volumes))
+
+
+def test_the_servers_upkeep_leaves_a_probe_in_progress() -> None:
+    class SlowPull(FakeEngine):
+        def pull_image(self, image: str) -> None:
+            upkeep(0)
+            super().pull_image(image)
+
+    engine = SlowPull()
+    server, check = _launcher(engine), _launcher(engine)
+    engine.images.clear()
+    seen: list[int] = []
+
+    def upkeep(_seconds: float) -> None:
+        before = _objects(engine)
+        # As late as the slowest image pull allows.
+        assert server.sweep_orphans(now=time.time() + 960) == []
+        assert _objects(engine) == before
+        seen.append(len(engine.containers))
+        for name, container in engine.containers.items():
+            if not name.endswith("-gw"):
+                container |= {"State": "exited", "Logs": _GOOD_PROBE}
+
+    check._sleep = upkeep
+    results = check.diagnose(server_url=SERVER_URL)
+    assert all(ok for ok, _ in results), results
+    assert seen == [0, 2] and _no_session_objects(engine)
+
+
+def test_an_interrupted_probe_is_removed_by_the_servers_upkeep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = FakeEngine()
+    engine.exit_after_start = (0, _GOOD_PROBE)
+    check = _launcher(engine)
+    # The process was killed, so nothing after the probe ran.
+    monkeypatch.setattr(check, "_best_effort_teardown", lambda _sandbox_id: None)
+    check.diagnose(server_url=SERVER_URL)
+    assert not _no_session_objects(engine)
+    # Its host container may be the part that was never created.
+    [probe] = [name for name in engine.containers if not name.endswith("-gw")]
+    del engine.containers[probe]
+    server = _launcher(engine)
+    assert server.sweep_orphans(now=time.time() + 60) == []
+    assert server.sweep_orphans(now=time.time() + 1_260) == [probe]
+    assert _no_session_objects(engine)
+
+
+def test_the_check_says_when_every_place_is_in_use_and_starts_nothing() -> None:
+    engine = FakeEngine()
+    _running_sandbox(engine, "zof-neutral-a-1", instance="default", state="running")
+    before = _objects(engine)
+    results = _launcher(engine, max_concurrent=1).diagnose(server_url=SERVER_URL)
+    assert [message for ok, message in results if not ok] == [
+        "every sandbox place on this Docker host is in use (sandbox.docker.max_concurrent: 1), "
+        "so no test sandbox was started and nothing was stopped; run the check again when a "
+        "session ends"
+    ]
+    assert _objects(engine) == before
+
+
+def test_a_probe_takes_no_place_from_a_session() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine, max_concurrent=1)
+    started: list[str] = []
+
+    def session_starts(_seconds: float) -> None:
+        if not started:
+            started.append(launcher.provision("s"))
+            _start(launcher, started[0])
+        for name, container in engine.containers.items():
+            if "-probe-" in name and not name.endswith("-gw"):
+                container |= {"State": "exited", "Logs": _GOOD_PROBE}
+
+    check = _launcher(engine, max_concurrent=1)
+    check._sleep = session_starts
+    assert all(ok for ok, _ in check.diagnose(server_url=SERVER_URL))
+    assert engine.containers[started[0]]["State"] == "running"
 
 
 def _fake_engine_factory(engine: FakeEngine) -> Any:

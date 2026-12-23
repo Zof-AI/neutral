@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import os
 import shutil
@@ -18,13 +19,14 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.onboarding.sandboxes.test_docker import FakeEngine, _launcher, _start
+from tests.onboarding.sandboxes.test_docker import SERVER_URL, FakeEngine, _launcher, _start
 from zof_neutral.inner.git_token_sources import GitToken, repository_upstream
 from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy
 from zof_neutral.onboarding.sandboxes import docker as docker_sbx
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
     PROXIES,
     ProxyPlacement,
+    SandboxCredentialProxies,
     git_proxy_config,
     github_repository,
     proxy_placement,
@@ -47,7 +49,6 @@ class _Tokens:
 
 @pytest.fixture(autouse=True)
 def _loopback_proxies(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    docker_sbx.reset_sweep_state_for_tests()
     monkeypatch.setattr(
         docker_sbx,
         "proxy_placement",
@@ -197,6 +198,64 @@ def test_a_box_is_stopped_even_when_something_else_took_its_proxy_port() -> None
         other_replica.close()
     # A listener on the port is not proof of the box's own proxy; never trust it.
     assert engine.containers[sandbox_id]["State"] == "exited"
+
+
+def test_a_box_is_stopped_when_another_boxs_proxy_took_its_port() -> None:
+    engine = FakeEngine()
+    launcher = _launcher(engine)
+    sandbox_id, other = launcher.provision("s"), launcher.provision("o")
+    for box in (sandbox_id, other):
+        _start(launcher, box, repos=[REPO], git_tokens=_Tokens())
+    PROXIES.stop(sandbox_id)
+    label = "neutral.zof.ai/credential-proxy"
+    engine.containers[sandbox_id]["Labels"][label] = engine.containers[other]["Labels"][label]
+    _launcher(engine).run_maintenance()
+    assert engine.containers[sandbox_id]["State"] == "exited"
+    assert engine.containers[other]["State"] == "running"
+
+
+def _boxes_of_another_process(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch, count: int = 2
+) -> list[str]:
+    """Running boxes whose proxies are served, but not by the process the test goes on in."""
+    launcher = _launcher(engine)
+    boxes = [launcher.provision("s") for _ in range(count)]
+    for box in boxes:
+        _start(launcher, box, repos=[REPO], git_tokens=_Tokens())
+    monkeypatch.setattr(docker_sbx, "PROXIES", SandboxCredentialProxies())
+    return boxes
+
+
+@pytest.mark.parametrize("network", ["none", "egress"])
+def test_docker_check_changes_no_sandbox_of_the_running_server(
+    monkeypatch: pytest.MonkeyPatch, network: str
+) -> None:
+    engine = FakeEngine()
+    [_, killed] = _boxes_of_another_process(engine, monkeypatch)
+    # One whose proxy is gone too: only the server decides what happens to it.
+    PROXIES.stop(killed)
+    before = copy.deepcopy((engine.containers, engine.networks, engine.volumes))
+    engine.exit_after_start = (
+        0,
+        "direct-blocked server-reachable metadata-blocked private-blocked",
+    )
+    results = _launcher(engine, network=network).diagnose(server_url=SERVER_URL)
+    assert all(ok for ok, _ in results), results
+    assert (engine.containers, engine.networks, engine.volumes) == before
+
+
+def test_a_second_server_with_the_same_instance_leaves_the_firsts_boxes_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = FakeEngine()
+    boxes = _boxes_of_another_process(engine, monkeypatch)
+    _launcher(engine).run_maintenance()
+    assert [engine.containers[box]["State"] for box in boxes] == ["running", "running"]
+    # The first server is gone, and its proxies with it.
+    for box in boxes:
+        PROXIES.stop(box)
+    _launcher(engine).run_maintenance()
+    assert [engine.containers[box]["State"] for box in boxes] == ["exited", "exited"]
 
 
 def test_a_stopped_box_loses_its_credentials_and_a_restart_gets_new_ones() -> None:

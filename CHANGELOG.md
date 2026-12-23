@@ -7,6 +7,15 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Fixed
+
+- In 0.29.0, `sandbox docker-check` run beside the server could stop running
+  sandboxes. Their files were kept, and the next message started them again.
+  Update before you run the check: it now leaves every other sandbox alone, and
+  says so when no place is free for its test.
+- Two servers that share a Docker instance no longer stop each other's
+  sandboxes.
+
 ## [2026-12-23] — 0.29.0: Command policies for the codex agent
 
 Update Codex to 0.154 or later, and update the server and every host together.

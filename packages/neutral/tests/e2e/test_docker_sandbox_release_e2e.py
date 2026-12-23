@@ -14,6 +14,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -652,6 +653,45 @@ def test_archiving_frees_the_slot_and_unarchiving_brings_the_files_back(boxes: _
     assert boxes.box(session_id) == box
     assert boxes.shell(session_id, "cat notes.txt").strip() == "draft"
     assert boxes.notices(session_id) == 0
+
+
+def _docker_check(config: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "zof_neutral.cli", "sandbox", "docker-check"],
+        env={**os.environ, "ZOF_NEUTRAL_CONFIG": str(config)},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+@_slots(2)
+def test_docker_check_leaves_running_boxes_alone(boxes: _Boxes, tmp_path: Path) -> None:
+    session_id = boxes.session()
+    box = boxes.box(session_id)
+    before = boxes.inspect(box)["State"]
+    gateway = boxes.inspect(f"{box}-gw")["State"]
+    config = tmp_path / "server.yaml"
+
+    checked = _docker_check(config)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert "no direct route out" in checked.stdout
+
+    # A second server process with the same instance runs its upkeep.
+    instance = boxes.inspect(box)["Config"]["Labels"]["neutral.zof.ai/instance"]
+    _launcher(instance).run_maintenance()
+
+    other = boxes.session()
+    full = _docker_check(config)
+    assert full.returncode == 1, full.stdout
+    assert "every sandbox place on this Docker host is in use" in full.stdout
+
+    assert boxes.inspect(box)["State"] == before
+    assert boxes.inspect(f"{box}-gw")["State"] == gateway
+    assert _docker("ps", "-aq", "--filter", "name=zof-neutral-probe-") == ""
+    boxes.say(session_id)
+    assert boxes.running(boxes.box(other))
+    assert [boxes.notices(s) for s in (session_id, other)] == [0, 0]
 
 
 # ── the launcher alone, for failures a healthy server never causes ──────

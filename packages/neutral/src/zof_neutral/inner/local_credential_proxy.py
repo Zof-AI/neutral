@@ -60,6 +60,9 @@ _HOP_BY_HOP: Final = frozenset(
         "host",
     }
 )
+# On a refusal, so a second server can tell a live proxy from another listener on its port.
+_IDENTITY_HEADER: Final = "x-neutral-proxy-id"
+_IDENTITY_TIMEOUT_S: Final = 3.0
 _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
 
@@ -152,6 +155,7 @@ class CredentialProxyApp:
         *,
         session_token: str,
         transport: httpx.AsyncBaseTransport | None = None,
+        identity: str | None = None,
     ) -> None:
         table: dict[str, Upstream] = {}
         for upstream in upstreams:
@@ -163,6 +167,7 @@ class CredentialProxyApp:
         self._upstreams: Mapping[str, Upstream] = table
         self._session_token = session_token.encode()
         self._transport = transport
+        self._identity = identity
         self._client: httpx.AsyncClient | None = None
         self._socket_clients: dict[str, httpx.AsyncClient] = {}
 
@@ -224,7 +229,10 @@ class CredentialProxyApp:
     async def _handle(self, request: Request) -> Response:
         # Token first, so a caller without one learns nothing about the upstream table.
         if not self._authorized(request):
-            return _refuse(401, "session_token_invalid")
+            refusal = _refuse(401, "session_token_invalid")
+            if self._identity is not None:
+                refusal.headers[_IDENTITY_HEADER] = self._identity
+            return refusal
         # Route and check the raw path and forward that same string, so no decoding step
         # (ours or the upstream's) can turn an accepted path into one that leaves base_url.
         raw_path = request.scope.get("raw_path") or request.url.path.encode()
@@ -474,8 +482,13 @@ class LocalCredentialProxy:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.session_token = secrets.token_urlsafe(32)
+        # Names this proxy to other servers; opens nothing.
+        self.identity = secrets.token_hex(16)
         self._app = CredentialProxyApp(
-            upstreams, session_token=self.session_token, transport=transport
+            upstreams,
+            session_token=self.session_token,
+            transport=transport,
+            identity=self.identity,
         )
         self._sock = sock if sock is not None else bind_loopback()
         self._server = uvicorn.Server(
@@ -505,6 +518,19 @@ class LocalCredentialProxy:
         if self._thread is not None:
             self._thread.join(timeout=10)
         self._sock.close()
+
+
+def proxy_answers(address: str, identity: str) -> bool:
+    """Whether the proxy named *identity*, not just any listener, serves *address*."""
+    if not identity:
+        return False
+    try:
+        with httpx.stream(
+            "GET", f"http://{address}/", trust_env=False, timeout=_IDENTITY_TIMEOUT_S
+        ) as response:
+            return response.headers.get(_IDENTITY_HEADER) == identity
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return False
 
 
 @dataclass(frozen=True)
@@ -624,4 +650,5 @@ __all__ = [
     "bind_unix",
     "git_https",
     "openai_compatible",
+    "proxy_answers",
 ]

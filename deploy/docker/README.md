@@ -582,7 +582,8 @@ docker compose exec zof-neutral zof-neutral sandbox docker-check
 there's no direct route out and that the server is reachable. In `egress`
 mode it also checks that the proxy refuses cloud metadata and private
 addresses. It uses the server config's `sandbox` settings, such as `image`
-and `instance`; options you pass win. Without a config, pass
+and `instance`; options you pass win. It leaves every other sandbox alone,
+and when all places are in use it says so and starts nothing. Without a config, pass
 `--network egress` to check that mode, and
 `--allow-shared-kernel` on a daemon without gVisor, rootless Docker or user
 namespaces.
@@ -796,8 +797,9 @@ sandboxes past `max_lifetime_s` within a minute (see above). The server's
 sandbox reaper (`sandbox.reaper`, on in `sandbox-docker.yaml`) retries failed
 teardowns and removes sandboxes whose host has been offline for
 `terminate_after_offline_days`. Every object carries the `neutral.zof.ai/instance`
-label, so on each launch (at most every 5 minutes) the server also removes
-its own stopped sandboxes and any leftover gateways, networks or volumes. The
+label, so the server's upkeep, once a minute, also removes its own stopped
+sandboxes, any leftover gateways, networks or volumes, and what an interrupted
+`docker-check` left (after 20 minutes). Only a running server does this. The
 instance id is random. The server mints it on first start and keeps it in
 its data dir (`/data/docker-sandbox-instance` in compose), so servers that
 share a daemon never sweep each other's sandboxes. Set
