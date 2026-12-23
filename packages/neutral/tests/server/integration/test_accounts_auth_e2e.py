@@ -1096,6 +1096,49 @@ async def test_only_a_sign_in_a_restart_ended_is_told_so(
     assert await answer(signed({"account_generation": "older"})) == plain
 
 
+async def test_signed_out_me_reads_the_account_at_most_once_and_off_the_loop(
+    client: httpx.AsyncClient, accounts_app: FastAPI
+) -> None:
+    browser = _cookie_header(await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD))
+    client.cookies.clear()
+    auth = accounts_app.state.mcp_registry_auth
+    config = auth._accounts_config
+    (name, _, token) = browser["cookie"].partition("=")
+    claims = jwt.decode(token, config.cookie_secret, algorithms=["HS256"])
+    loop_thread = threading.get_ident()
+    reads: list[str] = []
+    revoked: set[str] = set()
+    validate = auth._account_check
+
+    def counted(user_id: str, generation: str) -> bool:
+        assert threading.get_ident() != loop_thread, "account read on the event loop"
+        reads.append(user_id)
+        return user_id not in revoked and validate(user_id, generation)
+
+    auth.set_account_check(counted)
+
+    def signed(changes: dict[str, Any], secret: bytes = config.cookie_secret) -> dict[str, str]:
+        return {"cookie": f"{name}={jwt.encode({**claims, **changes}, secret, algorithm='HS256')}"}
+
+    async def me(headers: dict[str, str]) -> tuple[object, int]:
+        reads.clear()
+        response = await client.get("/auth/me", headers=headers)
+        assert response.status_code == 401
+        return response.json().get("reason"), len(reads)
+
+    browser_session_key.reset_for_tests()  # what a server restart does
+    browser_session_key.current()
+    assert await me({}) == (None, 0)
+    assert await me(signed({}, secret=b"x" * 32)) == (None, 0)
+    assert await me(browser) == ("server_restarted", 1)
+    # A revoked account reads like no sign-in, before and after a restart, with one read each.
+    proven = _cookie_header(await _login(client, _ADMIN_USERNAME, _ADMIN_PASSWORD))
+    client.cookies.clear()
+    revoked.add(claims["sub"])
+    assert await me(proven) == (None, 1)
+    assert await me(browser) == (None, 1)
+
+
 def test_browser_proof_binds_the_token_claims() -> None:
     secret = b"k" * 32
     token = mint_session_token("alice@example.com", secret, 600, "accounts", browser_session=True)

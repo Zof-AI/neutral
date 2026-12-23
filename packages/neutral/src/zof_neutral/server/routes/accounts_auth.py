@@ -437,7 +437,7 @@ def create_accounts_auth_router(
         user_id = auth_provider.get_user_id(request)
         if user_id is None:
             signed_out = {"error": "not authenticated"}
-            if auth_provider.ended_by_restart(request):
+            if await asyncio.to_thread(auth_provider.ended_by_restart, request):
                 signed_out["reason"] = "server_restarted"
             return JSONResponse(status_code=401, content=signed_out)
         user = account_store.get_user(user_id)
