@@ -326,7 +326,33 @@ async def test_no_policy_allow_carries_configured_cache_window(
         json=_tool_call_request("Read"),
     )
     assert resp.status_code == 200
-    assert resp.json() == {"result": "POLICY_ACTION_ALLOW", "allow_cache_seconds": 30.0}
+    assert resp.json() == {
+        "result": "POLICY_ACTION_ALLOW",
+        "allow_cache_seconds": 30.0,
+        "policy_applies": False,
+    }
+
+
+async def test_the_answer_says_whether_any_policy_applies(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asking only that judges no call, so it never opens an approval."""
+    agent = await create_test_agent(client)
+    session_id = await _create_session(client, agent["id"])
+    lookup = {"event": {"type": "PHASE_POLICY_LOOKUP", "data": {}}}
+    url = f"/v1/sessions/{session_id}/policies/evaluate"
+
+    assert (await client.post(url, json=lookup)).json()["policy_applies"] is False
+    called = await client.post(url, json=_tool_call_request("Read"))
+    assert called.json()["policy_applies"] is False
+
+    function = FunctionRef(path=f"{__name__}._deny_bash_tool")
+    policy = FunctionPolicySpec(name="p", on=None, function=function)
+    _patch_allow_cache(monkeypatch, lambda: 0.0, default_policies=[policy])
+
+    assert (await client.post(url, json=lookup)).json()["policy_applies"] is True
+    called = await client.post(url, json=_tool_call_request("Read"))
+    assert called.json().get("policy_applies") is not False
 
 
 async def test_engine_allow_never_carries_cache_window(

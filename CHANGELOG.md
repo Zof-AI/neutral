@@ -7,6 +7,34 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Upgrade notes
+
+- Codex 0.154 or later is now required, also for Codex in the terminal. Setup
+  asks to update an older one. The `codex` agent doesn't start with it, and says
+  which version it found.
+- While a policy applies to a `codex` session, your own Codex hooks that run
+  before a tool are off, because they could change a command after it was
+  checked. The session says so. Without a policy they run as before.
+- If your organization requires such hooks, `codex` sessions with a policy
+  can't run commands.
+- Update the host as well as the server. Until then, a `codex` session says
+  that its commands aren't checked.
+
+### Changed
+
+- Command policies now apply to the `codex` agent. It checks with Neutral
+  before each command, file change and tool call, and so do the sub-agents it
+  starts. Without an answer, the call doesn't run. On Windows its commands
+  still aren't checked, and the session says so.
+- The `codex` agent can't use interactive prompts any more, such as a Python
+  shell, and its background sub-agents can't run commands between turns. The
+  session says so.
+
+### Fixed
+
+- A sub-agent that still waited for an approval when the turn ended could keep
+  the session busy for up to a day. It is now denied, and its card goes away.
+
 ## [2026-12-22] — 0.28.1: Clearer approvals and stronger command policies
 
 Update the server and every host together: the command policies need both.

@@ -27,11 +27,11 @@ export interface PolicyRegistryEntry {
   judges_commands?: boolean | null;
 }
 
-/** What policies on commands can't do in a session; `null` when they check every command. */
+/** What to know about how a session's commands are checked; `null` when there is nothing. */
 export interface SessionCommandCheck {
-  /** For the form that adds a policy. */
-  policy_notice: string;
-  /** For the session itself; `null` unless a policy on commands is in force. */
+  /** What a policy can't do, for the form that adds one; `null` when it checks every command. */
+  policy_notice: string | null;
+  /** What the policies in force can't do, or the agent can't because it is checked. */
   session_notice: string | null;
 }
 

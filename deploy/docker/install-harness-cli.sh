@@ -68,7 +68,7 @@
 #
 # Default-set CLIs are deliberately not rows: claude/codex/pi install unpinned
 # from npm in the Dockerfiles (override via the npm: escape hatch, e.g.
-# npm:@openai/codex@0.147.0), and kiro-cli is version-pinned there via the
+# npm:@openai/codex@0.163.0), and kiro-cli is version-pinned there via the
 # KIRO_CLI_VERSION build ARG. agy IS a row (see install_agy) because UBI does
 # not install it by default.
 #

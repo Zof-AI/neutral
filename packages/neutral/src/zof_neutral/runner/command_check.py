@@ -30,6 +30,10 @@ def sdk_hook_state(harness: str) -> HookState | None:
     has_server_url = bool(os.environ.get("RUNNER_SERVER_URL"))
     if harness == "hermes":
         return HookState.ON if has_server_url else HookState.OFF
+    if harness == "codex":
+        from zof_neutral.inner.codex_policy_gate import gate_supported
+
+        return HookState.ON if gate_supported() else HookState.OFF
     if harness != "cursor":
         return None
     from zof_neutral.inner.cursor_executor import _policy_gate_supported

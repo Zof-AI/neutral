@@ -27,8 +27,8 @@ from zof_neutral.harnesses.codex_native.app_server import (
 # NOT make hooks run under ``codex app-server``: an untrusted routing hook
 # stayed silent with the flag and fired only once its
 # ``hooks.state.<key>.trusted_hash`` was persisted. The routing hooks
-# therefore need their own trust pass; the policy pass filters by module
-# and would leave them untrusted (a silent fail-open on the spawn gate).
+# therefore need their own trust pass; the policy pass knows only its own
+# commands and would leave them untrusted (a silent fail-open on the spawn gate).
 
 _ROUTER_GATE_COMMAND = (
     "/venv/bin/python -m zof_neutral.inner.hook_scripts.codex_router_hook "
@@ -43,7 +43,10 @@ async def test_router_hooks_are_trusted_via_batchwrite() -> None:
             _hook("gate", _ROUTER_GATE_COMMAND, "untrusted", "sha256:gate"),
         ]
     )
-    assert await trust_codex_router_hooks(client.request, cwd=_CWD) == []
+    assert (
+        await trust_codex_router_hooks(client.request, cwd=_CWD, commands={_ROUTER_GATE_COMMAND})
+        == []
+    )
 
     writes = _batchwrite_calls(client)
     assert len(writes) == 1
@@ -64,7 +67,7 @@ async def test_router_hook_trust_never_touches_user_or_policy_hooks() -> None:
             _hook("theirs", _USER_COMMAND, "untrusted", "sha256:theirs"),
         ]
     )
-    await trust_codex_router_hooks(client.request, cwd=_CWD)
+    await trust_codex_router_hooks(client.request, cwd=_CWD, commands={_ROUTER_GATE_COMMAND})
     assert _batchwrite_calls(client)[0].params["edits"][0]["value"] == {
         "gate": {"trusted_hash": "sha256:gate"}
     }
@@ -75,21 +78,29 @@ async def test_router_hook_trust_reports_still_untrusted_without_raising() -> No
     client = _FakeCodexClient(
         hooks=[_hook("gate", _ROUTER_GATE_COMMAND, "untrusted")], flip_on_trust=False
     )
-    assert await trust_codex_router_hooks(client.request, cwd=_CWD) == ["gate"]
+    assert await trust_codex_router_hooks(
+        client.request, cwd=_CWD, commands={_ROUTER_GATE_COMMAND}
+    ) == ["gate"]
     assert len(_batchwrite_calls(client)) == 1
 
 
 async def test_router_hook_trust_noop_without_routing_hooks() -> None:
     """No routing hooks registered → no write, no failure."""
     client = _FakeCodexClient(hooks=[_hook("policy", _OUR_COMMAND, "trusted")])
-    assert await trust_codex_router_hooks(client.request, cwd=_CWD) == []
+    assert (
+        await trust_codex_router_hooks(client.request, cwd=_CWD, commands={_ROUTER_GATE_COMMAND})
+        == []
+    )
     assert _batchwrite_calls(client) == []
 
 
 async def test_already_trusted_router_hooks_skip_batchwrite() -> None:
     """Routing hooks already trusted issue no config write."""
     client = _FakeCodexClient(hooks=[_hook("gate", _ROUTER_GATE_COMMAND, "trusted")])
-    assert await trust_codex_router_hooks(client.request, cwd=_CWD) == []
+    assert (
+        await trust_codex_router_hooks(client.request, cwd=_CWD, commands={_ROUTER_GATE_COMMAND})
+        == []
+    )
     assert _batchwrite_calls(client) == []
 
 
@@ -126,6 +137,8 @@ async def test_trust_step_covers_router_hooks_when_routing_armed(
     server = _test_app_server(tmp_path, tmp_path / "codex-home", tmp_path / "bridge", Path(_CWD))
     server.env[CODEX_ROUTER_DIR_ENV_VAR] = str(tmp_path / "bridge")
     server.router_hooks_registered = True
+    server.policy_hook_commands = frozenset({_OUR_COMMAND})
+    server.router_hook_commands = frozenset({_ROUTER_GATE_COMMAND})
     await server._trust_policy_hooks()
 
     trusted = {}
@@ -216,6 +229,7 @@ async def test_trust_step_trusts_user_hooks_only_when_trust_all_enabled(
             tmp_path, tmp_path / "codex-home", tmp_path / "bridge", Path(_CWD)
         )
         server.trust_all_hooks = trust_all
+        server.policy_hook_commands = frozenset({_OUR_COMMAND})
         await server._trust_policy_hooks()
 
         trusted: dict[str, Any] = {}

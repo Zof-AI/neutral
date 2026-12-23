@@ -28,6 +28,9 @@ from zof_neutral.util.command_check import (
         ("cursor", "win32", "", HookState.OFF),
         ("hermes", "win32", "http://localhost", HookState.ON),
         ("hermes", "linux", "", HookState.OFF),
+        ("codex", "linux", "", HookState.ON),
+        ("codex", "darwin", "http://localhost", HookState.ON),
+        ("codex", "win32", "http://localhost", HookState.OFF),
         ("claude-sdk", "win32", "", None),
     ],
 )
@@ -51,6 +54,15 @@ def test_a_label_counts_only_for_the_agent_it_names(state: HookState) -> None:
     assert read_hook_label(label, "cursor") is state
     assert read_hook_label(label, "hermes") is HookState.ON
     assert read_hook_label(None, "cursor") is HookState.ON
+
+
+def test_the_codex_agent_counts_as_checked_only_when_its_runner_says_so() -> None:
+    # An older runner runs its commands unchecked and never reports on it.
+    assert read_hook_label(None, "codex") is HookState.OFF
+    assert read_hook_label("", "codex") is HookState.OFF
+    for state in HookState:
+        assert read_hook_label(hook_label("codex", state), "codex") is state
+    assert read_hook_label(hook_label("codex", HookState.ON), "hermes") is HookState.ON
 
 
 @pytest.mark.parametrize(

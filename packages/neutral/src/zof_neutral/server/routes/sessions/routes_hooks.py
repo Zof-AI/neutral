@@ -129,6 +129,7 @@ from zof_neutral.terminal_line import (
     TERMINAL_SEND_TOOL,
     without_typed_text,
 )
+from zof_neutral.util.command_check import POLICY_LOOKUP_PHASE
 
 #: Policy-name vendor for a native agent key, where the two differ. Mirrors
 #: ``POLICY_NAME_VENDORS`` in ``web/src/lib/nativeCodingAgents.ts``, which resolves
@@ -890,6 +891,35 @@ def register_hooks_routes(
         PolicyAction.ASK: "POLICY_ACTION_ASK",
     }
 
+    async def _any_policy_applies(session_id: str, conv: Conversation | None) -> bool:
+        """Whether a call in this session may be judged by any policy."""
+        from zof_neutral.server.routes import sessions as _sf
+
+        if conv is None:
+            conv = await asyncio.to_thread(conversation_store.get_conversation, session_id)
+        if conv is None:
+            raise ZofNeutralError(
+                f"Session {session_id!r} not found.",
+                code=ErrorCode.NOT_FOUND,
+            )
+        agent = await asyncio.to_thread(agent_store.get, conv.agent_id) if conv.agent_id else None
+        if agent is None:
+            return False
+        loaded = await asyncio.to_thread(
+            _sf.get_agent_cache().load,
+            agent.id,
+            agent.bundle_location,
+            expand_env=agent.operator_authored,
+        )
+        return await asyncio.to_thread(
+            any_policies_apply,
+            spec=loaded.spec,
+            conversation_id=session_id,
+            default_policies=_sf.get_caps().default_policies,
+            policy_store=get_policy_store(),
+            conversation=conv,
+        )
+
     # ── POST /sessions/{session_id}/policies/evaluate ─────────────
 
     @router.post(
@@ -979,6 +1009,10 @@ def register_hooks_routes(
                 f"Policy evaluate 'event.type' must be a string; got {type(event_type).__name__}.",
                 code=ErrorCode.INVALID_INPUT,
             )
+        if event_type == POLICY_LOOKUP_PHASE:
+            applies = await _any_policy_applies(session_id, access.conversation)
+            body = {"result": "POLICY_ACTION_UNSPECIFIED", "policy_applies": applies}
+            return Response(content=json.dumps(body), media_type="application/json")
         schema = _PHASE_SCHEMA_BY_WIRE_TYPE.get(event_type or "")
         if schema is None:
             raise ZofNeutralError(
@@ -1186,7 +1220,9 @@ def register_hooks_routes(
         if agent is None:
             # No agent — no policies. Return unspecified (pass-through).
             return Response(
-                content=json.dumps({"result": "POLICY_ACTION_UNSPECIFIED"}),
+                content=json.dumps(
+                    {"result": "POLICY_ACTION_UNSPECIFIED", "policy_applies": False}
+                ),
                 media_type="application/json",
             )
 
@@ -1246,6 +1282,7 @@ def register_hooks_routes(
             if ALLOW_CACHE_FIELD in body:
                 if selected.mcp_servers or collaboration_on(request.app.state):
                     body = {"result": "POLICY_ACTION_ALLOW"}
+            body = {**body, "policy_applies": False}
             return Response(content=json.dumps(body), media_type="application/json")
 
         _host_conn = (

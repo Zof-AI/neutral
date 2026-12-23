@@ -12459,6 +12459,38 @@ class _PolicyDeadChannelHarnessClient:
         raise self._exc
 
 
+@pytest.mark.parametrize(
+    ("answer", "delivered"),
+    [
+        ({"policy_applies": False}, {"policy_applies": False}),
+        ({"policy_applies": True}, {}),
+        ({}, {}),
+    ],
+)
+async def test_only_a_clear_no_says_that_no_policy_applies(
+    answer: dict[str, Any], delivered: dict[str, Any]
+) -> None:
+    """An older server doesn't say, which counts as having a policy."""
+    from unittest.mock import AsyncMock
+
+    harness = AsyncMock()
+    harness.post.return_value = httpx.Response(204)
+    server = AsyncMock()
+    server.post.return_value = httpx.Response(200, json={"result": "POLICY_ACTION_ALLOW"} | answer)
+
+    await _evaluate_policy_via_zof_neutral(
+        server_client=server,
+        harness_client=harness,
+        conversation_id="conv_xyz",
+        evaluation_id="poleval_1",
+        phase="PHASE_POLICY_LOOKUP",
+        data={},
+    )
+
+    body = harness.post.await_args.kwargs["json"]
+    assert {k: v for k, v in body.items() if k == "policy_applies"} == delivered
+
+
 async def test_verdict_delivery_failure_retries_then_signals() -> None:
     """A dead-channel verdict POST retries once, then fires on_delivery_failure."""
     signaled: list[str] = []

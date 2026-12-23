@@ -11,6 +11,7 @@ import pytest
 from tests.harnesses.codex_native.app_server._support import (
     _CWD,
     _OUR_COMMAND,
+    _OURS,
     _USER_COMMAND,
     _batchwrite_calls,
     _disable_codex_startup_rpc,
@@ -26,7 +27,7 @@ from zof_neutral.harnesses.codex_native.app_server import (
     CodexNativeAppServer,
     _codex_policy_hooks_settings,
     _hooks_list_diagnostics,
-    _our_policy_hooks_from_list,
+    _our_hooks_from_list,
     trust_native_policy_hooks,
 )
 from zof_neutral.harnesses.codex_native.hook import _EVALUATE_POLICY_TIMEOUT_S
@@ -39,8 +40,8 @@ def test_hooks_list_empty_result_does_not_fall_back_to_envelope() -> None:
         "data": [{"cwd": _CWD, "hooks": [_hook("k1", _OUR_COMMAND, "trusted")]}],
     }
 
-    assert _our_policy_hooks_from_list(listed, _CWD) == []
-    assert "returned no hooks" in _hooks_list_diagnostics(listed, _CWD)
+    assert _our_hooks_from_list(listed, _CWD, _OURS) == []
+    assert "returned no hooks" in _hooks_list_diagnostics(listed, _CWD, _OURS)
 
 
 async def test_untrusted_hook_is_trusted_via_batchwrite() -> None:
@@ -53,7 +54,7 @@ async def test_untrusted_hook_is_trusted_via_batchwrite() -> None:
     through, silently disabling enforcement).
     """
     client = _FakeCodexClient(hooks=[_hook("k1", _OUR_COMMAND, "untrusted", "sha256:abc")])
-    await trust_native_policy_hooks(client, cwd=_CWD)
+    await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
 
     writes = _batchwrite_calls(client)
     assert len(writes) == 1  # exactly one trust write issued
@@ -74,7 +75,7 @@ async def test_already_trusted_hook_skips_batchwrite() -> None:
     Fails if the flow writes trust unconditionally.
     """
     client = _FakeCodexClient(hooks=[_hook("k1", _OUR_COMMAND, "trusted")])
-    await trust_native_policy_hooks(client, cwd=_CWD)
+    await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
     assert _batchwrite_calls(client) == []  # nothing to trust → no write
 
 
@@ -166,14 +167,12 @@ def test_user_prompt_submit_carries_the_route_turn_hook(tmp_path: Path) -> None:
 
     Pins the launch-path invariant a UI-created terminal session depends on:
     the ``route-turn`` command is registered, points at the SAME bridge dir
-    the runner advertises ``turn_router.json`` in, and lives under the
-    policy-hook module so the trust handshake covers it. A hook codex loads
+    the runner advertises ``turn_router.json`` in, and is covered by the
+    trust handshake. A hook codex loads
     but never trusts is a silent fail-open, and one pointed at a different
     directory finds no advertisement and falls open too.
     """
     from zof_neutral.harnesses.codex_native.app_server import (
-        _POLICY_HOOK_MODULE,
-        _our_policy_hooks_from_list,
         _write_codex_policy_hooks_file,
     )
     from zof_neutral.runner.turn_routing import HARNESS_HOOK_TIMEOUT_S
@@ -188,7 +187,7 @@ def test_user_prompt_submit_carries_the_route_turn_hook(tmp_path: Path) -> None:
         '[{"type": "command", "command": "echo mine"}]}]}}'
     )
 
-    _write_codex_policy_hooks_file(
+    ours, _ = _write_codex_policy_hooks_file(
         codex_home,
         bridge_dir,
         sys.executable,
@@ -203,10 +202,11 @@ def test_user_prompt_submit_carries_the_route_turn_hook(tmp_path: Path) -> None:
     assert f"--bridge-dir {bridge_dir}" in routing[0]["command"]
     assert "--harness codex-native" in routing[0]["command"]
     assert routing[0]["timeout"] == HARNESS_HOOK_TIMEOUT_S
-    # Trust is filtered by module, so route-turn must ride the policy one.
-    assert _POLICY_HOOK_MODULE in routing[0]["command"]
-    listed = {"result": {"data": [{"cwd": "/repo", "hooks": commands}]}}
-    assert len(_our_policy_hooks_from_list(listed, "/repo")) == 2
+    listed = {
+        "result": {"data": [{"cwd": "/repo", "hooks": [h | {"source": "user"} for h in commands]}]}
+    }
+    trusted = _our_hooks_from_list(listed, "/repo", ours)
+    assert [h["command"] for h in trusted] == [h["command"] for h in commands[:2]]
     # The user's own prompt hook survives the merge.
     assert any(h["command"] == "echo mine" for h in commands)
 
@@ -222,7 +222,7 @@ async def test_missing_hook_raises() -> None:
     # Only a user-owned hook is present; ours is absent.
     client = _FakeCodexClient(hooks=[_hook("u1", _USER_COMMAND, "untrusted")])
     with pytest.raises(RuntimeError, match="not discovered"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
     # We must never touch a hook that isn't ours.
     assert _batchwrite_calls(client) == []
 
@@ -237,9 +237,33 @@ async def test_still_untrusted_after_write_raises() -> None:
     """
     client = _FakeCodexClient(hooks=[_hook("k1", _OUR_COMMAND, "untrusted")], flip_on_trust=False)
     with pytest.raises(RuntimeError, match="still untrusted"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
     # The write was attempted before the failure was detected.
     assert len(_batchwrite_calls(client)) == 1
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    [
+        {"source": "project"},
+        {"source": "plugin"},
+        {"command": f"{_OUR_COMMAND} --more"},
+        {"command": f"/bin/sh mine.sh {_OUR_COMMAND}"},
+    ],
+)
+async def test_a_hook_that_only_looks_like_ours_is_never_trusted(
+    lookalike: dict[str, str],
+) -> None:
+    client = _FakeCodexClient(
+        hooks=[
+            _hook("ours", _OUR_COMMAND, "untrusted"),
+            _hook("theirs", _OUR_COMMAND, "untrusted") | lookalike,
+        ]
+    )
+
+    await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
+
+    assert set(_batchwrite_calls(client)[0].params["edits"][0]["value"]) == {"ours"}
 
 
 async def test_user_hooks_are_never_trusted() -> None:
@@ -256,7 +280,7 @@ async def test_user_hooks_are_never_trusted() -> None:
             _hook("theirs", _USER_COMMAND, "untrusted", "sha256:theirs"),
         ]
     )
-    await trust_native_policy_hooks(client, cwd=_CWD)
+    await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
     writes = _batchwrite_calls(client)
     assert len(writes) == 1
     written = writes[0].params["edits"][0]["value"]
@@ -279,7 +303,7 @@ async def test_missing_hook_error_reports_zero_hooks_loaded() -> None:
     """
     client = _FakeCodexClient(hooks=[])
     with pytest.raises(RuntimeError, match="loaded none"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
 
 
 async def test_missing_hook_error_reports_module_mismatch() -> None:
@@ -293,7 +317,7 @@ async def test_missing_hook_error_reports_module_mismatch() -> None:
     """
     client = _FakeCodexClient(hooks=[_hook("u1", _USER_COMMAND, "untrusted")])
     with pytest.raises(RuntimeError, match="0 ours"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
 
 
 async def test_still_untrusted_error_includes_status_message() -> None:
@@ -310,12 +334,13 @@ async def test_still_untrusted_error_includes_status_message() -> None:
         "command": _OUR_COMMAND,
         "trustStatus": "untrusted",
         "currentHash": "sha256:abc",
+        "source": "user",
         "isManaged": False,
         "statusMessage": "managed hooks only",
     }
     client = _FakeCodexClient(hooks=[hook], flip_on_trust=False)
     with pytest.raises(RuntimeError, match="managed hooks only"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
 
 
 async def test_still_untrusted_hints_old_codex_when_hash_missing() -> None:
@@ -328,10 +353,10 @@ async def test_still_untrusted_hints_old_codex_when_hash_missing() -> None:
     the misleading bare "still untrusted". Fails if the version hint is
     absent when the protocol fields are missing.
     """
-    hook = {"key": "k1", "command": _OUR_COMMAND, "trustStatus": None, "currentHash": None}
+    hook = _hook("k1", _OUR_COMMAND, "") | {"trustStatus": None, "currentHash": None}
     client = _FakeCodexClient(hooks=[hook])
     with pytest.raises(RuntimeError, match=r"older than 0\.129\.0"):
-        await trust_native_policy_hooks(client, cwd=_CWD)
+        await trust_native_policy_hooks(client, cwd=_CWD, commands=_OURS)
 
 
 async def test_old_codex_skips_policy_hook_and_records_reason(

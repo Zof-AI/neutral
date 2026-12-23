@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from zof_neutral.db.utils import generate_agent_id
 from zof_neutral.runtime import get_caps
 from zof_neutral.runtime.policies.builder import invalidate_default_policy_specs_cache
+from zof_neutral.runtime.policies.command_check import CODEX_HOOKS_NOTICE, CODEX_LIMITS_NOTICE
 from zof_neutral.server.routes import session_policies
 from zof_neutral.spec.types import FunctionPolicySpec, FunctionRef
 from zof_neutral.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
@@ -468,6 +469,29 @@ async def test_an_agent_whose_policy_hook_is_off_brings_the_notice(
         check = await _command_check(client, session_id)
         assert (check is not None) == noticed, hook_off
         assert not noticed or check["policy_notice"].startswith("Cursor doesn't check")
+
+
+async def test_a_checked_codex_session_says_what_is_off(
+    client: httpx.AsyncClient, codex_session_id: str
+) -> None:
+    """The person hears it, not only the agent, and about their hooks only under a policy."""
+    invalidate_default_policy_specs_cache()
+    patched = await client.patch(
+        f"/v1/sessions/{codex_session_id}", json={"labels": {HOOK_LABEL_KEY: "codex:on"}}
+    )
+    assert patched.status_code == 200
+    check = await _command_check(client, codex_session_id)
+    assert check == {"policy_notice": None, "session_notice": CODEX_LIMITS_NOTICE}
+
+    created = await client.post(
+        f"/v1/sessions/{codex_session_id}/policies",
+        json={"name": "p", "type": "python", "handler": _BLAST_RADIUS, "factory_params": {}},
+    )
+    assert created.status_code == 200
+
+    check = await _command_check(client, codex_session_id)
+    both = f"{CODEX_LIMITS_NOTICE} {CODEX_HOOKS_NOTICE}"
+    assert check == {"policy_notice": None, "session_notice": both}
 
 
 async def test_an_agent_that_cannot_be_loaded_counts_as_unchecked(

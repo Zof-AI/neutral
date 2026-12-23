@@ -33,6 +33,9 @@ _OUR_COMMAND = (
 )
 
 
+_OURS = {_OUR_COMMAND}
+
+
 _USER_COMMAND = "bash /home/user/.config/llm-cli/hooks/guard.sh"
 
 
@@ -51,6 +54,7 @@ def _hook(key: str, command: str, trust: str, current_hash: str = "sha256:h") ->
         "command": command,
         "trustStatus": trust,
         "currentHash": current_hash,
+        "source": "user",
     }
 
 
