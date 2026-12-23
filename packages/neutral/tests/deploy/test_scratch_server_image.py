@@ -67,7 +67,7 @@ def test_server_image():
         compose("up", "-d", "--no-build")
         healthy()
         web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        web.open(urllib.request.Request(BASE + "/auth/login", data=json.dumps({"username": "admin", "password": "example-password-1"}).encode(), headers={"Origin": BASE, "Content-Type": "application/json"}))
+        web.open(urllib.request.Request(BASE + "/auth/login", data=json.dumps({"username": "root", "password": "example-password-1"}).encode(), headers={"Origin": BASE, "Content-Type": "application/json"}))
         status = json.load(web.open(BASE + "/v1/zof/status"))
         assert (status["state"], status["reason"]) == ("not_connected", "instance_not_connected"), status
         compose("exec", "-d", "zof-neutral", "python", "-c", FAKE)
