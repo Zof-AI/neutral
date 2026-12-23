@@ -7,6 +7,10 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+## [2026-12-23] — 0.29.1: docker-check leaves running sandboxes alone
+
+Update the server before you run `zof-neutral sandbox docker-check` again.
+
 ### Fixed
 
 - In 0.29.0, `sandbox docker-check` run beside the server could stop running
