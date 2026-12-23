@@ -7,6 +7,10 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Fixed
+
+- Session tool calls are accepted only from the session's own runner or its owner.
+
 ## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
 
 **Upgrade notes (Docker Compose):**

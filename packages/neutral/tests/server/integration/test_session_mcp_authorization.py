@@ -13,6 +13,8 @@ import pytest
 import yaml
 from fastapi import FastAPI
 
+from tests.server.helpers import RecordingRunner, install_recording_runner
+from zof_neutral.runner.identity import RUNNER_TUNNEL_TOKEN_HEADER, token_bound_runner_id
 from zof_neutral.runtime.agent_cache import AgentCache
 from zof_neutral.server.app import create_app
 from zof_neutral.server.auth import (
@@ -389,3 +391,121 @@ async def test_live_mcp_reads_need_read_and_reconnects_need_edit(
     assert forwarded == (["GET"] if level == LEVEL_READ else ["GET", "POST"])
     outsider = await client.get(url, headers={"X-Forwarded-Email": "outsider@example.com"})
     assert outsider.status_code in (403, 404), outsider.text
+
+
+_TOOL_CALL = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {"name": "service__search", "arguments": {}},
+}
+_RUNNER_TOKEN = "session-runner-token"
+
+
+def _tool_runner(monkeypatch: pytest.MonkeyPatch) -> RecordingRunner:
+    """A runner that answers every tool call it receives."""
+
+    async def answer(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"result": {"output": "tool ran"}})
+
+    return install_recording_runner(monkeypatch, answer)
+
+
+@pytest.mark.parametrize("level", _LEVELS)
+async def test_session_tool_calls_need_the_owner(
+    client: httpx.AsyncClient, db_uri: str, level: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session_id, headers = await _create_session(client, db_uri, _bundle(), level)
+    runner = _tool_runner(monkeypatch)
+
+    called = await client.post(f"/v1/sessions/{session_id}/mcp", headers=headers, json=_TOOL_CALL)
+
+    if level == LEVEL_OWNER:
+        assert called.status_code == 200, called.text
+        assert called.json()["result"]["content"][0]["text"] == "tool ran"
+        assert runner.requests == [("POST", f"/v1/sessions/{session_id}/mcp/execute")]
+    else:
+        assert called.status_code == 403, called.text
+        assert runner.requests == []
+    await runner.client.aclose()
+
+
+@pytest.mark.parametrize("sub_agent", [False, True], ids=["session", "sub-agent"])
+@pytest.mark.parametrize("bound", [True, False], ids=["own-runner", "other-runner"])
+async def test_session_tool_calls_accept_only_the_sessions_own_runner(
+    client: httpx.AsyncClient,
+    db_uri: str,
+    bound: bool,
+    sub_agent: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The runner proves itself with its token, whichever account it is signed in as."""
+    session_id, headers = await _create_session(client, db_uri, _bundle(), LEVEL_EDIT)
+    store = SqlAlchemyConversationStore(db_uri)
+    runner_id = token_bound_runner_id(_RUNNER_TOKEN)
+    assert store.set_runner_id(session_id, runner_id)
+    if sub_agent:
+        parent = store.get_conversation(session_id)
+        assert parent is not None
+        session_id = store.create_conversation(
+            agent_id=parent.agent_id,
+            kind="sub_agent",
+            parent_conversation_id=session_id,
+            sub_agent_name="child",
+            runner_id=runner_id,
+        ).id
+    runner = _tool_runner(monkeypatch)
+    token = _RUNNER_TOKEN if bound else "another-runner-token"
+
+    called = await client.post(
+        f"/v1/sessions/{session_id}/mcp",
+        headers={**headers, RUNNER_TUNNEL_TOKEN_HEADER: token},
+        json=_TOOL_CALL,
+    )
+
+    if bound:
+        assert called.status_code == 200, called.text
+        assert called.json()["result"]["content"][0]["text"] == "tool ran"
+        assert len(runner.requests) == 1
+    else:
+        assert called.status_code == 403, called.text
+        assert "Only this session's owner can do this" in called.text
+        assert runner.requests == []
+    await runner.client.aclose()
+
+
+@pytest.mark.parametrize("caller", ["owner", "own-runner", "other-runner", "editor"])
+async def test_browser_actions_need_the_owner_or_the_sessions_own_runner(
+    client: httpx.AsyncClient, db_uri: str, caller: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from zof_neutral.server.routes import sessions as sessions_routes
+
+    session_id, headers = await _create_session(client, db_uri, _bundle(), LEVEL_EDIT)
+    store = SqlAlchemyConversationStore(db_uri)
+    assert store.set_runner_id(session_id, token_bound_runner_id(_RUNNER_TOKEN))
+    if caller == "owner":
+        headers = _OWNER
+    elif caller != "editor":
+        token = _RUNNER_TOKEN if caller == "own-runner" else "another-runner-token"
+        headers = {**headers, RUNNER_TUNNEL_TOKEN_HEADER: token}
+    published: list[str] = []
+
+    def publish(_session_id: str, event: dict[str, Any]) -> int:
+        published.append(event["type"])
+        return 0
+
+    monkeypatch.setattr(sessions_routes.session_stream, "publish", publish)
+
+    answered = await client.post(
+        f"/v1/sessions/{session_id}/browser/action_request",
+        headers=headers,
+        json={"action": "snapshot", "args": {}},
+    )
+
+    if caller in ("owner", "own-runner"):
+        assert answered.status_code == 200, answered.text
+        assert published == ["browser.action_request"]
+    else:
+        assert answered.status_code == 403, answered.text
+        assert "Only this session's owner can do this" in answered.text
+        assert published == []

@@ -374,6 +374,64 @@ async def _shared_advisory_room(client, db_uri, harness, editors, *, workspace=N
     )
 
 
+@pytest.mark.parametrize("sub_agent", [False, True], ids=["session", "sub-agent"])
+async def test_a_managed_sandbox_runner_calls_its_sessions_tools(
+    accounts_app, db_uri: str, monkeypatch: pytest.MonkeyPatch, sub_agent: bool
+) -> None:
+    """A sandbox runner holds only its tunnel token and the short sign-in minted for it."""
+    import time
+
+    from tests.server.helpers import install_recording_runner
+    from zof_neutral.stores.host_store import HostStore
+
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        editor = "editor@example.test"
+        sid, cookies, bound = await _shared_advisory_room(client, db_uri, "claude-sdk", [editor])
+        host_id = "5a" * 16
+        HostStore(db_uri).register_managed_host(
+            host_id=host_id,
+            name="managed-sandbox",
+            user_id="admin",
+            token="sandbox-launch-token",
+            provider="docker",
+            sandbox_id="sb-tools",
+            token_expires_at=int(time.time()) + 3600,
+        )
+        store = SqlAlchemyConversationStore(db_uri)
+        conv = store.set_host_id(sid, host_id, workspace="/workspace")
+        tunnel = {RUNNER_TUNNEL_TOKEN_HEADER: bound[RUNNER_TUNNEL_TOKEN_HEADER]}
+        minted = await client.post(f"/v1/runners/{conv.runner_id}/token", headers=tunnel)
+        assert minted.status_code == 200, minted.text
+        if sub_agent:
+            sid = store.create_conversation(
+                agent_id=conv.agent_id,
+                kind="sub_agent",
+                parent_conversation_id=sid,
+                sub_agent_name="child",
+                runner_id=conv.runner_id,
+            ).id
+
+        async def answer(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"result": {"output": "tool ran"}})
+
+        runner = install_recording_runner(monkeypatch, answer)
+        call = _jsonrpc("tools/call", params={"name": "service__search", "arguments": {}})
+        url = f"/v1/sessions/{sid}/mcp"
+
+        refused = await client.post(url, headers=cookies[editor], json=call)
+        assert refused.status_code == 403, refused.text
+        assert runner.requests == []
+
+        called = await client.post(
+            url, headers={"Authorization": f"Bearer {minted.json()['token']}", **tunnel}, json=call
+        )
+        assert called.status_code == 200, called.text
+        assert called.json()["result"]["content"][0]["text"] == "tool ran"
+        assert len(runner.requests) == 1
+        await runner.client.aclose()
+
+
 @pytest.mark.parametrize("harness", ["claude-sdk", "claude-native", "codex-native"])
 async def test_ask_zof_bound_forward_checks_current_actor_and_edit_on_release(
     accounts_app,

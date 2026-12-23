@@ -641,7 +641,8 @@ def register_agent_routes(
 
         - ``initialize`` — capability negotiation.
         - ``tools/list`` — list all tools; delegated to runner execute.
-        - ``tools/call`` — policy eval on AP, execution on runner.
+        - ``tools/call`` — policy eval on AP, execution on runner. Only for the
+          session's own runner or its owner.
 
         :param session_id: Session whose agent's MCP servers to proxy,
             e.g. ``"conv_abc123"``.
@@ -728,7 +729,7 @@ def register_agent_routes(
             return response
 
         if method == "tools/call":
-            from zof_neutral.server.mcp_identity import mcp_policy_actor
+            from zof_neutral.server.mcp_identity import mcp_policy_actor, runner_authorized
             from zof_neutral.server.room_direct_writes import (
                 ROOM_FILES_CLOSED,
                 handed_off,
@@ -772,6 +773,11 @@ def register_agent_routes(
                 raise ZofNeutralError(
                     room_closed_sentence(conv.labels, ROOM_FILES_CLOSED),
                     code=ErrorCode.CONFLICT,
+                )
+            # The session's runner makes its tool calls; anyone else needs the owner's access.
+            if conv is None or not runner_authorized(request, conv):
+                await _require_access(
+                    user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
                 )
             actor = mcp_policy_actor(request, conv, user_id) if conv else _build_actor(user_id)
             if tool_name == "ask_zof":
