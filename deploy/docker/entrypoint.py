@@ -41,6 +41,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from zof_neutral.telemetry.process_logging import configure_container_logging
+
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
@@ -48,7 +50,7 @@ if TYPE_CHECKING:
     from zof_neutral.stores.artifact_store import ArtifactStore
     from zof_neutral.stores.space_store import SpaceStore
 
-logging.basicConfig(level=logging.INFO, stream=sys.stderr, force=True)
+configure_container_logging()
 logger = logging.getLogger("zof-neutral-docker")
 
 # Defaults live as module-level constants — the Dockerfile and
@@ -611,6 +613,7 @@ def main() -> None:
 
         import uvicorn
 
+        from zof_neutral.cli import _server_uvicorn_log_config
         from zof_neutral.server.graceful_shutdown import SERVER_GRACEFUL_SHUTDOWN_TIMEOUT_S, serve
         from zof_neutral.util.tunnel_limits import uvicorn_tunnel_kwargs
 
@@ -619,6 +622,8 @@ def main() -> None:
             resolved.app,
             host=resolved.host,
             port=resolved.port,
+            # Its access line leaves out a callback's one-time code and state.
+            log_config=_server_uvicorn_log_config(),
             # This image serves external runners only, so every session rides a
             # tunnel: without the keepalive budget uvicorn's 20 s default closes
             # a busy-but-healthy one with 1011 after a client-path stall.

@@ -57,6 +57,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Connecting to Zof and the key for saved credentials; see zof.env.example.
+    # A file, not entries below: those would replace an override's env_file.
+    env_file:
+      - path: zof.env
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-zof-neutral}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zof-neutral}
       ARTIFACT_DIR: /data/artifacts
@@ -81,15 +86,6 @@ services:
       # empty/unset would fall back to /root/.zof-neutral/ inside the
       # ephemeral container.
       ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH: /data/admin-credentials
-      # Connecting to Zof, and encrypting the credentials people save; see
-      # .env.example. Value-less: an unset .env entry stays unset here.
-      ZOF_CONSOLE_ORIGIN:
-      ZOF_CONTROL_PLANE_URL:
-      ZOF_COPILOT_URL:
-      ZOF_VERIFICATION_URL:
-      ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL:
-      ZOF_NEUTRAL_CREDENTIAL_CIPHER:
-      ZOF_NEUTRAL_CREDENTIAL_LOCAL_KEY_FILE:
 
       # ── Auth ─────────────────────────────────────────
       # ZOF_NEUTRAL_AUTH_ENABLED is the single auth switch. "1" (the

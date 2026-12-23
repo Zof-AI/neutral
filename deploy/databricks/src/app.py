@@ -16,7 +16,9 @@ from pathlib import Path as _Path
 
 from web_ui_archive import extract_web_ui_archive as _extract_web_ui_archive
 
-logging.basicConfig(level=logging.INFO, stream=sys.stderr, force=True)
+from zof_neutral.telemetry.process_logging import configure_container_logging
+
+configure_container_logging()
 logger = logging.getLogger("zof-neutral-app")
 
 # ── Web UI location ────────────────────────────────────────
@@ -259,6 +261,7 @@ try:
     from zof_neutral.cli import (
         _build_routing_backends,
         _parse_native_hook_allow_cache_seconds,
+        _server_uvicorn_log_config,
         parse_routing_settings,
     )
     from zof_neutral.spec import parse_default_policies, parse_server_llm
@@ -373,6 +376,8 @@ try:
             app,
             host="0.0.0.0",
             port=PORT,
+            # Its access line leaves out a callback's one-time code and state.
+            log_config=_server_uvicorn_log_config(),
             # Tunnel frame cap + keepalive: without them uvicorn's 20 s default closes
             # a busy-but-healthy runner or host tunnel with 1011 after a client-path
             # stall, while both clients tolerate 90 s.

@@ -639,6 +639,11 @@ describe("ZofTestsSection", () => {
         { code: "credential_store_not_configured" },
         "This server needs a credential store key before it can connect.",
       ],
+      [
+        503,
+        { code: "return_url_not_configured" },
+        "Set ZOF_NEUTRAL_ACCOUNTS_BASE_URL to this server’s https address",
+      ],
     ])("says it couldn't connect on a %i answer, never connected", async (status, body, copy) => {
       serve({ "POST /v1/zof/connect": () => Response.json(body, { status }) });
       renderSection();

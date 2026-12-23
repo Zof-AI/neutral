@@ -42,6 +42,14 @@ export function ZofConnectFailure({ code }: { code: string }) {
       </>
     );
   }
+  if (code === "return_url_not_configured") {
+    return (
+      <>
+        Set <code>ZOF_NEUTRAL_ACCOUNTS_BASE_URL</code> to this server’s https address, restart it,
+        then connect again.
+      </>
+    );
+  }
   return <>Couldn’t connect to Zof. Try again.</>;
 }
 

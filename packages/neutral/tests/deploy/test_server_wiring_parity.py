@@ -25,7 +25,7 @@ _CLI_ONLY = {
     "_apply_bind_auth_defaults": "a laptop's sign-in default; deploys set their own",
     "apply_local_oauth_state_default": "acts on loopback servers only",
     "set_local_connector_base": "acts on loopback servers only",
-    "configure_process_logging": "writes a local log file; containers log to stderr",
+    "configure_process_logging": "writes a local log file; containers redact stderr instead",
 }
 _NOT_YET_ON_DATABRICKS = "not offered on Databricks Apps yet"
 _LEFT_OUT = {
