@@ -388,8 +388,14 @@ one username from one address in 5 minutes, or 60 tries from one address in a
 minute. People at other addresses aren't affected, and signed-in people never are.
 
 A single proxy that connects from a private address, such as the Caddy overlay,
-needs no setup. If yours connects from a public address, or there are several in a
-row, list their addresses in `zof.env` so each person is counted separately:
+needs no setup: the address it adds to `X-Forwarded-For` tells people apart. That
+header isn't proof, though. Anyone on the same private network who can reach the
+server directly can change it, and so get more tries. To prevent that, publish the
+server only through your proxy and name the proxy in `FORWARDED_ALLOW_IPS`; then
+the header counts only when it comes from there.
+
+Set it too if your proxy connects from a public address, or if there are several in
+a row. In `zof.env`:
 
 ```dotenv
 FORWARDED_ALLOW_IPS=203.0.113.10,203.0.113.11

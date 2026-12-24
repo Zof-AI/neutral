@@ -121,6 +121,10 @@ class SlidingWindowRateLimiter:
         self._hits[key] = hits
         return True
 
+    def is_full(self, key: str, now: float) -> bool:
+        """Whether *key* is at its limit, without counting a hit."""
+        return sum(t > now - self._window for t in self._hits.get(key, ())) >= self._max
+
     def retry_after(self, key: str, now: float) -> int:
         """Whole seconds until a refused *key* is allowed again, at least 1."""
         live = [t for t in self._hits.get(key, ()) if t > now - self._window]

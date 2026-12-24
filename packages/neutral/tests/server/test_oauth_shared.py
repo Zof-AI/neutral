@@ -80,6 +80,14 @@ def test_sliding_window_says_when_a_refused_key_may_retry() -> None:
     assert limiter.allow("ip", 1060.0) is True
 
 
+def test_sliding_window_can_be_checked_without_counting() -> None:
+    limiter = SlidingWindowRateLimiter(1, 60, 10)
+    assert limiter.is_full("ip", 1000.0) is False
+    assert limiter.allow("ip", 1000.0) is True
+    assert limiter.is_full("ip", 1000.0) is True
+    assert limiter.is_full("ip", 1060.0) is False
+
+
 def test_sliding_window_forgets_a_key() -> None:
     limiter = SlidingWindowRateLimiter(1, 60, 10)
     assert limiter.allow("ip", 1000.0) is True

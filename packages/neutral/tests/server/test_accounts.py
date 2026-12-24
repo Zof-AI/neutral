@@ -1338,6 +1338,61 @@ def test_a_direct_caller_cannot_choose_the_address_it_is_counted_under(
     assert answers == [401] * 300 + [429]
 
 
+def test_one_persons_refused_attempts_leave_room_for_others_behind_the_proxy(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app, proxy = accounts_app.app, "10.0.0.9"
+    for _ in range(300):
+        guess = _attempt(app, "admin", address=proxy, forwarded_for="203.0.113.5")
+    assert guess.status_code == 429
+    owner = _attempt(app, "admin", "admin-pw-12345", address=proxy, forwarded_for="198.51.100.7")
+    assert owner.status_code == 200
+
+
+def test_naming_someone_elses_address_does_not_pause_them(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    """A forwarded address nobody vouches for never shares a count with a real one."""
+    app, owner = accounts_app.app, "10.0.0.7"
+    for _ in range(11):
+        guess = _attempt(app, "admin", address="10.0.0.5", forwarded_for=owner)
+    assert guess.status_code == 429
+    assert _attempt(app, "admin", "admin-pw-12345", address=owner).status_code == 200
+
+
+def test_the_forwarded_address_is_no_hint_once_proxies_are_listed(
+    accounts_app: TestClient, password_checks: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "10.0.0.9")
+    answers = [
+        _attempt(
+            accounts_app.app, "admin", address="10.0.0.5", forwarded_for=f"198.51.100.{n}"
+        ).status_code
+        for n in range(11)
+    ]
+    assert answers == [401] * 10 + [429]
+
+
+def test_a_forwarded_port_does_not_start_a_new_count(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app, proxy = accounts_app.app, "10.0.0.9"
+    for form in ("203.0.113.5:{}", "[2001:db8:1:2::1]:{}"):
+        answers = [
+            _attempt(app, "admin", address=proxy, forwarded_for=form.format(5000 + n)).status_code
+            for n in range(11)
+        ]
+        assert answers == [401] * 10 + [429]
+
+
+def test_refused_sign_ins_do_not_flood_the_log(
+    accounts_app: TestClient, password_checks: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    for _ in range(60):
+        _attempt(accounts_app.app, "admin")
+    assert caplog.text.count("too many attempts") == 10
+
+
 def test_login_correct_password_sets_cookie(accounts_app: TestClient) -> None:
     """Correct credentials → 200 + session cookie + user payload."""
     resp = accounts_app.post(

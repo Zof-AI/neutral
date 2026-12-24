@@ -29,6 +29,7 @@ import contextlib
 import ipaddress
 import logging
 import math
+import os
 import re
 import secrets
 import time
@@ -86,9 +87,10 @@ _LOGIN_ACCOUNT_WINDOW_SECONDS = 300
 # An office shares one address, so this covers a team signing in at the same time.
 _LOGIN_SOURCE_MAX = 60
 _LOGIN_SOURCE_WINDOW_SECONDS = 60
-# Everything through one connecting address, which may be a proxy for everyone. Above
-# the source limit, so one person behind it can't use it all up.
+# Attempts let through from one connecting address, which may be a proxy for everyone.
+# Refused attempts don't count, so one person behind it can use at most 60 of these.
 _LOGIN_PEER_MAX = 300
+_LOGIN_WARNING_MAX = 10
 
 
 class LoginRequest(BaseModel):
@@ -179,55 +181,71 @@ class _LoginLimits:
             _LOGIN_PEER_MAX, _LOGIN_SOURCE_WINDOW_SECONDS, RATE_LIMITER_MAX_KEYS
         )
 
+        self._warnings = SlidingWindowRateLimiter(
+            _LOGIN_WARNING_MAX, _LOGIN_SOURCE_WINDOW_SECONDS, RATE_LIMITER_MAX_KEYS
+        )
+
     def wait_seconds(self, request: Request, username: str) -> int | None:
         """Count one attempt; how long to wait when it is over a limit, else ``None``."""
         now = time.monotonic()
         peer, source = _login_addresses(request)
-        for limiter, key in (
-            (self._peers, peer),
-            (self._sources, source),
-            (self._guesses, f"{source} {username}"),
-        ):
+        # Looked at first so made-up addresses can't fill the tables, but counted only
+        # below: one person's refused attempts must not use up everyone's total.
+        if self._peers.is_full(peer, now):
+            return self._refuse(self._peers, peer, source, now)
+        for limiter, key in ((self._sources, source), (self._guesses, f"{source}|{username}")):
             if not limiter.allow(key, now):
-                _logger.warning(
-                    "auth/login: too many attempts from %s. If that is your proxy, set "
-                    "FORWARDED_ALLOW_IPS to its address so people are counted separately.",
-                    source,
-                )
-                return limiter.retry_after(key, now)
+                return self._refuse(limiter, key, source, now)
+        self._peers.allow(peer, now)
         return None
+
+    def _refuse(self, limiter: SlidingWindowRateLimiter, key: str, source: str, now: float) -> int:
+        if self._warnings.allow("sign-in", now):
+            _logger.warning(
+                "auth/login: too many attempts from %s. If that is your proxy, set "
+                "FORWARDED_ALLOW_IPS to its address so people are counted separately.",
+                source,
+            )
+        return limiter.retry_after(key, now)
 
     def signed_in(self, request: Request, username: str) -> None:
         """Forget the mistakes made before a successful sign-in."""
-        self._guesses.forget(f"{_login_addresses(request)[1]} {username}")
+        self._guesses.forget(f"{_login_addresses(request)[1]}|{username}")
 
 
 def _login_addresses(request: Request) -> tuple[str, str]:
-    """The connecting address, and the one to count a sign-in attempt under.
+    """The connecting address, and the key to count a sign-in attempt under.
 
     The server resolves ``X-Forwarded-For`` from proxies in ``FORWARDED_ALLOW_IPS``.
-    A proxy nobody listed there usually connects from a private address; the address it
-    added last then separates the people behind it. That is a hint for counting, never an
-    identity, and :data:`_LOGIN_PEER_MAX` still bounds what comes through one connection
-    address.
+    Other proxies usually connect from a private address; the address they add last then
+    separates the people behind them. Nobody vouches for it, so its key keeps the
+    connecting address: naming someone else's address never adds to their count. Once
+    the operator lists their proxies, the header is ignored from anywhere else.
     """
-    peer = request.client.host if request.client else "unknown"
+    peer = _counted_address(request.client.host if request.client else "unknown")
+    if os.environ.get("FORWARDED_ALLOW_IPS", "").strip():
+        return peer, peer
     forwarded = [
-        part.strip()
+        _counted_address(part)
         for value in request.headers.getlist("x-forwarded-for")
         for part in value.split(",")
     ]
     try:
-        private = not ipaddress.ip_address(peer).is_global
+        private = not ipaddress.ip_network(peer).is_global
     except ValueError:
         private = False
     if private and forwarded and peer not in forwarded:
-        return _counted_address(peer), _counted_address(forwarded[-1])
-    return _counted_address(peer), _counted_address(peer)
+        return peer, f"{peer}|{forwarded[-1]}"
+    return peer, peer
 
 
 def _counted_address(address: str) -> str:
-    """*address*, or its /64 network for IPv6, all of which one computer can use."""
+    """*address* without a port; for IPv6 its /64 network, which one computer can use."""
+    address = address.strip()
+    if address.startswith("["):
+        address = address[1:].partition("]")[0]
+    elif address.count(":") == 1:
+        address = address.partition(":")[0]
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
