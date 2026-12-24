@@ -15,6 +15,7 @@ from zof_neutral.inner.git_token_sources import (
     ControlPlaneGitTokens,
     GitToken,
     GitTokenUnavailable,
+    LateGitTokens,
     OwnerGitTokens,
     repository_upstream,
 )
@@ -207,10 +208,26 @@ async def test_the_proxy_reaches_only_its_repo_with_the_minted_token() -> None:
     assert sent.headers["authorization"] == f"Basic {expected}"
 
 
-async def test_a_refused_mint_is_a_503_at_the_proxy_without_the_cause() -> None:
-    source = ControlPlaneGitTokens(
-        _ControlPlane((404, {"code": "repository_not_connected"})).post, 42
-    )
+@pytest.mark.parametrize(
+    ("status", "payload"),
+    [
+        (409, {"code": "installation_not_active"}),
+        (409, {"code": "git_permission_not_granted"}),
+        (429, {"code": "rate_limited"}),
+        (503, {"code": "unavailable"}),
+        (401, {"code": "unauthorized"}),
+        (403, {"code": "instance_credential_required"}),
+        (500, None),
+        (404, None),
+        # Only a 404 says "not connected"; the same word on another answer is not trusted.
+        (503, {"code": "repository_not_connected"}),
+        (500, {"code": "workspace_not_bound"}),
+    ],
+)
+async def test_a_refused_mint_is_a_503_at_the_proxy_without_the_cause(
+    status: int, payload: object
+) -> None:
+    source = ControlPlaneGitTokens(_ControlPlane((status, payload)).post, 42)
     app = CredentialProxyApp(
         [repository_upstream("repo-1", REPO, source)],
         session_token=SESSION,
@@ -225,6 +242,149 @@ async def test_a_refused_mint_is_a_503_at_the_proxy_without_the_cause() -> None:
     assert response.status_code == 503
     assert response.headers["retry-after"]
     assert response.json() == {"error": {"code": "credential_unavailable"}}
+
+
+async def _through_proxy(
+    source: Any, github: Any, *, method: str = "GET", path: str = "/repo-1/info/refs"
+) -> httpx.Response:
+    app = CredentialProxyApp(
+        [repository_upstream("repo-1", REPO, source)],
+        session_token=SESSION,
+        transport=httpx.MockTransport(github),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://proxy"
+    ) as client:
+        return await client.request(
+            method, path, headers={"authorization": f"Bearer {SESSION}", "cookie": "a=b"}
+        )
+
+
+async def _never_connected() -> Any:
+    raise GitTokenUnavailable("zof_not_connected")
+
+
+_NOT_CONNECTED = [
+    pytest.param(
+        lambda: ControlPlaneGitTokens(
+            _ControlPlane((404, {"code": "repository_not_connected"})).post, 42
+        ),
+        "Connect this repository in Zof",
+        id="repository",
+    ),
+    pytest.param(
+        lambda: ControlPlaneGitTokens(
+            _ControlPlane((404, {"code": "workspace_not_bound"})).post, 42
+        ),
+        "press Connect to Zof on the Tests page",
+        id="workspace",
+    ),
+    pytest.param(
+        lambda: LateGitTokens(_never_connected),
+        "press Connect to Zof on the Tests page",
+        id="server",
+    ),
+    pytest.param(lambda: OwnerGitTokens(lambda: None), "Connect GitHub in Settings", id="owner"),
+]
+
+
+@pytest.mark.parametrize(("source", "_says"), _NOT_CONNECTED)
+async def test_a_repo_that_isnt_connected_is_read_without_any_credential(source, _says) -> None:
+    seen: list[httpx.Request] = []
+
+    def github(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, stream=_Body())
+
+    response = await _through_proxy(source(), github)
+    assert response.status_code == 200
+    assert response.content == b"001e# service=git-upload-pack\n"
+    (sent,) = seen
+    assert not {"authorization", "cookie", "proxy-authorization"} & set(sent.headers)
+    assert SESSION not in str(sent.headers) and sent.url.userinfo == b""
+
+
+@pytest.mark.parametrize("answer", [401, 403, 404])
+@pytest.mark.parametrize(("source", "says"), _NOT_CONNECTED)
+async def test_a_repo_github_wont_open_says_what_to_connect(source, says, answer) -> None:
+    def github(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            answer, headers={"www-authenticate": "Basic"}, text=f"GitHub's own words {answer}"
+        )
+
+    response = await _through_proxy(source(), github)
+    # The same answer whatever GitHub said, and no 401: git would ask the box for a password.
+    assert response.status_code == 403
+    assert "www-authenticate" not in response.headers
+    assert response.headers["content-type"].startswith("text/plain")
+    assert says in response.text
+    assert "GitHub's own words" not in response.text and REPO not in response.text
+
+
+async def test_a_credentialed_answer_from_github_is_passed_on_as_it_is() -> None:
+    response = await _through_proxy(
+        OwnerGitTokens(lambda: {"token": "gho_owner_token"}),
+        lambda _request: httpx.Response(404, stream=_Body()),
+    )
+    assert response.status_code == 404
+    assert response.content == b"001e# service=git-upload-pack\n"
+
+
+@pytest.mark.parametrize(("source", "_says"), _NOT_CONNECTED)
+async def test_nothing_is_pushed_without_a_credential(source, _says) -> None:
+    def github(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no push may leave the server")
+
+    response = await _through_proxy(
+        source(), github, method="POST", path="/repo-1/git-receive-pack"
+    )
+    assert response.status_code == 403
+
+
+async def test_not_connected_is_asked_once_for_the_requests_of_one_clone() -> None:
+    broker = _ControlPlane((404, {"code": "repository_not_connected"}), (201, _answer()))
+    clock = _Clock()
+    source = ControlPlaneGitTokens(broker.post, 42, clock=clock)
+    for _ in range(3):
+        with pytest.raises(GitTokenUnavailable):
+            await source.token(REPO)
+    assert len(broker.calls) == 1
+    # Connecting it applies soon after, with no restart.
+    clock.now += 31
+    assert (await source.token(REPO)).token == MINTED
+
+
+async def test_a_late_source_connects_without_a_restart() -> None:
+    answers: list[Any] = [
+        GitTokenUnavailable("zof_not_connected"),
+        ControlPlaneGitTokens(_ControlPlane((201, _answer())).post, 42),
+    ]
+
+    async def resolve() -> Any:
+        found = answers.pop(0)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    source = LateGitTokens(resolve)
+    with pytest.raises(GitTokenUnavailable):
+        await source.token(REPO)
+    assert (await source.token(REPO)).token == MINTED
+    # Found once, kept: a third resolve would have nothing to pop.
+    assert (await source.token(REPO)).token == MINTED
+
+
+async def test_a_broken_zof_connection_says_so_and_never_reaches_github() -> None:
+    async def broken() -> Any:
+        raise GitTokenUnavailable("zof_connection_broken")
+
+    def github(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a broken connection is refused, not read without a credential")
+
+    response = await _through_proxy(LateGitTokens(broken), github)
+    assert response.status_code == 503
+    assert "Zof connection isn't working" in response.text
+    assert "files already here are safe" in response.text
 
 
 def test_repository_upstream_refuses_a_malformed_repository() -> None:

@@ -320,6 +320,14 @@ def has_instance_credential(environ: Mapping[str, str] | None = None) -> bool:
     return _state.credential is not None
 
 
+async def never_connected(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether nothing was ever set or saved here, rather than set and unusable."""
+    env = _env(environ)
+    if any(env.get(name, "").strip() for name in SERVER_ONLY_CREDENTIAL_ENV_VARS):
+        return False
+    return await _current() == _ABSENT
+
+
 async def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str | None:
     """The bearer for Control Plane calls, or ``None`` when none is configured.
 

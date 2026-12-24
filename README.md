@@ -896,6 +896,12 @@ namespaces, `docker-check` says so. On a machine only you use, add
 `ZOF_NEUTRAL_DOCKER_ALLOW_SHARED_KERNEL=1` to the `up` command to accept the
 shared kernel.
 
+GitHub repositories open with your own GitHub connection or, once this server has a
+Zof address, only through Zof. A repository that isn't connected is opened without
+signing in, so only public ones work, and git says what to connect. If the Zof
+connection is broken or unreachable, a new sandbox with a GitHub repository doesn't
+start. An existing sandbox still starts, but git inside it can't reach GitHub.
+
 Not yet supported from a sandbox:
 
 - `git push`, because the proxy is read-only.

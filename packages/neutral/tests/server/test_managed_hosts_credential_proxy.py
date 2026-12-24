@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -334,3 +335,107 @@ async def test_a_box_without_any_claude_setup_is_known_before_it_exists(
         "anthropic": lambda _owner: {"api_key": key} if key else None,
     }
     assert await managed_hosts.box_lacks_claude(entry, deployment, "alice@example.com") is lacks
+
+
+_GITHUB_REPO_URL = "https://github.com/acme/widgets.git"
+
+
+async def _zof_source(monkeypatch, *, waking: bool = False) -> tuple[Any, list[str]]:
+    """The source a launch or wake picks with the owner's GitHub connected, and who was asked."""
+    from zof_neutral.onboarding.sandboxes.types import RepoWorkspace
+
+    asked: list[str] = []
+
+    def owner_token(owner: str) -> dict[str, object]:
+        asked.append(owner)
+        return {"token": "gho_owner_full_scope_fake"}
+
+    source = await managed_hosts._git_token_source(
+        _Launcher(proxied=True),  # type: ignore[arg-type]
+        "alice@example.com",
+        {"github": owner_token},
+        [RepoWorkspace(url=_GITHUB_REPO_URL, branch=None, repo_name="w")],
+        waking=waking,
+    )
+    return source, asked
+
+
+@pytest.fixture
+def zof_env(monkeypatch: pytest.MonkeyPatch):
+    """A server with Zof's address set and nothing saved: nobody has pressed Connect yet."""
+    from zof_neutral.server import zof_instance_credential as credential
+
+    monkeypatch.setenv(binding.CONTROL_PLANE_URL_ENV, "https://cp.example")
+    # Read just now, so the state each test sets is what the server believes.
+    monkeypatch.setattr(credential, "_store", object())
+    monkeypatch.setattr(credential, "_loaded_at", time.monotonic())
+    monkeypatch.setattr(credential, "_state", credential._ABSENT)
+    monkeypatch.setattr(credential, "_taken_env", {})
+    return credential
+
+
+async def _refused_code(source: Any) -> str:
+    from zof_neutral.inner.git_token_sources import GitTokenUnavailable
+
+    with pytest.raises(GitTokenUnavailable) as caught:
+        await source.token("acme/widgets")
+    return caught.value.code
+
+
+@pytest.mark.parametrize("waking", [False, True])
+async def test_before_zof_is_connected_a_launch_goes_on_without_the_owner_token(
+    zof_env, monkeypatch, waking
+) -> None:
+    source, asked = await _zof_source(monkeypatch, waking=waking)
+    assert await _refused_code(source) == "zof_not_connected"
+    assert asked == []
+
+
+def _bad_env(credential, monkeypatch) -> None:
+    monkeypatch.setattr(
+        credential, "_taken_env", {"ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL": "not-a-credential"}
+    )
+
+
+def _unreadable(credential, monkeypatch) -> None:
+    monkeypatch.setattr(credential, "_state", credential._UNREADABLE)
+
+
+def _read_failed(credential, monkeypatch) -> None:
+    monkeypatch.setattr(credential, "_state", credential._READ_FAILED)
+
+
+def _bad_address(credential, monkeypatch) -> None:
+    monkeypatch.setenv(binding.CONTROL_PLANE_URL_ENV, "http://cp.example/path")
+
+
+@pytest.mark.parametrize("breaks", [_bad_env, _unreadable, _read_failed, _bad_address])
+async def test_a_broken_zof_connection_refuses_a_launch_but_not_a_wake(
+    zof_env, monkeypatch, breaks
+) -> None:
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        CredentialProxyUnavailableError,
+    )
+
+    breaks(zof_env, monkeypatch)
+    with pytest.raises(CredentialProxyUnavailableError):
+        await _zof_source(monkeypatch)
+    # The box's files are already there; only git inside it waits for the connection.
+    source, asked = await _zof_source(monkeypatch, waking=True)
+    assert await _refused_code(source) == "zof_connection_broken"
+    assert asked == []
+
+
+async def test_a_connection_made_later_is_used_without_the_owner_token(
+    zof_env, monkeypatch
+) -> None:
+    source, asked = await _zof_source(monkeypatch)
+    assert await _refused_code(source) == "zof_not_connected"
+    monkeypatch.setattr(zof_env, "_state", zof_env._Stored("zni_" + "a" * 43))
+
+    async def answer(self, path: str, body: bytes):
+        return 404, {"code": "repository_not_connected"}, None
+
+    monkeypatch.setattr(binding.ControlPlaneRepositories, "post", answer)
+    assert await _refused_code(source) == "repository_not_connected"
+    assert asked == []

@@ -27,7 +27,7 @@ from urllib.parse import quote
 import httpx
 
 from zof_neutral.db.db_models import DEFAULT_WORKSPACE_ID, current_workspace_id
-from zof_neutral.server.zof_instance_credential import control_plane_bearer
+from zof_neutral.server.zof_instance_credential import control_plane_bearer, never_connected
 from zof_neutral.server.zof_verification import REPOSITORY
 from zof_neutral.stores.entities import Conversation
 from zof_neutral.util.http_retry import bounded_retry_after_seconds
@@ -305,9 +305,17 @@ def _json_or_none(body: bytes | bytearray) -> object:
 class FixedRepositories:
     """Local setups without a Control Plane: one dev-only repository, or why none is checked."""
 
-    def __init__(self, repo: str | None, problem: NotBound | CouldntCheck | None = None) -> None:
+    def __init__(
+        self,
+        repo: str | None,
+        problem: NotBound | CouldntCheck | None = None,
+        *,
+        never_connected: bool = False,
+    ) -> None:
         self.repo = repo
         self.problem = problem
+        # The Control Plane's address is set, but nobody has connected this server to it yet.
+        self.never_connected = never_connected
 
     def workspace_problem(self, workspace_id: int) -> NotBound | CouldntCheck | None:
         """Why no commit can be checked in this workspace, known without asking anyone."""
@@ -340,7 +348,11 @@ async def lookup_from_env() -> RepositoryLookup:
     if origin:
         token = await control_plane_bearer()
         if not _valid_origin(origin) or not token:
-            return FixedRepositories(None, CouldntCheck("not_configured"))
+            return FixedRepositories(
+                None,
+                CouldntCheck("not_configured"),
+                never_connected=_valid_origin(origin) and await never_connected(),
+            )
         return ControlPlaneRepositories(origin, token)
     dev_repo = os.environ.get(DEV_ONLY_REPO_ENV, "").strip()
     return FixedRepositories(dev_repo if REPOSITORY.fullmatch(dev_repo) else None)

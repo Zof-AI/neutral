@@ -29,7 +29,7 @@ import httpx
 import uvicorn
 from starlette.background import BackgroundTask
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 from zof_neutral.inner.claude_oauth import is_claude_oauth_token, with_oauth_beta
@@ -61,6 +61,18 @@ _HOP_BY_HOP: Final = frozenset(
     }
 )
 _UPSTREAM_TIMEOUT: Final = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
+
+
+@dataclass(frozen=True)
+class Unsigned:
+    """A source's answer: send the request with no credential. *refused* is what the caller
+    reads if the upstream then wants one."""
+
+    refused: str
+
+
+class CredentialRefused(Exception):
+    """A source's refusal whose message is safe to show to the caller."""
 
 
 @dataclass(frozen=True)
@@ -97,7 +109,7 @@ class Upstream:
     name: str
     base_url: str
     auth: UpstreamAuth
-    secret: Callable[[], str | Awaitable[str]]
+    secret: Callable[[], str | Awaitable[str | Unsigned]]
     username: str | None = None
     # (method, path after the upstream name, query) -> whether the request may use the key.
     permits: Callable[[str, str, str], bool] | None = None
@@ -263,18 +275,27 @@ class CredentialProxyApp:
                     upstream.gate.release_head(request.method, rest, query)
             if admission is None:
                 return _refuse(403, "request_not_permitted")
+        unsigned: Unsigned | None = None
+        real = ""
         try:
             if admission is not None:
                 real = admission.secret.strip()
             else:
                 value = upstream.secret()
-                real = (value if isinstance(value, str) else await value).strip()
+                found = value if isinstance(value, str) else await value
+                if isinstance(found, Unsigned):
+                    unsigned = found
+                else:
+                    real = found.strip()
+        except CredentialRefused as exc:
+            logger.warning("credential refused for upstream %s", upstream.name)
+            return _say(503, str(exc))
         except Exception:  # noqa: BLE001 - any source failure must refuse, not crash
             # The source's message may quote what it read, so only the code goes out.
             logger.warning("credential unavailable for upstream %s", upstream.name)
             _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
-        if _HEADER_VALUE_RE.fullmatch(real) is None:
+        if unsigned is None and _HEADER_VALUE_RE.fullmatch(real) is None:
             _finish(admission, 503)
             return _refuse(503, "credential_unavailable", retry_after=True)
 
@@ -286,7 +307,8 @@ class CredentialProxyApp:
             for key, value in request.headers.items()
             if key.lower() not in _CREDENTIAL_HEADERS and key.lower() not in _HOP_BY_HOP
         ]
-        headers = _with_auth(upstream, real, headers)
+        if unsigned is None:
+            headers = _with_auth(upstream, real, headers)
         client = self._client_for_requests(upstream)
         outbound = client.build_request(
             request.method,
@@ -302,6 +324,10 @@ class CredentialProxyApp:
             return _refuse(502, "upstream_unreachable", retry_after=True)
         logger.info("%s %s -> %d", request.method, upstream.name, upstream_response.status_code)
         _finish(admission, upstream_response.status_code)
+        if unsigned is not None and upstream_response.status_code in (401, 403, 404):
+            await upstream_response.aclose()
+            # Never a 401: git would then ask the box's own helpers for a login.
+            return _say(403, unsigned.refused)
         return StreamingResponse(
             upstream_response.aiter_raw(),
             status_code=upstream_response.status_code,
@@ -411,6 +437,11 @@ def _auth_header(upstream: Upstream, real: str) -> tuple[str, str]:
 def _refuse(status: int, code: str, *, retry_after: bool = False) -> Response:
     headers = {"retry-after": "2"} if retry_after else None
     return JSONResponse({"error": {"code": code}}, status_code=status, headers=headers)
+
+
+def _say(status: int, message: str) -> Response:
+    """A plain-text answer, the only kind git repeats to the person ("remote: ...")."""
+    return PlainTextResponse(message + "\n", status_code=status)
 
 
 def _is_loopback(host: str | None) -> bool:
