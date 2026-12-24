@@ -13,6 +13,7 @@ than once per module::
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -96,7 +97,7 @@ class SlidingWindowRateLimiter:
         Counts every call, not just rejected ones, so the caller bounds the
         RATE rather than the failure rate.
 
-        :param key: Throttle key — the client IP at both call sites.
+        :param key: Throttle key, usually the client IP.
         :param now: Current wall-clock time, seconds since the epoch.
         :returns: True when the caller may proceed. Also True — failing OPEN —
             for a new key once the table is full of live keys, so an exhausted
@@ -119,3 +120,18 @@ class SlidingWindowRateLimiter:
         hits.append(now)
         self._hits[key] = hits
         return True
+
+    def is_full(self, key: str, now: float) -> bool:
+        """Whether *key* is at its limit, without counting a hit."""
+        return sum(t > now - self._window for t in self._hits.get(key, ())) >= self._max
+
+    def retry_after(self, key: str, now: float) -> int:
+        """Whole seconds until a refused *key* is allowed again, at least 1."""
+        live = [t for t in self._hits.get(key, ()) if t > now - self._window]
+        if len(live) < self._max:
+            return 1
+        return max(1, math.ceil(live[-self._max] + self._window - now))
+
+    def forget(self, key: str) -> None:
+        """Drop *key*'s hits, for a caller that has since proved itself."""
+        self._hits.pop(key, None)

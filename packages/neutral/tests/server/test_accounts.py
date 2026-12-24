@@ -28,6 +28,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -1217,6 +1218,181 @@ def test_login_unknown_user_returns_401(accounts_app: TestClient) -> None:
     assert "invalid" in resp.json()["error"].lower()
 
 
+def _attempt(
+    app: object,
+    username: str,
+    password: str = "wrong-password",
+    *,
+    address: str = "203.0.113.5",
+    forwarded_for: str | None = None,
+) -> httpx.Response:
+    """One sign-in from *address*, as a proxy there would send it for *forwarded_for*."""
+    client = TestClient(app, client=(address, 50000))  # type: ignore[arg-type]
+    headers = {} if forwarded_for is None else {"X-Forwarded-For": forwarded_for}
+    return client.post(
+        "/auth/login", json={"username": username, "password": password}, headers=headers
+    )
+
+
+@pytest.fixture
+def password_checks(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Make each password check instant, and record it."""
+    from zof_neutral.server.routes import accounts_auth
+
+    checked: list[str] = []
+
+    def check(plaintext: str, _password_hash: str) -> None:
+        checked.append(plaintext)
+        if plaintext != "admin-pw-12345":
+            raise InvalidPasswordError
+
+    monkeypatch.setattr(accounts_auth, "verify_password", check)
+    return checked
+
+
+def test_repeated_wrong_passwords_are_paused_only_where_they_come_from(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    """The guesser waits; the account's owner signs in from their own address."""
+    app = accounts_app.app
+    answers = [_attempt(app, "admin") for _ in range(11)]
+    assert [answer.status_code for answer in answers] == [401] * 10 + [429]
+    assert len(password_checks) == 10  # The refused one did no slow work.
+    paused = answers[-1]
+    assert 1 <= int(paused.headers["retry-after"]) <= 300
+    assert paused.json() == {"error": "Too many sign-in attempts. Try again in 5 minutes."}
+
+    assert _attempt(app, " Admin ", "admin-pw-12345").status_code == 429
+    assert _attempt(app, "someone-else").status_code == 401
+    owner = _attempt(app, "admin", "admin-pw-12345", address="198.51.100.7")
+    assert owner.status_code == 200
+
+
+def test_paused_sign_in_answers_the_same_for_an_unknown_username(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    known = [_attempt(accounts_app.app, "admin") for _ in range(11)]
+    unknown = [_attempt(accounts_app.app, "nobody") for _ in range(11)]
+    assert [(a.status_code, a.json()) for a in known] == [
+        (a.status_code, a.json()) for a in unknown
+    ]
+
+
+def test_signing_in_clears_earlier_mistakes(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    for _ in range(3):
+        for _ in range(9):
+            assert _attempt(accounts_app.app, "admin").status_code == 401
+        assert _attempt(accounts_app.app, "admin", "admin-pw-12345").status_code == 200
+
+
+def test_one_address_cannot_try_many_usernames(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app = accounts_app.app
+    answers = [_attempt(app, f"user-{n}").status_code for n in range(61)]
+    assert answers == [401] * 60 + [429]
+    # One IPv6 network is one address: a single computer can use all of it.
+    answers = [
+        _attempt(app, f"user-{n}", address=f"2001:db8:1:2::{n + 1:x}").status_code
+        for n in range(61)
+    ]
+    assert answers == [401] * 60 + [429]
+
+
+@pytest.mark.parametrize("trusted", [False, True])
+def test_people_behind_one_proxy_are_counted_separately(
+    accounts_app: TestClient, password_checks: list[str], trusted: bool
+) -> None:
+    """With the proxy trusted or not, one person's guesses don't pause another."""
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    app: object = accounts_app.app
+    if trusted:
+        app = ProxyHeadersMiddleware(app, trusted_hosts="10.0.0.9")  # type: ignore[arg-type]
+    proxy = "10.0.0.9"
+    for _ in range(11):
+        guess = _attempt(app, "admin", address=proxy, forwarded_for="203.0.113.5")
+    assert guess.status_code == 429
+    owner = _attempt(app, "admin", "admin-pw-12345", address=proxy, forwarded_for="198.51.100.7")
+    assert owner.status_code == 200
+
+
+def test_a_direct_caller_cannot_choose_the_address_it_is_counted_under(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app = accounts_app.app
+    for n in range(11):
+        # A public address; the ones reserved for examples count as private.
+        answer = _attempt(app, "admin", address="8.8.8.8", forwarded_for=f"198.51.100.{n}")
+    assert answer.status_code == 429
+    # From a private address the header is only a hint, so there is a total too.
+    answers = [
+        _attempt(app, f"user-{n}", address="10.0.0.9", forwarded_for=f"198.51.{n}.1").status_code
+        for n in range(256)
+    ] + [
+        _attempt(app, f"user-{n}", address="10.0.0.9", forwarded_for=f"203.0.{n}.1").status_code
+        for n in range(45)
+    ]
+    assert answers == [401] * 300 + [429]
+
+
+def test_one_persons_refused_attempts_leave_room_for_others_behind_the_proxy(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app, proxy = accounts_app.app, "10.0.0.9"
+    for _ in range(300):
+        guess = _attempt(app, "admin", address=proxy, forwarded_for="203.0.113.5")
+    assert guess.status_code == 429
+    owner = _attempt(app, "admin", "admin-pw-12345", address=proxy, forwarded_for="198.51.100.7")
+    assert owner.status_code == 200
+
+
+def test_naming_someone_elses_address_does_not_pause_them(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    """A forwarded address nobody vouches for never shares a count with a real one."""
+    app, owner = accounts_app.app, "10.0.0.7"
+    for _ in range(11):
+        guess = _attempt(app, "admin", address="10.0.0.5", forwarded_for=owner)
+    assert guess.status_code == 429
+    assert _attempt(app, "admin", "admin-pw-12345", address=owner).status_code == 200
+
+
+def test_the_forwarded_address_is_no_hint_once_proxies_are_listed(
+    accounts_app: TestClient, password_checks: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "10.0.0.9")
+    answers = [
+        _attempt(
+            accounts_app.app, "admin", address="10.0.0.5", forwarded_for=f"198.51.100.{n}"
+        ).status_code
+        for n in range(11)
+    ]
+    assert answers == [401] * 10 + [429]
+
+
+def test_a_forwarded_port_does_not_start_a_new_count(
+    accounts_app: TestClient, password_checks: list[str]
+) -> None:
+    app, proxy = accounts_app.app, "10.0.0.9"
+    for form in ("203.0.113.5:{}", "[2001:db8:1:2::1]:{}"):
+        answers = [
+            _attempt(app, "admin", address=proxy, forwarded_for=form.format(5000 + n)).status_code
+            for n in range(11)
+        ]
+        assert answers == [401] * 10 + [429]
+
+
+def test_refused_sign_ins_do_not_flood_the_log(
+    accounts_app: TestClient, password_checks: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    for _ in range(60):
+        _attempt(accounts_app.app, "admin")
+    assert caplog.text.count("too many attempts") == 10
+
+
 def test_login_correct_password_sets_cookie(accounts_app: TestClient) -> None:
     """Correct credentials → 200 + session cookie + user payload."""
     resp = accounts_app.post(
@@ -1964,6 +2140,29 @@ def test_cli_accounts_login_wrong_password_surfaces_clean_error(
     # Generic message — no enumeration leak about whether the
     # username exists.
     assert "username" not in result.output.lower() or "invalid" in result.output.lower()
+
+
+def test_cli_accounts_login_says_when_to_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A paused sign-in shows the server's sentence, not a status code and JSON."""
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    message = "Too many sign-in attempts. Try again in 5 minutes."
+    request = httpx.Request("GET", "http://localhost:8000")
+    probe = httpx.Response(401, json={"user_id": None, "login_url": "/login"}, request=request)
+    paused = httpx.Response(429, json={"error": message}, request=request)
+    monkeypatch.setattr(httpx, "get", lambda *_a, **_kw: probe)
+    monkeypatch.setattr(httpx, "post", lambda *_a, **_kw: paused)
+
+    result = CliRunner().invoke(cli, ["login", "http://localhost:8000"], input="admin\nwrong\n")
+
+    assert result.exit_code != 0
+    assert f"Error: {message}" in result.output
+    assert "{" not in result.output
 
 
 def test_cli_accounts_login_network_failure_surfaces_clean_error(

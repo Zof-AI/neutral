@@ -15585,6 +15585,12 @@ def _accounts_login(server: str) -> None:
         # Stopping host processes can't fix a mistyped password.
         setattr(error, SUPPRESS_RECOVERY_HINT_ATTR, True)
         raise error
+    if resp.status_code == 429:
+        try:
+            message = str(resp.json()["error"])
+        except (ValueError, KeyError, TypeError):
+            message = "Too many sign-in attempts. Try again in a few minutes."
+        raise click.ClickException(message)
     if resp.status_code >= 500:
         raise click.ClickException("Server error during login. Try again in a moment.")
     if not resp.is_success:
