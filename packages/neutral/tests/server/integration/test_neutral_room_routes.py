@@ -517,6 +517,30 @@ async def test_room_message_with_members_is_routed(
     assert _messages(native_inputs) == []
 
 
+async def test_a_direct_command_in_a_room_needs_the_access_of_the_agent_that_takes_it(
+    collaboration, accounts_app, db_uri, monkeypatch
+):
+    from zof_neutral.server.neutral_rooms import MAIN_HANDED_LABEL
+    from zof_neutral.stores.conversation_store.sqlalchemy_store import (
+        SqlAlchemyConversationStore,
+    )
+
+    leila = "leila@example.test"
+    transport = httpx.ASGITransport(app=accounts_app.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        base, cookies, runs = await _room_with_codex(client, db_uri, monkeypatch, leila)
+        # Untagged messages now go to the agent leila added, on her computer.
+        SqlAlchemyConversationStore(db_uri).set_labels(
+            base.rsplit("/", 1)[1], {MAIN_HANDED_LABEL: "codex"}
+        )
+        for text, status in (("!echo hi", 403), ("Say hi!", 202)):
+            sent = await client.post(
+                f"{base}/events", headers=cookies["admin"], json=message(text)
+            )
+            assert sent.status_code == status, sent.text
+    assert [turns for turns, _ in runs] in ([], [[("agent", "codex")]])
+
+
 async def test_a_room_on_an_older_computer_runs_nothing_and_says_to_update(
     collaboration, accounts_app, db_uri, monkeypatch
 ):

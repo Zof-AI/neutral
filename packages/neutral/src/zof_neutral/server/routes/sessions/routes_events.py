@@ -31,7 +31,6 @@ from zof_neutral.db.workspace_cache import WorkspaceScopedCache
 from zof_neutral.errors import ErrorCode, WrongReplicaError, ZofNeutralError
 from zof_neutral.harness_aliases import is_native_harness
 from zof_neutral.harness_plugins import NativeCodingAgent
-from zof_neutral.harnesses.codex_native.shell_input import shell_command_from_input
 from zof_neutral.harnesses.codex_native.side_chat import is_side_chat_child
 from zof_neutral.host.frames import (
     HARNESS_NOT_CONFIGURED_ERROR_CODE as _HARNESS_NOT_CONFIGURED_ERROR_CODE,
@@ -46,6 +45,7 @@ from zof_neutral.host.frames import (
     workspace_missing_message as _workspace_missing_message,
 )
 from zof_neutral.inner.native_attachments import parse_data_uri
+from zof_neutral.native.direct_commands import is_direct_command
 from zof_neutral.native.input_diagnostics import input_attributes
 from zof_neutral.runner.identity import (
     ORCHESTRATION_SOURCE_HEADER,
@@ -149,6 +149,10 @@ from zof_neutral.server.room_direct_writes import (
     settle_sub_agent,
 )
 from zof_neutral.server.routes._agent_origin import is_agent_connection
+from zof_neutral.server.routes._auth_helpers import (
+    DIRECT_COMMAND_REFUSED,
+    require_direct_command_access,
+)
 from zof_neutral.server.routes._auth_helpers import (
     attribution_user as _attribution_user,
 )
@@ -1344,6 +1348,24 @@ def register_events_routes(
             return None
         return [Turn("agent", untagged_target(default, room_members(conv.labels)), typed[0])]
 
+    async def _require_room_command_access(
+        conv: Conversation, turns: list[Turn], user_id: str | None
+    ) -> None:
+        """Check a command against the agent that takes it: its turn runs as whoever added it."""
+        members = room_members(conv.labels)
+        default = default_agent(conv, None, main_lane=rooms is not None and rooms.collaboration)
+        agents = {agent.key: agent for agent in ([default] if default else []) + members}
+        for turn in turns:
+            agent = agents.get(turn.target) if turn.kind == "agent" else None
+            if agent is None or not is_direct_command(agent.harness, turn.text):
+                continue
+            if agent.session_id is not None:
+                await require_direct_command_access(
+                    user_id, agent.session_id, permission_store, conversation_store
+                )
+            elif agent.added_by != user_id:
+                raise ZofNeutralError(DIRECT_COMMAND_REFUSED, code=ErrorCode.FORBIDDEN)
+
     async def _finish_native_zof_turn(
         conv: Conversation,
         *,
@@ -1974,16 +1996,12 @@ def register_events_routes(
                     forwarding_cap = LEVEL_EDIT
             body = orchestration_message(source.id, body.data.get("message"), context=context)
         native_shell_authorized = False
-        if (
-            body.type == "message"
-            and shell_command_from_input(body.data.get("content")) is not None
-            and native_harness == "codex-native"
-        ):
+        if body.type == "message" and is_direct_command(native_harness, body.data.get("content")):
             # Direct native shell bypasses tool policies, like the environment shell route.
-            await _require_access_and_level(
-                user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
+            await require_direct_command_access(
+                user_id, session_id, permission_store, conversation_store
             )
-            native_shell_authorized = True
+            native_shell_authorized = native_harness == "codex-native"
         if body.type == "message" and _is_native_terminal_session(conv):
             _logger.info(
                 "Native input received before runner initialization",
@@ -2311,6 +2329,8 @@ def register_events_routes(
         elif body.type in _TURN_CONTINUING_EVENT_TYPES and _room_runner_closed(request, conv):
             # Its open turn was stopped when the first member joined; nothing may resume it.
             raise ZofNeutralError(ROOM_AGENT_STOPPED, code=ErrorCode.CONFLICT)
+        if room_turns:
+            await _require_room_command_access(conv, room_turns, user_id)
         if (
             (
                 body.type == _RETRY_SESSION_TYPE

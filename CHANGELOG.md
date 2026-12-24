@@ -12,6 +12,8 @@ Unreleased until it ships to `main`.
 - Connecting Zof for the Tests page or `@Zof` no longer stops **Land**. Zof checks work
   before Land only where `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN` are set; with
   only one of them, Land still refuses.
+- In a shared session, only the owner can send a message that starts with `!`. Everyone else is
+  asked to start with a word.
 
 ## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
 

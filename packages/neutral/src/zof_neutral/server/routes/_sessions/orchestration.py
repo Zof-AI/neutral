@@ -66,6 +66,7 @@ from zof_neutral.host.frames import (
 )
 from zof_neutral.inner._subprocess_lifecycle import await_joined, to_thread_joined
 from zof_neutral.models.model_metadata import concrete_reported_model
+from zof_neutral.native.direct_commands import is_direct_command
 from zof_neutral.native.failure_telemetry import (
     FailureContext,
     normalize_failure_context,
@@ -180,6 +181,7 @@ from zof_neutral.server.routes._auth_helpers import (
     SessionAccess,
     may_read_workspace_files,
     require_access_and_level_sync,
+    require_direct_command_access,
     workspace_files_shared,
 )
 from zof_neutral.server.routes._auth_helpers import (
@@ -14430,6 +14432,14 @@ async def _create_session_from_existing_agent(
         from zof_neutral.server.room_direct_writes import refuse_new_sub_agent
 
         await refuse_new_sub_agent(request.app.state, conversation_store, body.parent_session_id)
+        # Its harness isn't settled yet, so any item that could be a command counts as one.
+        if any(
+            item.type == "message" and is_direct_command(None, item.data.get("content"))
+            for item in body.initial_items
+        ):
+            await require_direct_command_access(
+                user_id, body.parent_session_id, permission_store, conversation_store
+            )
 
     from zof_neutral.factory.role_launch import (
         require_role_labels,

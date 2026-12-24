@@ -12,7 +12,7 @@ import importlib.metadata
 import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TypeVar, cast
+from typing import Literal, TypeVar, cast
 
 from zof_neutral._wrapper_labels import (
     ANTIGRAVITY_NATIVE_WRAPPER_VALUE,
@@ -62,6 +62,9 @@ class NativeCodingAgent:
     wrapper_label: str
     terminal_name: str
     subagent_wrapper_label: str | None = None
+    # "typed": messages go into the agent's own input box, which has its own commands.
+    # "parsed": Neutral picks commands out itself. "prompt": always text for the model.
+    message_input: Literal["typed", "parsed", "prompt"] = "typed"
 
     @property
     def presentation_labels(self) -> dict[str, str]:
@@ -164,6 +167,7 @@ CODEX_NATIVE_CODING_AGENT = NativeCodingAgent(
     wrapper_label=CODEX_NATIVE_WRAPPER_VALUE,
     terminal_name="codex",
     subagent_wrapper_label="codex-native-ui-subagent",
+    message_input="parsed",
 )
 
 PI_NATIVE_CODING_AGENT = NativeCodingAgent(
@@ -173,6 +177,7 @@ PI_NATIVE_CODING_AGENT = NativeCodingAgent(
     harness="pi-native",
     wrapper_label=PI_NATIVE_WRAPPER_VALUE,
     terminal_name="pi",
+    message_input="prompt",
 )
 
 OPENCODE_NATIVE_CODING_AGENT = NativeCodingAgent(
@@ -183,6 +188,7 @@ OPENCODE_NATIVE_CODING_AGENT = NativeCodingAgent(
     wrapper_label=OPENCODE_NATIVE_WRAPPER_VALUE,
     terminal_name="opencode",
     subagent_wrapper_label="opencode-native-ui-subagent",
+    message_input="prompt",
 )
 
 CURSOR_NATIVE_CODING_AGENT = NativeCodingAgent(

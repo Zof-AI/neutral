@@ -3824,6 +3824,26 @@ async def _timer_session_problem(
         conversation=conv,
     ):
         return "the timer's owner can no longer send messages to the session"
+    from zof_neutral.native.direct_commands import is_direct_command
+
+    # Asked again here: the session may have changed agent or owner since it was saved.
+    # An unknown agent is the strictest reading, so most firings never load the agent.
+    if deps.permission_store is not None and is_direct_command(None, task.prompt):
+        from zof_neutral.server.routes._sessions.orchestration import _native_pane_harness
+
+        harness = await asyncio.to_thread(
+            _native_pane_harness, conv, agent_store=deps.agent_store, agent_cache=deps.agent_cache
+        )
+        if is_direct_command(harness, task.prompt) and not await asyncio.to_thread(
+            check_session_access,
+            task.user_id or RESERVED_USER_LOCAL,
+            conv.id,
+            LEVEL_OWNER,
+            deps.permission_store,
+            deps.conversation_store,
+            conversation=conv,
+        ):
+            return 'only the session\'s owner can repeat a prompt that starts with "!"'
     return None
 
 

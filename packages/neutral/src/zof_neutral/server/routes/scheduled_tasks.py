@@ -39,6 +39,7 @@ from zof_neutral.errors import ErrorCode, ZofNeutralError
 from zof_neutral.factory.slack_manager_edits import manager_mutation_guard
 from zof_neutral.factory.slack_trigger import manager_marker_policy
 from zof_neutral.inner._subprocess_lifecycle import await_cleanup_task, await_joined
+from zof_neutral.native.direct_commands import is_direct_command
 from zof_neutral.runtime import pending_elicitations
 from zof_neutral.server.agent_session_scope import (
     agent_scope_enabled,
@@ -60,7 +61,11 @@ from zof_neutral.server.room_direct_writes import (
     room_closed_to_direct_writes,
 )
 from zof_neutral.server.routes._agent_origin import require_agent_origin
-from zof_neutral.server.routes._auth_helpers import require_access_and_level, require_user
+from zof_neutral.server.routes._auth_helpers import (
+    require_access_and_level,
+    require_direct_command_access,
+    require_user,
+)
 from zof_neutral.server.routes._browser_session import (
     require_browser_session,
     require_person_to_share_into,
@@ -76,7 +81,10 @@ from zof_neutral.server.routes._sessions.helpers import (
     _read_state_entry,
     _session_status_from_cache,
 )
-from zof_neutral.server.routes._sessions.orchestration import _list_status_with_starting
+from zof_neutral.server.routes._sessions.orchestration import (
+    _list_status_with_starting,
+    _native_pane_harness,
+)
 from zof_neutral.server.routes.scheduled_task_permissions import (
     ScheduledTaskViewerRole,
     agent_shared_target_guard,
@@ -3234,6 +3242,15 @@ def create_scheduled_tasks_router(
             # It runs on another session's runner, so its timers stay in that runner.
             return JSONResponse(
                 {"durable": False, "reason": "a sub-agent's or side chat's timers aren't saved"}
+            )
+        if origin is not None and is_direct_command(
+            await asyncio.to_thread(
+                _native_pane_harness, conv, agent_store=agent_store, agent_cache=agent_cache
+            ),
+            note,
+        ):
+            await require_direct_command_access(
+                user_id, conv.id, permission_store, conversation_store
             )
         agent_id = conv.agent_id
         interval = max(1, math.ceil(seconds))
