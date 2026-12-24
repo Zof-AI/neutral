@@ -172,13 +172,12 @@ def _synthesize_entry(det: DetectedProvider) -> dict[str, object] | None:
             base_url, wire_api = default_base_url_for_family(det.family), None
             # An ``OPENAI_API_KEY`` detection honors a companion
             # ``OPENAI_BASE_URL`` (the same convention the OpenAI SDK reads,
-            # matching the interactive wizard / non-interactive onboarding /
-            # ``provider_selection._read_credentials_from_env``). Without
-            # this, an env key pointed at an OpenAI-compatible gateway (e.g.
-            # the Databricks Unity Gateway) is synthesized against
-            # ``api.openai.com`` and every request 401s — the credential is a
-            # gateway token, not an OpenAI key. Scoped to the openai family's
-            # canonical vendor (not a third-party endpoint, handled above).
+            # matching the interactive wizard). Without this, an env key
+            # pointed at an OpenAI-compatible gateway (e.g. the Databricks
+            # Unity Gateway) is synthesized against ``api.openai.com`` and
+            # every request 401s — the credential is a gateway token, not an
+            # OpenAI key. Scoped to the openai family's canonical vendor (not
+            # a third-party endpoint, handled above).
             if det.family == OPENAI_FAMILY and env_var in (
                 "OPENAI_API_KEY",
                 "ZOF_NEUTRAL_OPENAI_API_KEY",

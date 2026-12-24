@@ -204,7 +204,7 @@ fix is provable as a single check flip.
 - First-run dispatch / no-arg routing: `packages/neutral/src/zof_neutral/cli.py` (`run`, the first-run
   plan, `_run_configure_harnesses_interactive`).
 - Onboarding: `packages/neutral/src/zof_neutral/onboarding/*` (`setup.py`, `interactive.py`,
-  `configure_models.py`, `provider_selection.py`, `detected.py`).
+  `configure_models.py`, `detected.py`).
 - TUI / REPL & pickers: `packages/neutral/src/zof_neutral/repl/*` (`_repl.py`, `_theme_picker.py`,
   `_resume_picker.py`), `packages/neutral/src/zof_neutral/_terminal_picker_theme.py`.
 - Installer: `scripts/install_oss.sh`.

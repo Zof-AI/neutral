@@ -1819,8 +1819,7 @@ async def interrupt_turn(port: int, conversation_id: str) -> bool:
     """
     Best-effort interrupt of an in-flight agy turn via connect-RPC (FAIL-OPEN).
 
-    Intended to back the post-hoc audit's "decline → stop the turn" on a policy
-    DENY/ASK (see :mod:`zof_neutral.harnesses.antigravity_native.audit`). It is **best-effort
+    Intended to stop the turn after a post-hoc policy DENY/ASK. It is **best-effort
     and fail-open**: the audit warning is always surfaced regardless of whether
     this succeeds, and the offending tool has already run (agy writes a step only
     at ``DONE``), so a cancel can at most stop *subsequent* tools in the same
