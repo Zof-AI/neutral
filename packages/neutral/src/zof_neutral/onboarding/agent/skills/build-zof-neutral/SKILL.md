@@ -56,7 +56,7 @@ Include if needed:
 
 When `executor.type: zof-neutral`, **`config.harness` is required** and must
 be one of: `claude-native` (Claude Code, full coding tools), `claude-sdk`,
-`codex-native`, `codex`, `openai-agents`, `open-responses`, `pi`.
+`codex-native`, `codex`, `openai-agents`, `pi`.
 (`claude` is an alias for `claude-native`.)
 
 Model selection is optional — if omitted, the executor resolves the
