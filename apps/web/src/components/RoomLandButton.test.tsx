@@ -7,7 +7,6 @@ import * as identity from "@/lib/identity";
 import { parseEvent } from "@/lib/sse";
 import { handleSessionEvent } from "@/store/chatStore";
 import { clearRoomLandEnds, recordRoomLandEndsFromItems } from "@/store/roomLandStore";
-import * as thirdEye from "@/store/zofThirdEyeStore";
 import { RoomLandButton } from "./RoomLandButton";
 
 const ROOM = "conv_room";
@@ -478,26 +477,20 @@ describe("RoomLandButton", () => {
       await waitFor(() => expect(status()).toHaveTextContent(sentence));
     });
 
-    it("offers Zof's invite for a full check", async () => {
-      const invite = vi.spyOn(thirdEye, "showThirdEyeMenuInvite").mockImplementation(() => {});
-      const { fetch, dialog } = await open();
-      fireEvent.click(dialog.getByRole("button", { name: "Connect Zof for a full check" }));
-      await waitFor(() => expect(invite).toHaveBeenCalled());
-      expect(invite.mock.calls[0]?.[0]).toBe(ROOM);
-      expect(landCalls(fetch)).toHaveLength(0);
-    });
-
-    it("never offers to connect Zof where it's already connected for tests or @Zof", async () => {
-      mockServer({ ...baseMembers, zof: true }, accepted(), () => Response.json(work));
-      renderButton();
-      fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-      const dialog = within(await screen.findByRole("dialog"));
-      expect(
-        dialog.getByText("Not checked by Zof. Only conflicts were checked."),
-      ).toBeInTheDocument();
-      expect(dialog.queryByRole("button", { name: "Connect Zof for a full check" })).toBeNull();
-      expect(dialog.getByRole("button", { name: "Land" })).toBeEnabled();
-    });
+    it.each([true, false])(
+      "doesn't offer connecting Zof, which wouldn't turn on Land's check (zof: %s)",
+      async (zof) => {
+        mockServer({ ...baseMembers, zof }, accepted(), () => Response.json(work));
+        renderButton();
+        fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        expect(
+          dialog.getByText("Not checked by Zof. Only conflicts were checked."),
+        ).toBeInTheDocument();
+        expect(dialog.queryByRole("button", { name: /Connect Zof/ })).toBeNull();
+        expect(dialog.getByRole("button", { name: "Land" })).toBeEnabled();
+      },
+    );
 
     it("shows the conflict instead of asking for an OK", async () => {
       const sentence = "Nothing landed. Codex and Claude Code both changed app.py lines 3–5.";
@@ -521,7 +514,7 @@ describe("RoomLandButton", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/Zof checks the combined work first/)).toBeInTheDocument();
     expect(dialog.queryByText("Not checked by Zof. Only conflicts were checked.")).toBeNull();
-    expect(dialog.queryByRole("button", { name: "Connect Zof for a full check" })).toBeNull();
+    expect(dialog.queryByRole("button", { name: /Connect Zof/ })).toBeNull();
     expect(landCalls(fetch)).toHaveLength(0);
     fireEvent.click(dialog.getByRole("button", { name: "Land" }));
     await waitFor(() => expect(landCalls(fetch)).toHaveLength(1));

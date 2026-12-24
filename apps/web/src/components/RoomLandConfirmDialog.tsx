@@ -30,12 +30,10 @@ export function RoomLandConfirmDialog({
   preview,
   onLand,
   onCancel,
-  onConnectZof,
 }: {
   preview: RoomLandPreview | null;
   onLand: (preview: RoomLandPreview, message: string) => void;
   onCancel: () => void;
-  onConnectZof?: () => void;
 }) {
   return (
     <Dialog
@@ -44,14 +42,7 @@ export function RoomLandConfirmDialog({
         if (!next) onCancel();
       }}
     >
-      {preview && (
-        <LandContent
-          preview={preview}
-          onLand={onLand}
-          onCancel={onCancel}
-          onConnectZof={onConnectZof}
-        />
-      )}
+      {preview && <LandContent preview={preview} onLand={onLand} onCancel={onCancel} />}
     </Dialog>
   );
 }
@@ -60,12 +51,10 @@ function LandContent({
   preview,
   onLand,
   onCancel,
-  onConnectZof,
 }: {
   preview: RoomLandPreview;
   onLand: (preview: RoomLandPreview, message: string) => void;
   onCancel: () => void;
-  onConnectZof?: () => void;
 }) {
   // Mounted per preview, so each Land starts from the server's default message.
   const [message, setMessage] = useState(preview.message);
@@ -142,16 +131,6 @@ function LandContent({
         />
       </div>
       <DialogFooter className="border-t-0 bg-transparent sm:items-center">
-        {unchecked && onConnectZof && (
-          <Button
-            type="button"
-            variant="link"
-            className="px-0 text-sm text-muted-foreground sm:mr-auto"
-            onClick={onConnectZof}
-          >
-            Connect Zof for a full check
-          </Button>
-        )}
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

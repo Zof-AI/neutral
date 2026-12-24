@@ -13,6 +13,11 @@ Unreleased until it ships to `main`.
   before Land only where `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN` are set; with
   only one of them, Land still refuses.
 
+### Upgrade notes
+
+- If you filled in `ZOF_VERIFICATION_URL` from the old `zof.env.example` and have no
+  `ZOF_VERIFICATION_TOKEN`, remove it: with only one of the two, Land refuses.
+
 ## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
 
 **Upgrade notes (Docker Compose):**

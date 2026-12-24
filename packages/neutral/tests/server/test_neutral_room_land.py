@@ -983,6 +983,7 @@ def test_a_half_set_up_check_never_allows_an_unchecked_land(store, no_zof, monke
     with pytest.raises(ZofNeutralError) as refused:
         _preview(service, store, room)
     assert str(refused.value) == LAND_ZOF_BROKEN
+    assert "ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN" in LAND_ZOF_BROKEN
     with pytest.raises(ZofNeutralError) as refused:
         _land_confirmed(service, store, room, "0" * 64)
     assert str(refused.value) == LAND_ZOF_BROKEN

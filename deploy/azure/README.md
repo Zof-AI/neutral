@@ -33,6 +33,8 @@ The script binds the Copilot secrets only when `ZOF_PILOT_COPILOT=1`. By default
 
 Copilot has no shared secret. For each turn the server mints a `zof-copilot` workspace token from the Control Plane with this server's `zni_` instance credential, and Copilot takes the company from that token. The Control Plane must have issued the instance credential for this server, and a workspace admin must bind the Neutral workspace to a Zof company in the Zof Console. Without the credential `@Zof` stays off. In an unbound workspace `@Zof` says the workspace isn't connected. Delete the retired `zof-copilot-service-token` and `zof-tenant-id` secrets after the rollout.
 
+Each release replaces the app's whole environment, and the script never sets `ZOF_VERIFICATION_URL` or `ZOF_VERIFICATION_TOKEN`. Values you add by hand are removed at the next release, so Zof doesn't check work before **Land** on this deployment.
+
 ### Size
 
 Set `AZ_APP_CPU` and `AZ_APP_MEMORY` to change the size. The defaults are `0.5` and `1Gi`. The script accepts only the Consumption plan pairs, from `0.25`/`0.5Gi` to `4`/`8Gi`, with memory twice the CPU (for example `0.75`/`1.5Gi` or `1`/`2Gi`). The server is one process that serves external hosts and starts no agent processes itself.

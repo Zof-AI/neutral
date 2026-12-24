@@ -273,6 +273,17 @@ async def test_session_plane_keeps_the_existing_worker_lifespan(
     monkeypatch.setattr(
         FactoryNotifications, "start", lambda self, **kwargs: started.append("notifications")
     )
+    monkeypatch.setattr(
+        "zof_neutral.server.zof_verification.log_unchecked_land",
+        lambda: started.append("land-notice"),
+    )
     app = plane_app(plane)
     async with app.router.lifespan_context(app):
-        assert started == ["harness", "seed", "beta-hooks", "retention", "notifications"]
+        assert started == [
+            "land-notice",
+            "harness",
+            "seed",
+            "beta-hooks",
+            "retention",
+            "notifications",
+        ]

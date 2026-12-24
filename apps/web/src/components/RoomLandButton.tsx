@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { CheckIcon, GitMergeIcon, Loader2Icon, XIcon } from "lucide-react";
 import { RoomLandConfirmDialog } from "@/components/RoomLandConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { useZofMentionInvite } from "@/hooks/useZofThirdEyeVariant";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import {
@@ -53,7 +52,6 @@ function startError(err: unknown): string {
 export function RoomLandButton({ sessionId }: { sessionId: string }) {
   const enabled = isFeatureEnabled(useServerInfo(), "room_collaboration");
   const members = useRoomMembers(enabled ? sessionId : null);
-  const { situation, openInvite } = useZofMentionInvite(enabled ? sessionId : null);
   // Tagged with its room: the header stays mounted when the viewer switches rooms.
   const [tagged, setTagged] = useState<{ room: string; state: LandState }>({
     room: sessionId,
@@ -197,15 +195,6 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
           )
         }
         onCancel={() => setState({ kind: "idle" })}
-        // Zof can answer here without checking Land, so there is nothing to connect.
-        onConnectZof={
-          members.zof
-            ? undefined
-            : () => {
-                setState({ kind: "idle" });
-                openInvite(situation ?? "server");
-              }
-        }
       />
     </div>
   );

@@ -10,6 +10,7 @@ from zof_neutral.server.zof_verification import (
     LedgerEntry,
     ZofVerificationClient,
     ZofVerificationError,
+    log_unchecked_land,
     verification_configured,
 )
 
@@ -630,6 +631,37 @@ def test_server_only_configuration(monkeypatch):
     assert ZofVerificationClient.from_env(REPO).repo == REPO
     with pytest.raises(ZofVerificationError):
         ZofVerificationClient.from_env("not a repository")
+
+
+_VERIFICATION = {"ZOF_VERIFICATION_URL": "https://v.example", "ZOF_VERIFICATION_TOKEN": "made-up"}
+
+
+@pytest.mark.parametrize(
+    ("settings", "says"),
+    [
+        ({}, None),
+        ({"ZOF_CONSOLE_ORIGIN": "https://console.example"}, "won't check work before Land"),
+        ({"ZOF_CONTROL_PLANE_URL": "https://cp.example"}, "won't check work before Land"),
+        ({"ZOF_COPILOT_URL": "https://copilot.example"}, "won't check work before Land"),
+        ({"ZOF_VERIFICATION_URL": "https://v.example"}, "Land is refused"),
+        ({"ZOF_VERIFICATION_TOKEN": "made-up"}, "Land is refused"),
+        (_VERIFICATION, None),
+        ({**_VERIFICATION, "ZOF_CONTROL_PLANE_URL": "https://cp.example"}, None),
+    ],
+)
+def test_startup_says_when_zof_wont_check_land(monkeypatch, caplog, settings, says):
+    for name in (*_VERIFICATION, "ZOF_CONSOLE_ORIGIN", "ZOF_CONTROL_PLANE_URL", "ZOF_COPILOT_URL"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+    with caplog.at_level("INFO", logger="zof_neutral.server.zof_verification"):
+        log_unchecked_land()
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == (0 if says is None else 1)
+    for line in lines:
+        assert says in line
+        assert "ZOF_VERIFICATION_URL" in line and "ZOF_VERIFICATION_TOKEN" in line
+        assert not any(value in line for value in settings.values())
 
 
 @pytest.mark.parametrize(

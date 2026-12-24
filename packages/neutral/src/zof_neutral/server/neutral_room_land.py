@@ -59,8 +59,8 @@ LANDED_RESOURCE = "room_land"
 LAND_CONFIRM = "Zof won't check this work, so Land needs your OK. Press Land again."
 LAND_ZOF_JOINED = "Zof can check this room now, so nothing landed. Press Land again."
 LAND_ZOF_BROKEN = (
-    "Zof's check isn't set up correctly on this server, so nothing can land. "
-    "Ask your Neutral administrator."
+    "Zof's check isn't set up correctly on this server, so nothing can land. Ask your Neutral "
+    "administrator to check ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN, or to remove both."
 )
 LAND_CHANGED = "The work changed since you looked, so nothing landed. Press Land again."
 # Verification is set up, so a room it can't check is refused, never landed unchecked.
