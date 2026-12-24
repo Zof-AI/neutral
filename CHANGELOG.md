@@ -9,6 +9,8 @@ Unreleased until it ships to `main`.
 
 ### Fixed
 
+- Deleting an account also removes its connector rules, memories and project
+  shares, and expired invite and sign-in links are cleaned up.
 - Connecting Zof for the Tests page or `@Zof` no longer stops **Land**. Zof checks work
   before Land only where `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN` are set; with
   only one of them, Land still refuses.

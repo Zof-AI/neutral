@@ -24,13 +24,17 @@ not just structure, each test fails if its feature is deleted.
 from __future__ import annotations
 
 import secrets
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
+from zof_neutral.db.db_models import SqlConnectorRule, SqlMemory, SqlProjectShare
+from zof_neutral.db.utils import get_or_create_engine, make_managed_session_maker
 from zof_neutral.server.accounts_bootstrap import (
     bootstrap_admin,
     resolve_admin_username,
@@ -49,6 +53,8 @@ from zof_neutral.server.passwords import (
     needs_rehash,
     verify_password,
 )
+from zof_neutral.stores.memory_store import MemoryActor
+from zof_neutral.stores.memory_store.sqlalchemy_store import SqlAlchemyMemoryStore
 from zof_neutral.stores.permission_store.sqlalchemy_store import (
     SqlAlchemyPermissionStore,
 )
@@ -1728,6 +1734,84 @@ def test_delete_user_revokes_durable_authority(accounts_app: TestClient, db_uri:
     assert hosts.list_hosts("alice") == []
     # The still-signed cookie no longer authenticates.
     assert alice.get("/auth/me").status_code == 401
+
+
+def _connector_rule(*, user_id: str | None, set_by: str) -> SqlConnectorRule:
+    return SqlConnectorRule(
+        id=uuid.uuid4().int >> 65,
+        connector_id="tracker",
+        tool="create_issue",
+        scope="workspace" if user_id is None else "user",
+        user_id=user_id,
+        rule="allow",
+        set_by=set_by,
+        set_at=1000,
+    )
+
+
+def _leave_personal_records(db_uri: str, user_id: str) -> None:
+    """Give *user_id* a connector rule, a memory and a project share."""
+    SqlAlchemyMemoryStore(db_uri).write(
+        MemoryActor(type="user", id=user_id), "/notes", "a private note"
+    )
+    with make_managed_session_maker(get_or_create_engine(db_uri))() as session:
+        session.add(_connector_rule(user_id=user_id, set_by=user_id))
+        session.add(
+            SqlProjectShare(project_id=uuid.uuid4().hex, user_id=user_id, level=1, created_at=1000)
+        )
+
+
+def _personal_records(db_uri: str, user_id: str) -> dict[str, int]:
+    """Count what :func:`_leave_personal_records` left under *user_id*."""
+    owned = {
+        "rules": SqlConnectorRule.user_id == user_id,
+        "memories": SqlMemory.actor_id == user_id,
+        "shares": SqlProjectShare.user_id == user_id,
+    }
+    with make_managed_session_maker(get_or_create_engine(db_uri))() as session:
+        return {
+            name: session.execute(select(func.count()).where(condition)).scalar_one()
+            for name, condition in owned.items()
+        }
+
+
+@pytest.mark.parametrize("left_after_deletion", [False, True])
+def test_reused_username_starts_without_the_old_accounts_records(
+    db_uri: str, left_after_deletion: bool
+) -> None:
+    """A new account under a deleted account's name gets none of its personal records."""
+    store = SqlAlchemyAccountStore(db_uri)
+    store.create_user_with_password("admin", "hash", is_admin=True)
+    for name in ("alice", "bob"):
+        store.create_user_with_password(name, "hash")
+        _leave_personal_records(db_uri, name)
+    sessions = make_managed_session_maker(get_or_create_engine(db_uri))
+    with sessions() as session:
+        # A rule alice set for everyone is the workspace's, not hers.
+        session.add(_connector_rule(user_id=None, set_by="alice"))
+    none = {"rules": 0, "memories": 0, "shares": 0}
+
+    assert store.delete_user("alice") is True
+    assert _personal_records(db_uri, "alice") == none
+
+    if left_after_deletion:
+        # Left by a version that didn't clear them, or by a write that raced the deletion.
+        _leave_personal_records(db_uri, "alice")
+    store.create_user_with_password("alice", "new-hash")
+
+    assert _personal_records(db_uri, "alice") == none
+    assert _personal_records(db_uri, "bob") == {"rules": 1, "memories": 1, "shares": 1}
+    with sessions() as session:
+        everyone = select(func.count()).where(SqlConnectorRule.scope == "workspace")
+        assert session.execute(everyone).scalar_one() == 1
+
+
+def test_records_waiting_for_a_first_registration_are_kept(db_uri: str) -> None:
+    """A project shared with a name before its first registration still reaches it."""
+    store = SqlAlchemyAccountStore(db_uri)
+    _leave_personal_records(db_uri, "carol")
+    store.create_user_with_password("carol", "hash")
+    assert _personal_records(db_uri, "carol")["shares"] == 1
 
 
 def test_change_own_password_round_trip(accounts_app: TestClient) -> None:

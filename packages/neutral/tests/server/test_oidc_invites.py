@@ -153,6 +153,18 @@ def test_redeem_oidc_invite_rejects_expired(db_uri: str) -> None:
     assert store.is_email_invited("guest@external.com") is False
 
 
+def test_token_cleanup_keeps_an_invited_email_admitted(db_uri: str) -> None:
+    """The redeemed row is what admits the email, so it outlives the link's expiry."""
+    store = SqlAlchemyAccountStore(db_uri)
+    now = int(time.time())
+    used, unused = _mint_invite(store, now=now), _mint_invite(store, now=now)
+    assert store.redeem_oidc_invite(used, "guest@external.com", now_epoch_seconds=now) is True
+
+    assert store.purge_expired_tokens(now + 7200) == 1  # only ``unused``
+    assert store.is_email_invited("guest@external.com") is True
+    assert store.redeem_token(unused, kind="invite", now_epoch_seconds=now) is None
+
+
 def test_accounts_invite_does_not_count_as_oidc_invited(db_uri: str) -> None:
     """An accounts-mode invite (user_id stays NULL) never matches is_email_invited.
 
