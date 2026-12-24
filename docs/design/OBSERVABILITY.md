@@ -179,13 +179,14 @@ Server, Policy Server, Server database.** Choke points below are from the codeba
   FastAPI. Each streamed event is annotated with the active `trace_id` in
   `_format_sse` (`sessions.py:1754`) so the client can correlate UI blocks to the trace.
 - **Browser-origin propagation (implemented):** `web/src/lib/telemetry.ts`
-  (`initBrowserTelemetry`, called first in `main.tsx`) initializes the OpenTelemetry
+  (`initBrowserTelemetry`, run by `startAfterTracing` before `main.tsx` sends its first
+  request) initializes the OpenTelemetry
   **web SDK** and registers `@opentelemetry/instrumentation-fetch` and
   `-xml-http-request` so every `fetch`/SSE call carries a browser-rooted `traceparent`.
   A trace therefore begins at the user's click in the browser, not at the server. It is
   **opt-in by configuration** — active only when `VITE_OTEL_EXPORTER_OTLP_ENDPOINT` is
   set (mirroring the server's "on when a backend is configured" rule); otherwise it is a
-  no-op with zero overhead. The browser exports over OTLP/HTTP to `${endpoint}/v1/traces`.
+  no-op, and the tracing packages are never downloaded. The browser exports over OTLP/HTTP to `${endpoint}/v1/traces`.
   Service name `zof-neutral-web` (override via `VITE_OTEL_SERVICE_NAME`). **CORS:** Zof Neutral is a
   same-origin deployment — the server serves the SPA and the API from one origin (vite
   proxies in dev), and there is **no `CORSMiddleware`** — so `traceparent` propagates to
