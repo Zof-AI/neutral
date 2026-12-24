@@ -484,13 +484,10 @@ class LocalPythonTool(Tool):
 
     def cancel(self) -> None:
         """
-        Kill every in-flight subprocess on timeout.
+        Kill every in-flight subprocess.
 
-        Called by ``call_tool_with_timeout`` when the deadline
-        expires. Sends SIGKILL to each tracked subprocess; any
-        parallel invocations in progress at the same time all get
-        cancelled, which matches the semantics of "this tool's
-        deadline expired."
+        Sends SIGKILL to each tracked subprocess, including any
+        parallel invocations in progress at the same time.
         """
         with self._procs_lock:
             procs = list(self._live_procs)

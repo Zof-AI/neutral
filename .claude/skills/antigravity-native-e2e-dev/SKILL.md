@@ -237,8 +237,8 @@ Key facts:
 - **Bridge (state, tmux delivery, isolated HOME, MCP relay):** `packages/neutral/src/zof_neutral/antigravity_native_bridge.py`
 - **connect-RPC client (port discovery, send/cancel/interaction):** `packages/neutral/src/zof_neutral/antigravity_native_rpc.py`
 - **RPC read driver (trajectory mirror):** `packages/neutral/src/zof_neutral/antigravity_native_reader.py`
-- **Steps / interactions / audit:** `packages/neutral/src/zof_neutral/antigravity_native_steps.py`,
-  `packages/neutral/src/zof_neutral/antigravity_native_interactions.py`, `packages/neutral/src/zof_neutral/antigravity_native_audit.py`
+- **Steps / interactions:** `packages/neutral/src/zof_neutral/antigravity_native_steps.py`,
+  `packages/neutral/src/zof_neutral/antigravity_native_interactions.py`
 - **OAuth detection:** `packages/neutral/src/zof_neutral/onboarding/gemini_auth.py`
 - **Design/plan docs:** `docs/antigravity-native-rpc-core-design.md`,
   `docs/antigravity-native-rpc-core-plan.md`
@@ -252,7 +252,6 @@ Key facts:
   packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_reader.py \
   packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_steps.py \
   packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_interactions.py \
-  packages/neutral/tests/harnesses/antigravity_native/test_antigravity_native_audit.py \
   packages/neutral/tests/inner/test_antigravity_native_executor.py -q
 ```
 
@@ -273,8 +272,8 @@ leave the TUI empty while the session records an error.
   early just queues into the TUI.
 - **Permission gating is all-or-nothing + post-hoc.** agy honors only
   `--dangerously-skip-permissions` (no firing pre-tool hook), so a headless launch
-  auto-bypasses and the genuine Zof Neutral gate is the elicitation + post-hoc audit
-  (`antigravity_native_audit`), not a per-tool pre-empt.
+  auto-bypasses and the genuine Zof Neutral gate is the elicitation, not a
+  per-tool pre-empt.
 - **Stale module header.** `antigravity_native.py`'s top docstring says web turns
   go over `SendUserCascadeMessage` RPC — the live executor types into the TUI
   instead (#1156/#1158). Trust `antigravity_native_executor.py`.
