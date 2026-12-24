@@ -291,7 +291,7 @@ class RoomLand:
             return True
         if answer is None or isinstance(answer, binding.NotBound | binding.NotConnected):
             if not binding.lookup_configured():
-                raise ZofNeutralError(LAND_ZOF_BROKEN, code=ErrorCode.CONFLICT)
+                raise ZofNeutralError(LAND_ZOF_NO_LOOKUP, code=ErrorCode.CONFLICT)
             return False
         raise ZofNeutralError(LAND_UNCHECKABLE, code=ErrorCode.CONFLICT)
 

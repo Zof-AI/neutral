@@ -10,8 +10,9 @@ Unreleased until it ships to `main`.
 ### Fixed
 
 - Connecting Zof for the Tests page or `@Zof` no longer stops **Land**. Zof checks work
-  before Land only where `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN` are set; with
-  only one of them, Land still refuses.
+  before Land only where `ZOF_VERIFICATION_URL` and `ZOF_VERIFICATION_TOKEN` are set. That
+  check also needs `ZOF_CONTROL_PLANE_URL` and a Zof credential (see `docs/zof-setup.md`).
+  With verification set and any of the rest missing, Land refuses.
 
 ### Upgrade notes
 

@@ -117,7 +117,17 @@ def verification_started() -> bool:
 
 def log_unchecked_land() -> None:
     """Tell the administrator once, at startup, that connecting Zof didn't turn on Land's check."""
+    # Imported here because that module imports this one.
+    from zof_neutral.server.zof_repository_binding import lookup_configured
+
     if verification_configured():
+        if not lookup_configured():
+            _logger.warning(
+                "Land is refused: ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN are set, but "
+                "Zof's check also needs ZOF_CONTROL_PLANE_URL and a Zof credential "
+                "(docs/zof-setup.md). Add them, or remove the two verification settings to land "
+                "without the check."
+            )
         return
     if verification_started():
         _logger.warning(
@@ -127,7 +137,8 @@ def log_unchecked_land() -> None:
     elif any(os.environ.get(name, "").strip() for name in _OTHER_ZOF_SETTINGS):
         _logger.info(
             "Zof is set up here, but it won't check work before Land. To turn that on, set "
-            "ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN."
+            "ZOF_CONTROL_PLANE_URL, ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN, and give "
+            "this server a Zof credential (docs/zof-setup.md)."
         )
 
 
