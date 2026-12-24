@@ -53,22 +53,36 @@ the database, saved credentials can't be read and uploads are gone.
 ZOF_NEUTRAL_IMAGE_TAG=vX.Y.Z
 ```
 
-**Back up.** Run these in `deploy/docker`. The server is stopped so the copies match:
+**Back up.** Run this in `deploy/docker`. It stops the server so the copies match,
+stops at the first problem, and starts the server again either way:
 
 ```bash
-umask 077 && mkdir -p backup
-docker compose stop zof-neutral
-docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup/database.dump
-docker compose run --rm --no-deps -T zof-neutral tar -czf - -C /data . > backup/data.tar.gz
-cp .env backup/env
-[ ! -f zof.env ] || cp zof.env backup/zof.env
-docker compose up -d
+(
+  set -eu
+  umask 077
+  backup="backup/$(date +%Y-%m-%d-%H%M%S)"
+  mkdir -p backup
+  mkdir "$backup"
+  trap 'docker compose up -d' EXIT
+  docker compose stop zof-neutral
+  docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' < /dev/null > "$backup/database.dump"
+  docker compose run --rm --no-deps -T zof-neutral tar --exclude=./.restoring --exclude=./.before-rollback -czf - -C /data . < /dev/null > "$backup/data.tar.gz"
+  cp .env "$backup/env"
+  [ ! -f zof.env ] || cp zof.env "$backup/zof.env"
+  for file in database.dump data.tar.gz; do
+    [ -s "$backup/$file" ] || { echo "$backup/$file is missing or empty" >&2; exit 1; }
+  done
+  docker compose exec -T postgres pg_restore -f /dev/null < "$backup/database.dump"
+  tar -tzf "$backup/data.tar.gz" > /dev/null
+  echo "Backup is complete: $backup"
+)
 ```
 
-The folder now holds passwords and keys: keep it private, and off this machine.
-Files inside running [Docker sandboxes](#docker-sandboxes) aren't included, so push
-that work first. With an overlay, add its `-f` options to every `docker compose`
-command here.
+Without the line "Backup is complete", don't rely on that folder. It holds passwords
+and keys: keep it private, and off this machine. Copy in your `Caddyfile`,
+`sandbox-docker.yaml` or override file too if you changed them. Files inside running
+[Docker sandboxes](#docker-sandboxes) aren't included, so push that work first. With
+an overlay, add its `-f` options to every `docker compose` command here.
 
 **Upgrade.** Back up, read the release notes, change the tag in `.env`, then:
 
@@ -81,19 +95,47 @@ docker compose logs -f zof-neutral
 The new version updates the database when it starts.
 
 **Roll back.** An older version won't open a newer database, so changing the tag
-back isn't enough: restore the backup too. This deletes everything added since
-that backup:
+back isn't enough: restore the backup too. Everything added since that backup goes
+away. Put your backup's folder in the first line; you need free space for a second
+copy of your data:
 
 ```bash
-docker compose stop zof-neutral
-docker compose up -d --wait postgres
-docker compose exec -T postgres sh -c 'dropdb --if-exists --force -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backup/database.dump
-docker compose run --rm --no-deps -T zof-neutral sh -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' < backup/data.tar.gz
+(
+  backup=backup/YYYY-MM-DD-HHMMSS
+  set -eu
+  for file in database.dump data.tar.gz; do
+    [ -s "$backup/$file" ] || { echo "$backup/$file is missing or empty" >&2; exit 1; }
+  done
+  tar -tzf "$backup/data.tar.gz" > /dev/null
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres pg_restore -f /dev/null < "$backup/database.dump"
+  docker compose exec -T postgres sh -c 'dropdb --if-exists -U "$POSTGRES_USER" restoring && createdb -U "$POSTGRES_USER" restoring' < /dev/null
+  docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d restoring' < "$backup/database.dump"
+  docker compose run --rm --no-deps -T zof-neutral sh -ec '[ ! -e /data/.before-rollback ] || { echo "Delete the copy kept from your last rollback first" >&2; exit 1; }; rm -rf /data/.restoring; mkdir /data/.restoring; tar -xzf - -C /data/.restoring' < "$backup/data.tar.gz"
+  docker compose stop zof-neutral
+  docker compose exec -T postgres sh -c 'psql -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO before_rollback" -c "ALTER DATABASE restoring RENAME TO \"$POSTGRES_DB\""' < /dev/null
+  docker compose run --rm --no-deps -T zof-neutral sh -ec 'cd /data; mkdir .before-rollback; find . -mindepth 1 -maxdepth 1 ! -name .restoring ! -name .before-rollback -exec mv -t .before-rollback {} +; find .restoring -mindepth 1 -maxdepth 1 -exec mv -t . {} +; rmdir .restoring' < /dev/null
+  echo "Backup is restored"
+)
 ```
 
-Then set `ZOF_NEUTRAL_IMAGE_TAG` back to the old version in `.env` and run
-`docker compose up -d`.
+The backup is checked and restored next to your current data, which is swapped out
+only at the end. If it stops before "Backup is restored", fix the problem it shows
+before you start the server.
+
+Then set `ZOF_NEUTRAL_IMAGE_TAG` back to the old version in `.env`, run
+`docker compose up -d`, sign in and check your chats. What you had before stays as the
+database `before_rollback` and the folder `/data/.before-rollback`. Once you're sure,
+delete both; the next rollback needs those names:
+
+```bash
+docker compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" before_rollback' < /dev/null
+docker compose exec -T zof-neutral rm -rf /data/.before-rollback < /dev/null
+```
+
+**On a new machine,** first put `env` back as `.env`, then `zof.env` and any
+`Caddyfile`, `sandbox-docker.yaml` or override file you changed, next to
+`docker-compose.yaml`. Then use the rollback steps.
 
 ## Release features
 
@@ -268,6 +310,7 @@ it, send the password on standard input:
 
 ```bash
 docker compose exec -T zof-neutral zof-neutral server reset-password <username> < password.txt
+rm password.txt
 ```
 
 Changing `ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD` later has no effect: it only

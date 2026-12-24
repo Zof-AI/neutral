@@ -5759,10 +5759,10 @@ def _open_account_store(database_uri: str) -> SqlAlchemyAccountStore:
 
     from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
 
-    hint = "Pass --database-uri to choose another."
+    hint = "Set DATABASE_URL to choose another."
     try:
         url = make_url(database_uri)
-    except SQLAlchemyError:
+    except (SQLAlchemyError, ValueError):
         raise click.ClickException(f"The database address isn't valid. {hint}") from None
     address = url.render_as_string(hide_password=True)
     if url.get_backend_name() == "sqlite" and not Path(url.database or "").is_file():
@@ -5773,6 +5773,10 @@ def _open_account_store(database_uri: str) -> SqlAlchemyAccountStore:
         # The driver's own message can carry connection details.
         raise click.ClickException(
             f"Couldn't open the database at {address} ({type(exc).__name__}). {hint}"
+        ) from None
+    except ImportError as exc:
+        raise click.ClickException(
+            f"This install can't open {address}: the Python package {exc.name!r} is missing."
         ) from None
     except RuntimeError as exc:
         raise click.ClickException(
@@ -5785,22 +5789,38 @@ def _open_account_store(database_uri: str) -> SqlAlchemyAccountStore:
 @click.option(
     "--database-uri",
     default=None,
-    help="Database the server uses.  [default: DATABASE_URL, then the server config, "
-    "then this computer's local server]",
+    help="Database the server uses. If its address holds a password, set DATABASE_URL "
+    "instead.  [default: DATABASE_URL, then the server config, then this computer's "
+    "local server]",
 )
-def server_reset_password(username: str, database_uri: str | None) -> None:
+@click.pass_context
+def server_reset_password(ctx: click.Context, username: str, database_uri: str | None) -> None:
     """Set a new password for an account, on the server itself.
 
     For an administrator who can't sign in. Asks for the password, or reads one
     line from standard input. The account's browser and command-line sign-ins end.
     In Docker: docker compose exec zof-neutral zof-neutral server reset-password NAME
     """
+    from click.core import ParameterSource
+
     from zof_neutral.db.account_authority import target_account_scope
     from zof_neutral.server.passwords import (
         MAX_PASSWORD_LENGTH,
         MIN_PASSWORD_LENGTH,
         hash_password,
     )
+
+    group = ctx.parent
+    for option in group.command.params if group is not None else ():
+        if (
+            group is not None
+            and option.name is not None
+            and group.get_parameter_source(option.name) is ParameterSource.COMMANDLINE
+        ):
+            raise click.UsageError(
+                f"Remove {option.opts[0]} from before reset-password: it is for starting a "
+                "server and isn't used here. To choose the database, set DATABASE_URL."
+            )
 
     store = _open_account_store(_accounts_database_uri(database_uri))
     name = username.strip().lower()

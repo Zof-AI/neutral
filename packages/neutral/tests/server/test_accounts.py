@@ -1803,6 +1803,40 @@ def test_reset_password_command_changes_nothing_when_refused(
     assert fresh_store.get_password_hash("alice") == "old-hash"
 
 
+@pytest.mark.parametrize(
+    ("arguments", "says"),
+    [
+        (
+            ["server", "--database-uri", "sqlite:///x.db", "reset-password", "admin"],
+            "Remove --database-uri",
+        ),
+        (["server", "--port", "9000", "reset-password", "admin"], "Remove --port"),
+        (
+            [*_RESET, "--database-uri", "postgresql://u:s3cret-pw@h:54x2/db", "admin"],
+            "isn't valid",
+        ),
+        ([*_RESET, "--database-uri", "mysql+pymysql://u:s3cret-pw@h/db", "admin"], "pymysql"),
+        ([*_RESET, "--database-uri", "nosuch://u:s3cret-pw@h/db", "admin"], "nosuch"),
+    ],
+)
+def test_reset_password_command_explains_a_database_it_cannot_use(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str], says: str
+) -> None:
+    import sys
+
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    monkeypatch.setitem(sys.modules, "pymysql", None)
+    ran = CliRunner().invoke(cli, arguments, input="new-pw-123\n")
+
+    assert ran.exit_code in (1, 2), ran.output
+    assert isinstance(ran.exception, SystemExit)
+    assert says in ran.output
+    assert "s3cret-pw" not in ran.output
+
+
 def test_reset_password_command_never_creates_or_migrates_a_database(tmp_path: Path) -> None:
     """A wrong address is refused, not turned into a new empty database."""
     import sqlite3
