@@ -109,6 +109,7 @@ async def test_land_without_zof_needs_the_word_unchecked_and_sends_the_shown_pre
     client, shown = _client({PREVIEW: (200, preview), LAND: (202, {})}), _room_actions.Shown()
     lines = await _room_actions.land(client, "r1", _room_of(), shown, "")
     assert lines[0] == "Land without a check?" and "Not checked by Zof" in " ".join(lines)
+    assert "isn't connected" not in " ".join(lines)  # Zof may be, for tests and @Zof.
     said = await _room_actions.land(client, "r1", _room_of(), shown, "yes")
     assert said[0].startswith("That isn't what the preview offered")
     await _room_actions.land(client, "r1", _room_of(), shown, "")

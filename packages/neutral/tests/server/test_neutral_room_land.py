@@ -48,7 +48,14 @@ ZOF_SETTINGS = (
     "ZOF_VERIFICATION_TOKEN",
     "ZOF_CONTROL_PLANE_URL",
     "ZOF_COPILOT_URL",
+    "ZOF_CONSOLE_ORIGIN",
 )
+# What docs/zof-setup.md has a self-hoster set for the Tests page and @Zof.
+GUIDE_SETTINGS = {
+    "ZOF_CONSOLE_ORIGIN": "https://console.example.test",
+    "ZOF_CONTROL_PLANE_URL": "https://control-plane.example.test",
+    "ZOF_COPILOT_URL": "https://copilot.example.test",
+}
 
 
 @pytest.fixture
@@ -956,15 +963,62 @@ def test_an_outage_never_allows_an_unchecked_land(store, monkeypatch):
     assert service.calls == []
 
 
-@pytest.mark.parametrize("setting", ZOF_SETTINGS)
-def test_a_broken_zof_setup_never_allows_an_unchecked_land(store, no_zof, monkeypatch, setting):
-    monkeypatch.setenv(setting, "not-usable-alone")
+# Zof for tests and @Zof alone never asks for Land's check, so only its own settings refuse.
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"ZOF_VERIFICATION_URL": "https://verify.example.test"},
+        {"ZOF_VERIFICATION_TOKEN": "made-up"},
+        {"ZOF_VERIFICATION_URL": "not-a-url", "ZOF_VERIFICATION_TOKEN": "made-up"},
+        {**GUIDE_SETTINGS, "ZOF_VERIFICATION_URL": "https://verify.example.test"},
+        {**GUIDE_SETTINGS, "ZOF_VERIFICATION_TOKEN": "made-up"},
+    ],
+    ids=["url-only", "token-only", "bad-url", "guide-and-url", "guide-and-token"],
+)
+def test_a_half_set_up_check_never_allows_an_unchecked_land(store, no_zof, monkeypatch, settings):
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
     room = _room(store)
     service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    with pytest.raises(ZofNeutralError) as refused:
+        _preview(service, store, room)
+    assert str(refused.value) == LAND_ZOF_BROKEN
     with pytest.raises(ZofNeutralError) as refused:
         _land_confirmed(service, store, room, "0" * 64)
     assert str(refused.value) == LAND_ZOF_BROKEN
     assert service.calls == []
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["no-credential", "stored-credential"])
+@pytest.mark.parametrize(
+    "names",
+    [tuple(GUIDE_SETTINGS), *((name,) for name in GUIDE_SETTINGS)],
+    ids=["all", *GUIDE_SETTINGS],
+)
+def test_zof_for_tests_and_copilot_never_blocks_land(store, no_zof, monkeypatch, names, stored):
+    from zof_neutral.server import zof_instance_credential, zof_repository_binding
+
+    async def bearer():
+        return "made-up" if stored else None
+
+    # The credential Connect to Zof saves on the Tests page, for whoever asks for it.
+    monkeypatch.setattr(zof_instance_credential, "has_instance_credential", lambda: stored)
+    monkeypatch.setattr(zof_repository_binding, "control_plane_bearer", bearer)
+    for name in names:
+        monkeypatch.setenv(name, GUIDE_SETTINGS[name])
+    room = _room(store)
+    service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    with pytest.raises(ZofNeutralError) as asked:
+        _start(service, store, room)
+    # Zof is connected here, so the OK it asks for can't say that it isn't.
+    assert str(asked.value) == LAND_CONFIRM
+    assert "isn't connected" not in LAND_CONFIRM
+    confirm = _work(service, store, room).confirm
+    assert _land_confirmed(service, store, room, confirm) is True
+    assert len(_land_calls(service)) == 1
+    end = _ended(store, room)[0]
+    assert end["checked"] is False
+    assert end["sentence"].startswith("Landed, not checked by Zof.")
 
 
 @pytest.mark.parametrize("dev_repo", [None, "not a repository"])
@@ -985,6 +1039,26 @@ def test_a_lookup_that_was_never_set_up_never_reads_as_not_connected(
     with pytest.raises(ZofNeutralError) as refused:
         _preview(service, store, room)
     assert str(refused.value) == LAND_ZOF_BROKEN
+    assert service.calls == []
+
+
+def test_a_lookup_without_its_credential_refuses_land(store, no_zof, monkeypatch):
+    from zof_neutral.server import zof_repository_binding as binding
+
+    async def no_bearer():
+        return None
+
+    for name, value in GUIDE_SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ZOF_VERIFICATION_URL", "https://verify.example.test")
+    monkeypatch.setenv("ZOF_VERIFICATION_TOKEN", "made-up")
+    monkeypatch.setattr(binding, "control_plane_bearer", no_bearer)
+    monkeypatch.setattr(binding, "session_repository", lambda labels: "example/payments-demo")
+    room = _room(store)
+    service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
+    with pytest.raises(ZofNeutralError) as refused:
+        _preview(service, store, room)
+    assert str(refused.value) == binding.NOT_CONFIGURED
     assert service.calls == []
 
 

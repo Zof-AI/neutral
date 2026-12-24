@@ -1,6 +1,6 @@
 """Land: fast-forward a room's folder to the agents' combined work.
 
-Zof's check must pass first. Only a room Zof isn't connected to may land on a conflict check
+Zof's check must pass first. Only a room Zof won't check may land on a conflict check
 alone, after a person confirms exactly that work, and it is recorded as not checked by Zof.
 """
 
@@ -56,14 +56,14 @@ LAND_ENDED_EVENT = "neutral.room.land_ended"
 LAND_ENDED_RESOURCE = "room_land_ended"
 LAND_ENDED_STREAM = "room.land_ended"
 LANDED_RESOURCE = "room_land"
-LAND_CONFIRM = "Zof isn't connected to this room, so Land needs your OK. Press Land again."
+LAND_CONFIRM = "Zof won't check this work, so Land needs your OK. Press Land again."
 LAND_ZOF_JOINED = "Zof can check this room now, so nothing landed. Press Land again."
 LAND_ZOF_BROKEN = (
     "Zof's check isn't set up correctly on this server, so nothing can land. "
     "Ask your Neutral administrator."
 )
 LAND_CHANGED = "The work changed since you looked, so nothing landed. Press Land again."
-# Zof is connected, so a room it can't check is refused, never landed unchecked.
+# Verification is set up, so a room it can't check is refused, never landed unchecked.
 LAND_UNCHECKABLE = (
     "Land needs Zof's check, and Zof can only check a room whose folder has a GitHub "
     "remote it's connected to."
@@ -260,16 +260,18 @@ class RoomLand:
             del self._running[room]
 
     async def _zof_checks(self, room: str) -> bool:
-        """Whether Zof must check this room's work; ``False`` only when it isn't connected.
+        """Whether Zof must check this room's work; ``False`` when verification isn't set up
+        here or the repository isn't connected to Zof.
 
-        Raises when Zof is set up but can't answer: an outage never allows an unchecked Land.
+        Raises when verification is set up but can't answer: an outage never allows an
+        unchecked Land.
         """
         from zof_neutral.server import zof_repository_binding as binding
         from zof_neutral.server import zof_verification
 
         rooms = self.rooms
         if rooms.start_posted_check is None or not zof_verification.verification_configured():
-            if zof_verification.zof_started():
+            if zof_verification.verification_started():
                 raise ZofNeutralError(LAND_ZOF_BROKEN, code=ErrorCode.CONFLICT)
             return False
         answer = await rooms.room_binding(room)

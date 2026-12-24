@@ -35,7 +35,7 @@ export function RoomLandConfirmDialog({
   preview: RoomLandPreview | null;
   onLand: (preview: RoomLandPreview, message: string) => void;
   onCancel: () => void;
-  onConnectZof: () => void;
+  onConnectZof?: () => void;
 }) {
   return (
     <Dialog
@@ -65,7 +65,7 @@ function LandContent({
   preview: RoomLandPreview;
   onLand: (preview: RoomLandPreview, message: string) => void;
   onCancel: () => void;
-  onConnectZof: () => void;
+  onConnectZof?: () => void;
 }) {
   // Mounted per preview, so each Land starts from the server's default message.
   const [message, setMessage] = useState(preview.message);
@@ -142,7 +142,7 @@ function LandContent({
         />
       </div>
       <DialogFooter className="border-t-0 bg-transparent sm:items-center">
-        {unchecked && (
+        {unchecked && onConnectZof && (
           <Button
             type="button"
             variant="link"

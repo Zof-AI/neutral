@@ -295,7 +295,7 @@ function parseLandingAgent(raw: unknown): RoomLandingAgent | null {
 /** What a press of Land meets: a message (and unchecked work) to OK, a running Land, or Zof's check. */
 export type RoomLandStart = RoomLandPreview | "running" | "checked";
 
-/** Ask what Land would do; nothing is written. Work comes back only where Zof isn't connected. */
+/** Ask what Land would do; nothing is written. Work comes back only where Zof won't check it. */
 export async function previewRoomLand(sessionId: string): Promise<RoomLandStart> {
   const response = await authenticatedFetch(`${membersPath(sessionId)}/land/preview`, {
     method: "POST",
