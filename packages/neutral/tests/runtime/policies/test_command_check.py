@@ -63,7 +63,11 @@ def test_every_unchecked_agent_is_named(harness: str) -> None:
         ),
         ("goose", "This policy applies only when Goose asks permission."),
         ("acp:custom", "This policy applies only when the agent asks permission."),
-        ("antigravity-native", "This policy can only warn after a command has run."),
+        (
+            "antigravity-native",
+            "Antigravity doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
+        ),
         (
             "someone-elses-harness",
             "This agent doesn't check with Neutral before running commands, "
@@ -141,7 +145,8 @@ def test_a_hook_that_may_fail_is_not_called_off() -> None:
         ),
         (
             ["claude-sdk", "antigravity-native"],
-            "This policy can only warn after Antigravity has run a command.",
+            "Antigravity doesn't check with Neutral before running commands, "
+            "so this policy can't stop them.",
         ),
         (["claude-sdk", "pi"], None),
     ],

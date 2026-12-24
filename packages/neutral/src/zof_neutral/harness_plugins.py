@@ -752,8 +752,8 @@ _BUILTIN_CAPABILITIES: dict[str, HarnessCapabilities] = {
         streaming=True,
         instruction_delivery=_ID.COMPOSED_PER_TURN,
     ),
-    # open-responses is resolved via an alternate path, but its executor
-    # (zof_neutral/inner/open_responses_sdk.py) is concrete: interrupt_session()
+    # open-responses has no harness module, so it can't start. These describe its
+    # executor (zof_neutral/inner/open_responses_sdk.py): interrupt_session()
     # closes the active stream and returns True, supports_streaming() is True,
     # and it drives an OpenAI Responses model (gpt-5.3-codex) forwarding
     # reasoning_effort via cfg.extra — so effort is OPENAI.

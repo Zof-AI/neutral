@@ -73,14 +73,8 @@ ZOF_NEUTRAL_EXECUTOR_TYPE = "zof-neutral"
 # pairing is a spec misconfiguration. See
 # designs/ZOF_NEUTRAL_INTEGRATION.md §1.
 #
-# ``open-responses`` is the OpenAI Responses-API harness that
-# ``zof_neutral.inner.open_responses_sdk.OpenResponsesExecutor``
-# implements; the executor_factory resolves it when the YAML
-# declares ``harness: open-responses``, so the adapter must
-# accept it too. It was missing from the initial allowlist, which
-# made ``examples/terminal_workers.yaml``
-# fail at spec-load with a "must be one of [...], got
-# 'open-responses'" error.
+# ``open-responses`` has no harness module, so it can't start. Agent files that
+# name it still load; ``SELECTABLE_HARNESSES`` leaves it out.
 #
 # ``opencode-native`` is the native OpenCode server bridge (runner-owned
 # ``opencode serve`` + SSE forwarder); its ``opencode`` / ``native-opencode``
@@ -141,6 +135,11 @@ _ZOF_NEUTRAL_ACCEPTED_HARNESSES = ZOF_NEUTRAL_HARNESSES | ZOF_NEUTRAL_HARNESS_AL
 ZOF_NEUTRAL_HARNESSES = valid_harnesses()
 ZOF_NEUTRAL_HARNESS_ALIASES = frozenset(registry_harness_aliases())
 _ZOF_NEUTRAL_ACCEPTED_HARNESSES = accepted_harnesses()
+
+# Accepted in an agent file, so old ones keep loading, but never offered.
+_UNSTARTABLE_HARNESSES = frozenset({"open-responses"})
+SELECTABLE_HARNESSES = ZOF_NEUTRAL_HARNESSES - _UNSTARTABLE_HARNESSES
+_OFFERED_HARNESS_NAMES = _ZOF_NEUTRAL_ACCEPTED_HARNESSES - _UNSTARTABLE_HARNESSES
 
 
 # Top-level YAML keys that identify a zof-neutral single-file
@@ -214,7 +213,7 @@ def validate_zof_neutral_executor(
         result.add(
             "executor.config.harness",
             f"required when executor.type is {ZOF_NEUTRAL_EXECUTOR_TYPE!r} — "
-            f"must be one of {sorted(_ZOF_NEUTRAL_ACCEPTED_HARNESSES)}",
+            f"must be one of {sorted(_OFFERED_HARNESS_NAMES)}",
         )
     elif canonicalize_harness(harness) not in ZOF_NEUTRAL_HARNESSES:
         package = missing_install_packages().get(harness) or missing_install_packages().get(
@@ -223,8 +222,7 @@ def validate_zof_neutral_executor(
         install_hint = f"; install `{package}` to add this harness" if package else ""
         result.add(
             "executor.config.harness",
-            f"must be one of {sorted(_ZOF_NEUTRAL_ACCEPTED_HARNESSES)}, got {harness!r}"
-            f"{install_hint}",
+            f"must be one of {sorted(_OFFERED_HARNESS_NAMES)}, got {harness!r}{install_hint}",
         )
 
 

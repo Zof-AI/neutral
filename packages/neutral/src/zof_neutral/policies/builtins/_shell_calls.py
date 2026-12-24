@@ -368,7 +368,6 @@ class CommandCheck(Enum):
 
     BEFORE = "before every command"
     WHEN_ASKED = "only when the agent asks permission"
-    AFTER = "after the command ran"
     NEVER = "never"
     NO_SHELL = "has no shell"
 
@@ -406,12 +405,7 @@ _OWN_PROMPT = "Its own approval prompt is shown in the app, but policies don't s
 SHELL_COVERAGE: Mapping[str, ShellCoverage] = {
     "acp": _ACP,
     "antigravity": _before("sys_os_shell"),  # its SDK denies its own ``run_command``
-    "antigravity-native": ShellCoverage(
-        CommandCheck.AFTER,
-        frozenset({"run_command"}),
-        "Its commands are read from its transcript, after they ran.",
-        name="Antigravity",
-    ),
+    "antigravity-native": _never(_OWN_PROMPT, name="Antigravity"),
     "claude-native": _before("Bash"),
     "claude-sdk": _before("Bash"),
     "codex": _before("Bash", name="Codex SDK"),

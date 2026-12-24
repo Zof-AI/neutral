@@ -2630,15 +2630,15 @@ def _validated_harness_override(value: str | None, agent: Agent) -> str | None:
     from zof_neutral.harness_aliases import canonicalize_harness
     from zof_neutral.runtime import get_agent_cache
     from zof_neutral.spec._zof_neutral_compat import (
+        SELECTABLE_HARNESSES,
         ZOF_NEUTRAL_EXECUTOR_TYPE,
-        ZOF_NEUTRAL_HARNESSES,
     )
 
     canonical = canonicalize_harness(value) or value
-    if canonical not in ZOF_NEUTRAL_HARNESSES:
+    if canonical not in SELECTABLE_HARNESSES:
         raise ZofNeutralError(
             f"invalid harness_override: must be one of "
-            f"{sorted(ZOF_NEUTRAL_HARNESSES)}, got {value!r}",
+            f"{sorted(SELECTABLE_HARNESSES)}, got {value!r}",
             code=ErrorCode.INVALID_INPUT,
         )
     # The runner owns ACP configuration; the server only validates its syntax.

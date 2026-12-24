@@ -306,8 +306,7 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 | `antigravity`, `openai-agents` | Yes. They run commands only with Neutral's own tools |
 | `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
 | `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
-| Antigravity in the terminal (`antigravity-native`) | No. A warning appears after the command ran |
-| Cursor, Goose, Kiro and Qwen Code in the terminal (`cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
+| Antigravity, Cursor, Goose, Kiro and Qwen Code in the terminal (`antigravity-native`, `cursor-native`, `goose-native`, `kiro-native`, `qwen-native`) | No. When the agent itself asks for approval, its prompt appears in the app |
 | `kimi` | No |
 | `zof` | It has no shell |
 

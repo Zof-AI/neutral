@@ -233,19 +233,21 @@ async def test_create_harness_override_alias_canonicalizes(
     assert resp.json().get("harness") == "openai-agents"
 
 
+@pytest.mark.parametrize("override", ["bogus", "open-responses"])
 async def test_create_rejects_unknown_harness_override(
     client: httpx.AsyncClient,
+    override: str,
 ) -> None:
     """An unknown harness fails loud at create — no orphan session row."""
     agent = await create_test_agent(client)
     resp = await client.post(
         "/v1/sessions",
-        json={"agent_id": agent["id"], "initial_items": [], "harness_override": "bogus"},
+        json={"agent_id": agent["id"], "initial_items": [], "harness_override": override},
     )
     assert resp.status_code == 400, (
         f"Unknown harness_override should 400, got {resp.status_code}: {resp.text}"
     )
-    assert "bogus" in resp.text
+    assert f"got {override!r}" in resp.json()["error"]["message"]
 
 
 @pytest.mark.parametrize("override", ["pi", "acp:goose"])
