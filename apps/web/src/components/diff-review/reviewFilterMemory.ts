@@ -9,7 +9,7 @@ import {
   DEFAULT_DIFF_REVIEW_FILTERS,
   type DiffReviewFilters,
   hasActiveFilters,
-} from "./diffReviewModel";
+} from "./diffReviewFilters";
 
 /** How many reviews keep their filters; the least recently shown is forgotten first. */
 export const MAX_REMEMBERED_REVIEW_FILTERS = 100;

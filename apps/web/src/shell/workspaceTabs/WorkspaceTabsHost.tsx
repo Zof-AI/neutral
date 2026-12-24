@@ -4,7 +4,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { useWarmSharedDiffWorkers } from "@/components/diff-review/sharedDiffWorkers";
+import { useWarmDiffWorkersLater } from "@/components/diff-review/warmDiffWorkersLater";
 import {
   tabsSidebarForwardedShortcuts,
   useBrowserForwardedChords,
@@ -52,7 +52,7 @@ export function WorkspaceTabsHost({
 }: WorkspaceTabsHostProps) {
   const { conversationId, onReveal } = panelProps;
   // Diffs finds the highlighting workers already started, rather than waiting for its own.
-  useWarmSharedDiffWorkers();
+  useWarmDiffWorkersLater();
   // Only the sidebar that binds history follows the chat on screen through its agent tree,
   // opening Agents once the chat it moved to has loaded.
   useAgentsTabAcrossTree(conversationId, panelProps.rootSessionId, {

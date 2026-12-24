@@ -1,9 +1,7 @@
 // The side panel's largest parts, each loaded when first shown rather than with the app.
-import { useEffect } from "react";
 import { ArrowLeftIcon } from "lucide-react";
-import { latePart } from "@/components/latePart";
+import { latePart, useIdlePreload } from "@/components/latePart";
 import { Button } from "@/components/ui/button";
-import { runInIdleSlices } from "@/lib/idleWork";
 import { cn } from "@/lib/utils";
 
 export const FileViewer = latePart(() => import("./FileViewer").then((m) => m.FileViewer), {
@@ -41,17 +39,7 @@ export const PullRequestPanel = latePart(
   { name: "pull requests" },
 );
 
-/**
- * Loads the file viewer while the browser is idle and a file list shows, so the first file
- * opens at once too; not for people whose browser asks sites to save data.
- */
+/** Loads the file viewer ahead of the first file opened from a list on screen. */
 export function usePreloadedFileViewer(listShown: boolean): void {
-  useEffect(() => {
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-    if (!listShown || connection?.saveData) return undefined;
-    return runInIdleSlices(() => {
-      void FileViewer.preload();
-      return true;
-    });
-  }, [listShown]);
+  useIdlePreload(FileViewer.preload, listShown);
 }

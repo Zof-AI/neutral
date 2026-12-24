@@ -29,8 +29,8 @@ import { useFilesTreePageCommands } from "@/shell/fileTree/useFilesTreePageComma
 import { useFilesTreeShowRequests } from "@/shell/fileTree/treeRoot";
 import { isFilePositionPending } from "@/shell/filePositionState";
 import type { FilePosition } from "@/shell/FileViewerContext";
-import { PullRequestPanel } from "@/shell/PullRequestPanel";
-import { PullRequestPageBody } from "@/pullRequestPage/PullRequestPageBody";
+import { PullRequestPanel } from "@/shell/lateWorkspaceParts";
+import { useIdlePreload } from "@/components/latePart";
 import { usePullRequestsV2 } from "@/lib/workspaceSurfaces";
 import { useTabsSidebar } from "@/shell/useTabsSidebar";
 import { ReviewFilterMemoryScope } from "@/components/diff-review/reviewFilterMemory";
@@ -68,7 +68,8 @@ import {
 import { FILES_TREE_PINNED_MIN_PAGE_WIDTH, FILES_TREE_WIDTH } from "./filesTreeWidth";
 import { FilesPageTree } from "./FilesPageTree";
 import { useFilesTreeOptionCommands } from "./filesTreeOptions";
-import { type FilesPageLeaveGuard, FilesPageViewer } from "./FilesPageViewer";
+import type { FilesPageLeaveGuard } from "./FilesPageViewer";
+import { FilesPageViewer, PullRequestPageBody } from "./latePlaceViews";
 import {
   HIDE_FILES_TREE_LABEL,
   SHOW_FILES_TREE_LABEL,
@@ -245,6 +246,8 @@ function FilesPlaceView({
   const shownPosition = position ?? placePosition;
   // Pinning ships with the tabs sidebar; without it the tree docks only on a wide page.
   const pinnable = useTabsSidebar();
+  // Most visits to the tree open a file next.
+  useIdlePreload(FilesPageViewer.preload, active);
   // With no file open, the tree always shows, and a narrow Files tab is the tree itself.
   const tree = useWorkspaceSidebar(
     filesTab ? FILES_TREE_VISIBLE_STORAGE_KEY : FILE_TAB_TREE_VISIBLE_STORAGE_KEY,

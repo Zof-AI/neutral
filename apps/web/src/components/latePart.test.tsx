@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChunkLoadErrorBoundary } from "./ChunkLoadErrorBoundary";
-import { latePart } from "./latePart";
+import { latePart, useIdlePreload } from "./latePart";
 
 interface PanelProps {
   label: string;
@@ -88,4 +88,22 @@ it("tries again when opened anew after a failed preload", async () => {
   render(<Late label="one" />);
   expect(await screen.findByText("Panel one")).toBeInTheDocument();
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("preloads while idle only once it may be needed, and not for people saving data", async () => {
+  const preload = vi.fn(async () => {});
+  function Page({ soon }: { soon: boolean }) {
+    useIdlePreload(preload, soon);
+    return null;
+  }
+  const { rerender } = render(<Page soon={false} />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(preload).not.toHaveBeenCalled();
+  rerender(<Page soon />);
+  await vi.waitFor(() => expect(preload).toHaveBeenCalledOnce());
+
+  vi.stubGlobal("navigator", { ...navigator, connection: { saveData: true } });
+  render(<Page soon />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(preload).toHaveBeenCalledOnce();
 });

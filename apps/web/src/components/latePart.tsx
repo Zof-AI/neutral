@@ -7,6 +7,7 @@ import {
 } from "react";
 import { PaneLoading } from "@/components/PageLoading";
 import { Button } from "@/components/ui/button";
+import { runInIdleSlices } from "@/lib/idleWork";
 
 export interface LatePartOptions<P> {
   /** Names the part in its failure message: "Couldn't load {name}." */
@@ -94,6 +95,21 @@ export function latePart<P extends object>(
   }
   Late.displayName = `Late(${name})`;
   return Object.assign(Late, { preload: start });
+}
+
+/**
+ * Loads a late part while the browser is idle and `soon` holds, so its first use is instant
+ * too; not for people whose browser asks sites to save data.
+ */
+export function useIdlePreload(preload: () => Promise<void>, soon: boolean): void {
+  useEffect(() => {
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+    if (!soon || connection?.saveData) return undefined;
+    return runInIdleSlices(() => {
+      void preload();
+      return true;
+    });
+  }, [preload, soon]);
 }
 
 function LatePartFailure({
