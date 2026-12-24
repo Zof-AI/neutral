@@ -163,6 +163,5 @@ alone.
 - shadcn/ui (`radix-nova` preset, neutral base, CSS variables)
 - TanStack Query, Zustand, React Router v7
 - streamdown (+ `@streamdown/math`, `@streamdown/mermaid`),
-  shiki, framer-motion, cmdk, react-hotkeys-hook, use-stick-to-bottom,
-  next-themes, react-hook-form, zod
+  shiki, framer-motion, cmdk, use-stick-to-bottom, next-themes, zod
 - Lint: oxlint. Format: prettier.
