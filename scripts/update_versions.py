@@ -21,7 +21,7 @@ It edits ONLY the ``[project].version`` line and the sibling ``==``
 pins, matched by package name — never a blind version-string replace —
 so unrelated version literals (host/runner wire-protocol versions,
 docstring examples, third-party dependency floors like
-``databricks-mcp>=0.9.0``) are left untouched.
+``databricks-sdk>=0.153``) are left untouched.
 
 The desktop app (``apps/desktop/package.json``) and private SPA
 (``apps/web/package.json``) are intentionally OUT of scope: neither is part

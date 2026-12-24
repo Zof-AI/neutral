@@ -211,7 +211,7 @@ def test_postgres_extra_is_packaged() -> None:
 
     Standalone Postgres users must not have to discover that the driver
     hides inside the ``databricks`` extra (which also drags in
-    databricks-sdk, databricks-mcp, opentelemetry-distro, pymysql).
+    databricks-sdk, opentelemetry-distro, pymysql).
     """
     import tomllib
 

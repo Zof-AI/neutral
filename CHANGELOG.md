@@ -7,6 +7,13 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+**Upgrade notes:**
+
+- `zof-neutral[databricks]` no longer installs `databricks-mcp` and
+  `databricks-ai-bridge`, which Neutral never used. If your own MCP server or tools
+  import them (or `mlflow`, `pandas` and others they brought in), add
+  `databricks-mcp` to your install.
+
 ## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
 
 **Upgrade notes (Docker Compose):**

@@ -104,11 +104,11 @@ def test_set_version_fails_loud_when_constant_absent(repo_copy: Path) -> None:
 def test_set_version_preserves_unrelated_version_literals(repo_copy: Path) -> None:
     root_pyproject = repo_copy / "pyproject.toml"
     before = root_pyproject.read_text()
-    # Real third-party floor that shares the old version digits — must
-    # survive a bump untouched (anchored-on-name replacement, not blind).
-    assert '"databricks-mcp>=0.9.0",' in before
+    # Real third-party floor — must survive a bump untouched
+    # (anchored-on-name replacement, not blind).
+    assert '"databricks-sdk>=0.153,<1",' in before
     update_versions.set_version(repo_copy, "9.9.9")
-    assert '"databricks-mcp>=0.9.0",' in root_pyproject.read_text()
+    assert '"databricks-sdk>=0.153,<1",' in root_pyproject.read_text()
 
 
 def test_check_detects_version_drift(repo_copy: Path) -> None:
