@@ -303,7 +303,7 @@ Policies always check Neutral's own tools, such as `sys_os_shell`, before they r
 |-------|--------------------------------|
 | Claude Code, Codex, Devin, Hermes, Kimi, OpenCode and Pi in the terminal (`claude-native`, `codex-native`, `devin-native`, `hermes-native`, `kimi-native`, `opencode-native`, `pi-native`) | Yes, except as noted below |
 | `claude-sdk`, `codex`, `cursor`, `hermes`, `pi` | Yes, except as noted below |
-| `antigravity`, `openai-agents`, `open-responses` | Yes. They run commands only with Neutral's own tools |
+| `antigravity`, `openai-agents` | Yes. They run commands only with Neutral's own tools |
 | `copilot`, `qwen` and ACP agents (`acp`, `cursor-acp`, `devin-stdio`, `grok`, `jcode`, `kiro-acp`, `opencode-acp`) | Only when the agent asks permission. It decides which commands to ask about |
 | `goose` | Only when Goose asks permission, which depends on its mode. In its `auto` mode it doesn't |
 | Antigravity in the terminal (`antigravity-native`) | No. A warning appears after the command ran |

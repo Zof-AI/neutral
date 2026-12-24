@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 import click
 import pytest
 
-from zof_neutral.cli import cli
+from zof_neutral.cli import _HARNESS_CHOICES_HELP, cli
+from zof_neutral.harness_aliases import canonicalize_harness
+from zof_neutral.runtime.harnesses.process_manager import _resolve_module_path
 
 _DOCSTRING_MARKUP = (":param ", ":returns:", ":raises ", "``")
 
@@ -24,3 +27,10 @@ def test_help_shows_no_docstring_markup(path: str, command: click.Command) -> No
     help_text = click.Context(command, info_name=path).get_help()
     leaked = [marker for marker in _DOCSTRING_MARKUP if marker in help_text]
     assert not leaked, f"`{path} --help` shows docstring markup {leaked}"
+
+
+@pytest.mark.parametrize("harness", sorted(set(re.findall(r"'([a-z-]+)'", _HARNESS_CHOICES_HELP))))
+def test_harness_help_lists_only_harnesses_that_can_start(harness: str) -> None:
+    canonical = canonicalize_harness(harness)
+    assert canonical is not None
+    assert _resolve_module_path(canonical)

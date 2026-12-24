@@ -1049,7 +1049,7 @@ executor:
                                # antigravity-native, copilot, devin-native,
                                # qwen, qwen-native, kimi, kimi-native, hermes,
                                # hermes-native, pi, pi-native, grok, jcode,
-                               # openai-agents, open-responses, acp:<slug>
+                               # openai-agents, acp:<slug>
 
 tools:
   # A local Python function (schema auto-generated from the signature)
