@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import importlib
 import importlib.util
 import logging
@@ -448,6 +449,14 @@ def _restore_environ_and_modules() -> Generator[None, None, None]:
         parent, _, child = name.rpartition(".")
         if parent and parent in modules:
             setattr(modules[parent], child, module)
+
+
+@pytest.fixture(autouse=True)
+def _stop_adopting_orphans() -> Generator[None, None, None]:
+    """Undo an in-process host's subreaper setting; a later test's orphans would stay zombies."""
+    yield
+    if sys.platform == "linux":
+        ctypes.CDLL(None).prctl(36, 0, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER
 
 
 @pytest.fixture(autouse=True)

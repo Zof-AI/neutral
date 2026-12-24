@@ -11,6 +11,7 @@ changes the command. ``@ours`` in the command of one stands for the command Neut
 from __future__ import annotations
 
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -127,8 +128,9 @@ def main() -> None:
             unasked.get("after"),
         ]
         if "idle" in unasked:
-            idle = unasked["idle"]
-            signal.signal(signal.SIGUSR1, lambda *_, idle=idle: send(idle))
+            line = json.dumps(unasked["idle"]).encode() + b"\n"
+            # The signal can land inside print's own write, where printing again raises.
+            signal.signal(signal.SIGUSR1, lambda *_, line=line: os.write(1, line))
         send(*filter(None, end))
 
 

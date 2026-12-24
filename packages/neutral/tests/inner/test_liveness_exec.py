@@ -229,6 +229,16 @@ def _group_is_empty(pgid: int) -> bool:
     return False
 
 
+def _group_empties(pgid: int) -> bool:
+    """Wait well under the 60 s the processes sleep, so only cleanup can empty the group."""
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if _group_is_empty(pgid):
+            return True
+        time.sleep(0.05)
+    return _group_is_empty(pgid)
+
+
 @posix_only
 def test_main_returns_the_worker_exit_code() -> None:
     proc = _run_exec([sys.executable, "-c", "raise SystemExit(7)"], close_liveness_after=None)
@@ -251,10 +261,7 @@ def test_main_reaps_descendants_the_worker_left_behind() -> None:
     )
     proc = _run_exec([sys.executable, "-c", worker], close_liveness_after=None)
     assert proc.returncode == 3
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not _group_is_empty(proc.pid):
-        time.sleep(0.05)
-    assert _group_is_empty(proc.pid), "orphaned grandchild survived the worker's exit"
+    assert _group_empties(proc.pid), "orphaned grandchild survived the worker's exit"
 
 
 @posix_only
@@ -265,12 +272,9 @@ def test_main_tears_the_group_down_when_the_liveness_pipe_closes() -> None:
     # The detached reaper signals the whole group, the wrapper included, so the
     # wrapper ends by signal (or returns 1 on the inline fallback) — never 0,
     # and never by outliving its parent.
-    proc.wait(timeout=10)
+    proc.wait(timeout=30)
     assert proc.returncode != 0
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not _group_is_empty(proc.pid):
-        time.sleep(0.05)
-    assert _group_is_empty(proc.pid), "worker survived its parent's death"
+    assert _group_empties(proc.pid), "worker survived its parent's death"
 
 
 # ── main() and the detached reaper, in-process with the group signalling
