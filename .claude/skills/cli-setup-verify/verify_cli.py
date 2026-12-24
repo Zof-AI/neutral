@@ -46,7 +46,7 @@ try:
 except ImportError:  # pragma: no cover - guidance, not logic
     sys.stderr.write(
         "verify_cli.py needs `pexpect`. Run it with the zof-neutral project's "
-        "venv python (it bundles pexpect), e.g.\n"
+        "venv python after `uv sync --extra all --group dev`, e.g.\n"
         "  <repo>/.venv/bin/python verify_cli.py ...\n"
     )
     raise

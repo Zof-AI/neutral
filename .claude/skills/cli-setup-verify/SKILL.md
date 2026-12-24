@@ -60,8 +60,8 @@ machine.
 
 - You're in the **worktree whose code you want to test** (each parallel agent
   on its own worktree). The driver runs `zof-neutral` from `--repo`'s checkout.
-- A Python with `pexpect` — the project's `.venv/bin/python` bundles it
-  (`pexpect>=4.9` in `pyproject.toml`). Run the driver with that interpreter.
+- A Python with `pexpect` — the project's `.venv/bin/python` has it after
+  `uv sync --extra all --group dev`. Run the driver with that interpreter.
 - A `zof-neutral` binary: the driver auto-finds `<repo>/.venv/bin/zof-neutral`, or
   pass `--zof-neutral <path>`.
 - The setup / picker / help / cold-start scenarios need **no credentials and no
