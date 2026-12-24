@@ -124,6 +124,65 @@ jobs:
         shell: bash {0}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: web-sizes, path: apps/web/sizes.json, retention-days: 5 }
+      - name: Open the built app in Chrome, load every chunk, and fail the file viewer's once
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke" && npm init -y >/dev/null && npm i --silent playwright-core@1.56.1
+          cat > smoke.mjs <<'JS'
+          import { createServer } from "node:http";
+          import { existsSync, readFileSync, readdirSync } from "node:fs";
+          import { extname, join } from "node:path";
+          import { chromium } from "playwright-core";
+          const dir = process.argv[2];
+          const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+          const conv = { id: "conv_ws", object: "conversation", title: "Smoke", created_at: 1, updated_at: 1, labels: {}, permission_level: null, host_id: null, runner_id: null };
+          createServer((req, res) => {
+            const path = new URL(req.url, "http://x").pathname;
+            const send = (code, type, body) => { res.writeHead(code, { "content-type": type }); res.end(body); };
+            if (path === "/v1/sessions") return send(200, "application/json", JSON.stringify({ object: "list", data: [conv], first_id: conv.id, last_id: conv.id, has_more: false }));
+            if (path.startsWith("/v1/") || path.startsWith("/api/")) return send(404, "application/json", '{"detail":"not found"}');
+            const file = join(dir, path);
+            if (path !== "/" && existsSync(file)) return send(200, types[extname(path)] ?? "application/octet-stream", readFileSync(file));
+            if (path.startsWith("/assets/")) return send(404, "text/plain", "");
+            send(200, "text/html", readFileSync(join(dir, "index.html")));
+          }).listen(4173);
+          const browser = await chromium.launch({ channel: "chrome" });
+          const open = async (path, before) => {
+            const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+            page.on("pageerror", (e) => console.log("SMOKE pageerror", path, e.message.slice(0, 300)));
+            await before?.(page);
+            await page.goto("http://localhost:4173" + path);
+            await page.waitForTimeout(6000);
+            return page;
+          };
+          const text = async (page) => (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 400);
+          let bad = 0;
+          const home = await open("/");
+          console.log("SMOKE home:", await text(home));
+          if ((await home.locator("#root > *").count()) === 0) { bad++; console.log("SMOKE home is blank"); }
+          const files = readdirSync(join(dir, "assets")).filter((f) => f.endsWith(".js") && !/worker/i.test(f));
+          const failed = await home.evaluate(async (names) => {
+            const out = [];
+            for (const n of names) await import("/assets/" + n).catch((e) => out.push(n + ": " + e.message));
+            return out;
+          }, files);
+          console.log(`SMOKE chunks loaded=${files.length - failed.length} failed=${failed.length}`, failed.slice(0, 20));
+          bad += failed.length;
+          const viewer = /\/assets\/FileViewer-/;
+          const late = await open("/c/conv_ws?file=README.md", (p) => p.route(viewer, (r) => r.abort()));
+          const alert = late.getByText("load the file viewer");
+          console.log("SMOKE blocked viewer message shown:", await alert.isVisible().catch(() => false), "|", await text(late));
+          if (await alert.isVisible().catch(() => false)) {
+            await late.unroute(viewer);
+            await late.getByRole("button", { name: "Try again" }).click();
+            await late.waitForTimeout(3000);
+            console.log("SMOKE after Try again, viewer open:", await late.getByTestId("file-viewer").isVisible(), "message gone:", !(await alert.isVisible()));
+          }
+          await browser.close();
+          console.log("GATE smoke bad=" + bad);
+          process.exit(bad ? 1 : 0);
+          JS
+          node smoke.mjs "$GITHUB_WORKSPACE/packages/neutral/src/zof_neutral/server/static/web-ui"
+        shell: bash
   desktop:
     if: inputs.desktop == 'yes'
     runs-on: ubuntu-24.04
