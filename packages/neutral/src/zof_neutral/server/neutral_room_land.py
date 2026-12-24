@@ -59,8 +59,13 @@ LANDED_RESOURCE = "room_land"
 LAND_CONFIRM = "Zof won't check this work, so Land needs your OK. Press Land again."
 LAND_ZOF_JOINED = "Zof can check this room now, so nothing landed. Press Land again."
 LAND_ZOF_BROKEN = (
-    "Zof's check isn't set up correctly on this server, so nothing can land. "
-    "Ask your Neutral administrator."
+    "Zof's check isn't set up correctly on this server, so nothing can land. Ask your Neutral "
+    "administrator to check ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN, or to remove both."
+)
+LAND_ZOF_NO_LOOKUP = (
+    "Zof's check can't tell which repository this room is, because ZOF_CONTROL_PLANE_URL isn't "
+    "set on this server, so nothing can land. Ask your Neutral administrator to set it and to "
+    "give this server a Zof credential (docs/zof-setup.md)."
 )
 LAND_CHANGED = "The work changed since you looked, so nothing landed. Press Land again."
 # Verification is set up, so a room it can't check is refused, never landed unchecked.
@@ -286,7 +291,7 @@ class RoomLand:
             return True
         if answer is None or isinstance(answer, binding.NotBound | binding.NotConnected):
             if not binding.lookup_configured():
-                raise ZofNeutralError(LAND_ZOF_BROKEN, code=ErrorCode.CONFLICT)
+                raise ZofNeutralError(LAND_ZOF_NO_LOOKUP, code=ErrorCode.CONFLICT)
             return False
         raise ZofNeutralError(LAND_UNCHECKABLE, code=ErrorCode.CONFLICT)
 

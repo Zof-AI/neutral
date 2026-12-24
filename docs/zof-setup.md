@@ -22,8 +22,9 @@ For whoever runs this Neutral server. Two steps; restart Neutral after each.
 
 What each setting turns on: `ZOF_CONSOLE_ORIGIN` with `ZOF_CONTROL_PLANE_URL`, the Tests page;
 `ZOF_COPILOT_URL`, `@Zof`; `ZOF_VERIFICATION_URL` with `ZOF_VERIFICATION_TOKEN`, commit checks and
-Zof's check before **Land** (set only one and Land refuses). On their own, the first three never
-stop Land.
+Zof's check before **Land**. That check also needs `ZOF_CONTROL_PLANE_URL` and a Zof credential
+(step 1): with either verification setting present and any of the rest missing, Land refuses. On
+their own, the first three never stop Land.
 
 `zof-neutral start`, `run` and `host` pass the Zof URLs (`ZOF_CONTROL_PLANE_URL`,
 `ZOF_CONSOLE_ORIGIN`, `ZOF_COPILOT_URL`, `ZOF_VERIFICATION_URL`) to the server they start, but

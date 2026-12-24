@@ -2631,6 +2631,11 @@ def create_app(
         _log_level_name = _os.environ.get("ZOF_NEUTRAL_LOG_LEVEL", "INFO").upper()
         logging.getLogger("zof_neutral").setLevel(getattr(logging, _log_level_name, logging.INFO))
 
+        if plane != "project":
+            from zof_neutral.server.zof_verification import log_unchecked_land
+
+            log_unchecked_land()
+
         if plane == "project":
             # This read-only plane shares a database with the process owning workers.
             metrics_publish_task = asyncio.create_task(

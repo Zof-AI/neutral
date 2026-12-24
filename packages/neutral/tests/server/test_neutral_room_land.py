@@ -19,6 +19,7 @@ from zof_neutral.server.neutral_room_land import (
     LAND_UNCHECKABLE,
     LAND_ZOF_BROKEN,
     LAND_ZOF_JOINED,
+    LAND_ZOF_NO_LOOKUP,
     LANDED_EVENT,
     MAX_LAND_MESSAGE,
     MESSAGE_FILES,
@@ -983,6 +984,7 @@ def test_a_half_set_up_check_never_allows_an_unchecked_land(store, no_zof, monke
     with pytest.raises(ZofNeutralError) as refused:
         _preview(service, store, room)
     assert str(refused.value) == LAND_ZOF_BROKEN
+    assert "ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN" in LAND_ZOF_BROKEN
     with pytest.raises(ZofNeutralError) as refused:
         _land_confirmed(service, store, room, "0" * 64)
     assert str(refused.value) == LAND_ZOF_BROKEN
@@ -1038,7 +1040,10 @@ def test_a_lookup_that_was_never_set_up_never_reads_as_not_connected(
     service = _LandRoom(store, _local_runner(room, [LOCAL]), [])
     with pytest.raises(ZofNeutralError) as refused:
         _preview(service, store, room)
-    assert str(refused.value) == LAND_ZOF_BROKEN
+    assert str(refused.value) == LAND_ZOF_NO_LOOKUP
+    # The verification settings are right, so only what is missing is named.
+    assert "ZOF_CONTROL_PLANE_URL" in LAND_ZOF_NO_LOOKUP
+    assert "Zof credential" in LAND_ZOF_NO_LOOKUP
     assert service.calls == []
 
 

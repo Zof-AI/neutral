@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from collections.abc import AsyncIterator
@@ -14,6 +15,8 @@ from urllib.parse import urlsplit
 
 import httpx
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+
+_logger = logging.getLogger(__name__)
 
 PAYMENT_EVIDENCE_VALIDATION = "sealed-payment-retry/2"
 _CAPABILITY = "payments.idempotency"
@@ -104,11 +107,39 @@ def verification_configured() -> bool:
 
 # Only verification's own settings: Zof's other URLs turn on tests and @Zof, not this check.
 _VERIFICATION_SETTINGS = ("ZOF_VERIFICATION_URL", "ZOF_VERIFICATION_TOKEN")
+_OTHER_ZOF_SETTINGS = ("ZOF_CONSOLE_ORIGIN", "ZOF_CONTROL_PLANE_URL", "ZOF_COPILOT_URL")
 
 
 def verification_started() -> bool:
     """Whether either setting is present, so a broken setup isn't read as "no verification"."""
     return any(os.environ.get(name, "").strip() for name in _VERIFICATION_SETTINGS)
+
+
+def log_unchecked_land() -> None:
+    """Tell the administrator once, at startup, that connecting Zof didn't turn on Land's check."""
+    # Imported here because that module imports this one.
+    from zof_neutral.server.zof_repository_binding import lookup_configured
+
+    if verification_configured():
+        if not lookup_configured():
+            _logger.warning(
+                "Land is refused: ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN are set, but "
+                "Zof's check also needs ZOF_CONTROL_PLANE_URL and a Zof credential "
+                "(docs/zof-setup.md). Add them, or remove the two verification settings to land "
+                "without the check."
+            )
+        return
+    if verification_started():
+        _logger.warning(
+            "Land is refused: Zof's check needs both ZOF_VERIFICATION_URL (an https address) "
+            "and ZOF_VERIFICATION_TOKEN. Set both, or remove both to land without the check."
+        )
+    elif any(os.environ.get(name, "").strip() for name in _OTHER_ZOF_SETTINGS):
+        _logger.info(
+            "Zof is set up here, but it won't check work before Land. To turn that on, set "
+            "ZOF_CONTROL_PLANE_URL, ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN, and give "
+            "this server a Zof credential (docs/zof-setup.md)."
+        )
 
 
 def _service_settings() -> tuple[str, str] | None:
