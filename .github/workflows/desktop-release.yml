@@ -144,6 +144,9 @@ jobs:
             const send = (code, type, body) => { res.writeHead(code, { "content-type": type }); res.end(body); };
             if (path === "/v1/sessions") return send(200, "application/json", JSON.stringify({ object: "list", data: [conv], first_id: conv.id, last_id: conv.id, has_more: false }));
             if (path === "/v1/info" && tabs) return send(200, "application/json", JSON.stringify({ accounts_enabled: false, single_user: true, login_url: null, needs_setup: false, features: { workspace_sidebar_v2: true } }));
+            if (tabs && path.endsWith("/resources/environments/default")) return send(200, "application/json", JSON.stringify({ id: "default", metadata: { root: "/work", home: "/home" } }));
+            if (tabs && path.endsWith("/filesystem/README.md")) return send(200, "application/json", JSON.stringify({ object: "session.environment.filesystem.file_content", path: "README.md", content_type: "text/markdown", encoding: "utf-8", content: "# Smoke heading", bytes: 15 }));
+            if (tabs && path.endsWith("/filesystem")) return send(200, "application/json", JSON.stringify({ object: "list", data: [{ object: "session.environment.filesystem.entry", name: "README.md", path: "README.md", type: "file", bytes: 15, modified_at: 1 }], has_more: false }));
             if (path.startsWith("/v1/") || path.startsWith("/api/")) return send(404, "application/json", '{"detail":"not found"}');
             const file = join(dir, path);
             if (path !== "/" && existsSync(file)) return send(200, types[extname(path)] ?? "application/octet-stream", readFileSync(file));
