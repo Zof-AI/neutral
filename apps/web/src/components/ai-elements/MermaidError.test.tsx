@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeMermaidError, escapeSequenceTextSemicolons, MermaidError } from "./MermaidError";
 
@@ -180,4 +180,19 @@ describe("MermaidError recovery", () => {
     });
     expect(mermaidRender.mock.calls[0][1]).toBe(expectedChart);
   });
+});
+
+it("offers to try again when the diagram library couldn't load", () => {
+  const retry = vi.fn();
+  render(
+    <MermaidError
+      chart="flowchart LR"
+      error="Failed to fetch dynamically imported module: /assets/mermaid.js"
+      retry={retry}
+    />,
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this diagram.");
+  expect(screen.getByRole("button", { name: "Refresh page" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(retry).toHaveBeenCalledOnce();
 });

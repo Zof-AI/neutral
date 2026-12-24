@@ -1220,17 +1220,6 @@ function PullRequestFieldMenu({
 
 const DEFAULT_PANEL_VIEW: PullRequestPanelView = { showingDetails: false, subtab: "summary" };
 
-export function selectPullRequestInPanel(
-  queryClient: QueryClient,
-  conversationId: string,
-  prUrl: string,
-) {
-  queryClient.setQueryData<PullRequestPanelView>(
-    ["pull-request-panel-view", conversationId],
-    (current) => ({ ...current, selected: prUrl, showingDetails: true, subtab: "summary" }),
-  );
-}
-
 export function PullRequestPanel({
   conversationId,
   active = true,

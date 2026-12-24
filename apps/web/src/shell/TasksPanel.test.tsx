@@ -7,7 +7,7 @@ import type * as CapabilitiesModule from "@/lib/CapabilitiesContext";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { FullscreenIcon } from "@/components/ai-elements/MermaidBlock";
 import { type ChildSessionInfo, useChildSessions } from "@/hooks/useChildSessions";
 import {
@@ -18,6 +18,7 @@ import {
 import { type SessionJournalView, useSessionJournal } from "@/hooks/useSessionJournal";
 import { useOptionalLoadedConversations } from "@/hooks/useSidebarData";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { WorkflowGraphOverlay } from "@/components/workflows/LateWorkflowGraphOverlay";
 import { absoluteTime, formatMessageTimestamp } from "@/lib/relativeTime";
 import type { JournalEntry, StepProgress } from "@/lib/sessionJournal";
 import type { ConversationState } from "@/store/chatStore";
@@ -156,6 +157,9 @@ function renderPanel(
 function setSession(state: Partial<ConversationState>) {
   act(() => conversationRegistry.acquire("conv").setState(state));
 }
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(() => WorkflowGraphOverlay.preload());
 
 beforeEach(() => {
   vi.mocked(useOptionalLoadedConversations).mockReturnValue(undefined);

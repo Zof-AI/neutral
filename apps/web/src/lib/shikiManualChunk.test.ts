@@ -28,6 +28,12 @@ describe("shikiManualChunk", () => {
     ).toBeUndefined();
   });
 
+  it("leaves color themes to their own lazy chunks", () => {
+    expect(
+      shikiManualChunk("/repo/web/node_modules/@shikijs/themes/dist/github-dark.mjs"),
+    ).toBeUndefined();
+  });
+
   it("never captures the app's own modules, even ones named after Shiki", () => {
     expect(appModules.some((path) => path.includes("/shiki"))).toBe(true);
     for (const path of appModules) {

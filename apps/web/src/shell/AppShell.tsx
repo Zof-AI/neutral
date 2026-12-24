@@ -202,7 +202,7 @@ import type {
   ShowPullRequestsOptions,
 } from "./FileViewerContext";
 import { revealFolderInFilesPanel } from "./FilesPanel";
-import { selectPullRequestInPanel } from "./PullRequestPanel";
+import { selectPullRequestInPanel } from "./pullRequestPanelView";
 import type { ChangedSort } from "./FlatFileList";
 import { SubagentPanelOpenerContext } from "./subagentPanelOpener";
 import { isMobileViewport, Sidebar } from "./Sidebar";

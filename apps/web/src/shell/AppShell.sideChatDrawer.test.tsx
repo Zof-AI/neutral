@@ -15,7 +15,8 @@ import type * as UseIsMobileViewportModule from "@/hooks/useIsMobileViewport";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as PullRequestPanelViewModule from "./pullRequestPanelView";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { writeWorkspacePanelDefault } from "@/lib/workspacePanelPreferences";
 
@@ -76,8 +77,11 @@ vi.mock("./Sidebar", () => ({
   Sidebar: () => <div data-testid="sidebar" />,
   isMobileViewport: vi.fn(() => false),
 }));
-vi.mock("./PullRequestPanel", () => ({
+vi.mock("./pullRequestPanelView", async (original) => ({
+  ...(await original<typeof PullRequestPanelViewModule>()),
   selectPullRequestInPanel: vi.fn(),
+}));
+vi.mock("./PullRequestPanel", () => ({
   PullRequestPanel: () => <div data-testid="github-panel">Pull request details</div>,
 }));
 vi.mock("./FilesPanel", () => ({
@@ -97,6 +101,7 @@ vi.mock("./TerminalsPanel", () => ({
 }));
 
 import { AppShell } from "./AppShell";
+import { FileViewer, PullRequestPanel } from "./lateWorkspaceParts";
 import { isMobileViewport } from "./Sidebar";
 import { usePullRequestInfo } from "@/hooks/usePullRequests";
 import { useConversations } from "@/hooks/useConversations";
@@ -107,6 +112,11 @@ import { writeSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
 import { subagentTabId } from "@/lib/subagentTabs";
 
 const usePullRequestInfoMock = vi.mocked(usePullRequestInfo);
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([FileViewer.preload(), PullRequestPanel.preload()]);
+});
 
 afterEach(cleanup);
 

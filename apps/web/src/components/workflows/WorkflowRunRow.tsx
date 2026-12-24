@@ -14,7 +14,7 @@ import {
   useRunTaskMenus,
 } from "@/components/workflows/RunTasks";
 import { Button } from "@/components/ui/button";
-import { WorkflowGraphOverlay } from "@/components/workflows/WorkflowStepsGraph";
+import { WorkflowGraphOverlay } from "@/components/workflows/LateWorkflowGraphOverlay";
 import { useConversationEntryValue } from "@/hooks/useConversationEntryState";
 import { useAutomationsEnabled } from "@/hooks/useConversations";
 import { useNow } from "@/hooks/useNow";

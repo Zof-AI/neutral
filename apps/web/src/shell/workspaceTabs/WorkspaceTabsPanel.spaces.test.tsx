@@ -6,7 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   requestSpaceRailTab,
@@ -26,6 +26,7 @@ import type * as SpaceSessionModule from "@/spaces/host/spaceSession";
 import { openSpaceSession } from "@/spaces/host/spaceSession";
 import { resetSpaceTabOrders } from "@/spaces/ui/SpaceRailTabs";
 import { resetSpaceDrafts } from "@/spaces/ui/spaceDrafts";
+import { SpaceTemplatesSection, SpaceView } from "@/spaces/ui/lateSpaceParts";
 import { renderWithSpaces, spaceFixture } from "@/spaces/ui/testUtils";
 import type * as UseTerminalsModule from "@/hooks/useTerminals";
 import type * as PanesViewGateModule from "../panesViewGate";
@@ -170,6 +171,11 @@ const spaceTabsInStore = () =>
   workspaceTabsSession(SESSION)
     .store.tabs()
     .filter((tab) => "place" in tab && tab.place.kind === "space");
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([SpaceTemplatesSection.preload(), SpaceView.preload()]);
+});
 
 beforeEach(() => {
   window.localStorage.setItem(PINNED_WORKSPACE_TABS_STORAGE_KEY, "[]");

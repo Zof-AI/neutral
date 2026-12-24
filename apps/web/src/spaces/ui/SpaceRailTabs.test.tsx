@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
 import { type ZofNeutralAnalyticsEvent, setZofNeutralHostConfig } from "@/lib/host";
@@ -43,6 +43,7 @@ import {
 import { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/sessionsApi";
 import { spaceKey } from "./spaceQueries";
+import { SpaceTemplatesSection, SpaceView } from "./lateSpaceParts";
 import { SPACES_INFO, renderWithSpaces, spaceFixture } from "./testUtils";
 import { useLocation, useNavigate } from "@/lib/routing";
 import { resetSpaceDrafts } from "./spaceDrafts";
@@ -175,6 +176,11 @@ function Rail({
     </div>
   );
 }
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([SpaceTemplatesSection.preload(), SpaceView.preload()]);
+});
 
 beforeEach(() => {
   vi.mocked(getSessionSpaces).mockResolvedValue([BOARD, REPORT]);

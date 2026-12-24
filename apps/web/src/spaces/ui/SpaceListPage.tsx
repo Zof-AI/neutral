@@ -46,7 +46,7 @@ import { markSpaceSessionPending } from "@/spaces/host/spaceSession";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog";
 import { SpaceErrorNotice } from "./SpaceErrorNotice";
 import { SPACE_INTRO, SpaceStartDialog } from "./SpaceStart";
-import { MAX_SPACE_NAME_LENGTH } from "./SpaceTemplateGallery";
+import { MAX_SPACE_NAME_LENGTH } from "./spaceNameLength";
 import { IN_APP_SPACE_OPEN, appPathFromUrl, spaceErrorMessage } from "./spaceNavigation";
 import {
   invalidateSpaces,

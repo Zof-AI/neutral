@@ -191,6 +191,9 @@ export const getHighlighter = (
   );
 
   highlighterCache.set(language, highlighterPromise);
+  // A failed load is retried on the next highlight.
+  // oxlint-disable-next-line eslint-plugin-promise(prefer-await-to-then)
+  void highlighterPromise.catch(() => highlighterCache.delete(language));
   return highlighterPromise;
 };
 

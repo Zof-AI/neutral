@@ -44,7 +44,7 @@ import type { Space, SpaceContent } from "@/spaces/api/spaceApi";
 import { CopySpaceDialog } from "./CopySpaceDialog";
 import { CreateSpaceAutomationDialog, spaceAutomationDraft } from "./CreateSpaceAutomationDialog";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog";
-import { MAX_SPACE_NAME_LENGTH } from "./SpaceTemplateGallery";
+import { MAX_SPACE_NAME_LENGTH } from "./spaceNameLength";
 import { spaceErrorMessage, spaceLink } from "./spaceNavigation";
 import { usePinSpace, useRenameSpace, useSpaceShelf } from "./spaceQueries";
 import type { SpaceComments } from "./useSpaceComments";
