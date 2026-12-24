@@ -14,7 +14,7 @@ Unreleased until it ships to `main`.
   only one of them, Land still refuses.
 - Setting up Zof no longer stops sandboxes from opening public GitHub repositories
   that aren't connected to it. A private one still needs connecting, and git now says
-  what to do. A stopped sandbox wakes even while Zof can't be used.
+  what to do. A stopped Docker sandbox wakes even while Zof can't be used.
 
 ## [2026-12-23] — 0.29.2: Docker servers can start Connect to Zof
 

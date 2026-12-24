@@ -366,6 +366,7 @@ def zof_env(monkeypatch: pytest.MonkeyPatch):
     from zof_neutral.server import zof_instance_credential as credential
 
     monkeypatch.setenv(binding.CONTROL_PLANE_URL_ENV, "https://cp.example")
+    monkeypatch.setenv("ZOF_CONSOLE_ORIGIN", "https://console.example")
     # Read just now, so the state each test sets is what the server believes.
     monkeypatch.setattr(credential, "_store", object())
     monkeypatch.setattr(credential, "_loaded_at", time.monotonic())
@@ -391,6 +392,82 @@ async def test_before_zof_is_connected_a_launch_goes_on_without_the_owner_token(
     assert asked == []
 
 
+def _save_row(db_uri: str) -> None:
+    from tests.server.test_credential_store import _FakeCipher
+    from zof_neutral.server.zof_instance_credential import InstanceCredentialStore
+
+    InstanceCredentialStore(db_uri, _FakeCipher("k")).save("zni_" + "a" * 43)
+
+
+@pytest.fixture
+def store_off(zof_env, monkeypatch: pytest.MonkeyPatch, db_uri: str):
+    """The same server started with no credential-store cipher, so it has no store to ask."""
+    from zof_neutral.stores.credential_store import secret_cipher
+
+    for name in (
+        secret_cipher.CREDENTIAL_CIPHER_ENV_VAR,
+        secret_cipher.CREDENTIAL_KMS_KEY_ENV_VAR,
+    ):
+        monkeypatch.delenv(name, raising=False)
+    # Undone with the test, as configure_from sets module state directly.
+    monkeypatch.setattr(zof_env, "_absent_in", None)
+    zof_env.configure_from(db_uri)
+    assert zof_env._store is None
+    return db_uri
+
+
+async def test_without_a_store_or_a_row_public_repos_open_and_connect_isnt_offered(
+    store_off, monkeypatch
+) -> None:
+    source, asked = await _zof_source(monkeypatch)
+    # Connect is blocked until the store is set up, so the answer names that first.
+    assert await _refused_code(source) == "zof_setup_incomplete"
+    assert asked == []
+
+
+async def test_without_a_console_address_connect_isnt_offered(zof_env, monkeypatch) -> None:
+    monkeypatch.delenv("ZOF_CONSOLE_ORIGIN")
+    source, _asked = await _zof_source(monkeypatch)
+    assert await _refused_code(source) == "zof_setup_incomplete"
+
+
+async def _refuses_launch_and_waits_on_wake(monkeypatch) -> None:
+    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
+        CredentialProxyUnavailableError,
+    )
+
+    with pytest.raises(CredentialProxyUnavailableError):
+        await _zof_source(monkeypatch)
+    source, asked = await _zof_source(monkeypatch, waking=True)
+    assert await _refused_code(source) == "zof_connection_broken"
+    assert asked == []
+
+
+async def test_a_saved_credential_without_its_store_is_broken_not_unconnected(
+    store_off, monkeypatch
+) -> None:
+    _save_row(store_off)
+    await _refuses_launch_and_waits_on_wake(monkeypatch)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+async def test_a_store_that_failed_to_start_is_broken(
+    store_off, zof_env, monkeypatch, saved
+) -> None:
+    from zof_neutral.stores.credential_store.secret_cipher import CREDENTIAL_CIPHER_ENV_VAR
+
+    if saved:
+        _save_row(store_off)
+    monkeypatch.setenv(CREDENTIAL_CIPHER_ENV_VAR, "valut")
+    zof_env.configure_from(store_off)
+    await _refuses_launch_and_waits_on_wake(monkeypatch)
+
+
+async def test_a_row_that_cant_be_looked_for_is_broken(store_off, zof_env, monkeypatch) -> None:
+    monkeypatch.setattr(zof_env, "_absent_in", "sqlite:////nonexistent-folder/none.db")
+    await _refuses_launch_and_waits_on_wake(monkeypatch)
+
+
 def _bad_env(credential, monkeypatch) -> None:
     monkeypatch.setattr(
         credential, "_taken_env", {"ZOF_CONTROL_PLANE_INSTANCE_CREDENTIAL": "not-a-credential"}
@@ -413,17 +490,9 @@ def _bad_address(credential, monkeypatch) -> None:
 async def test_a_broken_zof_connection_refuses_a_launch_but_not_a_wake(
     zof_env, monkeypatch, breaks
 ) -> None:
-    from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
-        CredentialProxyUnavailableError,
-    )
-
     breaks(zof_env, monkeypatch)
-    with pytest.raises(CredentialProxyUnavailableError):
-        await _zof_source(monkeypatch)
     # The box's files are already there; only git inside it waits for the connection.
-    source, asked = await _zof_source(monkeypatch, waking=True)
-    assert await _refused_code(source) == "zof_connection_broken"
-    assert asked == []
+    await _refuses_launch_and_waits_on_wake(monkeypatch)
 
 
 async def test_a_connection_made_later_is_used_without_the_owner_token(

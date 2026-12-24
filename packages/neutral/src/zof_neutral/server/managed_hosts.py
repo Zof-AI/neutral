@@ -3612,14 +3612,19 @@ async def _git_token_source(
                 "cannot get a repository token; an admin needs to check the Zof connection"
             )
 
+        from zof_neutral.server.zof_status import not_connected_reason
+
         async def connected() -> GitTokenSource:
             # Asked again until it is connected, so a running box needs no restart.
             now = await binding.lookup_from_env()
             if isinstance(now, binding.ControlPlaneRepositories):
                 return ControlPlaneGitTokens(now.post, workspace_id)
             unconnected = isinstance(now, binding.FixedRepositories) and now.never_connected
+            if not unconnected:
+                raise GitTokenUnavailable("zof_connection_broken")
+            can_connect = not_connected_reason() == "instance_not_connected"
             raise GitTokenUnavailable(
-                "zof_not_connected" if unconnected else "zof_connection_broken"
+                "zof_not_connected" if can_connect else "zof_setup_incomplete"
             )
 
         return LateGitTokens(connected)

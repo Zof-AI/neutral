@@ -118,6 +118,27 @@ async def resolve_github_credential(
     }
 
 
+class GithubCredentialUnavailable(Exception):
+    """GitHub is linked, but no usable token could be had right now."""
+
+
+async def resolve_linked_github_credential(
+    user_id: str,
+    *,
+    store: GithubConnectionStore,
+    client: GitHubAppClient,
+) -> dict[str, object] | None:
+    """Like :func:`resolve_github_credential`, but ``None`` only when nothing is linked.
+
+    :raises GithubCredentialUnavailable: When a link exists and gives no usable token, so an
+        outage never reads as "hasn't connected GitHub".
+    """
+    found = await resolve_github_credential(user_id, store=store, client=client)
+    if found is None and await _run_sync(store.get, user_id) is not None:
+        raise GithubCredentialUnavailable
+    return found
+
+
 async def _run_sync(func, /, *args, **kwargs):
     """Run a synchronous store call off the event loop."""
     import asyncio

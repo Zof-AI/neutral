@@ -900,7 +900,8 @@ GitHub repositories open with your own GitHub connection or, once this server ha
 Zof address, only through Zof. A repository that isn't connected is opened without
 signing in, so only public ones work, and git says what to connect. If the Zof
 connection is broken or unreachable, a new sandbox with a GitHub repository doesn't
-start. An existing sandbox still starts, but git inside it can't reach GitHub.
+start. An existing Docker sandbox still starts, but git inside it can't reach GitHub;
+on Kubernetes, waking may clone again, and that fails until the connection works.
 
 Not yet supported from a sandbox:
 

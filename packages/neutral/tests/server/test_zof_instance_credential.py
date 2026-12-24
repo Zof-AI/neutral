@@ -149,7 +149,8 @@ def test_unreadable_copy_reads_as_none_without_logging_it(
 
 
 def test_no_cipher_means_no_store(db_uri: str) -> None:
-    assert instance.build_instance_credential_store(db_uri) is None
+    instance.configure_from(db_uri)
+    assert instance._store is None
 
 
 async def test_no_credential_anywhere_is_not_configured_never_connected(

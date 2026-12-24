@@ -264,12 +264,16 @@ async def _never_connected() -> Any:
     raise GitTokenUnavailable("zof_not_connected")
 
 
+async def _setup_incomplete() -> Any:
+    raise GitTokenUnavailable("zof_setup_incomplete")
+
+
 _NOT_CONNECTED = [
     pytest.param(
         lambda: ControlPlaneGitTokens(
             _ControlPlane((404, {"code": "repository_not_connected"})).post, 42
         ),
-        "Connect this repository in Zof",
+        "Check its name",
         id="repository",
     ),
     pytest.param(
@@ -283,6 +287,11 @@ _NOT_CONNECTED = [
         lambda: LateGitTokens(_never_connected),
         "press Connect to Zof on the Tests page",
         id="server",
+    ),
+    pytest.param(
+        lambda: LateGitTokens(_setup_incomplete),
+        "ZOF_NEUTRAL_CREDENTIAL_CIPHER",
+        id="setup",
     ),
     pytest.param(lambda: OwnerGitTokens(lambda: None), "Connect GitHub in Settings", id="owner"),
 ]
@@ -372,6 +381,27 @@ async def test_a_late_source_connects_without_a_restart() -> None:
     assert (await source.token(REPO)).token == MINTED
     # Found once, kept: a third resolve would have nothing to pop.
     assert (await source.token(REPO)).token == MINTED
+
+
+def _github_down() -> None:
+    raise RuntimeError("refresh failed")
+
+
+@pytest.mark.parametrize("resolve", [_github_down, lambda: {"token": None}, dict])
+async def test_a_linked_github_that_cant_answer_is_a_503_not_unlinked(resolve) -> None:
+    def github(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("an outage is refused, not read without a credential")
+
+    response = await _through_proxy(OwnerGitTokens(resolve), github)
+    assert response.status_code == 503
+    assert response.headers["retry-after"]
+    assert response.json() == {"error": {"code": "credential_unavailable"}}
+
+
+def test_no_answer_offers_connect_where_connect_is_blocked() -> None:
+    from zof_neutral.inner.git_token_sources import _UNSIGNED
+
+    assert "press Connect" not in _UNSIGNED["zof_setup_incomplete"]
 
 
 async def test_a_broken_zof_connection_says_so_and_never_reaches_github() -> None:

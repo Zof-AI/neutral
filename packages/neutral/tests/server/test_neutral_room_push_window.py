@@ -109,8 +109,10 @@ def test_a_host_without_a_proxy_pushes_with_its_own_git(proxies):
 
 
 def test_a_box_without_a_route_for_the_repo_says_so(proxies):
+    # Also what a sandbox started before Zof was connected gets, so it says how to fix that.
     _box(proxies, _ReadOnly())
     assert land_push_gate(HOST, REPO) == LAND_PUSH_NO_ROUTE
+    assert "stop it and start it again" in LAND_PUSH_NO_ROUTE
     _box(proxies, _Writes())
     assert land_push_gate(HOST, None) == LAND_PUSH_NO_ROUTE
 

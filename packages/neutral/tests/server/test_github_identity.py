@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 
 import httpx
+import pytest
 
 from zof_neutral.db.utils import now_epoch
 from zof_neutral.server import github_identity as gi
@@ -122,3 +123,28 @@ def test_persist_failure_still_returns_refreshed_token() -> None:
     store = _Store(_Conn("ghu_old", "ghr", now_epoch() + 60))
     store.raise_on_update = True
     assert _resolve(store, _Client(result=_fresh("ghu_new"))) == "ghu_new"
+
+
+def _linked(store: _Store, client: _Client) -> dict[str, object] | None:
+    return asyncio.run(
+        gi.resolve_linked_github_credential("u@example.com", store=store, client=client)  # type: ignore[arg-type]
+    )
+
+
+def test_only_a_missing_connection_reads_as_not_linked() -> None:
+    assert _linked(_Store(None), _Client()) is None
+    linked = _linked(_Store(_Conn("ghu_ok", None, None)), _Client())
+    assert linked is not None and linked["token"] == "ghu_ok"
+
+
+@pytest.mark.parametrize(
+    "connection",
+    [
+        pytest.param(_Conn("ghu_old", "ghr_old", 1), id="refresh-failed"),
+        pytest.param(_Conn("ghu_old", None, 1), id="expired"),
+        pytest.param(_Conn(None, None, None), id="cannot-decrypt"),
+    ],
+)
+def test_a_linked_connection_without_a_token_is_an_outage(connection: _Conn) -> None:
+    with pytest.raises(gi.GithubCredentialUnavailable):
+        _linked(_Store(connection), _Client(exc=httpx.ConnectError("down")))

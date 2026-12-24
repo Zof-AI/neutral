@@ -56,12 +56,17 @@ _UNSIGNED: Final[Mapping[str, str]] = {
     "zof_not_connected": (
         f"{_NEEDS_SIGN_IN}this server isn't connected to Zof yet. {_CONNECT_ZOF}"
     ),
+    "zof_setup_incomplete": (
+        f"{_NEEDS_SIGN_IN}this server isn't connected to Zof yet. Ask an admin to set "
+        "ZOF_CONSOLE_ORIGIN and ZOF_NEUTRAL_CREDENTIAL_CIPHER on it (docs/zof-setup.md), "
+        "then connect it."
+    ),
     "workspace_not_bound": (
         f"{_NEEDS_SIGN_IN}this workspace isn't connected to Zof. {_CONNECT_ZOF}"
     ),
     "repository_not_connected": (
         f"{_NEEDS_SIGN_IN}it isn't connected to Zof. "
-        "Connect this repository in Zof, then try again."
+        "Check its name. If that is right, connect this repository in Zof, then try again."
     ),
     "github_not_connected": (
         f"{_NEEDS_SIGN_IN}the person who started this session hasn't connected GitHub. "
@@ -257,7 +262,10 @@ def _parse_minted(payload: object, repository: str, started: float) -> GitToken:
 
 
 class OwnerGitTokens:
-    """Self-hosted servers: the session owner's own GitHub connection, used only host-side."""
+    """Self-hosted servers: the session owner's own GitHub connection, used only host-side.
+
+    *resolve* answers ``None`` only when nothing is linked, and raises when a link can't be used.
+    """
 
     def __init__(
         self,
@@ -275,9 +283,11 @@ class OwnerGitTokens:
             payload = await asyncio.to_thread(self._resolve)
         except Exception:  # noqa: BLE001 - the resolver may quote what it read
             raise GitTokenUnavailable("unavailable") from None
-        token = payload.get("token") if payload else None
-        if not isinstance(token, str) or _TOKEN_RE.fullmatch(token) is None:
+        if payload is None:
             raise GitTokenUnavailable("github_not_connected")
+        token = payload.get("token")
+        if not isinstance(token, str) or _TOKEN_RE.fullmatch(token) is None:
+            raise GitTokenUnavailable("unavailable")
         # Resolved per request, so a short cache life keeps a revoked connection from lingering.
         return GitToken(token=token, expires_at=self._clock() + 60)
 

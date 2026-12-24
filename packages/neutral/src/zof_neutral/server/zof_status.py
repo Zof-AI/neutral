@@ -173,7 +173,7 @@ def _waiting(answer: ZofStatus, remaining: float) -> ZofStatus:
     return answer.model_copy(update=update)
 
 
-def _not_connected_reason() -> str | None:
+def not_connected_reason() -> str | None:
     """Why a server set up for Zof but holding no credential isn't connected, or ``None`` when
     Zof isn't set up here. Without a credential store, Connect can't save what it gets."""
     origin = os.environ.get(CONTROL_PLANE_URL_ENV, "").strip()
@@ -189,7 +189,7 @@ async def workspace_status(lookup: RepositoryLookup | None = None) -> ZofStatus:
     """The current workspace's connection, reused for 30 s per Control Plane and workspace."""
     lookup = lookup if lookup is not None else await lookup_from_env()
     if not isinstance(lookup, ControlPlaneRepositories):
-        reason = _not_connected_reason()
+        reason = not_connected_reason()
         if reason is not None:
             return ZofStatus(connected=False, state="not_connected", reason=reason)
         return ZofStatus(connected=False, state="not_configured", reason="not_configured")
