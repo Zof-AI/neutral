@@ -69,7 +69,10 @@ class _Stack:
 
 
 @pytest.fixture
-def stack(tmp_path: Path) -> Iterator[_Stack]:
+def stack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Stack]:
+    # Compose prefers the environment to .env, and the suite sets its own sign-in mode there.
+    for name in [name for name in os.environ if name.startswith("ZOF_NEUTRAL_")]:
+        monkeypatch.delenv(name)
     build = "docker build -q -t neutral-server-e2e:test -f deploy/docker/Dockerfile ."
     subprocess.run(build.split(), cwd=REPO_ROOT, check=True)
     with socket.socket() as probe:
