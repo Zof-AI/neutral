@@ -187,7 +187,16 @@ async def test_shared_editor_uses_own_registry_identity(
             },
         },
     )
-    if entitled:
+    if legacy:
+        # The session route takes tool calls only from the session's runner or owner.
+        assert called.status_code == 403, called.text
+        backend.call_tool.assert_not_awaited()
+        assert listed.status_code == 200, listed.text
+        if entitled:
+            assert backend.list_tools.await_args.args[1] == bob
+        else:
+            backend.list_tools.assert_not_awaited()
+    elif entitled:
         assert listed.status_code == called.status_code == 200
         assert "result" in called.json(), called.text
         assert backend.list_tools.await_args.args[1] == bob
@@ -407,6 +416,10 @@ async def test_editor_turn_uses_editor_policy_and_runner_credential(
             },
         )
         assert "owner-only-result" not in direct.text, direct.text
+        if route == "legacy":
+            assert direct.status_code == 403, direct.text
+            backend.call_tool.assert_not_awaited()
+            continue
         assert "owner-only tool policy" in direct.text, direct.text
         if route != "ordinary" and expected_calls:
             assert backend.call_tool.await_args.args[1] == editor
