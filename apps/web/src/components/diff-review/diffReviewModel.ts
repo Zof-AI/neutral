@@ -12,6 +12,18 @@ import type {
   FileTreeSortComparator,
 } from "@/components/file-tree/vendored/types";
 import { isGeneratedPath, isTestPath } from "./fileClassification";
+import {
+  DEFAULT_DIFF_REVIEW_FILTERS,
+  type DiffReviewFilters,
+  type DiffTestFileView,
+} from "./diffReviewFilters";
+
+export {
+  DEFAULT_DIFF_REVIEW_FILTERS,
+  type DiffReviewFilters,
+  type DiffTestFileView,
+  hasActiveFilters,
+} from "./diffReviewFilters";
 
 /** How a file changed in the review. */
 export type DiffReviewChange = "added" | "modified" | "deleted";
@@ -35,28 +47,6 @@ export interface DiffReviewFile {
   /** Short notes for the file's header, such as "Type changed". */
   notes?: readonly string[];
 }
-
-/** Whether test files are shown, skipped, or the only ones shown. */
-export type DiffTestFileView = "all" | "skipTests" | "onlyTests";
-
-export interface DiffReviewFilters {
-  testFileView: DiffTestFileView;
-  showGeneratedFiles: boolean;
-  /** Whether files marked viewed stay listed. */
-  showViewedFiles: boolean;
-  /** Languages to show; null shows every language. */
-  selectedLanguages: readonly string[] | null;
-  /** Shows only the files the reader owns; applies only while some file is owned. */
-  ownedFilesOnly: boolean;
-}
-
-export const DEFAULT_DIFF_REVIEW_FILTERS: DiffReviewFilters = {
-  testFileView: "all",
-  showGeneratedFiles: true,
-  showViewedFiles: true,
-  selectedLanguages: null,
-  ownedFilesOnly: false,
-};
 
 /** Every way the filter menu, toolbar, and ⌘K change the filters. */
 export type DiffFilterAction =
@@ -154,17 +144,6 @@ export function isFileVisible(
   if (filters.testFileView === "onlyTests" && !file.isTest) return false;
   if (filters.ownedFilesOnly && !file.ownedByViewer) return false;
   return filters.showGeneratedFiles || !file.isGenerated;
-}
-
-/** Whether any filter hides files. */
-export function hasActiveFilters(filters: DiffReviewFilters): boolean {
-  return (
-    filters.selectedLanguages !== null ||
-    filters.testFileView !== "all" ||
-    !filters.showGeneratedFiles ||
-    !filters.showViewedFiles ||
-    filters.ownedFilesOnly
-  );
 }
 
 /** How many of `files` the reader owns. */

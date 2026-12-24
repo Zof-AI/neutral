@@ -8,7 +8,7 @@ import { FilesPanelDrawer } from "./FilesPanelDrawer";
 import type { ChangedSort } from "./FlatFileList";
 import { InlineTerminalsSection } from "./InlineTerminalsSection";
 import { MobilePanelDrawer } from "./MobilePanelDrawer";
-import { PullRequestPanel } from "./PullRequestPanel";
+import { PullRequestPanel, usePreloadedFileViewer } from "./lateWorkspaceParts";
 import { SubagentsPanel } from "./SubagentsPanel";
 import { TasksPanel } from "./TasksPanel";
 import { SessionDescendantRuns } from "@/components/workflows/WorkflowRunRow";
@@ -92,6 +92,7 @@ export const AppShellWorkspacePanels = memo(function AppShellWorkspacePanels({
   openContentSearchResult,
   setMobileFileTarget,
 }: AppShellWorkspacePanelsProps) {
+  usePreloadedFileViewer(showFilesPanel && filesPanelOpen);
   return (
     <>
       {/* Push panels — flex siblings to main, animate width. Only one is open at a time.

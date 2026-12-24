@@ -3,7 +3,7 @@ vi.mock("@/lib/fetchSessionHostId", () => ({
 }));
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // Counts renders of ⌘K's Mark all as read and Resume sandbox, which render nothing themselves.
 const paletteCommandMounts = vi.hoisted(() => ({ markAllRead: 0, resumeSandbox: 0 }));
@@ -432,6 +432,8 @@ import { handOffClaudeDraft } from "@/lib/claudeTerminalDraft";
 const handOffClaudeDraftMock = vi.mocked(handOffClaudeDraft);
 
 import { AppShell } from "./AppShell";
+import { FileViewer } from "./lateWorkspaceParts";
+import { SpaceView } from "@/spaces/ui/lateSpaceParts";
 import { setSplitBesideChat, setSplitOnScreen } from "./chatPaneToolbarHost";
 import { useTerminalFirst } from "./TerminalFirstContext";
 import { useForkDialog } from "./ForkDialogContext";
@@ -857,6 +859,11 @@ function withWindowOrigin<T>(origin: string, run: () => T): T {
   restore();
   return result;
 }
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([FileViewer.preload(), SpaceView.preload()]);
+});
 
 beforeEach(() => {
   runnerHealthState.runnerOnline = undefined;

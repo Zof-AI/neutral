@@ -25,6 +25,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { emitUiOpenFile } from "@/lib/uiFileRequests";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import type * as PullRequestPanelViewModule from "@/shell/pullRequestPanelView";
 import { type FileNavigationGuard, FileViewerContext } from "@/shell/FileViewerContext";
 import type { WorkspacePanel } from "@/shell/WorkspacePanel";
 import { readSessionWorkspaceState, writeSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
@@ -35,7 +36,7 @@ import { useTerminalFirst } from "@/shell/TerminalFirstContext";
 import { retrySession, updateSession } from "@/lib/sessionsApi";
 import { toast } from "sonner";
 import { revealFolderInFilesPanel } from "@/shell/FilesPanel";
-import { selectPullRequestInPanel } from "@/shell/PullRequestPanel";
+import { selectPullRequestInPanel } from "@/shell/pullRequestPanelView";
 import { conversationRegistry } from "@/store/conversationRegistry";
 import { gridCellComposerKey, useChatStore } from "@/store/chatStore";
 import { clearSessionDrafts, setSessionDraft } from "@/lib/sessionDrafts";
@@ -135,7 +136,10 @@ vi.mock("@/lib/identity", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/shell/PullRequestPanel", () => ({ selectPullRequestInPanel: vi.fn() }));
+vi.mock("@/shell/pullRequestPanelView", async (original) => ({
+  ...(await original<typeof PullRequestPanelViewModule>()),
+  selectPullRequestInPanel: vi.fn(),
+}));
 vi.mock("@/shell/FilesPanel", async (original) => ({
   ...(await original<typeof FilesPanelModule>()),
   revealFolderInFilesPanel: vi.fn(),

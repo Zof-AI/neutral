@@ -385,6 +385,9 @@ function stylesheetsAfterOpeningScreen(): Plugin {
   };
 }
 
+const SHARED_HELPERS =
+  /vite\/preload-helper|@oxc-project\+runtime|\/(?:property-information|comma-separated-tokens|space-separated-tokens|zwitch|ccount|hast-util-whitespace|html-void-elements)\//;
+
 export default defineConfig(({ command, mode }) => ({
   // Relative asset base for production builds so the SPA can be served under
   // any path prefix (e.g. code-server's `/proxy/6767/`), decided purely at
@@ -468,7 +471,14 @@ export default defineConfig(({ command, mode }) => ({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: (id: string) => streamdownManualChunk(id) ?? shikiManualChunk(id),
+        codeSplitting: {
+          groups: [
+            // A named chunk also takes what its modules import. Kept apart, the small helpers
+            // the app shares with Shiki don't make every page load all of Shiki.
+            { name: "startup-helpers", test: SHARED_HELPERS, tags: ["$initial"], priority: 1 },
+            { name: (id: string) => streamdownManualChunk(id) ?? shikiManualChunk(id) },
+          ],
+        },
       },
     },
   },

@@ -42,10 +42,8 @@ import {
   spaceRailKey,
 } from "@/spaces/host/spaceSession";
 import { SpaceDescribeForm } from "./SpaceDescribeForm";
-import { SpaceTemplatesSection } from "./SpaceTemplateGallery";
 import { SpaceActions, SpaceName, SpacePinButton } from "./SpaceToolbar";
 import { SpaceUnavailable } from "./SpaceUnavailable";
-import { SpaceView } from "./SpaceView";
 import {
   type UnfinishedSpaceBuild,
   setSpaceDraft,
@@ -56,6 +54,7 @@ import {
   useHasSpaceDraft,
   spaceBuildRun,
 } from "./spaceDrafts";
+import { SpaceTemplatesSection, SpaceView } from "./lateSpaceParts";
 import { spaceOpenKeepsSidebar, useSpaceNavigate } from "./spaceNavigation";
 import {
   invalidateSpaces,

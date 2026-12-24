@@ -1,17 +1,7 @@
 // The Tasks tab: where the session's tasks stand, one row each. Tasks are a
 // plan's steps, or the agent's own task list when the session has no plan.
 
-import {
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -38,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { WorkflowGraphOverlay } from "@/components/workflows/LateWorkflowGraphOverlay";
 import { StepDescription } from "@/components/workflows/StepDescription";
 import { useConversationEntryValue } from "@/hooks/useConversationEntryState";
 import { useNow } from "@/hooks/useNow";
@@ -83,13 +74,6 @@ import { PlanRunButton } from "@/shell/PlanRunButton";
 import { useSessionTasksActions } from "@/store/sessionTasksActions";
 
 const NO_ENTRIES: JournalEntry[] = [];
-
-// React Flow loads only once a plan opens on its graph.
-const WorkflowGraphOverlay = lazy(() =>
-  import("@/components/workflows/WorkflowStepsGraph").then((module) => ({
-    default: module.WorkflowGraphOverlay,
-  })),
-);
 
 export const STATE_LABELS: Record<StepState, string> = {
   waiting: "Not started",
@@ -1400,15 +1384,13 @@ export function TasksPanel({
             />
             {active && workflowId && renderWorkflowRuns?.(workflowId)}
             {plan && graphOpen && (
-              <Suspense fallback={null}>
-                <WorkflowGraphOverlay
-                  title={planName(plan) ?? "Tasks"}
-                  steps={progress.map((item) => item.step)}
-                  progress={progress}
-                  menuActionFor={menuActionFor}
-                  onClose={() => setGraphOpen(false)}
-                />
-              </Suspense>
+              <WorkflowGraphOverlay
+                title={planName(plan) ?? "Tasks"}
+                steps={progress.map((item) => item.step)}
+                progress={progress}
+                menuActionFor={menuActionFor}
+                onClose={() => setGraphOpen(false)}
+              />
             )}
           </>
         )}

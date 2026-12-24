@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useContext, useState, type ComponentProps } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyBlock } from "@/lib/blocks";
 import type { RoomWorkView } from "@/shell/RoomWorkView";
 import type { TurnDiffReview } from "@/shell/TurnDiffReview";
@@ -29,6 +29,8 @@ import { registeredPaletteCommands } from "@/test/paletteCommands";
 
 import type { FilesPageTree } from "./FilesPageTree";
 import type { FilesPageViewer } from "./FilesPageViewer";
+import { PullRequestPanel as LatePullRequestPanel } from "@/shell/lateWorkspaceParts";
+import * as latePlaceViews from "./latePlaceViews";
 import { WorkspacePlaceView, type WorkspacePlaceViewProps } from "./WorkspacePlaceView";
 
 const captured = vi.hoisted(() => ({
@@ -134,6 +136,15 @@ vi.mock("@/hooks/useWorkspaceChangedFiles", async (importOriginal) => ({
 }));
 
 const PR = "https://github.com/example-org/widgets/pull/12";
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([
+    latePlaceViews.FilesPageViewer.preload(),
+    latePlaceViews.PullRequestPageBody.preload(),
+    LatePullRequestPanel.preload(),
+  ]);
+});
 
 function renderView(
   place: WorkspacePlaceViewProps["place"],
@@ -694,14 +705,17 @@ describe("pinning the Files tree", () => {
   it.each([
     ["the Files tab", true],
     ["a file tab", false],
-  ])("docks %s's tree beside the open file with no pin on a page wide enough", (_label, filesTab) => {
-    renderView({ kind: "files", path: "a.ts" }, { filesTab });
-    expect(docked()).toBe(true);
-    expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Hide Files tree" })).toBeInTheDocument();
-    expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
-  });
+  ])(
+    "docks %s's tree beside the open file with no pin on a page wide enough",
+    (_label, filesTab) => {
+      renderView({ kind: "files", path: "a.ts" }, { filesTab });
+      expect(docked()).toBe(true);
+      expect(screen.queryByRole("dialog", { name: "Workspace files" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Hide Files tree" })).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-sidebar-resize-handle")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Unpin Files tree" })).toBeInTheDocument();
+    },
+  );
 
   it.each([
     ["a 1280px window's default rail", 459],

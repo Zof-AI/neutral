@@ -16,7 +16,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useContext } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type * as PullRequestPanelViewModule from "./pullRequestPanelView";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarDataProvider } from "@/hooks/useSidebarData";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
@@ -199,8 +200,11 @@ vi.mock("./Sidebar", () => ({
   // A project page's header asks for its folder menu.
   useProjectFolderMenu: () => ({ actions: {}, dialogs: null }),
 }));
-vi.mock("./PullRequestPanel", () => ({
+vi.mock("./pullRequestPanelView", async (original) => ({
+  ...(await original<typeof PullRequestPanelViewModule>()),
   selectPullRequestInPanel: vi.fn(),
+}));
+vi.mock("./PullRequestPanel", () => ({
   PullRequestPanel: () => <div data-testid="github-panel" />,
 }));
 vi.mock("./FilesPanel", () => ({
@@ -244,6 +248,7 @@ import {
   useSessionTasksActions,
 } from "@/store/sessionTasksActions";
 import { AppShell } from "./AppShell";
+import { FileViewer, PullRequestPanel } from "./lateWorkspaceParts";
 import { setSplitOnScreen } from "./chatPaneToolbarHost";
 import { FileViewerContext, useOpenGithubTab, useShowPullRequests } from "./FileViewerContext";
 import { isMobileViewport } from "./Sidebar";
@@ -453,6 +458,11 @@ function agentTabs(request: AgentBrowserTabRequest) {
   if (!browser.reveal) throw new Error("the shell bound no browser reveal");
   act(() => browser.reveal!(request));
 }
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(async () => {
+  await Promise.all([FileViewer.preload(), PullRequestPanel.preload()]);
+});
 
 beforeEach(() => {
   localStorage.clear();

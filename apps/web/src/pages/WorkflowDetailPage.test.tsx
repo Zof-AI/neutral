@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { showToast } from "@/components/ui/toast";
 import { SessionDescendantRuns } from "@/components/workflows/WorkflowRunRow";
+import { WorkflowGraphOverlay } from "@/components/workflows/LateWorkflowGraphOverlay";
 import type { WorkflowSessionRequest } from "@/components/workflows/WorkflowSessionDialog";
 import type { SavedWorkflow } from "@/hooks/useSavedWorkflows";
 import { useDeleteWorkflow, useSavedWorkflows } from "@/hooks/useSavedWorkflows";
@@ -273,6 +274,9 @@ function renderPage(client = new QueryClient()) {
     ),
   });
 }
+
+// Loaded before the tests, so they can read each part as soon as it shows.
+beforeAll(() => WorkflowGraphOverlay.preload());
 
 describe("WorkflowDetailPage", () => {
   beforeEach(() => {

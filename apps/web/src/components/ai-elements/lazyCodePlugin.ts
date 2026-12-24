@@ -14,12 +14,23 @@ let codePromise: Promise<CodeHighlighterPlugin> | null = null;
 
 const loadCode = (): Promise<CodeHighlighterPlugin> => {
   // oxlint-disable-next-line eslint-plugin-promise(prefer-await-to-then)
-  codePromise ??= import("./shikiCodePlugin").then(({ shikiCodePlugin }) => {
-    realCode = shikiCodePlugin;
-    return shikiCodePlugin;
-  });
+  codePromise ??= import("./shikiCodePlugin").then(
+    ({ shikiCodePlugin }) => {
+      realCode = shikiCodePlugin;
+      return shikiCodePlugin;
+    },
+    (error: unknown) => {
+      // The next code block asks again; this one stays plain text.
+      codePromise = null;
+      throw error;
+    },
+  );
   return codePromise;
 };
+
+function warnUnhighlighted(error: unknown): void {
+  console.warn("Couldn't load code highlighting; showing plain text.", error);
+}
 
 export const lazyCodePlugin: CodeHighlighterPlugin = {
   name: "shiki",
@@ -64,7 +75,7 @@ export const lazyCodePlugin: CodeHighlighterPlugin = {
       if (sync) {
         fireOnce(sync);
       }
-    });
+    }, warnUnhighlighted);
     return null;
   },
 };

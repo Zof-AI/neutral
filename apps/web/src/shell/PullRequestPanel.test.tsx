@@ -253,11 +253,11 @@ import {
 
 import {
   PullRequestPanel,
-  selectPullRequestInPanel,
   derivePullRequestPanelState,
   LARGE_DIFF_THRESHOLD,
   type PullRequestSubtab,
 } from "./PullRequestPanel";
+import { selectPullRequestInPanel } from "./pullRequestPanelView";
 import { RunnerOfflineError } from "@/hooks/useWorkspaceChangedFiles";
 import { viewedStorageKey } from "@/lib/pullRequestViewed";
 

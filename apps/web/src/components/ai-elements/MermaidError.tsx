@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { isChunkLoadError } from "@/lib/chunkLoadRecovery";
 import { mermaid } from "./mermaidPlugin";
 import type { MermaidErrorComponentProps, MermaidOptions } from "streamdown";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
@@ -262,7 +264,34 @@ function RawDetails({ chart, error }: { chart: string; error: string }) {
  * can act on — the failing line and, for known pitfalls, the fix — with the raw
  * message and source folded away for those who want them.
  */
-export function MermaidError({ chart, error }: MermaidErrorComponentProps) {
+export function MermaidError(props: MermaidErrorComponentProps) {
+  // Not the diagram's fault: the code that draws it didn't arrive.
+  if (isChunkLoadError({ message: props.error })) return <MermaidLoadError retry={props.retry} />;
+  return <MermaidDrawError {...props} />;
+}
+
+function MermaidLoadError({ retry }: { retry: () => void }) {
+  return (
+    <div
+      role="alert"
+      data-testid="mermaid-error"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-muted-foreground text-sm"
+    >
+      <p className="min-w-0 flex-1 basis-60">
+        Couldn&apos;t load this diagram. Check your connection and try again. If the app was just
+        updated, refresh the page.
+      </p>
+      <Button type="button" variant="outline" size="sm" onClick={retry}>
+        Try again
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => location.reload()}>
+        Refresh page
+      </Button>
+    </div>
+  );
+}
+
+function MermaidDrawError({ chart, error }: MermaidErrorComponentProps) {
   const details = useMemo(() => describeMermaidError(chart, error), [chart, error]);
   const escaped = useEscapedRender(details.escaped);
   if (escaped.status === "rendering") {

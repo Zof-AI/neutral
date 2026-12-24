@@ -58,3 +58,15 @@ export function showPullRequestInPanel(
     queryClient.setQueryData<PullRequestPanelView>(key, viewForChosenPullRequest(url, "summary"));
   }
 }
+
+/** Points Classic's panel at `prUrl`'s details, keeping its list's own state. */
+export function selectPullRequestInPanel(
+  queryClient: QueryClient,
+  conversationId: string,
+  prUrl: string,
+): void {
+  queryClient.setQueryData<Partial<PullRequestPanelView>>(
+    pullRequestPanelViewKey(conversationId),
+    (current) => ({ ...current, selected: prUrl, showingDetails: true, subtab: "summary" }),
+  );
+}
