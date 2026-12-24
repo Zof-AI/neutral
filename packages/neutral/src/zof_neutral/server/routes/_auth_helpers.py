@@ -50,6 +50,11 @@ from zof_neutral.stores.permission_store import PermissionStore
 
 _logger = logging.getLogger(__name__)
 
+DIRECT_COMMAND_REFUSED = (
+    'Only this session\'s owner can send a message that starts with "!". '
+    "To send yours to the agent, start it with a word."
+)
+
 
 def _needs_more_access(required_level: int) -> str:
     """What a person who can open a session, but not do this there, is told."""
@@ -227,6 +232,23 @@ async def require_access(
         permission_store,
         conversation_store,
     )
+
+
+async def require_direct_command_access(
+    user_id: str | None,
+    session_id: str,
+    permission_store: PermissionStore | None,
+    conversation_store: ConversationStore,
+) -> None:
+    """Require the owner's access for a message the agent runs as a command."""
+    try:
+        await require_access(
+            user_id, session_id, LEVEL_OWNER, permission_store, conversation_store
+        )
+    except ZofNeutralError as exc:
+        if exc.code != ErrorCode.FORBIDDEN:
+            raise
+        raise ZofNeutralError(DIRECT_COMMAND_REFUSED, code=ErrorCode.FORBIDDEN) from exc
 
 
 def require_still_signed_in(

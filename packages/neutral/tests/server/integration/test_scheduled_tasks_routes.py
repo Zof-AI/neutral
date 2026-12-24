@@ -9879,6 +9879,45 @@ async def test_a_loop_replaces_the_sessions_loop_and_any_editor_can_stop_it(
 
 
 @pytest.mark.parametrize("auth_app", [True], indirect=True)
+async def test_a_loop_repeating_a_direct_command_needs_owner_access(
+    auth_app: FastAPI, auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    session_id = _owned_session(db_uri)
+    conversations = SqlAlchemyConversationStore(db_uri)
+    conversations.set_labels(session_id, {"zof_neutral.wrapper": "claude-code-native-ui"})
+    _make_user(db_uri, "bob@example.com")
+    permissions = SqlAlchemyPermissionStore(db_uri)
+    permissions.grant("bob@example.com", session_id, LEVEL_EDIT)
+    body = {"seconds": 300, "repeat": True, "note": "!echo hi", "origin": "loop"}
+    url = f"/v1/sessions/{session_id}/timers"
+    refused = await auth_client.post(url, json=body, headers=_headers("bob@example.com"))
+    assert refused.status_code == 403, refused.text
+    assert "start it with a word" in refused.text
+    saved = await auth_client.post(url, json=body, headers=_headers())
+    assert saved.status_code == 201, saved.text
+
+    from types import SimpleNamespace
+
+    from zof_neutral.server.scheduled.fire import _timer_session_problem
+
+    deps = SimpleNamespace(
+        permission_store=permissions,
+        conversation_store=conversations,
+        agent_store=None,
+        agent_cache=None,
+    )
+    conv = conversations.get_conversation(session_id)
+    for user, prompt, stopped in (
+        ("alice@example.com", "!echo hi", False),
+        ("bob@example.com", "!echo hi", True),
+        ("bob@example.com", "check CI!", False),
+    ):
+        task = SimpleNamespace(user_id=user, prompt=prompt)
+        problem = await _timer_session_problem(deps, task, conv)  # type: ignore[arg-type]
+        assert (problem is not None) is stopped, (user, prompt, problem)
+
+
+@pytest.mark.parametrize("auth_app", [True], indirect=True)
 @pytest.mark.parametrize(
     "level,cancel_status",
     [
