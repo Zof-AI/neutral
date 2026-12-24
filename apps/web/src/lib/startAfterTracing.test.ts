@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -59,5 +60,21 @@ describe("startAfterTracing", () => {
 
     await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets an error from the app itself surface as an uncaught error", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("VITE_OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { startAfterTracing } = await import("./startAfterTracing");
+
+    startAfterTracing(() => {
+      throw new Error("app failed");
+    });
+    await vi.dynamicImportSettled();
+
+    // Thrown out of the timer, which a browser reports as an "error" event.
+    expect(() => vi.runAllTimers()).toThrow("app failed");
+    expect(warn).not.toHaveBeenCalled();
   });
 });
