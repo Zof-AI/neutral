@@ -113,6 +113,9 @@ jobs:
               const rows = [...first].map((f) => [gz(f), bundle[f].code.length, f] as const).sort((a, b) => b[0] - a[0]);
               console.log(`FIRSTLOAD files=${rows.length} raw=${rows.reduce((n, r) => n + r[1], 0)} gzip=${rows.reduce((n, r) => n + r[0], 0)} entry=${gz(entry.fileName)}`);
               for (const r of rows.slice(0, 25)) console.log("CHUNK", ...r);
+              const host = chunks.find((c) => Object.keys(c.modules).some((m) => m.endsWith("workspaceTabs/WorkspaceTabsHost.tsx")));
+              const side = new Set<string>(); q.push(host?.fileName); while (q.length) { const f = q.pop()!; if (!f || side.has(f) || first.has(f) || !bundle[f]) continue; side.add(f); q.push(...bundle[f].imports); }
+              console.log(`FIRSTLOAD tabs sidebar adds files=${side.size} gzip=${[...side].reduce((n, f) => n + gz(f), 0)}`);
               const info: any = {};
               for (const id of (this as any).getModuleIds()) { const m = (this as any).getModuleInfo(id); info[rel(id)] = { s: m.importedIds.map(rel), d: m.dynamicallyImportedIds.map(rel) }; }
               writeFileSync("sizes.json", JSON.stringify({ modules: info, chunks: chunks.map((c) => ({ f: c.fileName, first: first.has(c.fileName), gz: gz(c.fileName), raw: c.code.length, imports: c.imports, dyn: c.dynamicImports, m: Object.fromEntries(Object.entries(c.modules).map(([k, v]: any) => [rel(k), v.renderedLength])) })) }));
@@ -134,11 +137,13 @@ jobs:
           import { chromium } from "playwright-core";
           const dir = process.argv[2];
           const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+          let tabs = false;
           const conv = { id: "conv_ws", object: "conversation", title: "Smoke", created_at: 1, updated_at: 1, labels: {}, permission_level: null, host_id: null, runner_id: null };
           createServer((req, res) => {
             const path = new URL(req.url, "http://x").pathname;
             const send = (code, type, body) => { res.writeHead(code, { "content-type": type }); res.end(body); };
             if (path === "/v1/sessions") return send(200, "application/json", JSON.stringify({ object: "list", data: [conv], first_id: conv.id, last_id: conv.id, has_more: false }));
+            if (path === "/v1/info" && tabs) return send(200, "application/json", JSON.stringify({ accounts_enabled: false, single_user: true, login_url: null, needs_setup: false, features: { workspace_sidebar_v2: true } }));
             if (path.startsWith("/v1/") || path.startsWith("/api/")) return send(404, "application/json", '{"detail":"not found"}');
             const file = join(dir, path);
             if (path !== "/" && existsSync(file)) return send(200, types[extname(path)] ?? "application/octet-stream", readFileSync(file));
@@ -155,6 +160,7 @@ jobs:
             return page;
           };
           const text = async (page) => (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 400);
+          const alert_ = (p) => p.getByText("load the file viewer");
           let bad = 0;
           const home = await open("/");
           console.log("SMOKE home:", await text(home));
@@ -176,6 +182,17 @@ jobs:
             await late.getByRole("button", { name: "Try again" }).click();
             await late.waitForTimeout(3000);
             console.log("SMOKE after Try again, viewer open:", await late.getByTestId("file-viewer").isVisible(), "message gone:", !(await alert.isVisible()));
+          }
+          tabs = true;
+          const page = /\/assets\/FilesPageViewer-/;
+          const side = await open("/c/conv_ws?file=README.md", (p) => p.route(page, (r) => r.abort()));
+          const shown = await alert_(side).isVisible().catch(() => false);
+          console.log("SMOKE tabs sidebar, blocked viewer message shown:", shown, "| tree page:", await side.getByTestId("workspace-files-place").count(), "|", await text(side));
+          if (shown) {
+            await side.unroute(page);
+            await side.getByRole("button", { name: "Try again" }).click();
+            await side.waitForTimeout(3000);
+            console.log("SMOKE tabs sidebar after Try again:", !(await alert_(side).isVisible()), "|", await text(side));
           }
           await browser.close();
           console.log("GATE smoke bad=" + bad);
