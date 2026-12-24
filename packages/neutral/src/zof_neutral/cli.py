@@ -5407,9 +5407,7 @@ def server(
         mcp_registry.set_local_connector_base(
             host, port, os.environ.get("ZOF_NEUTRAL_WEB_BASE_PATH", "")
         )
-    zof_instance_credential.configure(
-        zof_instance_credential.build_instance_credential_store(db_uri)
-    )
+    zof_instance_credential.configure_from(db_uri)
 
     # Accounts mode ergonomics: when accounts mode is selected
     # (ZOF_NEUTRAL_AUTH_ENABLED=1 without OIDC config, or an explicit

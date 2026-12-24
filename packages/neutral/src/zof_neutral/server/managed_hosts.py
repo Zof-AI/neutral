@@ -3572,8 +3572,13 @@ async def _git_token_source(
     owner: str,
     owner_credentials: Mapping[str, Callable[[str], Mapping[str, object] | None]] | None,
     repos: Sequence[RepoWorkspace] = (),
+    *,
+    waking: bool = False,
 ) -> GitTokenSource | None:
     """Zof-connected servers mint one-repo tokens; others use the owner's GitHub connection.
+
+    Before a server is connected to Zof, repos are read with no credential (public only). A
+    *waking* box already has its files, so it starts and only git inside it can be refused.
 
     :raises CredentialProxyUnavailableError: When a Control Plane is configured but unusable
         and the launch needs GitHub; the owner's full-scope token is never the fallback.
@@ -3581,23 +3586,48 @@ async def _git_token_source(
     if not _uses_credential_proxy(launcher):
         return None
     from zof_neutral.db.db_models import current_workspace_id
-    from zof_neutral.inner.git_token_sources import ControlPlaneGitTokens, OwnerGitTokens
+    from zof_neutral.inner.git_token_sources import (
+        ControlPlaneGitTokens,
+        GitTokenUnavailable,
+        LateGitTokens,
+        OwnerGitTokens,
+    )
     from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
         CredentialProxyUnavailableError,
         github_repository,
     )
     from zof_neutral.server import zof_repository_binding as binding
 
+    workspace_id = current_workspace_id()
     lookup = await binding.lookup_from_env()
     if isinstance(lookup, binding.ControlPlaneRepositories):
-        return ControlPlaneGitTokens(lookup.post, current_workspace_id())
+        return ControlPlaneGitTokens(lookup.post, workspace_id)
     if os.environ.get(binding.CONTROL_PLANE_URL_ENV, "").strip():
-        if any(github_repository(repo.url) for repo in repos):
+        if not any(github_repository(repo.url) for repo in repos):
+            return None
+        never_connected = isinstance(lookup, binding.FixedRepositories) and lookup.never_connected
+        if not never_connected and not waking:
             raise CredentialProxyUnavailableError(
                 "this server is set up for Zof but cannot reach its Zof connection, so it "
                 "cannot get a repository token; an admin needs to check the Zof connection"
             )
-        return None
+
+        from zof_neutral.server.zof_status import not_connected_reason
+
+        async def connected() -> GitTokenSource:
+            # Asked again until it is connected, so a running box needs no restart.
+            now = await binding.lookup_from_env()
+            if isinstance(now, binding.ControlPlaneRepositories):
+                return ControlPlaneGitTokens(now.post, workspace_id)
+            unconnected = isinstance(now, binding.FixedRepositories) and now.never_connected
+            if not unconnected:
+                raise GitTokenUnavailable("zof_connection_broken")
+            can_connect = not_connected_reason() == "instance_not_connected"
+            raise GitTokenUnavailable(
+                "zof_not_connected" if can_connect else "zof_setup_incomplete"
+            )
+
+        return LateGitTokens(connected)
     resolver = (owner_credentials or {}).get("github")
     if resolver is None:
         return None
@@ -4181,7 +4211,7 @@ async def resume_managed_host(
             # The proxy stopped with the sandbox, so it is set up again like a first start.
             credentials = config.owner_credentials
             git_tokens = await _git_token_source(
-                launcher, host.user_id, credentials, workspace_repos
+                launcher, host.user_id, credentials, workspace_repos, waking=True
             )
             claude_key = await _claude_key_source(launcher, host.user_id, credentials)
             with _provider_recovery_hint(launch_state, launcher, sandbox_id):

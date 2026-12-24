@@ -3526,11 +3526,11 @@ def create_app(
             and getattr(app.state, f"{_provider.name}_store", None) is not None
         }
         if getattr(app.state, "github_store", None) is not None:
-            from zof_neutral.server.github_identity import resolve_github_credential
+            from zof_neutral.server.github_identity import resolve_linked_github_credential
 
             # Self-hosted git token source: the proxy uses the owner's token host-side only.
             _owner_credentials["github"] = blocking_owner_resolver(
-                resolve_github_credential,
+                resolve_linked_github_credential,
                 store=app.state.github_store,
                 client=getattr(app.state, "github_client", None),
             )

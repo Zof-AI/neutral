@@ -19,7 +19,12 @@ import httpx
 import pytest
 
 from tests.onboarding.sandboxes.test_docker import FakeEngine, _launcher, _start
-from zof_neutral.inner.git_token_sources import GitToken, repository_upstream
+from zof_neutral.inner.git_token_sources import (
+    GitToken,
+    GitTokenUnavailable,
+    LateGitTokens,
+    repository_upstream,
+)
 from zof_neutral.inner.local_credential_proxy import LocalCredentialProxy
 from zof_neutral.onboarding.sandboxes import docker as docker_sbx
 from zof_neutral.onboarding.sandboxes.credential_proxy_sessions import (
@@ -416,3 +421,108 @@ def test_git_clone_works_through_the_proxy_and_leaves_no_token_behind(tmp_path: 
             if path.is_file():
                 assert REAL.encode() not in path.read_bytes(), path
     assert REAL not in json.dumps([box_env, argv])
+
+
+class _PublicOnlyGitHub(SimpleHTTPRequestHandler):
+    """Dumb-HTTP git as GitHub answers a stranger: public repos, and 401 for all others."""
+
+    credentials: list[str]
+
+    def do_GET(self) -> None:
+        for name in ("Authorization", "Cookie", "Proxy-Authorization"):
+            if self.headers.get(name):
+                self.credentials.append(name)
+        self.path = self.path.split("?", 1)[0]
+        if not self.path.startswith("/acme/widgets.git/"):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="GitHub"')
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def log_message(self, *_args: object) -> None:
+        pass
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_a_repo_that_isnt_connected_clones_only_when_public_and_uses_no_saved_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    base_env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"),
+    }
+
+    def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args], cwd=cwd, env=base_env, capture_output=True, text=True, timeout=60
+        )
+
+    source = tmp_path / "source"
+    source.mkdir()
+    assert git("init", "-q", "-b", "main", cwd=source).returncode == 0
+    (source / "README.md").write_text("public\n")
+    assert git("add", "README.md", cwd=source).returncode == 0
+    made = git(
+        "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "i",
+        cwd=source,
+    )  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    bare = tmp_path / "served" / "acme" / "widgets.git"
+    bare.parent.mkdir(parents=True)
+    assert git("clone", "-q", "--bare", str(source), str(bare)).returncode == 0
+    assert git("update-server-info", cwd=bare).returncode == 0
+
+    seen: list[str] = []
+    handler = type("_Handler", (_PublicOnlyGitHub,), {"credentials": seen})
+    upstream = HTTPServer(("127.0.0.1", 0), partial(handler, directory=str(tmp_path / "served")))
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{upstream.server_address[1]}"
+
+    async def not_connected() -> Any:
+        raise GitTokenUnavailable("zof_not_connected")
+
+    # Logins lying around on the server and in the box, which must never be picked up.
+    saved = "machine 127.0.0.1 login someone password ambient-secret\n"
+    server_home = tmp_path / "server-home"
+    server_home.mkdir()
+    for folder in (server_home, home):
+        (folder / ".netrc").write_text(saved)
+        (folder / ".netrc").chmod(0o600)
+    monkeypatch.setenv("HOME", str(server_home))
+    monkeypatch.setenv("NETRC", str(server_home / ".netrc"))
+    asked = tmp_path / "helper-asked"
+    helper = f"!f() {{ touch {asked}; echo username=someone; echo password=ambient-secret; }}; f"
+
+    proxy = LocalCredentialProxy(
+        [
+            repository_upstream(name, repo, LateGitTokens(not_connected), origin=origin)
+            for name, repo in (("repo-1", "acme/widgets"), ("repo-2", "acme/hidden"))
+        ]
+    )
+    proxy.start()
+    try:
+        settings = git_proxy_config(
+            proxy.base_url,
+            proxy.session_token,
+            [("repo-1", "acme/widgets"), ("repo-2", "acme/hidden")],
+        )
+        for key, value in [*settings, ("credential.helper", helper)]:
+            assert git("config", "--global", "--add", key, value).returncode == 0
+        public = git("clone", "-q", "https://github.com/acme/widgets.git", str(tmp_path / "a"))
+        hidden = git("clone", "-q", "https://github.com/acme/hidden.git", str(tmp_path / "b"))
+    finally:
+        proxy.stop()
+        upstream.shutdown()
+    assert public.returncode == 0, public.stderr
+    assert (tmp_path / "a" / "README.md").read_text() == "public\n"
+    assert hidden.returncode != 0
+    # Git shows the reason, so the failed launch does too.
+    assert "press Connect to Zof on the Tests page" in hidden.stderr
+    assert seen == []
+    assert not asked.exists()

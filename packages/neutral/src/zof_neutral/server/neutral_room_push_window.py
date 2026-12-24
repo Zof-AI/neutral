@@ -43,7 +43,8 @@ LAND_PUSH_UNAVAILABLE: Final = (
     "Press Land again."
 )
 LAND_PUSH_NO_ROUTE: Final = (
-    "The room's sandbox has no route to push to its repository, so Zof can't check the work."
+    "The room's sandbox has no route to push to its repository, so Zof can't check the work. "
+    "If Zof was connected after the sandbox started, stop it and start it again, then press Land."
 )
 
 

@@ -249,6 +249,35 @@ async def test_waking_hands_the_new_proxy_its_repositories_and_credentials(world
     assert start["claude_key"] is not None
 
 
+async def test_a_sandbox_wakes_while_zof_cannot_be_used(world, monkeypatch):
+    # Its files are already there, so a broken connection must not keep the person out.
+    from zof_neutral.onboarding.sandboxes.types import RepoWorkspace
+    from zof_neutral.server import zof_repository_binding as binding
+
+    async def broken():
+        return binding.FixedRepositories(None, binding.CouldntCheck("not_configured"))
+
+    monkeypatch.setenv(binding.CONTROL_PLANE_URL_ENV, "https://cp.example")
+    monkeypatch.setattr(binding, "lookup_from_env", broken)
+    conv = await world.session()
+    await world.idle.stop_if_idle(world.hosts.get_host(conv.host_id))
+    capabilities = replace(world.launcher.capabilities, uses_credential_proxy=True)
+    monkeypatch.setattr(_SlotLauncher, "capabilities", capabilities)
+    started: list[dict[str, Any]] = []
+
+    def start_host(_self, _sandbox_id, **kwargs):
+        started.append(kwargs)
+        world.hosts.upsert_on_connect(
+            host_id=kwargs["host_id"], name=kwargs["host_name"], user_id=_OWNER
+        )
+        return "/workspace"
+
+    monkeypatch.setattr(_SlotLauncher, "start_host", start_host)
+    repo = RepoWorkspace(url="https://github.com/acme/widgets.git", branch=None, repo_name="w")
+    await resume_managed_host(conv.host_id, world.hosts, world.config, repos=[repo], force=True)
+    assert len(started) == 1 and started[0]["git_tokens"] is not None
+
+
 def _running(world, conv, monkeypatch):
     world.conversations.set_session_live_status(conv.id, "running")
 

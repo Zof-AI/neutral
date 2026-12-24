@@ -161,16 +161,6 @@ class InstanceCredentialStore:
         return run_write_transaction(self._session_immediate, "delete", write)
 
 
-def build_instance_credential_store(db_uri: str) -> InstanceCredentialStore | None:
-    """The store, or ``None`` when no credential-store cipher is configured."""
-    try:
-        cipher = build_secret_cipher()
-    except ValueError as error:
-        _logger.error("The Zof instance credential store is off: %s", error)
-        return None
-    return InstanceCredentialStore(db_uri, cipher) if cipher is not None else None
-
-
 @dataclass(frozen=True)
 class _Stored:
     """What the stored row says. ``problem`` is a reason code when a row may exist but no
@@ -186,6 +176,9 @@ _READ_FAILED: Final = _Stored(None, "instance_credential_read_failed")
 
 _store: InstanceCredentialStore | None = None
 _state: _Stored = _ABSENT
+#: The database to look for a stored row in when no cipher is set up, so there is no store.
+#: ``None`` when nobody knows whether there is one.
+_absent_in: str | None = None
 _loaded_at: float | None = None
 _generation = 0
 _reading: asyncio.Task[None] | None = None
@@ -214,11 +207,35 @@ def take_env_credentials(environ: MutableMapping[str, str] | None = None) -> Non
 
 def configure(store: InstanceCredentialStore | None) -> None:
     """Use *store* for this process and read it once now (a startup read)."""
-    global _store, _reading
-    _store, _reading = store, None
+    global _store, _reading, _absent_in
+    _store, _reading, _absent_in = store, None, None
     _remember(_ABSENT)
     if store is not None:
         _remember(_read_now(store) or _READ_FAILED)
+
+
+def configure_from(db_uri: str) -> None:
+    """Use the store in *db_uri*. With no cipher set up, only remember where a row would be; a
+    cipher that is set up wrongly stays unknown, so it never reads as "never connected"."""
+    global _absent_in
+    try:
+        cipher = build_secret_cipher()
+    except ValueError as error:
+        _logger.error("The Zof instance credential store is off: %s", error)
+        configure(None)
+        return
+    configure(InstanceCredentialStore(db_uri, cipher) if cipher is not None else None)
+    if cipher is None:
+        _absent_in = db_uri
+
+
+def _row_absent(db_uri: str) -> bool:
+    """Whether no credential row is stored; needs no cipher."""
+    sessions = make_named_managed_session_maker(
+        get_or_create_engine(db_uri), query_name_prefix="zof_neutral.instance_credential"
+    )
+    with sessions("exists") as session:
+        return session.get(SqlConnection, _KEY) is None
 
 
 def _remember(state: _Stored) -> None:
@@ -318,6 +335,24 @@ def has_instance_credential(environ: Mapping[str, str] | None = None) -> bool:
     if override:
         return INSTANCE_CREDENTIAL.fullmatch(override) is not None
     return _state.credential is not None
+
+
+async def never_connected(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether nothing was ever set or saved here, rather than set and unusable."""
+    env = _env(environ)
+    if any(env.get(name, "").strip() for name in SERVER_ONLY_CREDENTIAL_ENV_VARS):
+        return False
+    if _store is not None:
+        return await _current() == _ABSENT
+    if _absent_in is None:
+        return False
+    try:
+        return await asyncio.to_thread(_row_absent, _absent_in)
+    except Exception as error:  # noqa: BLE001 - not known to be absent, so not "never connected"
+        _logger.warning(
+            "Couldn't look for a stored Zof instance credential (%s)", type(error).__name__
+        )
+        return False
 
 
 async def control_plane_bearer(environ: Mapping[str, str] | None = None) -> str | None:
