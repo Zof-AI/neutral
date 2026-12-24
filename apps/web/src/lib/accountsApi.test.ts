@@ -41,6 +41,18 @@ describe("accountsApi base path", () => {
   });
 });
 
+describe("login", () => {
+  it("shows the server's message when sign-in is paused", async () => {
+    const error = "Too many sign-in attempts. Try again in 5 minutes.";
+    fetchMock.mockResolvedValue({ ok: false, status: 429, json: async () => ({ error }) });
+    expect(await login({ username: "a", password: "b" })).toEqual({
+      ok: false,
+      error,
+      status: 429,
+    });
+  });
+});
+
 describe("readSignIn", () => {
   it("reports a restart only when the server gives it as the reason", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ reason: "server_restarted" }, false));

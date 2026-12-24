@@ -71,6 +71,23 @@ def test_sliding_window_allows_up_to_the_ceiling_then_refuses() -> None:
     assert limiter.allow("ip", 1061.0) is True
 
 
+def test_sliding_window_says_when_a_refused_key_may_retry() -> None:
+    limiter = SlidingWindowRateLimiter(2, 60, 10)
+    assert limiter.allow("ip", 1000.0) and limiter.allow("ip", 1010.5)
+    assert limiter.allow("ip", 1020.0) is False
+    assert limiter.retry_after("ip", 1020.0) == 40
+    assert limiter.retry_after("never-seen", 1020.0) == 1
+    assert limiter.allow("ip", 1060.0) is True
+
+
+def test_sliding_window_forgets_a_key() -> None:
+    limiter = SlidingWindowRateLimiter(1, 60, 10)
+    assert limiter.allow("ip", 1000.0) is True
+    limiter.forget("ip")
+    limiter.forget("never-seen")
+    assert limiter.allow("ip", 1000.0) is True
+
+
 # ── RFC 8628 §3.2: the device authorize response ──────────────────
 
 

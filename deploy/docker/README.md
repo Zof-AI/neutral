@@ -381,6 +381,24 @@ accept over HTTPS. Three options:
    from the host). Examples: AWS ALB with ACM cert, Cloudflare in
    "Full" SSL mode, Fly.io / Cloud Run / Render platform certs.
 
+### Sign-in limits behind a proxy
+
+Built-in accounts pause sign-in with "Too many sign-in attempts" after 10 tries at
+one username from one address in 5 minutes, or 60 tries from one address in a
+minute. People at other addresses aren't affected, and signed-in people never are.
+
+A single proxy that connects from a private address, such as the Caddy overlay,
+needs no setup. If yours connects from a public address, or there are several in a
+row, list their addresses in `zof.env` so each person is counted separately:
+
+```dotenv
+FORWARDED_ALLOW_IPS=203.0.113.10,203.0.113.11
+```
+
+List only proxies you run that set `X-Forwarded-For` themselves. Never use `*`:
+anyone who can reach the server could then claim any address, including the
+server's own.
+
 ## Serving under a subpath (`ZOF_NEUTRAL_WEB_BASE_PATH`)
 
 By default the Web UI is served from the origin root (`/`). To serve it

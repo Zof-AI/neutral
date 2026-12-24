@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import logging
+import math
 import re
 import secrets
 import time
@@ -53,6 +55,7 @@ from zof_neutral.server.passwords import (
     needs_rehash,
     verify_password,
 )
+from zof_neutral.server.routes._oauth import RATE_LIMITER_MAX_KEYS, SlidingWindowRateLimiter
 from zof_neutral.stores.permission_store import PermissionStore
 
 if TYPE_CHECKING:
@@ -74,6 +77,18 @@ _MIN_PASSWORD_LENGTH = 8
 # email-impersonation tricks. Real emails are also accepted (the
 # @ + dot pattern matches the regex).
 _USERNAME_RE = r"^[a-z0-9][a-z0-9._-]{0,63}(@[a-z0-9.-]+\.[a-z]{2,})?$"
+
+
+# Sign-in limits. Ten guesses at one username from one address leaves room for
+# honest mistakes.
+_LOGIN_ACCOUNT_MAX = 10
+_LOGIN_ACCOUNT_WINDOW_SECONDS = 300
+# An office shares one address, so this covers a team signing in at the same time.
+_LOGIN_SOURCE_MAX = 60
+_LOGIN_SOURCE_WINDOW_SECONDS = 60
+# Everything through one connecting address, which may be a proxy for everyone. Above
+# the source limit, so one person behind it can't use it all up.
+_LOGIN_PEER_MAX = 300
 
 
 class LoginRequest(BaseModel):
@@ -144,6 +159,84 @@ class ChangePasswordRequest(BaseModel):
 
     old_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=_MIN_PASSWORD_LENGTH, max_length=1024)
+
+
+class _LoginLimits:
+    """Limits sign-in attempts before any password check runs.
+
+    A username is limited only together with the address the attempts come from, so
+    guessing at someone's account never keeps its owner out.
+    """
+
+    def __init__(self) -> None:
+        self._guesses = SlidingWindowRateLimiter(
+            _LOGIN_ACCOUNT_MAX, _LOGIN_ACCOUNT_WINDOW_SECONDS, RATE_LIMITER_MAX_KEYS
+        )
+        self._sources = SlidingWindowRateLimiter(
+            _LOGIN_SOURCE_MAX, _LOGIN_SOURCE_WINDOW_SECONDS, RATE_LIMITER_MAX_KEYS
+        )
+        self._peers = SlidingWindowRateLimiter(
+            _LOGIN_PEER_MAX, _LOGIN_SOURCE_WINDOW_SECONDS, RATE_LIMITER_MAX_KEYS
+        )
+
+    def wait_seconds(self, request: Request, username: str) -> int | None:
+        """Count one attempt; how long to wait when it is over a limit, else ``None``."""
+        now = time.monotonic()
+        peer, source = _login_addresses(request)
+        for limiter, key in (
+            (self._peers, peer),
+            (self._sources, source),
+            (self._guesses, f"{source} {username}"),
+        ):
+            if not limiter.allow(key, now):
+                _logger.warning(
+                    "auth/login: too many attempts from %s. If that is your proxy, set "
+                    "FORWARDED_ALLOW_IPS to its address so people are counted separately.",
+                    source,
+                )
+                return limiter.retry_after(key, now)
+        return None
+
+    def signed_in(self, request: Request, username: str) -> None:
+        """Forget the mistakes made before a successful sign-in."""
+        self._guesses.forget(f"{_login_addresses(request)[1]} {username}")
+
+
+def _login_addresses(request: Request) -> tuple[str, str]:
+    """The connecting address, and the one to count a sign-in attempt under.
+
+    The server resolves ``X-Forwarded-For`` from proxies in ``FORWARDED_ALLOW_IPS``.
+    A proxy nobody listed there usually connects from a private address; the address it
+    added last then separates the people behind it. That is a hint for counting, never an
+    identity, and :data:`_LOGIN_PEER_MAX` still bounds what comes through one connection
+    address.
+    """
+    peer = request.client.host if request.client else "unknown"
+    forwarded = [
+        part.strip()
+        for value in request.headers.getlist("x-forwarded-for")
+        for part in value.split(",")
+    ]
+    try:
+        private = not ipaddress.ip_address(peer).is_global
+    except ValueError:
+        private = False
+    if private and forwarded and peer not in forwarded:
+        return _counted_address(peer), _counted_address(forwarded[-1])
+    return _counted_address(peer), _counted_address(peer)
+
+
+def _counted_address(address: str) -> str:
+    """*address*, or its /64 network for IPv6, all of which one computer can use."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return address[:64]
+    if isinstance(parsed, ipaddress.IPv4Address):
+        return str(parsed)
+    if parsed.ipv4_mapped is not None:
+        return str(parsed.ipv4_mapped)
+    return str(ipaddress.ip_network((parsed, 64), strict=False))
 
 
 def _set_session_cookie(
@@ -276,6 +369,7 @@ def create_accounts_auth_router(
     # off the loop. The lock is held until the worker settles, cancellation
     # included.
     login_lock = asyncio.Lock()
+    login_limits = _LoginLimits()
 
     _secure = config.secure_cookies
     _session_cookie = config.session_cookie_name
@@ -323,7 +417,7 @@ def create_accounts_auth_router(
     # ── Login / logout / me ───────────────────────────────────────
 
     @router.post("/login")
-    async def login(body: LoginRequest) -> Response:
+    async def login(request: Request, body: LoginRequest) -> Response:
         """Verify password and mint a session cookie.
 
         Returns 401 on any failure (unknown user, wrong password,
@@ -333,9 +427,24 @@ def create_accounts_auth_router(
         verify runs against a sentinel hash when the user is
         missing so timing comparison is constant). This matches
         OWASP authentication cheat-sheet guidance.
+
+        Too many attempts get 429 before the lock and the password check,
+        with the same answer whether or not the username exists.
         """
+        username = body.username.strip().lower()
+        wait = login_limits.wait_seconds(request, username)
+        if wait is not None:
+            when = f"{wait} seconds" if wait <= 90 else f"{math.ceil(wait / 60)} minutes"
+            return JSONResponse(
+                status_code=429,
+                content={"error": f"Too many sign-in attempts. Try again in {when}."},
+                headers={"Retry-After": str(wait)},
+            )
         async with login_lock:
-            return await to_thread_joined(_login, body)
+            response = await to_thread_joined(_login, body)
+        if response.status_code == 200:
+            login_limits.signed_in(request, username)
+        return response
 
     def _login(body: LoginRequest) -> Response:
         username = body.username.strip().lower()
