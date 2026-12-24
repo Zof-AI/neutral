@@ -48,6 +48,8 @@ from zof_neutral.server.auth import (
 )
 from zof_neutral.server.oidc import mint_session_cookie
 from zof_neutral.server.passwords import (
+    MAX_PASSWORD_LENGTH,
+    MIN_PASSWORD_LENGTH,
     InvalidPasswordError,
     hash_password,
     needs_rehash,
@@ -60,13 +62,6 @@ if TYPE_CHECKING:
     from zof_neutral.stores.scheduled_task_store import ScheduledTaskStore
 
 _logger = logging.getLogger(__name__)
-
-# Minimum password length enforced at the route layer. Matches
-# NIST SP 800-63B §5.1.1.2 ("memorized secrets shall be at least
-# 8 characters"). We don't enforce composition rules (mix of
-# uppercase / digits / etc.) — current NIST guidance is to drop
-# composition rules in favor of length + denylist.
-_MIN_PASSWORD_LENGTH = 8
 
 # Username constraints. Lowercase letters, digits, hyphens, dots,
 # underscores; 1-64 chars. Restrictive on purpose — narrow the
@@ -82,7 +77,7 @@ class LoginRequest(BaseModel):
     :param username: The user's chosen username, lowercased
         before lookup.
     :param password: Plaintext password, length-validated against
-        :data:`_MIN_PASSWORD_LENGTH` but otherwise opaque.
+        :data:`MIN_PASSWORD_LENGTH` but otherwise opaque.
     :param issue_refresh: When ``True`` and a grant store is wired, also
         issue a login-scoped refresh grant and include ``refresh_token``
         in the response. Intended for CLI / unattended-host callers only
@@ -107,7 +102,7 @@ class RegisterRequest(BaseModel):
 
     invite: str = Field(min_length=1, max_length=128)
     username: str = Field(min_length=1, max_length=64, pattern=_USERNAME_RE)
-    password: str = Field(min_length=_MIN_PASSWORD_LENGTH, max_length=1024)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 class SetupRequest(BaseModel):
@@ -119,7 +114,7 @@ class SetupRequest(BaseModel):
     """
 
     username: str = Field(min_length=1, max_length=64, pattern=_USERNAME_RE)
-    password: str = Field(min_length=_MIN_PASSWORD_LENGTH, max_length=1024)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 class InviteRequest(BaseModel):
@@ -143,7 +138,7 @@ class ChangePasswordRequest(BaseModel):
     """
 
     old_password: str = Field(min_length=1, max_length=1024)
-    new_password: str = Field(min_length=_MIN_PASSWORD_LENGTH, max_length=1024)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 def _set_session_cookie(

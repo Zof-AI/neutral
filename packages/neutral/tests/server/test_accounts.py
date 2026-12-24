@@ -1730,6 +1730,134 @@ def test_delete_user_revokes_durable_authority(accounts_app: TestClient, db_uri:
     assert alice.get("/auth/me").status_code == 401
 
 
+_RESET = ["server", "reset-password"]
+
+
+def test_reset_password_command_lets_a_locked_out_admin_back_in(
+    accounts_app: TestClient, db_uri: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server command changes the password and ends every earlier sign-in."""
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    monkeypatch.setenv("DATABASE_URL", db_uri)
+    signed_in = _login(accounts_app, "admin", "admin-pw-12345")
+    assert signed_in.get("/auth/me").status_code == 200
+
+    ran = CliRunner().invoke(cli, [*_RESET, "Admin"], input="recovered-pw-1\n")
+
+    assert ran.exit_code == 0, ran.output
+    assert "Password changed for admin" in ran.output
+    assert "recovered-pw-1" not in ran.output
+    assert signed_in.get("/auth/me").status_code == 401
+    fresh = TestClient(accounts_app.app)
+    old = fresh.post("/auth/login", json={"username": "admin", "password": "admin-pw-12345"})
+    assert old.status_code == 401
+    assert _login(fresh, "admin", "recovered-pw-1").get("/auth/me").json()["is_admin"] is True
+
+
+def test_reset_password_command_asks_twice_without_echo_on_a_terminal(
+    fresh_store: SqlAlchemyAccountStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral import cli as cli_module
+
+    fresh_store.create_user_with_password("alice", "old-hash")
+    monkeypatch.setattr(cli_module, "_stdin_is_tty", lambda: True)
+    target = ["--database-uri", fresh_store.storage_location, "alice"]
+
+    ran = CliRunner().invoke(cli_module.cli, [*_RESET, *target], input="typed-pw-1\ntyped-pw-1\n")
+
+    assert ran.exit_code == 0, ran.output
+    assert "typed-pw-1" not in ran.output
+    stored = fresh_store.get_password_hash("alice")
+    assert stored is not None
+    verify_password("typed-pw-1", stored)
+
+
+@pytest.mark.parametrize(
+    ("username", "password", "says"),
+    [
+        ("alice", "short", "at least 8 characters"),
+        ("alice", "", "at least 8 characters"),
+        ("alcie", "long-enough-pw", "No account named 'alcie'. Administrators: boss"),
+    ],
+)
+def test_reset_password_command_changes_nothing_when_refused(
+    fresh_store: SqlAlchemyAccountStore, username: str, password: str, says: str
+) -> None:
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    fresh_store.create_user_with_password("boss", "boss-hash", is_admin=True)
+    fresh_store.create_user_with_password("alice", "old-hash")
+    target = ["--database-uri", fresh_store.storage_location, username]
+
+    ran = CliRunner().invoke(cli, [*_RESET, *target], input=f"{password}\n")
+
+    assert ran.exit_code != 0
+    assert says in ran.output
+    assert fresh_store.get_password_hash("alice") == "old-hash"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "says"),
+    [
+        (
+            ["server", "--database-uri", "sqlite:///x.db", "reset-password", "admin"],
+            "Remove --database-uri",
+        ),
+        (["server", "--port", "9000", "reset-password", "admin"], "Remove --port"),
+        (
+            [*_RESET, "--database-uri", "postgresql://u:s3cret-pw@h:54x2/db", "admin"],
+            "isn't valid",
+        ),
+        ([*_RESET, "--database-uri", "mysql+pymysql://u:s3cret-pw@h/db", "admin"], "pymysql"),
+        ([*_RESET, "--database-uri", "nosuch://u:s3cret-pw@h/db", "admin"], "nosuch"),
+    ],
+)
+def test_reset_password_command_explains_a_database_it_cannot_use(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str], says: str
+) -> None:
+    import sys
+
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    monkeypatch.setitem(sys.modules, "pymysql", None)
+    ran = CliRunner().invoke(cli, arguments, input="new-pw-123\n")
+
+    assert ran.exit_code in (1, 2), ran.output
+    assert isinstance(ran.exception, SystemExit)
+    assert says in ran.output
+    assert "s3cret-pw" not in ran.output
+
+
+def test_reset_password_command_never_creates_or_migrates_a_database(tmp_path: Path) -> None:
+    """A wrong address is refused, not turned into a new empty database."""
+    import sqlite3
+
+    from click.testing import CliRunner
+
+    from zof_neutral.cli import cli
+
+    missing, other = tmp_path / "missing.db", tmp_path / "other.db"
+    sqlite3.connect(other).execute("CREATE TABLE notes (id INTEGER)").connection.close()
+    for path in (missing, other):
+        ran = CliRunner().invoke(
+            cli, [*_RESET, "--database-uri", f"sqlite:///{path}", "admin"], input="new-pw-123\n"
+        )
+        assert ran.exit_code == 1, ran.output
+        assert str(path) in ran.output
+    assert not missing.exists()
+    tables = sqlite3.connect(other).execute("SELECT name FROM sqlite_master").fetchall()
+    assert tables == [("notes",)]
+
+
 def test_change_own_password_round_trip(accounts_app: TestClient) -> None:
     """POST /auth/users/me/password rotates the password.
 

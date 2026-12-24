@@ -308,7 +308,8 @@ def bootstrap_admin(
                 "\n  ⚠ admin already exists — ignoring the supplied password\n"
                 "    (--admin-password / ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD).\n"
                 "    To change it: sign in, then Account menu → Change password\n"
-                "    (or, as an admin, Members → Reset for another user).\n",
+                "    (or, as an admin, Members → Reset for another user).\n"
+                "    Can't sign in? Run `zof-neutral server reset-password`.\n",
                 file=sys.stderr,
             )
         else:

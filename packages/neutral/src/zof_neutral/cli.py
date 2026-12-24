@@ -147,6 +147,7 @@ if TYPE_CHECKING:
     from zof_neutral.inner.databricks_executor import _DatabricksBearerAuth
     from zof_neutral.install_ledger import InstallLedger
     from zof_neutral.onboarding.acp_auth import AcpAgentEntry
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
     from zof_neutral.server.smart_routing import LLMRoutingClient
     from zof_neutral.smart_routing_cli import ArmedSession
     from zof_neutral.spec.types import LLMConfig
@@ -5735,6 +5736,117 @@ def server_stop(force: bool) -> None:
         click.echo("Stopped the background server.")
     else:
         click.echo("No background server is running.")
+
+
+def _accounts_database_uri(database_uri: str | None) -> str:
+    """The server's database: the option, then what the Docker server reads, then the local one."""
+    from zof_neutral.host.local_server import _local_db_uri
+    from zof_neutral.server.server_config import ServerConfigError, load_server_config
+
+    chosen = database_uri or os.environ.get("DATABASE_URL")
+    if chosen:
+        return chosen
+    try:
+        return load_server_config(strict=True).get("database_uri") or _local_db_uri()
+    except ServerConfigError as exc:
+        raise click.ClickException(str(exc)) from None
+
+
+def _open_account_store(database_uri: str) -> SqlAlchemyAccountStore:
+    """Open an existing accounts database without creating or migrating one."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
+
+    hint = "Set DATABASE_URL to choose another."
+    try:
+        url = make_url(database_uri)
+    except (SQLAlchemyError, ValueError):
+        raise click.ClickException(f"The database address isn't valid. {hint}") from None
+    address = url.render_as_string(hide_password=True)
+    if url.get_backend_name() == "sqlite" and not Path(url.database or "").is_file():
+        raise click.ClickException(f"There is no database at {address}. {hint}")
+    try:
+        return SqlAlchemyAccountStore(database_uri, schema_policy="verify")
+    except SQLAlchemyError as exc:
+        # The driver's own message can carry connection details.
+        raise click.ClickException(
+            f"Couldn't open the database at {address} ({type(exc).__name__}). {hint}"
+        ) from None
+    except ImportError as exc:
+        raise click.ClickException(
+            f"This install can't open {address}: the Python package {exc.name!r} is missing."
+        ) from None
+    except RuntimeError as exc:
+        raise click.ClickException(
+            f"The database at {address} doesn't match this version: {exc}. {hint}"
+        ) from None
+
+
+@server.command("reset-password")
+@click.argument("username")
+@click.option(
+    "--database-uri",
+    default=None,
+    help="Database the server uses. If its address holds a password, set DATABASE_URL "
+    "instead.  [default: DATABASE_URL, then the server config, then this computer's "
+    "local server]",
+)
+@click.pass_context
+def server_reset_password(ctx: click.Context, username: str, database_uri: str | None) -> None:
+    """Set a new password for an account, on the server itself.
+
+    For an administrator who can't sign in. Asks for the password, or reads one
+    line from standard input. The account's browser and command-line sign-ins end.
+    In Docker: docker compose exec zof-neutral zof-neutral server reset-password NAME
+    """
+    from click.core import ParameterSource
+
+    from zof_neutral.db.account_authority import target_account_scope
+    from zof_neutral.server.passwords import (
+        MAX_PASSWORD_LENGTH,
+        MIN_PASSWORD_LENGTH,
+        hash_password,
+    )
+
+    group = ctx.parent
+    for option in group.command.params if group is not None else ():
+        if (
+            group is not None
+            and option.name is not None
+            and group.get_parameter_source(option.name) is ParameterSource.COMMANDLINE
+        ):
+            raise click.UsageError(
+                f"Remove {option.opts[0]} from before reset-password: it is for starting a "
+                "server and isn't used here. To choose the database, set DATABASE_URL."
+            )
+
+    store = _open_account_store(_accounts_database_uri(database_uri))
+    name = username.strip().lower()
+    account = store.get_user(name)
+    if account is None:
+        admins = sorted(user.id for user in store.list_users() if user.is_admin)
+        listed = f" Administrators: {', '.join(admins)}." if admins else ""
+        raise click.ClickException(f"No account named {name!r}.{listed}")
+
+    if _stdin_is_tty():
+        password = click.prompt(
+            f"New password for {name}", hide_input=True, confirmation_prompt=True
+        )
+    else:
+        password = sys.stdin.readline().rstrip("\r\n")
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        raise click.ClickException(
+            f"The password must be at least {MIN_PASSWORD_LENGTH} characters "
+            f"and at most {MAX_PASSWORD_LENGTH}. Nothing was changed."
+        )
+    with target_account_scope(name, account.account_generation):
+        store.update_password(name, hash_password(password), revoke_sessions=True)
+    click.echo(
+        f"Password changed for {name}. Their earlier sign-ins have ended. Computers they "
+        "connected need `zof-neutral login`, then a host restart."
+    )
 
 
 @server.command("status")

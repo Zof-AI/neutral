@@ -7,6 +7,12 @@ Unreleased until it ships to `main`.
 
 ## Unreleased
 
+### Added
+
+- `zof-neutral server reset-password` sets a new password for an account from the
+  server itself, for an administrator who can't sign in.
+- The Docker guide covers backing up, upgrading and rolling back.
+
 ### Fixed
 
 - Connecting Zof for the Tests page or `@Zof` no longer stops **Land**. Zof checks work

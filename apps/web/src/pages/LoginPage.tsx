@@ -205,7 +205,8 @@ export function LoginPage() {
       </form>
 
       <p className="text-center text-sm text-muted-foreground">
-        Forgot your password? Ask your admin.
+        Forgot your password? Ask your admin. Admins can run{" "}
+        <code>zof-neutral server reset-password</code> on the server.
       </p>
     </>
   );

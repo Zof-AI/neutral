@@ -513,7 +513,9 @@ whatever this is set to. To keep them, set `ZOF_NEUTRAL_BROWSER_SESSION_KEY`,
 but only where agents never run as the server's OS user (see the end of this
 section).
 To end one user's sessions sooner, change the password (Account menu → Change
-password) or have an admin reset it (Members → Reset). Either one invalidates
+password) or have an admin reset it (Members → Reset). An admin who can't sign in
+can run `zof-neutral server reset-password <username>` on the server; see
+[Locked out](docker/README.md#locked-out). Each of these invalidates
 the browser sessions, CLI logins, refresh tokens, and unused sign-in links
 issued to that user so far. A password change keeps the browser that made it
 signed in.
