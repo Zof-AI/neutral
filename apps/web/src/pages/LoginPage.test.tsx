@@ -118,7 +118,9 @@ describe("LoginPage copy", () => {
   it("shows only sign-in and who to ask, nothing about server settings", async () => {
     vi.mocked(accountsApi.readSignIn).mockResolvedValue(SIGNED_OUT);
     const { container } = renderLoginAt("");
-    expect(screen.getByText("Forgot your password? Ask your admin.")).toBeInTheDocument();
+    expect(screen.getByText(/^Forgot your password/)).toHaveTextContent(
+      "Forgot your password? Ask your admin. Admins can run zof-neutral server reset-password on the server.",
+    );
     await waitFor(() => expect(accountsApi.readSignIn).toHaveBeenCalled());
     expect(container.textContent).not.toMatch(/ZOF_NEUTRAL|fresh install|Create-admin|settings/);
     expect(screen.queryByRole("status")).toBeNull();

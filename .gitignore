@@ -61,6 +61,7 @@ run-zof-neutral.sh
 .env
 **/.env
 deploy/docker/zof.env
+deploy/docker/backup/
 
 # Local server databases — created by ap/zof-neutral server runs in
 # this directory, should never be committed.

@@ -22,6 +22,11 @@ from __future__ import annotations
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
+# NIST SP 800-63B §5.1.1.2 asks for at least 8 characters, and advises length over
+# composition rules (a mix of uppercase, digits and so on), so there are none.
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 1024
+
 # Module-level singleton — argon2 PasswordHasher is thread-safe and
 # stateless aside from its parameter set.
 _HASHER = PasswordHasher()

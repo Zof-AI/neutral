@@ -39,6 +39,62 @@ Reset everything (drops the DB and the artifact store):
 docker compose down -v
 ```
 
+## Back up, upgrade, roll back
+
+Two volumes belong together: `postgres-data` (accounts, chats, settings) and
+`artifact-data` (uploads, the generated cookie secret, and the credential key when
+`ZOF_NEUTRAL_CREDENTIAL_CIPHER=local`). Back up both at the same moment. With only
+the database, saved credentials can't be read and uploads are gone.
+
+**Pin a version.** The default tag, `latest`, changes under you. Choose a
+[release](https://github.com/Zof-AI/neutral/releases) and set it in `.env`:
+
+```dotenv
+ZOF_NEUTRAL_IMAGE_TAG=vX.Y.Z
+```
+
+**Back up.** Run these in `deploy/docker`. The server is stopped so the copies match:
+
+```bash
+umask 077 && mkdir -p backup
+docker compose stop zof-neutral
+docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup/database.dump
+docker compose run --rm --no-deps -T zof-neutral tar -czf - -C /data . > backup/data.tar.gz
+cp .env backup/env
+[ ! -f zof.env ] || cp zof.env backup/zof.env
+docker compose up -d
+```
+
+The folder now holds passwords and keys: keep it private, and off this machine.
+Files inside running [Docker sandboxes](#docker-sandboxes) aren't included, so push
+that work first. With an overlay, add its `-f` options to every `docker compose`
+command here.
+
+**Upgrade.** Back up, read the release notes, change the tag in `.env`, then:
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose logs -f zof-neutral
+```
+
+The new version updates the database when it starts.
+
+**Roll back.** An older version won't open a newer database, so changing the tag
+back isn't enough: restore the backup too. This deletes everything added since
+that backup:
+
+```bash
+docker compose stop zof-neutral
+docker compose up -d --wait postgres
+docker compose exec -T postgres sh -c 'dropdb --if-exists --force -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T postgres sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backup/database.dump
+docker compose run --rm --no-deps -T zof-neutral sh -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' < backup/data.tar.gz
+```
+
+Then set `ZOF_NEUTRAL_IMAGE_TAG` back to the old version in `.env` and run
+`docker compose up -d`.
+
 ## Release features
 
 Override release-feature defaults with comma-separated names in
@@ -197,6 +253,25 @@ the admin directly:
 ```bash
 ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD=<your-strong-password>
 ```
+
+### Locked out
+
+If the only administrator forgets the password, set a new one on the server:
+
+```bash
+docker compose exec zof-neutral zof-neutral server reset-password <username>
+```
+
+It asks for the new password and never shows it. It works for any account and
+ends that account's sign-ins, in the browser and on the command line. To script
+it, send the password on standard input:
+
+```bash
+docker compose exec -T zof-neutral zof-neutral server reset-password <username> < password.txt
+```
+
+Changing `ZOF_NEUTRAL_ACCOUNTS_INIT_ADMIN_PASSWORD` later has no effect: it only
+sets the first administrator's password.
 
 `ZOF_NEUTRAL_ADMIN_CREDENTIALS_PATH` (set to `/data/admin-credentials`
 in `docker-compose.yaml`) anchors the persistent state directory on
