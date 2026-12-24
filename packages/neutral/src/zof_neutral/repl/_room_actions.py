@@ -101,7 +101,7 @@ async def land(client: Any, room_id: str, room: Room, shown: Shown, arg: str) ->
     lines.append("")
     if confirm:
         lines += [
-            "  Zof isn't connected here, so only overlaps were checked.",
+            "  Zof won't check this work, so only overlaps were checked.",
             "  This will be marked Not checked by Zof for everyone.",
             "",
             "Type /land unchecked to go ahead.",

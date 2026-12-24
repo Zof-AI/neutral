@@ -19,7 +19,7 @@ import { useRoomLandEnd } from "@/store/roomLandStore";
 type LandState =
   | { kind: "idle" }
   | { kind: "starting" }
-  /** The person OKs the commit message, and the work itself where Zof isn't connected. */
+  /** The person OKs the commit message, and the work itself where Zof won't check it. */
   | { kind: "confirm"; preview: RoomLandPreview }
   /** Waiting for this run's end event, matched on its id and start. */
   | { kind: "running"; run: RoomLandRun; doing: string }
@@ -197,10 +197,15 @@ export function RoomLandButton({ sessionId }: { sessionId: string }) {
           )
         }
         onCancel={() => setState({ kind: "idle" })}
-        onConnectZof={() => {
-          setState({ kind: "idle" });
-          openInvite(situation ?? "server");
-        }}
+        // Zof can answer here without checking Land, so there is nothing to connect.
+        onConnectZof={
+          members.zof
+            ? undefined
+            : () => {
+                setState({ kind: "idle" });
+                openInvite(situation ?? "server");
+              }
+        }
       />
     </div>
   );

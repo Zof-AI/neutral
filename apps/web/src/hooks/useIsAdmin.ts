@@ -5,8 +5,8 @@ import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { isBootFallbackInfo } from "@/lib/bootCapabilities";
 
 // Mode-agnostic admin gate, sourced from the `/v1/me` identity probe
-// (the shared `users.is_admin` column). Unlike `useMe`, which reads the
-// accounts-only `/auth/me` endpoint, this works in EVERY auth mode —
+// (the shared `users.is_admin` column). Unlike the accounts-only
+// `/auth/me` endpoint, this works in EVERY auth mode —
 // header, accounts, AND OIDC/SSO — so admin chrome (the Members /
 // Policies settings sections) can surface under OIDC where `/auth/me`
 // doesn't exist.
