@@ -645,12 +645,16 @@ _VERIFICATION = {"ZOF_VERIFICATION_URL": "https://v.example", "ZOF_VERIFICATION_
         ({"ZOF_COPILOT_URL": "https://copilot.example"}, "won't check work before Land"),
         ({"ZOF_VERIFICATION_URL": "https://v.example"}, "Land is refused"),
         ({"ZOF_VERIFICATION_TOKEN": "made-up"}, "Land is refused"),
-        (_VERIFICATION, None),
+        # The check asks the Control Plane which repository a room is, so these two aren't enough.
+        (_VERIFICATION, "Land is refused"),
+        ({**_VERIFICATION, "ZOF_CONSOLE_ORIGIN": "https://console.example"}, "Land is refused"),
+        ({**_VERIFICATION, "ZOF_DEV_ONLY_VERIFICATION_REPO": "acme/widgets"}, None),
         ({**_VERIFICATION, "ZOF_CONTROL_PLANE_URL": "https://cp.example"}, None),
     ],
 )
 def test_startup_says_when_zof_wont_check_land(monkeypatch, caplog, settings, says):
-    for name in (*_VERIFICATION, "ZOF_CONSOLE_ORIGIN", "ZOF_CONTROL_PLANE_URL", "ZOF_COPILOT_URL"):
+    others = ("ZOF_CONSOLE_ORIGIN", "ZOF_CONTROL_PLANE_URL", "ZOF_COPILOT_URL")
+    for name in (*_VERIFICATION, *others, "ZOF_DEV_ONLY_VERIFICATION_REPO"):
         monkeypatch.delenv(name, raising=False)
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
@@ -661,6 +665,8 @@ def test_startup_says_when_zof_wont_check_land(monkeypatch, caplog, settings, sa
     for line in lines:
         assert says in line
         assert "ZOF_VERIFICATION_URL" in line and "ZOF_VERIFICATION_TOKEN" in line
+        if set(_VERIFICATION) <= set(settings) or not set(_VERIFICATION) & set(settings):
+            assert "ZOF_CONTROL_PLANE_URL" in line and "Zof credential" in line
         assert not any(value in line for value in settings.values())
 
 

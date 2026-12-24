@@ -62,6 +62,11 @@ LAND_ZOF_BROKEN = (
     "Zof's check isn't set up correctly on this server, so nothing can land. Ask your Neutral "
     "administrator to check ZOF_VERIFICATION_URL and ZOF_VERIFICATION_TOKEN, or to remove both."
 )
+LAND_ZOF_NO_LOOKUP = (
+    "Zof's check can't tell which repository this room is, because ZOF_CONTROL_PLANE_URL isn't "
+    "set on this server, so nothing can land. Ask your Neutral administrator to set it and to "
+    "give this server a Zof credential (docs/zof-setup.md)."
+)
 LAND_CHANGED = "The work changed since you looked, so nothing landed. Press Land again."
 # Verification is set up, so a room it can't check is refused, never landed unchecked.
 LAND_UNCHECKABLE = (
