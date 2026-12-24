@@ -6810,6 +6810,9 @@ def create_app(
             )
             auth_provider.set_grant_revocation_check(device_grant_store.is_revoked)
 
+        # Holds invite and sign-in links; expired ones go with the timed grant purge.
+        link_store = account_store
+
         if (
             isinstance(auth_provider, UnifiedAuthProvider)
             and auth_provider._source == "accounts"
@@ -6856,6 +6859,7 @@ def create_app(
                 oidc_account_store = SqlAlchemyAccountStore(
                     permission_store.storage_location, **schema_kwargs
                 )
+            link_store = oidc_account_store
 
             app.include_router(
                 create_auth_router(
@@ -6913,6 +6917,8 @@ def create_app(
                     auth_provider, permission_store
                 )
 
+        purge_account_tokens = link_store.purge_expired_tokens if link_store is not None else None
+
         # Device Authorization Grant (RFC 8628): opt-in, default-off via
         # ZOF_NEUTRAL_DEVICE_GRANT_ENABLED. Supported in accounts and oidc
         # modes (both own a server-minted session cookie). Header mode has
@@ -6940,6 +6946,7 @@ def create_app(
                     auth_provider,
                     device_grant_store,
                     handle_client_credentials=handle_client_credentials,
+                    purge_account_tokens=purge_account_tokens,
                 ),
                 tags=["oauth"],
             )
@@ -6979,6 +6986,7 @@ def create_app(
                     auth_provider,
                     device_grant_store,
                     handle_client_credentials=handle_client_credentials,
+                    purge_account_tokens=purge_account_tokens,
                 ),
                 tags=["oauth"],
             )

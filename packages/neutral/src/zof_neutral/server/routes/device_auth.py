@@ -370,6 +370,7 @@ def create_oauth_token_router(
     handle_device_code: Callable[[str], Response] | None = None,
     handle_client_credentials: Callable[[Request, FormData], Response] | None = None,
     client_secret_ok: Callable[[Request], bool] | None = None,
+    purge_account_tokens: Callable[[int], int] | None = None,
 ) -> APIRouter:
     """Build the ``/oauth/token`` + ``/oauth/revoke`` router.
 
@@ -401,6 +402,9 @@ def create_oauth_token_router(
         the ``ZOF_NEUTRAL_DEVICE_CLIENT_SECRET`` env var. When provided
         (from :func:`create_device_auth_router`), reuses the gate to avoid
         duplication.
+    :param purge_account_tokens: Optional
+        :meth:`SqlAlchemyAccountStore.purge_expired_tokens`, run with the
+        timed grant purge so expired invite and sign-in links go too.
     :returns: APIRouter to mount at the app root.
     """
     cookie_secret, provider_name = _resolve_signing_config(auth_provider)
@@ -431,6 +435,12 @@ def create_oauth_token_router(
             )
         except Exception:  # housekeeping must never fail a refresh
             _logger.debug("oauth/token: opportunistic grant purge failed", exc_info=True)
+        if purge_account_tokens is None:
+            return
+        try:
+            purge_account_tokens(int(now_wall))
+        except Exception:  # housekeeping must never fail a refresh
+            _logger.debug("oauth/token: account token purge failed", exc_info=True)
 
     def _issue_access_token(grant_id: str, user_id: str, client_id: str) -> str:
         grant = device_grant_store.authorize_access(grant_id)
@@ -629,6 +639,7 @@ def create_device_auth_router(
     device_grant_store: DeviceGrantStore,
     *,
     handle_client_credentials: Callable[[Request, FormData], Response] | None = None,
+    purge_account_tokens: Callable[[int], int] | None = None,
 ) -> APIRouter:
     """Build the ``/oauth/*`` device-grant router.
 
@@ -640,6 +651,7 @@ def create_device_auth_router(
     :param handle_client_credentials: Optional client-credentials handler,
         forwarded to the token router this builds. The device flow and the
         machine grant share that one ``POST /oauth/token``.
+    :param purge_account_tokens: Forwarded to the token router.
     :returns: APIRouter to mount at the app root.
     """
     cookie_secret, provider_name = _resolve_signing_config(auth_provider)
@@ -1012,6 +1024,7 @@ def create_device_auth_router(
             handle_device_code=_handle_device_code_grant,
             handle_client_credentials=handle_client_credentials,
             client_secret_ok=_client_secret_ok,
+            purge_account_tokens=purge_account_tokens,
         )
     )
 

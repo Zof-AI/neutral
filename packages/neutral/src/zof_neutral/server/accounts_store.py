@@ -29,12 +29,15 @@ from zof_neutral.db.account_authority import (
 from zof_neutral.db.db_models import (
     SqlAccountToken,
     SqlConnection,
+    SqlConnectorRule,
     SqlConversationMetadata,
     SqlDeviceGrant,
     SqlHost,
     SqlInboxItem,
+    SqlMemory,
     SqlPreference,
     SqlProject,
+    SqlProjectShare,
     SqlScheduledTask,
     SqlSessionPermission,
     SqlUser,
@@ -46,6 +49,7 @@ from zof_neutral.db.enum_codecs import (
     decode_account_token_kind,
     encode_account_token_kind,
     encode_device_grant_status,
+    encode_memory_actor_type,
     encode_scheduled_task_state,
 )
 from zof_neutral.db.keyset import keyset_after
@@ -106,6 +110,33 @@ def _to_account(row: SqlUser) -> Account:
         last_login_at=row.last_login_at,
         has_password=row.password_hash is not None,
         account_generation=row.account_generation,
+    )
+
+
+def _delete_personal_records(session: Session, user_id: str) -> None:
+    """Delete the connector rules, memories and project shares held under *user_id*.
+
+    They are keyed by name alone, so a new account under the name would inherit them.
+    """
+    workspace_id = current_workspace_id()
+    session.execute(
+        delete(SqlConnectorRule).where(
+            SqlConnectorRule.workspace_id == workspace_id,
+            SqlConnectorRule.user_id == user_id,
+        )
+    )
+    session.execute(
+        delete(SqlMemory).where(
+            SqlMemory.workspace_id == workspace_id,
+            SqlMemory.actor_type == encode_memory_actor_type("user"),
+            SqlMemory.actor_id == user_id,
+        )
+    )
+    session.execute(
+        delete(SqlProjectShare).where(
+            SqlProjectShare.workspace_id == workspace_id,
+            SqlProjectShare.user_id == user_id,
+        )
     )
 
 
@@ -346,6 +377,9 @@ class SqlAlchemyAccountStore:
                     "A deleted account's Inbox items are still being removed. Try again.",
                     code=ErrorCode.CONFLICT,
                 )
+            if existing is not None:
+                # Again, for what an older version or a write racing the deletion left.
+                _delete_personal_records(session, user_id)
             row = existing or SqlUser(id=user_id)
             row.is_admin = is_admin
             row.password_hash = password_hash
@@ -549,7 +583,8 @@ class SqlAlchemyAccountStore:
         refusing to remove the last admin.
 
         In the same transaction as the tombstone this also removes
-        the user's ``session_permissions`` rows, marks their scheduled
+        the user's ``session_permissions`` rows, connector rules,
+        memories and project shares, marks their scheduled
         tasks ``deleted`` (so the scheduler never fires them again),
         revokes their device/refresh grants (so no further access tokens
         can be minted), and deletes or tombstones their hosts (so an
@@ -597,6 +632,7 @@ class SqlAlchemyAccountStore:
                 )
             )
             _revoke_durable_authority(session, user_id, now=int(time.time()))
+            _delete_personal_records(session, user_id)
             session.execute(
                 delete(SqlPreference).where(
                     SqlPreference.workspace_id == current_workspace_id(),
@@ -984,10 +1020,11 @@ class SqlAlchemyAccountStore:
     def purge_expired_tokens(self, now_epoch_seconds: int) -> int:
         """Delete tokens whose ``expires_at`` is in the past.
 
-        Called periodically (e.g. on app startup) so the table
-        doesn't accumulate stale rows. Single-use enforcement is
+        Called from the timed clean-up of old sign-in grants so the
+        table doesn't accumulate stale rows. Single-use enforcement is
         via ``redeemed_at`` regardless of expiry, so purging is
-        purely housekeeping.
+        purely housekeeping. A redeemed OIDC invite is kept: its row is
+        what :meth:`is_email_invited` reads to admit the email.
 
         :returns: The number of rows deleted.
         """
@@ -999,6 +1036,11 @@ class SqlAlchemyAccountStore:
                     delete(SqlAccountToken).where(
                         SqlAccountToken.workspace_id == current_workspace_id(),
                         SqlAccountToken.expires_at <= now_epoch_seconds,
+                        or_(
+                            SqlAccountToken.kind != encode_account_token_kind("invite"),
+                            SqlAccountToken.redeemed_at.is_(None),
+                            SqlAccountToken.user_id.is_(None),
+                        ),
                     )
                 ),
             )

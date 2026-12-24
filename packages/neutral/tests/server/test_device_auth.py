@@ -746,6 +746,34 @@ def test_login_grant_refresh_round_trip(disabled_app: TestClient, tmp_path: Path
         assert again.json()["refresh_token"] == refresh
 
 
+@pytest.mark.parametrize("device_flow", [False, True])
+def test_token_refresh_clears_expired_invite_and_sign_in_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, device_flow: bool
+) -> None:
+    """The timed clean-up of old grants also drops expired account tokens."""
+    import time
+
+    from zof_neutral.server.accounts_store import SqlAlchemyAccountStore
+
+    accounts = SqlAlchemyAccountStore(f"sqlite:///{tmp_path}/test.db")
+    now = int(time.time())
+    for token_id, expires_at in (("expired", now - 60), ("current", now + 3600)):
+        accounts.create_token(
+            token_id,
+            kind="invite",
+            user_id=None,
+            created_by="admin",
+            created_at=now - 120,
+            expires_at=expires_at,
+        )
+    for client in _build_accounts_app(tmp_path, monkeypatch, device_grant_enabled=device_flow):
+        client.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": "x"})
+
+    # Redeeming at a past instant tells a removed row from one that is only expired.
+    assert accounts.redeem_token("expired", kind="invite", now_epoch_seconds=now - 90) is None
+    assert accounts.redeem_token("current", kind="invite", now_epoch_seconds=now) is not None
+
+
 def test_login_grant_token_keeps_session_authority(
     disabled_app: TestClient, tmp_path: Path
 ) -> None:
