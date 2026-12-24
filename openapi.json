@@ -9177,7 +9177,7 @@
         "type": "object"
       },
       "RetryErrorDetail": {
-        "description": "Error block carried by `RetryEvent` and `ErrorEvent`.\n\nMirrors the shape that `llm_retry.py` and `tool_retry.py`\nemit today \u2014 flat `code` / `message` plus an optional\n`detail` for provider-specific structured fields.",
+        "description": "Error block carried by `RetryEvent` and `ErrorEvent`.\n\nMirrors the shape that `llm_retry.py` and the harness executor\nadapter emit today \u2014 flat `code` / `message` plus an optional\n`detail` for provider-specific structured fields.",
         "properties": {
           "code": {
             "description": "Stable error classifier, e.g. `\"timeout\"`, `\"rate_limit\"`.",
@@ -9212,7 +9212,7 @@
         "type": "object"
       },
       "RetryEvent": {
-        "description": "A retryable failure was caught and a retry is scheduled.\n\nEmitted by `zof_neutral/runtime/llm_retry.py` (LLM calls)\nand `zof_neutral/runtime/tool_retry.py` (tool calls) before\nsleeping for the backoff delay. Wire shape matches\n`llm_retry.py:329-340` and `tool_retry.py:168-180`.",
+        "description": "A retryable failure was caught and a retry is scheduled.\n\nEmitted by `zof_neutral/runtime/llm_retry.py` (LLM calls)\nand the harness executor adapter (tool calls) before sleeping\nfor the backoff delay.",
         "properties": {
           "attempt": {
             "description": "1-based count of the upcoming attempt (i.e. attempt that will run AFTER this delay), e.g. `2` for the first retry.",

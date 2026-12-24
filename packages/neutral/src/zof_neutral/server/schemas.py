@@ -6074,8 +6074,8 @@ class RetryErrorDetail(BaseModel):
     """
     Error block carried by :class:`RetryEvent` and :class:`ErrorEvent`.
 
-    Mirrors the shape that ``llm_retry.py`` and ``tool_retry.py``
-    emit today — flat ``code`` / ``message`` plus an optional
+    Mirrors the shape that ``llm_retry.py`` and the harness executor
+    adapter emit today — flat ``code`` / ``message`` plus an optional
     ``detail`` for provider-specific structured fields.
 
     :param code: Stable error classifier, e.g. ``"timeout"``,
@@ -6099,9 +6099,8 @@ class RetryEvent(_SSEEventBase):
     A retryable failure was caught and a retry is scheduled.
 
     Emitted by ``zof_neutral/runtime/llm_retry.py`` (LLM calls)
-    and ``zof_neutral/runtime/tool_retry.py`` (tool calls) before
-    sleeping for the backoff delay. Wire shape matches
-    ``llm_retry.py:329-340`` and ``tool_retry.py:168-180``.
+    and the harness executor adapter (tool calls) before sleeping
+    for the backoff delay.
 
     :param type: Always ``"response.retry"``.
     :param source: Origin of the retried failure — ``"llm"`` for

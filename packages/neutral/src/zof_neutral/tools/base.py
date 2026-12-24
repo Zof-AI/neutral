@@ -146,9 +146,8 @@ class Tool(abc.ABC):
         """
         Cancel an in-progress invocation.
 
-        Called by ``call_tool_with_timeout`` when the deadline
-        expires. Subprocess-based tools override this to kill
-        the child process. Default is a no-op.
+        Subprocess-based tools override this to kill the child
+        process. Default is a no-op.
         """
 
     def shutdown(self) -> None:  # noqa: B027 — optional override hook; default is a no-op

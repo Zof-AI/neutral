@@ -15,13 +15,11 @@ import pytest
 from zof_neutral.onboarding import providers as _providers_mod
 from zof_neutral.onboarding.providers import (
     ModelInfo,
-    ProviderConfig,
     default_chat_model,
     find_catalog_models,
     get_all_providers,
     get_chat_models,
     get_models,
-    get_provider_config,
 )
 
 # Minimal catalog fixture that mirrors the real MLflow JSON schema.
@@ -1050,66 +1048,6 @@ def test_get_models_excludes_finetuned() -> None:
     assert ft_models == [], (
         f"Fine-tuned models should be excluded, but found: {[m.name for m in ft_models]}"
     )
-
-
-# ── get_provider_config ──────────────────────────────────
-
-
-def test_simple_provider_returns_api_key_mode() -> None:
-    """Simple providers (openai, anthropic) have a single api_key auth mode."""
-    config = get_provider_config("anthropic")
-    assert isinstance(config, ProviderConfig)
-    assert config.default_mode == "api_key"
-    assert len(config.auth_modes) == 1
-    mode = config.auth_modes[0]
-    assert mode.mode_id == "api_key"
-    assert mode.is_default is True
-    # Must have at least an api_key field.
-    field_names = [f.name for f in mode.fields]
-    assert "api_key" in field_names, f"Expected 'api_key' field in auth mode, got {field_names}."
-
-
-def test_bedrock_has_multiple_auth_modes() -> None:
-    """Bedrock should have api_key and access_keys auth modes."""
-    config = get_provider_config("bedrock")
-    mode_ids = [m.mode_id for m in config.auth_modes]
-    assert "api_key" in mode_ids, f"Expected 'api_key' mode for bedrock, got {mode_ids}."
-    assert "access_keys" in mode_ids, f"Expected 'access_keys' mode for bedrock, got {mode_ids}."
-    assert config.default_mode == "api_key"
-
-
-def test_azure_requires_api_base_and_version() -> None:
-    """Azure auth mode must require api_base and api_version fields."""
-    config = get_provider_config("azure")
-    mode = config.auth_modes[0]
-    field_names = [f.name for f in mode.fields]
-    assert "api_key" in field_names
-    assert "api_base" in field_names, (
-        f"Azure auth must require api_base, got fields: {field_names}."
-    )
-    assert "api_version" in field_names, (
-        f"Azure auth must require api_version, got fields: {field_names}."
-    )
-
-
-def test_auth_fields_have_descriptions() -> None:
-    """Every auth field must have a non-empty description."""
-    for provider_name in ["anthropic", "bedrock", "azure", "databricks"]:
-        config = get_provider_config(provider_name)
-        for mode in config.auth_modes:
-            for field in mode.fields:
-                assert field.description, (
-                    f"Auth field {field.name!r} in {provider_name}/{mode.mode_id} "
-                    f"has empty description."
-                )
-
-
-def test_unknown_provider_gets_default_api_key_mode() -> None:
-    """Providers not in _PROVIDER_AUTH_MODES get a default api_key mode."""
-    config = get_provider_config("some_unknown_provider")
-    assert config.default_mode == "api_key"
-    assert len(config.auth_modes) == 1
-    assert config.auth_modes[0].fields[0].name == "api_key"
 
 
 @pytest.mark.parametrize(
