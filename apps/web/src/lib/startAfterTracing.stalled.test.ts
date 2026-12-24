@@ -2,11 +2,16 @@ import { afterEach, expect, it, vi } from "vitest";
 import { BOOT_PROBE_TIMEOUT_MS } from "./bootCapabilities";
 import { startAfterTracing } from "./startAfterTracing";
 
-const tracing = vi.hoisted(() => ({
-  requested: Promise.withResolvers<void>(),
-  loaded: Promise.withResolvers<void>(),
-  init: vi.fn(),
-}));
+const tracing = vi.hoisted(() => {
+  const signal = () => {
+    let resolve = () => {};
+    const promise = new Promise<void>((settle) => {
+      resolve = settle;
+    });
+    return { promise, resolve };
+  };
+  return { requested: signal(), loaded: signal(), init: vi.fn() };
+});
 
 // Apart from the other tests: a mocked module loads once per file, and this load stalls.
 vi.mock("./telemetry", async () => {
