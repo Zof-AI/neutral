@@ -119,7 +119,6 @@ def test_emit_sites_referenced_by_grep_are_all_in_the_union() -> None:
         repo_root / "packages/neutral/src/zof_neutral/runtime/compaction.py",
         repo_root / "packages/neutral/src/zof_neutral/runtime/policies/approval.py",
         repo_root / "packages/neutral/src/zof_neutral/runtime/llm_retry.py",
-        repo_root / "packages/neutral/src/zof_neutral/runtime/tool_retry.py",
         repo_root / "packages/neutral/src/zof_neutral/server/routes/sessions.py",
     ]
     pattern = re.compile(r'"type":\s*"(response\.[^"]+|session\.[^"]+)"')

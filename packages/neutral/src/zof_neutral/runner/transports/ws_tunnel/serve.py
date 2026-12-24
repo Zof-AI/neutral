@@ -1701,7 +1701,6 @@ async def _send_hello(
                     "claude-sdk",
                     "codex",
                     "openai-agents",
-                    "open-responses",
                     "pi",
                 ],
                 envs=["os_sandbox"],

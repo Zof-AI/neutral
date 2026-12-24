@@ -5010,17 +5010,21 @@ def test_resolve_default_agent_target_mismatched_harness_warns_and_falls_back(
     assert "claude-sdk" in err
 
 
+@pytest.mark.parametrize("harness", ["unknown", "open-responses"])
 def test_run_without_agent_unsupported_harness_fails_before_dispatch(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, harness: str
 ) -> None:
     """Unsupported no-AGENT harness values fail before run_chat dispatch."""
     run_chat = Mock()
     monkeypatch.setattr("zof_neutral.chat.run_chat", run_chat)
 
-    result = CliRunner().invoke(cli, ["run", "--harness", "unknown"])
+    result = CliRunner().invoke(cli, ["run", "--harness", harness])
 
     assert result.exit_code != 0
-    assert "Unsupported harness 'unknown'" in result.output
+    message, _, offered = result.output.partition("Expected one of: ")
+    assert f"Unsupported harness {harness!r}" in message
+    assert "openai-agents" in offered
+    assert "open-responses" not in offered
     run_chat.assert_not_called()
 
 

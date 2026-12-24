@@ -877,33 +877,6 @@ def test_heartbeat_ok_rejects_non_loopback_url(monkeypatch: pytest.MonkeyPatch) 
         rpc._heartbeat_ok(52548)
 
 
-# ---------------------------------------------------------------------------
-# interrupt_turn (best-effort, wired OFF — phase 4 task 4)
-# ---------------------------------------------------------------------------
-
-
-async def test_interrupt_turn_is_off_and_issues_no_rpc(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    ``interrupt_turn`` returns False and sends NO RPC.
-
-    The agy cancel-RPC request contract is unverified (and the forwarder lacks
-    agy's internal cascade id), so the interrupt is wired OFF: it must never
-    issue a network call. Any attempt to send a request fails the test.
-    """
-
-    def _unexpected(request: httpx.Request) -> httpx.Response:  # pragma: no cover
-        raise AssertionError("interrupt_turn must not send an RPC while wired off")
-
-    monkeypatch.setattr(rpc, "_ASYNC_HTTP_TRANSPORT", httpx.MockTransport(_unexpected))
-    result = await rpc.interrupt_turn(52548, _CONVERSATION_ID)
-    assert result is False
-
-
-async def test_interrupt_turn_never_raises() -> None:
-    """``interrupt_turn`` is fail-open: it returns False rather than raising."""
-    assert await rpc.interrupt_turn(0, _CONVERSATION_ID) is False
-
-
 # --- agy pid enumeration: pgrep primary, /proc fallback -------------------
 
 

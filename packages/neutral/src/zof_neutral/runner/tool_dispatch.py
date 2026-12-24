@@ -3024,10 +3024,10 @@ async def _execute_subagent_tool(
         child_harness = _subagent_harness(str(sub_agent_name), agent_spec)
         # Apply an allowlisted per-dispatch harness override. The sub-agent
         # spec must explicitly opt in via executor.config.allowed_harnesses,
-        # and the requested harness must canonicalize into ZOF_NEUTRAL_HARNESSES.
+        # and the requested harness must canonicalize into SELECTABLE_HARNESSES.
         # NOTE: the server create route (``_validated_harness_override`` in
         # server/routes/sessions.py) independently re-validates a session-create
-        # override against the GLOBAL ``ZOF_NEUTRAL_HARNESSES`` (plus the zof-neutral
+        # override against the GLOBAL ``SELECTABLE_HARNESSES`` (plus the zof-neutral
         # executor-type rule), but it does NOT re-check the per-spec
         # ``allowed_harnesses`` allowlist. So this orchestrator-dispatch check is
         # the sole enforcement of that per-spec allowlist; a direct
@@ -3035,7 +3035,7 @@ async def _execute_subagent_tool(
         # allowlist.
         harness_override_canonical: str | None = None
         if harness_override is not None:
-            from zof_neutral.spec._zof_neutral_compat import ZOF_NEUTRAL_HARNESSES
+            from zof_neutral.spec._zof_neutral_compat import SELECTABLE_HARNESSES
 
             canonical = canonicalize_harness(harness_override) or harness_override
             allowed = _subagent_allowed_harnesses(str(sub_agent_name), agent_spec)
@@ -3051,10 +3051,10 @@ async def _execute_subagent_tool(
                     f"not allowlisted for sub-agent {sub_agent_name!r}: allowed "
                     f"harnesses are {sorted(allowed)}."
                 )
-            if canonical not in ZOF_NEUTRAL_HARNESSES:
+            if canonical not in SELECTABLE_HARNESSES:
                 return (
                     f"Error: sys_session_send 'harness' {harness_override!r} is "
-                    f"not a known harness; must be one of {sorted(ZOF_NEUTRAL_HARNESSES)}."
+                    f"not a known harness; must be one of {sorted(SELECTABLE_HARNESSES)}."
                 )
             harness_override_canonical = canonical
             child_harness = canonical

@@ -229,8 +229,8 @@ def build_agy_launch(
     prompt, which would otherwise hang an unattended turn). Otherwise it is
     omitted so agy's default ``request-review`` prompts the attached user. This
     is the *only* pre-emptive control agy honors; it is all-or-nothing and
-    cannot be routed to the web UI or made per-tool (the genuine Zof Neutral policy
-    gate for this harness is post-hoc/audit-only). The flag is not duplicated
+    cannot be routed to the web UI or made per-tool (Zof Neutral policies
+    don't see this harness's own commands). The flag is not duplicated
     when *extra_args* already carries it.
 
     Both launch paths resolve setup credentials here and pass the resulting

@@ -82,16 +82,6 @@ _logger = logging.getLogger(__name__)
 _LS_SERVICE = "exa.language_server_pb.LanguageServerService"
 _METHOD_HEARTBEAT = "Heartbeat"
 _METHOD_GET_CONVERSATION_METADATA = "GetConversationMetadata"
-# Turn-cancel methods. The NAMES are verified present in the agy 1.0.8 binary
-# (``strings`` → ``LanguageServerService/{CancelCascadeInvocation,
-# CancelCascadeSteps,ForceStopCascadeTree}``), but their request CONTRACTS are
-# NOT verified: the proto field tags show ``CancelCascadeInvocationRequest`` and
-# friends key on an internal ``cascade_id`` / ``invocation_id`` (agy's per-turn
-# identifiers) that the transcript forwarder does NOT have — it only knows the
-# *conversation* id, not the live cascade/invocation id — and the stop semantics
-# are unconfirmed on a live process. The best-effort interrupt
-# (:func:`interrupt_turn`) is therefore wired OFF by default; see its TODO.
-_METHOD_FORCE_STOP_CASCADE_TREE = "ForceStopCascadeTree"
 _METHOD_GET_CASCADE_TRAJECTORY_STEPS = "GetCascadeTrajectorySteps"
 _METHOD_CANCEL_CASCADE_STEPS = "CancelCascadeSteps"
 _METHOD_HANDLE_CASCADE_USER_INTERACTION = "HandleCascadeUserInteraction"
@@ -344,11 +334,7 @@ def _rpc_headers(port: int, content_type: str = "application/json") -> dict[str,
 # to assert the URL / headers / body of each RPC without a real socket.
 #
 # The sync seam backs the live discovery probes (Heartbeat +
-# GetConversationMetadata). The async seam is reserved for :func:`interrupt_turn`'s
-# future POST — that function is async (the forwarder ``await``s it) but is wired
-# OFF pending request-contract verification, so ``_async_client`` has no live
-# caller yet; the async seam is exercised by its guard test, which asserts no
-# async RPC fires while the interrupt is off.
+# GetConversationMetadata). The async seam backs :func:`stream_agent_state_updates`.
 _HTTP_TRANSPORT: httpx.BaseTransport | None = None
 _ASYNC_HTTP_TRANSPORT: httpx.AsyncBaseTransport | None = None
 
@@ -1813,55 +1799,3 @@ def resolve_language_server_port(conversation_id: str) -> int | None:
         conversation_id,
     )
     return None
-
-
-async def interrupt_turn(port: int, conversation_id: str) -> bool:
-    """
-    Best-effort interrupt of an in-flight agy turn via connect-RPC (FAIL-OPEN).
-
-    Intended to back the post-hoc audit's "decline → stop the turn" on a policy
-    DENY/ASK (see :mod:`zof_neutral.harnesses.antigravity_native.audit`). It is **best-effort
-    and fail-open**: the audit warning is always surfaced regardless of whether
-    this succeeds, and the offending tool has already run (agy writes a step only
-    at ``DONE``), so a cancel can at most stop *subsequent* tools in the same
-    turn — it never prevents the violation.
-
-    .. warning:: **Wired OFF — request contract unverified.**
-       agy 1.0.8 exposes ``ForceStopCascadeTree`` / ``CancelCascadeInvocation`` /
-       ``CancelCascadeSteps`` on the connect-RPC surface (method names verified in
-       the binary), but the request CONTRACT is **not** verified: the proto field
-       tags show these key on an internal ``cascade_id`` / ``invocation_id`` —
-       agy's per-turn identifiers, which are NOT exposed in the transcript and
-       which this forwarder does not hold (it only knows the *conversation* id).
-       The stop semantics are also unconfirmed against a live process. Until the
-       request shape (and the cascade-id source) is verified end-to-end, this
-       function does not issue an RPC: it logs and returns ``False`` so the gated
-       caller treats the interrupt as unavailable and relies on the audit warning
-       alone.
-
-       TODO(antigravity-interrupt): verify ``ForceStopCascadeTreeRequest`` (does
-       it accept the conversation id, or does it require a cascade id obtained
-       from ``GetCascadeTrajectorySteps`` / a metadata RPC?) on a live agy, then
-       implement the POST (a loopback connect-RPC call like the
-       ``GetConversationMetadata`` probe above) and flip
-       ``_INTERRUPT_ON_AUDIT_DENY`` (forwarder) to opt-in.
-
-    :param port: agy connect-RPC (TLS) port, e.g. ``52548``.
-    :param conversation_id: agy conversation id whose turn should be stopped.
-    :returns: ``True`` when agy accepted the cancel; ``False`` when the interrupt
-        is unavailable (currently always, pending contract verification) or the
-        call failed. Never raises — fail-open.
-    """
-    # Intentionally not issuing an RPC: the request contract is unverified and
-    # the forwarder lacks agy's internal cascade/invocation id. Returning False
-    # keeps the caller fail-open (the audit warning still surfaces). The method
-    # constant is referenced so the verified name is not dead and a future
-    # implementation has the anchor.
-    del port  # unused until the contract is verified (see warning above)
-    _logger.debug(
-        "agy turn interrupt requested but unavailable (RPC %s contract unverified); "
-        "relying on the audit warning only: conversation=%s",
-        _METHOD_FORCE_STOP_CASCADE_TREE,
-        conversation_id,
-    )
-    return False

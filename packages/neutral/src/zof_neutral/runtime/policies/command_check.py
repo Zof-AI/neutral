@@ -113,13 +113,6 @@ def notice_for(agents: Collection[RunningAgent], *, in_session: bool = False) ->
         apply = "Your command policies apply" if in_session else "This policy applies"
         ask = "ask" if len(names) > 1 else "asks"
         lines.append(f"{apply} only when {_join(names, 'the agent')} {ask} permission.")
-    if names := gaps.get(CommandCheck.AFTER):
-        can = "Your command policies can" if in_session else "This policy can"
-        if len(agents) == 1:
-            lines.append(f"{can} only warn after a command has run.")
-        else:
-            has = "have" if len(names) > 1 else "has"
-            lines.append(f"{can} only warn after {_join(names, 'the agent')} {has} run a command.")
     return " ".join(lines) or None
 
 

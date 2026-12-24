@@ -8760,11 +8760,11 @@ def _validate_harness(harness: str) -> None:
         ``"claude-sdk"``.
     :raises click.ClickException: If *harness* is unsupported.
     """
-    from zof_neutral.spec._zof_neutral_compat import ZOF_NEUTRAL_HARNESSES
+    from zof_neutral.spec._zof_neutral_compat import SELECTABLE_HARNESSES
 
-    if canonicalize_harness(harness) in ZOF_NEUTRAL_HARNESSES:
+    if canonicalize_harness(harness) in SELECTABLE_HARNESSES:
         return
-    allowed = ", ".join(sorted(ZOF_NEUTRAL_HARNESSES))
+    allowed = ", ".join(sorted(SELECTABLE_HARNESSES))
     raise click.ClickException(f"Unsupported harness {harness!r}. Expected one of: {allowed}.")
 
 
